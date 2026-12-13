@@ -26,10 +26,9 @@ export function PendingRefundReviews({ cardId, count }: { cardId: string; count:
 		mutationFn: (data: Parameters<typeof dataService.creditCards.approveRefundReview>[2]) =>
 			dataService.creditCards.approveRefundReview(cardId, selectedId!, data),
 		onError: error => showToast(error.message, "negative"),
-		onSuccess: async () => {
+		// The `statement` refresh already re-reads this card's refund reviews.
+		onSuccess: () => {
 			setSelectedId(null);
-			await reviews.refetch();
-
 			showToast("Reembolso vinculado e faturas recalculadas.", "positive");
 		},
 	});
