@@ -345,8 +345,34 @@ state cannot be rolled back: copy it elsewhere periodically.
     - A Cloudflare token able to edit R2 and create API tokens (`CLOUDFLARE_API_TOKEN`) and the account id.
     - A GitHub token that administers the repository (environments, variables, secrets) (`GITHUB_TOKEN`) and your numeric user id.
     - AWS credentials able to create IAM roles and OIDC providers (`AdministratorAccess` or `IAMFullAccess`), as a CLI profile
-      (`aws configure sso --profile tofu`, then `aws sso login --profile tofu` whenever the session expires; check with
-      `aws sts get-caller-identity`).
+      named `tofu`. Check with `aws sts get-caller-identity --profile tofu`: the `Account` must be the Zaimu account.
+      With `role_arn` plus `source_profile` the CLI and the OpenTofu AWS provider assume the role by themselves; no manual
+      `assume-role` is needed. Example `~/.aws/config` (Zaimu account reached by a role from a personal account):
+
+        ```ini
+        [profile personal]
+        sso_session = personal
+        sso_account_id = <PERSONAL_ACCOUNT_ID>
+        sso_role_name = AdministratorAccess
+        region = us-east-2
+
+        [sso-session personal]
+        sso_start_url = https://<your-portal>.awsapps.com/start
+        sso_region = us-east-2
+        sso_registration_scopes = sso:account:access
+
+        [profile tofu]
+        role_arn = arn:aws:iam::<ZAIMU_ACCOUNT_ID>:role/Aran
+        source_profile = personal
+        region = us-east-2
+        role_session_name = tofu
+        # mfa_serial = arn:aws:iam::<PERSONAL_ACCOUNT_ID>:mfa/<device>   # only if the role requires MFA
+        ```
+
+        Log in to the source profile (`aws sso login --profile personal`) whenever the session expires. If the source is an IAM
+        user with access keys instead of SSO, replace the `personal` blocks with `[profile personal]` holding
+        `aws_access_key_id`/`aws_secret_access_key` in `~/.aws/credentials`.
+
     - The GitHub secrets `SOPS_AGE_KEY_BETA` (contents of `~/.config/sops/age/staging.txt`) and `SOPS_AGE_KEY_STABLE` (`prod.txt`);
       `infra.yml` needs them to decrypt `.github/secrets/*.enc.yaml`.
 2. **Bootstrap** (a person, locally, local state, never from the workflow because it creates the role the workflow assumes):
