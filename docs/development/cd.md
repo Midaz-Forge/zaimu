@@ -381,6 +381,7 @@ state cannot be rolled back: copy it elsewhere periodically.
 
     ```sh
     export CLOUDFLARE_API_TOKEN=... GITHUB_TOKEN=...
+    export TF_ENCRYPTION='key_provider "pbkdf2" "main" { passphrase = "<long random passphrase from your password manager>" }'
     unset AWS_PROFILE
     eval "$(aws configure export-credentials --profile tofu --format env)"   # asks for the MFA code; valid for about 1h
     aws sts get-caller-identity   # Account must be the Zaimu account, Arn assumed-role/<role>
@@ -402,9 +403,17 @@ state cannot be rolled back: copy it elsewhere periodically.
     `infra-plan`, `infra-beta`, `infra-stable` (reviewers on stable) and the variables `INFRA_ROLE_ARN`, `AWS_REGION`,
     `R2_ENDPOINT`, `TOFU_STATE_BUCKET`. For another repository, copy `project` with its own `name_prefix` and `github_repository`.
 
-    Rerunning either module only syncs it with the code, **as long as its local `terraform.tfstate` (gitignored) is kept**; the
-    `project` state also holds the R2 credentials, so keep it safe. With the state lost, `account` fails on what already exists:
-    import it first (`tofu import aws_iam_openid_connect_provider.github arn:aws:iam::<AWS_ACCOUNT_ID>:oidc-provider/token.actions.githubusercontent.com`
+    The bootstrap state is encrypted by OpenTofu itself (`encryption` block in both modules, AES-GCM with a key derived from the
+    passphrase in `TF_ENCRYPTION`; `enforced = true` rejects a plaintext state). Commit `infra/cloud/account/terraform.tfstate` and
+    `infra/cloud/project/terraform.tfstate` after each apply; backups (`*.backup`) stay ignored. The `project` state holds the R2
+    credentials, so the passphrase is the only thing protecting them: keep it in a password manager, never in the repository or
+    SOPS (the bootstrap needs it first), and use the same one on every run. Losing it loses the state (re-import the resources); a
+    wrong one makes `tofu` fail without touching the file. There is no lock and encrypted files cannot be merged: apply from one
+    machine at a time. Git history keeps every committed version, so rotate the R2 token if the passphrase ever leaks.
+
+    Rerunning either module only syncs it with the code, **as long as its committed state is kept**. With the state lost, `account`
+    fails on what already exists: import it first
+    (`tofu import aws_iam_openid_connect_provider.github arn:aws:iam::<AWS_ACCOUNT_ID>:oidc-provider/token.actions.githubusercontent.com`
     and `tofu import cloudflare_r2_bucket.state <ACCOUNT_ID>/<bucket>`), then apply.
 
 3. **Webhook secret:** set `POLP_WEBHOOK_SECRET` with `sops .github/secrets/beta.enc.yaml` (and `stable.enc.yaml`) and commit; the

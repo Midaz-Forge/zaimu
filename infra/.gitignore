@@ -1,5 +1,8 @@
 .terraform/
 .build/
 *.tfstate*
+# Bootstrap states are committed, encrypted by OpenTofu (TF_ENCRYPTION); backups stay ignored.
+!cloud/account/terraform.tfstate
+!cloud/project/terraform.tfstate
 *.tfplan
 *.tfvars
