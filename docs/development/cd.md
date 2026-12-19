@@ -349,11 +349,11 @@ state cannot be rolled back: copy it elsewhere periodically.
     cd infra/cloud/bootstrap
     export CLOUDFLARE_API_TOKEN=... GITHUB_TOKEN=... AWS_PROFILE=...
     tofu init
-    tofu apply -var state_bucket=<bucket> -var cloudflare_account_id=<ACCOUNT_ID> \
+    tofu apply -var cloudflare_account_id=<ACCOUNT_ID> \
       -var 'stable_reviewer_ids=[<your github user id>]'
     ```
 
-    It creates the R2 bucket and a bucket-wide R2 API token (its S3 credentials are written to the GitHub secrets `R2_ACCESS_KEY_ID`
+    It creates the R2 bucket (`tofu` by default, `-var state_bucket=...` to change) and a bucket-wide R2 API token (its S3 credentials are written to the GitHub secrets `R2_ACCESS_KEY_ID`
     and `R2_SECRET_ACCESS_KEY`, and to the gitignored `tmp/r2-credentials.env` so you can recover them), the GitHub OIDC provider
     and the `zaimu-infra` role (limited to `zaimu-*` SQS, Lambda, IAM, logs and alarms), the environments `infra-plan`,
     `infra-beta`, `infra-stable` (reviewers on stable) and the variables `INFRA_ROLE_ARN`, `AWS_REGION`, `R2_ENDPOINT`,

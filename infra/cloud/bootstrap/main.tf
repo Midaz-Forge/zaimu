@@ -29,6 +29,7 @@ variable "github_repository" {
 variable "state_bucket" {
   type        = string
   description = "Name of the R2 bucket that holds the OpenTofu state (created here)."
+  default     = "tofu"
 }
 
 variable "cloudflare_account_id" {
