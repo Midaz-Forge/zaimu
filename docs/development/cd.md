@@ -346,8 +346,9 @@ state cannot be rolled back: copy it elsewhere periodically.
     - A GitHub token that administers the repository (environments, variables, secrets) (`GITHUB_TOKEN`) and your numeric user id.
     - AWS credentials able to create IAM roles and OIDC providers (`AdministratorAccess` or `IAMFullAccess`), as a CLI profile
       named `tofu`. Check with `aws sts get-caller-identity --profile tofu`: the `Account` must be the Zaimu account.
-      With `role_arn` plus `source_profile` the CLI and the OpenTofu AWS provider assume the role by themselves; no manual
-      `assume-role` is needed. Example `~/.aws/config` (Zaimu account reached by a role from a personal account):
+      The CLI assumes the role from `role_arn` plus `source_profile`, but the OpenTofu AWS provider (Go SDK) does not read
+      `login_session` (`aws login`) profiles nor prompt for MFA, and fails with "No valid credential sources found". So hand it the
+      credentials the CLI resolved (step 2). Example `~/.aws/config` (Zaimu account reached by a role from a personal account):
 
         ```ini
         [profile personal]
@@ -379,7 +380,10 @@ state cannot be rolled back: copy it elsewhere periodically.
 
     ```sh
     cd infra/cloud/bootstrap
-    export CLOUDFLARE_API_TOKEN=... GITHUB_TOKEN=... AWS_PROFILE=tofu
+    export CLOUDFLARE_API_TOKEN=... GITHUB_TOKEN=...
+    unset AWS_PROFILE
+    eval "$(aws configure export-credentials --profile tofu --format env)"   # asks for the MFA code; valid for about 1h
+    aws sts get-caller-identity   # Account must be the Zaimu account, Arn assumed-role/<role>
     tofu init
     tofu apply -var cloudflare_account_id=<ACCOUNT_ID> \
       -var 'stable_reviewer_ids=[<your github user id>]'
