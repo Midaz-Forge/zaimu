@@ -68,6 +68,11 @@ import {
 	removeImportItem,
 	validateItemAccounts,
 } from "../../application/import-service";
+import {
+	accountDisplayName,
+	accountImportPrefix,
+	pendingTransactionImportSummaries,
+} from "../../application/pending-import-summaries";
 import { CreateTransactionImportBody, createUploadedTransactionImport } from "../../application/upload";
 import {
 	getTransferSuggestions,
@@ -320,16 +325,6 @@ const decodeImportItemsCursor = (cursor?: string): ImportItemsCursor | null => {
 	}
 };
 
-function accountDisplayName(imports: { accountName: string | null; institutionName: string | null }[]) {
-	const [{ accountName, institutionName }] = imports;
-	const account = accountName?.trim() ?? "";
-	if (!institutionName) return account || "Conta";
-	return !account || account.toLocaleLowerCase("pt-BR") === institutionName.toLocaleLowerCase("pt-BR")
-		? institutionName
-		: `${institutionName} · ${account}`;
-}
-
-const accountImportPrefix = "account:";
 /** Review of one account limited to its bank sync batches, as opened from the bank sync screen. */
 const bankSyncAccountImportPrefix = "bank-sync:";
 const accountIdFromImportId = (importId: string) =>
@@ -947,45 +942,7 @@ export const TransactionImportsController = new Elysia({ prefix: "/transaction-i
 				userId,
 				"imports:pending",
 				{ domain: "transaction-imports" },
-				() =>
-					queryRaw<
-						{
-							accountName: string | null;
-							createdAt: Date;
-							financialAccountId: string;
-							firstDate: string | null;
-							institutionName: string | null;
-							lastDate: string | null;
-							pendingItemCount: number;
-						} & Record<string, unknown>
-					>(
-						`SELECT import."financialAccountId", account."name" AS "accountName", COALESCE(account."institutionAlias", institution."name") AS "institutionName",
-						        max(import."createdAt") AS "createdAt", count(item."id")::integer AS "pendingItemCount",
-						        to_char(min(item."date"), 'YYYY-MM-DD') AS "firstDate",
-						        to_char(max(item."date"), 'YYYY-MM-DD') AS "lastDate"
-						 FROM "TransactionImport" import
-						 JOIN "FinancialAccount" account ON account."id" = import."financialAccountId"
-						 LEFT JOIN "FinancialInstitution" institution ON institution."id" = account."institutionId"
-						 LEFT JOIN "TransactionImportItem" item ON item."transactionImportId" = import."id"
-						 WHERE import."userId" = $1 AND import."status" = 'PENDING'
-						 GROUP BY import."financialAccountId", account."name", account."institutionAlias", institution."name"
-						 ORDER BY "pendingItemCount" ASC, max(import."createdAt") DESC`,
-						[userId],
-					).then(rows =>
-						rows.map(row => {
-							const name = accountDisplayName([row]);
-							return {
-								accountName: name,
-								createdAt: row.createdAt,
-								fileName: name,
-								financialAccountId: row.financialAccountId,
-								firstDate: row.firstDate,
-								id: `${accountImportPrefix}${row.financialAccountId}`,
-								lastDate: row.lastDate,
-								pendingItemCount: row.pendingItemCount,
-							};
-						}),
-					),
+				() => pendingTransactionImportSummaries(userId),
 			);
 			set.headers.etag = cached.etag;
 			set.headers["x-cache"] = cached.hit ? "HIT" : "MISS";

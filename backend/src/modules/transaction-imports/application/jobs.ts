@@ -1,4 +1,5 @@
 import { requireEditableOwner } from "~/modules/auth/ownership";
+import { pendingImportSummaries } from "~/modules/credit-card-imports/application/pending-import-summaries";
 import { createUploadedCreditCardImport } from "~/modules/credit-card-imports/application/upload";
 import { createEventEnvelope } from "~/shared/application/events";
 import { HttpException } from "~/shared/errors";
@@ -7,6 +8,7 @@ import { withWorkerCacheFence } from "~/shared/infra/cache/worker-cache-write";
 import { PostgresOutbox } from "~/shared/infra/outbox";
 import { userEventBus } from "~/shared/infra/realtime";
 import { executeRaw, queryRaw, withRawTransaction } from "~/shared/infra/sql";
+import { pendingTransactionImportSummaries } from "./pending-import-summaries";
 import { createUploadedTransactionImport } from "./upload";
 
 type Kind = "account" | "credit-card";
@@ -88,6 +90,16 @@ export async function enqueueImportBatch(
 	return { batchId };
 }
 
+const toBatchResult = (job: JobRow) => ({
+	error: job.error,
+	fileName: job.fileName,
+	ignoredCount: job.ignoredCount,
+	importId: job.importId,
+	index: job.ordinal,
+	status: job.status,
+	success: job.status === "SUCCEEDED",
+});
+
 export async function getImportBatch(userId: string, batchId: string) {
 	const jobs = await queryRaw<JobRow>(
 		`SELECT "ordinal","fileName","status","importId","ignoredCount","error" FROM "ImportFileJob" WHERE "userId"=$1 AND "batchId"=$2 ORDER BY "ordinal"`,
@@ -96,15 +108,7 @@ export async function getImportBatch(userId: string, batchId: string) {
 	if (!jobs.length) throw new HttpException("Importação não encontrada", 404);
 	return {
 		batchId,
-		results: jobs.map(j => ({
-			error: j.error,
-			fileName: j.fileName,
-			ignoredCount: j.ignoredCount,
-			importId: j.importId,
-			index: j.ordinal,
-			status: j.status,
-			success: j.status === "SUCCEEDED",
-		})),
+		results: jobs.map(toBatchResult),
 		status: jobs.every(j => j.status === "SUCCEEDED" || j.status === "FAILED")
 			? ("COMPLETED" as const)
 			: jobs.some(j => j.status === "RUNNING" || j.status === "SUCCEEDED" || j.status === "FAILED")
@@ -196,13 +200,43 @@ const failImportFile = (job: JobRow, token: string) =>
 		[job.id, token],
 	);
 
-const notifyBatchProgress = (job: JobRow) =>
-	// Clients waiting on the batch re-read it; a lost push falls back to their slow poll.
+/**
+ * The file's outcome (the same entry `getImportBatch` lists) and the pending import it now belongs to (the
+ * same row the pending list returns, or null when it created none). Undefined while the file still runs
+ * elsewhere (lost lease) or when it cannot be read: the push then carries no data and the client re-reads.
+ * `ownerId` owns the destination (the card owner for a shared card).
+ */
+export async function importFileProgress(
+	job: Pick<Job, "id" | "kind" | "scopeId" | "userId">,
+	ownerId = job.userId,
+) {
+	try {
+		const [row] = await queryRaw<JobRow>(
+			`SELECT "ordinal","fileName","status","importId","ignoredCount","error" FROM "ImportFileJob" WHERE "id"=$1`,
+			[job.id],
+		);
+		if (!row || (row.status !== "SUCCEEDED" && row.status !== "FAILED")) return undefined;
+		const file = toBatchResult(row);
+		if (!file.importId) return { file, summary: null };
+		const [summary] =
+			job.kind === "account"
+				? await pendingTransactionImportSummaries(job.userId, [job.scopeId])
+				: await pendingImportSummaries(ownerId, [file.importId]);
+		return { file, summary: summary ?? null };
+	} catch (error) {
+		console.warn("Failed to read import file progress", error);
+		return undefined;
+	}
+}
+
+// Clients waiting on the batch apply the pushed file directly; a push without data (or a lost one) makes them re-read.
+const notifyBatchProgress = async (job: JobRow, ownerId?: string) =>
 	userEventBus
 		.publish([job.userId], {
 			aggregateId: job.batchId,
 			aggregateType: "importBatch",
 			eventType: "progress",
+			payload: await importFileProgress(job, ownerId),
 		})
 		.catch(error => console.warn("Failed to publish import batch progress", error));
 
@@ -260,7 +294,7 @@ async function processClaimedFiles(
 							} catch {
 								await failImportFile(job, token);
 							}
-							await notifyBatchProgress(job);
+							await notifyBatchProgress(job, owners.get(job.id));
 						}
 					}),
 				);
