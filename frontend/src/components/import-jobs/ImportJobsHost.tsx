@@ -5,6 +5,7 @@ import { useImportJobsStore } from "@/lib/import-jobs/import-job-store";
 import { listPersistedBatches } from "@/lib/import-jobs/persisted-batches";
 import { isBatchTracked, startImportJob } from "@/lib/import-jobs/start-import-job";
 import { useCacheIdentity } from "@/lib/query-cache";
+import { pendingTransactionImportHandlers } from "@/lib/transaction-import-cache";
 import { ImportJobErrorsDialog } from "./ImportJobErrorsDialog";
 
 /** Mounted once at the root: keeps import jobs observable, resumable and safe from accidental closing. */
@@ -19,7 +20,9 @@ export function ImportJobsHost() {
 		if (!identity) return;
 		for (const batch of listPersistedBatches()) {
 			if (batch.identity !== identity || isBatchTracked(batch.batchId)) continue;
+			const cacheHandlers = pendingTransactionImportHandlers(queryClient, identity);
 			startImportJob({
+				appliesResults: true,
 				cacheOperations: ["transactionImport"],
 				dedupeKey: `batch:${batch.batchId}`,
 				fileCount: batch.fileNames.length,
@@ -29,7 +32,10 @@ export function ImportJobsHost() {
 				persistedBatchId: batch.batchId,
 				queryClient,
 				run: ({ onProgress }) =>
-					dataService.transactionImports.waitForBatch(batch.batchId, onProgress),
+					dataService.transactionImports.waitForBatch(batch.batchId, {
+						...cacheHandlers,
+						onProgress,
+					}),
 			});
 		}
 	}, [identity, queryClient]);

@@ -230,7 +230,12 @@ import type {
 } from "./api";
 import { ConnectivityError } from "./api/client-api";
 import { dataShares } from "./api/data-shares";
-import { type ImportProgress, resumeImportBatch, waitForImportBatch } from "./api/import-job-progress";
+import {
+	type ImportBatchHandlers,
+	type ImportProgress,
+	resumeImportBatch,
+	waitForImportBatch,
+} from "./api/import-job-progress";
 import { loanContractsApi } from "./api/loan-contracts";
 import type { BalanceAdjustment, BalanceAdjustmentInput } from "./balance-adjustment";
 import { guestCashbackSnapshot } from "./cashback-snapshot";
@@ -4266,13 +4271,14 @@ export const dataService = {
 				result => result.data,
 			);
 		},
-		async createBatch(data: {
-			files: File[];
-			financialAccountId: string;
-			provider: Exclude<TransactionImport["provider"], "GENERIC">;
-			onAccepted?: (batchId: string, fileNames: string[]) => void;
-			onProgress?: (progress: ImportProgress) => void;
-		}) {
+		async createBatch(
+			data: {
+				files: File[];
+				financialAccountId: string;
+				provider: Exclude<TransactionImport["provider"], "GENERIC">;
+				onAccepted?: (batchId: string, fileNames: string[]) => void;
+			} & ImportBatchHandlers<TransactionImportSummary>,
+		) {
 			if (isGuestMode()) throw new Error("Conecte sua conta para importar arquivos.");
 			const files = await Promise.all(data.files.map(file => prepareUploadFile(file)));
 			return resumeImportBatch(
@@ -4290,7 +4296,7 @@ export const dataService = {
 						batchId,
 						data.files.map(file => file.name),
 					);
-					return dataService.transactionImports.waitForBatch(batchId, data.onProgress);
+					return dataService.transactionImports.waitForBatch(batchId, data);
 				},
 			);
 		},
@@ -4367,13 +4373,20 @@ export const dataService = {
 				path: { id: importId, itemId },
 			}).then(result => result.data);
 		},
-		/** Follows a batch the API already accepted (used to resume after the app restarted). */
-		waitForBatch(batchId: string, onProgress?: (progress: ImportProgress) => void) {
+		/**
+		 * Follows a batch the API accepted (also used to resume after the app restarted), handing each
+		 * file's pending import to `onImported` as the worker pushes it.
+		 */
+		waitForBatch(batchId: string, handlers: ImportBatchHandlers<TransactionImportSummary> = {}) {
 			if (isGuestMode()) throw new Error("Conecte sua conta para importar arquivos.");
 			return waitForImportBatch(
 				batchId,
 				() => getTransactionImportsBatchByBatchId({ path: { batchId } }).then(result => result.data),
-				onProgress,
+				{
+					onImported: handlers.onImported,
+					onProgress: handlers.onProgress,
+					onUnconfirmed: handlers.onUnconfirmed,
+				},
 			);
 		},
 	},

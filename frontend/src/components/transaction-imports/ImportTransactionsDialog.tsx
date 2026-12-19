@@ -13,6 +13,7 @@ import { compareFinancialAccountsByOptionLabel } from "@/lib/financial-account";
 import { institutionOption } from "@/lib/financial-institution";
 import { startImportJob } from "@/lib/import-jobs/start-import-job";
 import { queryKeys, useCacheIdentity } from "@/lib/query-cache";
+import { pendingTransactionImportHandlers } from "@/lib/transaction-import-cache";
 import { cn } from "@/lib/utils";
 import { showToast } from "@/stores";
 import { StatementFilePicker } from "./StatementFilePicker";
@@ -98,7 +99,10 @@ export function ImportTransactionsDialog({
 		}
 		setSubmitting(true);
 		const importFiles = files;
+		const cacheHandlers = identity ? pendingTransactionImportHandlers(queryClient, identity) : {};
 		const { started } = startImportJob({
+			// Each file's pending import is put in the cache as the worker reports it; the rest is only marked stale.
+			appliesResults: identity !== null,
 			cacheOperations: ["transactionImport"],
 			dedupeKey: `transaction:${financialAccountId}:${importFiles.map(file => `${file.name}:${file.size}:${file.lastModified}`).join("|")}`,
 			fileCount: importFiles.length,
@@ -111,6 +115,7 @@ export function ImportTransactionsDialog({
 				const outcome = await dataService.transactionImports.createBatch({
 					files: importFiles,
 					financialAccountId,
+					...cacheHandlers,
 					onAccepted: accepted,
 					onProgress,
 					provider: provider as TransactionImportProvider,
