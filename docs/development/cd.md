@@ -341,13 +341,19 @@ state cannot be rolled back: copy it elsewhere periodically.
 
 ### Setup
 
-1. **By hand, once:** a Cloudflare token able to edit R2 and create API tokens (`CLOUDFLARE_API_TOKEN`), a GitHub token that
-   administers the repository (environments, variables, secrets) and AWS credentials able to create IAM roles and OIDC providers.
+1. **Prerequisites, by hand, once:**
+    - A Cloudflare token able to edit R2 and create API tokens (`CLOUDFLARE_API_TOKEN`) and the account id.
+    - A GitHub token that administers the repository (environments, variables, secrets) (`GITHUB_TOKEN`) and your numeric user id.
+    - AWS credentials able to create IAM roles and OIDC providers (`AdministratorAccess` or `IAMFullAccess`), as a CLI profile
+      (`aws configure sso --profile zaimu`, then `aws sso login --profile zaimu` whenever the session expires; check with
+      `aws sts get-caller-identity`).
+    - The GitHub secrets `SOPS_AGE_KEY_BETA` (contents of `~/.config/sops/age/staging.txt`) and `SOPS_AGE_KEY_STABLE` (`prod.txt`);
+      `infra.yml` needs them to decrypt `.github/secrets/*.enc.yaml`.
 2. **Bootstrap** (a person, locally, local state, never from the workflow because it creates the role the workflow assumes):
 
     ```sh
     cd infra/cloud/bootstrap
-    export CLOUDFLARE_API_TOKEN=... GITHUB_TOKEN=... AWS_PROFILE=...
+    export CLOUDFLARE_API_TOKEN=... GITHUB_TOKEN=... AWS_PROFILE=zaimu
     tofu init
     tofu apply -var cloudflare_account_id=<ACCOUNT_ID> \
       -var 'stable_reviewer_ids=[<your github user id>]'
@@ -360,6 +366,7 @@ state cannot be rolled back: copy it elsewhere periodically.
     `TOFU_STATE_BUCKET`. The bootstrap state (`terraform.tfstate`, gitignored) also holds those credentials: keep it safe, and rerun the
     apply whenever permissions change (it compares the real state with the code like any other module).
 
-3. **GitHub secret (by hand):** `POLP_WEBHOOK_SECRET` (it lands in the state).
+3. **Webhook secret:** set `POLP_WEBHOOK_SECRET` with `sops .github/secrets/beta.enc.yaml` (and `stable.enc.yaml`) and commit; the
+   workflow reads it from there. It still lands in the OpenTofu state, so keep the R2 bucket private.
 4. After the first workflow apply: register `<function_url>webhooks/polp` in the provider dashboard, set `WEBHOOK_QUEUE_URL` on the
    worker from `queue_url` and attach `consume_policy_arn` to the worker's identity.
