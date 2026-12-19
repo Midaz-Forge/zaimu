@@ -852,6 +852,60 @@ describe("bank sync local integration", () => {
 			await sql.queryRaw(`SELECT * FROM "CreditCardImportItem" WHERE "description"='Terceiro Nome'`),
 		).toHaveLength(0);
 	});
+	test("a card purchase a day apart links and takes the bank's date, unless one sits on the same day", async () => {
+		const target = {
+			...binding,
+			creditCardId: "card",
+			financialAccountId: null,
+			remoteAccountId: "remote-card",
+		};
+		const bank = (id: string, date: string, description: string) =>
+			normalizeTransaction(
+				{
+					accountId: "remote-card",
+					amount: 41,
+					billId: "shift-bill",
+					date,
+					description,
+					id,
+					installmentNumber: 1,
+					provider: "POLP",
+					purchaseDate: date,
+					totalAmount: 41,
+					totalInstallments: 1,
+				},
+				true,
+				[{ closingDate: "2026-11-01", dueDate: "2026-11-10", id: "shift-bill" }],
+			);
+		const free = (identity: string) =>
+			sql.executeRaw(`UPDATE "BankSyncRecord" SET "state"='DISCARDED' WHERE "identity"='${identity}'`);
+		const dateOf = async (description: string) =>
+			(
+				await sql.queryRaw<{ purchaseDate: string }>(
+					`SELECT to_char("purchaseDate",'YYYY-MM-DD') AS "purchaseDate" FROM "CreditPurchaseRecord" WHERE "description"='${description}'`,
+				)
+			)[0]?.purchaseDate;
+		expect(await processRemote(bank("shift-a", "2026-10-06", "Compra deslocada"), target)).toBe(
+			"imported",
+		);
+		await free("polp:shift-a");
+		expect(await processRemote(bank("shift-b", "2026-10-07", "Nome do banco"), target)).toBe("linked");
+		expect(await dateOf("Compra deslocada")).toBe("2026-10-07");
+		await free("polp:shift-b");
+		// A purchase on the same day wins over the one a day apart, which is no candidate at all.
+		expect(await processRemote(bank("shift-c", "2026-10-09", "Compra do dia"), target)).toBe("imported");
+		await free("polp:shift-c");
+		await sql.executeRaw(
+			`UPDATE "CreditPurchaseRecord" SET "purchaseDate"='2026-10-08' WHERE "description"='Compra do dia'`,
+		);
+		expect(await processRemote(bank("shift-d", "2026-10-08", "Nome do banco"), target)).toBe("linked");
+		expect(await dateOf("Compra do dia")).toBe("2026-10-08");
+		expect(await dateOf("Compra deslocada")).toBe("2026-10-07");
+		// Two days apart is a different purchase: it is imported as new and no existing one moves.
+		expect(await processRemote(bank("shift-e", "2026-10-12", "Compra distante"), target)).toBe(
+			"imported",
+		);
+	});
 	test("a card draft the review reconciled to one purchase links to it without being deleted by hand", async () => {
 		const target = {
 			...binding,

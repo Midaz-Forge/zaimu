@@ -618,7 +618,21 @@ export async function linkReconciledCardDraft(
 	);
 	// Another bank record already holding this installment makes it a different purchase.
 	if (!candidate || Number(candidate.raw.boundRecords) > 0) return null;
-	await bindLocal(record.id, userId, binding, remote, "PURCHASE", candidate.id);
+	let purchaseId = candidate.id;
+	if (candidate.dateShifted) {
+		// The bank's date replaces the purchase's, which needs the bank's calendar.
+		if (remote.incomplete.length) return null;
+		const result = await safelyApplyRemote(
+			userId,
+			binding,
+			record,
+			keepingLocalDescription(remote, candidate),
+			candidate.id,
+		);
+		if (!result) return null;
+		purchaseId = result.id;
+	}
+	await bindLocal(record.id, userId, binding, remote, "PURCHASE", purchaseId);
 	await executeRaw(
 		`DELETE FROM "TagAssignment" WHERE "entityType"='CREDIT_CARD_IMPORT_ITEM' AND "entityId"=$1`,
 		[record.reviewItemId],
@@ -821,6 +835,7 @@ export async function processRecord(
 	if (
 		candidate &&
 		binding.creditCardId &&
+		!candidate.dateShifted &&
 		(candidate.raw.hasImportedAmount === true || remote.operation === "CHARGE")
 	) {
 		await bindLocal(
@@ -854,11 +869,29 @@ export async function processRecord(
 		context?.claimed.add(target);
 		return "linked";
 	}
-	const result = await safelyApplyRemote(userId, binding, record, remote, candidate?.id, false, yields);
+	const result = await safelyApplyRemote(
+		userId,
+		binding,
+		record,
+		candidate ? keepingLocalDescription(remote, candidate) : remote,
+		candidate?.id,
+		false,
+		yields,
+	);
 	if (!result) return "pending";
 	await bindLocal(record.id, userId, binding, remote, result.kind, result.id);
 	if (!binding.creditCardId) context?.claimed.add(result.id);
 	return candidate ? "linked" : "imported";
+}
+
+/** A purchase matched on a day apart takes only the bank's date: its own description stays. */
+function keepingLocalDescription(
+	remote: NormalizedRecord,
+	candidate: Awaited<ReturnType<typeof findCandidates>>[number],
+) {
+	return candidate.dateShifted && candidate.source === "LOCAL"
+		? { ...remote, description: String(candidate.raw.description) }
+		: remote;
 }
 
 /** A card record matched to an existing entry only links to it, so missing calendar or total cannot corrupt anything. */

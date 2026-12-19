@@ -28,8 +28,12 @@ export interface Candidate {
 	/** Created by a recurrence and not yet confirmed by the bank: the bank values replace the generated ones. */
 	recurrence: boolean;
 	amount: number;
+	/** A card purchase one day off the bank's: linking it replaces its date with the bank's. */
+	dateShifted: boolean;
 	raw: Record<string, unknown>;
 }
+/** The bank may book a card purchase a day apart from the local entry; the bank's date then wins. */
+const CARD_DATE_TOLERANCE_DAYS = 1;
 const NO_CONTEXT: RecordContext = { claimed: new Set(), twins: [] };
 export async function findCandidates(
 	userId: string,
@@ -146,6 +150,7 @@ export async function findCandidates(
 						storeName: null,
 						totalAmount: Number(raw.totalAmount),
 					},
+					CARD_DATE_TOLERANCE_DAYS,
 				)
 			: date === remote.date &&
 				Math.abs(amount) === Math.abs(remote.amount) &&
@@ -174,10 +179,15 @@ export async function findCandidates(
 			raw.source === "LOCAL" &&
 			remote.operation !== "CHARGE" &&
 			Number(raw.boundRecords) === 0;
+		const dateShifted = card && !exact && suggested && date !== remote.date;
 		if (exact || suggested || recurrence)
 			candidates.push({
 				amount,
-				auto: exact || sameShape || recurrence || sameCardPurchase,
+				// A shifted date is rewritten from the bank's calendar, which an incomplete record cannot provide.
+				auto:
+					(exact || sameShape || recurrence || sameCardPurchase) &&
+					!(dateShifted && remote.incomplete.length),
+				dateShifted,
 				exact,
 				id: String(raw.id),
 				importId: raw.importId ? String(raw.importId) : null,
@@ -186,5 +196,8 @@ export async function findCandidates(
 				source: raw.source as Candidate["source"],
 			});
 	}
-	return candidates;
+	// A same-day purchase is the right one: the day-apart ones are only candidates while none is on the same day.
+	return card && candidates.some(candidate => !candidate.dateShifted)
+		? candidates.filter(candidate => !candidate.dateShifted)
+		: candidates;
 }
