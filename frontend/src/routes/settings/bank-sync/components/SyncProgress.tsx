@@ -59,11 +59,16 @@ export function SyncProgress({ onChanged }: { onChanged: () => Promise<void> }) 
 			) : (
 				<>
 					{run && (
-						<div className="grid gap-2 text-sm sm:grid-cols-4">
+						<div className="grid gap-2 text-sm sm:grid-cols-5">
 							<p>{run.processed} registros consultados</p>
 							<p>{run.imported} importados</p>
 							<p>{run.linked} vinculados</p>
 							<p>{run.pending} pendências nesta busca</p>
+							{/* Records already up to date: what makes the four counts add up to the consulted total. */}
+							<p>
+								{Math.max(0, run.processed - run.imported - run.linked - run.pending)} sem
+								alterações
+							</p>
 						</div>
 					)}
 					{running && (
