@@ -1,4 +1,4 @@
-# Applied by a person, from a laptop, with local state (see docs/development/cd.md). It creates what the
+# Per-project part of the bootstrap (apply ../account first, once per AWS account). Applied by a person, from a laptop, with local state (see docs/development/cd.md). It creates what the
 # `infra.yml` workflow needs in order to run, so the workflow must never apply it.
 terraform {
   required_version = ">= 1.8"
@@ -28,7 +28,7 @@ variable "github_repository" {
 
 variable "state_bucket" {
   type        = string
-  description = "Name of the R2 bucket that holds the OpenTofu state (created here)."
+  description = "Name of the R2 bucket that holds the OpenTofu state (created by ../account)."
   default     = "tofu"
 }
 
@@ -62,7 +62,7 @@ variable "name_prefix" {
 provider "aws" {
   region = var.region
   default_tags {
-    tags = { project = "zaimu", managed-by = "opentofu-bootstrap" }
+    tags = { project = "zaimu", managed-by = "opentofu-project" }
   }
 }
 
@@ -80,11 +80,6 @@ locals {
   environments = ["infra-plan", "infra-beta", "infra-stable"]
   account_id   = data.aws_caller_identity.current.account_id
   r2_endpoint  = "https://${var.cloudflare_account_id}.r2.cloudflarestorage.com"
-}
-
-resource "cloudflare_r2_bucket" "state" {
-  account_id = var.cloudflare_account_id
-  name       = var.state_bucket
 }
 
 # R2 derives its S3 credentials from an API token: access key id = token id, secret = sha256(token value).
@@ -122,9 +117,9 @@ resource "local_sensitive_file" "r2_credentials" {
   content         = "R2_ACCESS_KEY_ID=${local.r2_access_key_id}\nR2_SECRET_ACCESS_KEY=${local.r2_secret_access_key}\n"
 }
 
-resource "aws_iam_openid_connect_provider" "github" {
-  url            = "https://token.actions.githubusercontent.com"
-  client_id_list = ["sts.amazonaws.com"]
+# Created once per AWS account by ../account; apply that module first.
+data "aws_iam_openid_connect_provider" "github" {
+  url = "https://token.actions.githubusercontent.com"
 }
 
 data "aws_iam_policy_document" "trust" {
@@ -132,7 +127,7 @@ data "aws_iam_policy_document" "trust" {
     actions = ["sts:AssumeRoleWithWebIdentity"]
     principals {
       type        = "Federated"
-      identifiers = [aws_iam_openid_connect_provider.github.arn]
+      identifiers = [data.aws_iam_openid_connect_provider.github.arn]
     }
     condition {
       test     = "StringEquals"

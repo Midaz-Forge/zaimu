@@ -91,7 +91,7 @@ masks every value and exports the non-empty ones to the following steps. The onl
 | `infra.yml` stable                                            | `stable`                                                                |
 
 Not migrated, because they are needed before any decryption or are issued by GitHub: `GITHUB_TOKEN`, the OIDC role,
-`R2_ACCESS_KEY_ID`/`R2_SECRET_ACCESS_KEY` (written by `infra/cloud/bootstrap`), and every `vars.*`.
+`R2_ACCESS_KEY_ID`/`R2_SECRET_ACCESS_KEY` (written by `infra/cloud/project`), and every `vars.*`.
 Never call the action from a `pull_request` workflow that runs fork code. The Google Play environments
 (`google-play-beta`, `google-play-production`) still gate the upload job by reviewers; only the service account JSON moved.
 To change a value that a workflow needs, edit the encrypted file in a normal commit; secrets are read from the commit

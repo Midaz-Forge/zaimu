@@ -376,25 +376,36 @@ state cannot be rolled back: copy it elsewhere periodically.
 
     - The GitHub secrets `SOPS_AGE_KEY_BETA` (contents of `~/.config/sops/age/staging.txt`) and `SOPS_AGE_KEY_STABLE` (`prod.txt`);
       `infra.yml` needs them to decrypt `.github/secrets/*.enc.yaml`.
-2. **Bootstrap** (a person, locally, local state, never from the workflow because it creates the role the workflow assumes):
+2. **Bootstrap** (a person, locally, local state, never from the workflow because it creates the role the workflow assumes).
+   It has two modules: `account` (once per AWS and Cloudflare account, shared by every project) and `project` (once per repository).
 
     ```sh
-    cd infra/cloud/bootstrap
     export CLOUDFLARE_API_TOKEN=... GITHUB_TOKEN=...
     unset AWS_PROFILE
     eval "$(aws configure export-credentials --profile tofu --format env)"   # asks for the MFA code; valid for about 1h
     aws sts get-caller-identity   # Account must be the Zaimu account, Arn assumed-role/<role>
+
+    cd infra/cloud/account        # skip when another project already applied it in this account
+    tofu init
+    tofu apply -var cloudflare_account_id=<ACCOUNT_ID>
+
+    cd ../project
     tofu init
     tofu apply -var cloudflare_account_id=<ACCOUNT_ID> \
       -var 'stable_reviewer_ids=[<your github user id>]'
     ```
 
-    It creates the R2 bucket (`tofu` by default, `-var state_bucket=...` to change) and a bucket-wide R2 API token (its S3 credentials are written to the GitHub secrets `R2_ACCESS_KEY_ID`
-    and `R2_SECRET_ACCESS_KEY`, and to the gitignored `tmp/r2-credentials.env` so you can recover them), the GitHub OIDC provider
-    and the `zaimu-infra` role (limited to `zaimu-*` SQS, Lambda, IAM, logs and alarms), the environments `infra-plan`,
-    `infra-beta`, `infra-stable` (reviewers on stable) and the variables `INFRA_ROLE_ARN`, `AWS_REGION`, `R2_ENDPOINT`,
-    `TOFU_STATE_BUCKET`. The bootstrap state (`terraform.tfstate`, gitignored) also holds those credentials: keep it safe, and rerun the
-    apply whenever permissions change (it compares the real state with the code like any other module).
+    `account` creates the R2 bucket (`tofu` by default, `-var state_bucket=...` to change; every project keeps its own `key` inside
+    it) and the GitHub OIDC provider (AWS allows one per account). `project` creates a bucket-wide R2 API token (its S3 credentials
+    are written to the GitHub secrets `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`, and to the gitignored `tmp/r2-credentials.env`
+    so you can recover them), the `zaimu-infra` role (limited to `zaimu-*` SQS, Lambda, IAM, logs and alarms), the environments
+    `infra-plan`, `infra-beta`, `infra-stable` (reviewers on stable) and the variables `INFRA_ROLE_ARN`, `AWS_REGION`,
+    `R2_ENDPOINT`, `TOFU_STATE_BUCKET`. For another repository, copy `project` with its own `name_prefix` and `github_repository`.
+
+    Rerunning either module only syncs it with the code, **as long as its local `terraform.tfstate` (gitignored) is kept**; the
+    `project` state also holds the R2 credentials, so keep it safe. With the state lost, `account` fails on what already exists:
+    import it first (`tofu import aws_iam_openid_connect_provider.github arn:aws:iam::<AWS_ACCOUNT_ID>:oidc-provider/token.actions.githubusercontent.com`
+    and `tofu import cloudflare_r2_bucket.state <ACCOUNT_ID>/<bucket>`), then apply.
 
 3. **Webhook secret:** set `POLP_WEBHOOK_SECRET` with `sops .github/secrets/beta.enc.yaml` (and `stable.enc.yaml`) and commit; the
    workflow reads it from there. It still lands in the OpenTofu state, so keep the R2 bucket private.
