@@ -345,7 +345,7 @@ state cannot be rolled back: copy it elsewhere periodically.
     - A Cloudflare token able to edit R2 and create API tokens (`CLOUDFLARE_API_TOKEN`) and the account id.
     - A GitHub token that administers the repository (environments, variables, secrets) (`GITHUB_TOKEN`) and your numeric user id.
     - AWS credentials able to create IAM roles and OIDC providers (`AdministratorAccess` or `IAMFullAccess`), as a CLI profile
-      (`aws configure sso --profile zaimu`, then `aws sso login --profile zaimu` whenever the session expires; check with
+      (`aws configure sso --profile tofu`, then `aws sso login --profile tofu` whenever the session expires; check with
       `aws sts get-caller-identity`).
     - The GitHub secrets `SOPS_AGE_KEY_BETA` (contents of `~/.config/sops/age/staging.txt`) and `SOPS_AGE_KEY_STABLE` (`prod.txt`);
       `infra.yml` needs them to decrypt `.github/secrets/*.enc.yaml`.
@@ -353,7 +353,7 @@ state cannot be rolled back: copy it elsewhere periodically.
 
     ```sh
     cd infra/cloud/bootstrap
-    export CLOUDFLARE_API_TOKEN=... GITHUB_TOKEN=... AWS_PROFILE=zaimu
+    export CLOUDFLARE_API_TOKEN=... GITHUB_TOKEN=... AWS_PROFILE=tofu
     tofu init
     tofu apply -var cloudflare_account_id=<ACCOUNT_ID> \
       -var 'stable_reviewer_ids=[<your github user id>]'
