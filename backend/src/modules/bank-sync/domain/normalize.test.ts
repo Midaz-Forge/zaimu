@@ -44,6 +44,19 @@ describe("bank adapters", () => {
 		expect(result.totalAmount).toBe(300);
 		expect(result.incomplete).toEqual(["calendar", "purchaseDate"]);
 	});
+	test("treats zero installments from the bank as a single payment", () => {
+		const result = normalizeTransaction(
+			{ ...tx, billId: "bill", installmentNumber: 0, totalInstallments: 0 },
+			true,
+			[{ closingDate: "2026-01-20", dueDate: "2026-01-28", id: "bill" }],
+		);
+		expect(result).toMatchObject({
+			incomplete: [],
+			installmentNumber: 1,
+			installments: 1,
+			totalAmount: 100,
+		});
+	});
 	test("card purchase with a listed bill has a complete calendar", () => {
 		const result = normalizeTransaction({ ...tx, billId: "bill" }, true, [
 			{ closingDate: "2026-01-20", dueDate: "2026-01-28", id: "bill" },

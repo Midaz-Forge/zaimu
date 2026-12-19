@@ -77,8 +77,9 @@ export function normalizeTransaction(
 	if (!tx.id || !Number.isFinite(tx.amount) || !tx.description?.trim())
 		throw new Error("Transação bancária inválida");
 	const operation = classifyOperation(tx, card);
-	const installments = tx.totalInstallments ?? 1;
-	const installmentNumber = tx.installmentNumber ?? 1;
+	// Some banks send 0 for a purchase paid at once; it means a single installment, not an empty plan.
+	const installments = tx.totalInstallments || 1;
+	const installmentNumber = tx.installmentNumber || 1;
 	const bill = tx.billId ? bills.find(b => b.id === tx.billId) : undefined;
 	const totalAmount = card
 		? (tx.totalAmount ??
