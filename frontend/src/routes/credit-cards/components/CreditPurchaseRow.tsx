@@ -16,6 +16,7 @@ export function CreditPurchaseRow({
 	editDisabled,
 	anticipateDisabled,
 	associateFeeDisabled = false,
+	compact = false,
 	refinanceDisabled,
 	refundDisabled,
 	onAnticipate,
@@ -29,6 +30,8 @@ export function CreditPurchaseRow({
 }: {
 	anticipateDisabled: boolean;
 	associateFeeDisabled?: boolean;
+	/** Nested one-line layout used inside an installment group. */
+	compact?: boolean;
 	deleteDisabled: boolean;
 	editDisabled: boolean;
 	refinanceDisabled: boolean;
@@ -235,6 +238,7 @@ export function CreditPurchaseRow({
 					/>
 				) : null
 			}
+			compact={compact}
 			meta={
 				<>
 					{formatLocalDate(purchase.purchaseDate)}

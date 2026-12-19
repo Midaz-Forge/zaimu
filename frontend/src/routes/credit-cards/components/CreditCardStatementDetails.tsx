@@ -37,10 +37,11 @@ import { showToast } from "@/stores";
 import { AnticipateCreditPurchaseDialog } from "./AnticipateCreditPurchaseDialog";
 import { AssociateCreditPurchaseFeeDialog } from "./AssociateCreditPurchaseFeeDialog";
 import { CardAdjustmentForm } from "./CardAdjustmentForm";
-import { isVisibleStatementPurchase } from "./credit-card-statement-purchases";
+import { groupInstallmentEntries, isVisibleStatementPurchase } from "./credit-card-statement-purchases";
 import { getCreditCardStatementStatus } from "./credit-card-statement-status";
 import { CreditCardPaymentRow } from "./CreditCardPaymentRow";
 import { CreditPurchaseEditScopeDialog } from "./CreditPurchaseEditScopeDialog";
+import { CreditPurchaseGroupRow } from "./CreditPurchaseGroupRow";
 import { CreditPurchaseRow } from "./CreditPurchaseRow";
 import { EditCreditCardStatementDialog } from "./EditCreditCardStatementDialog";
 import { EditCreditPurchaseDialog } from "./EditCreditPurchaseDialog";
@@ -49,6 +50,14 @@ import { RefinanceCreditPurchaseDialog } from "./RefinanceCreditPurchaseDialog";
 import { RefundCreditPurchaseDialog } from "./RefundCreditPurchaseDialog";
 import type { StatementActionRecovery } from "./statement-action-recovery";
 import { StatementImportsNotice } from "./StatementImportsNotice";
+
+interface PurchaseEntry {
+	date: string;
+	id: string;
+	kind: "purchase";
+	purchase: CreditPurchase;
+	time?: string | null;
+}
 
 export function CreditCardStatementDetails({
 	card,
@@ -141,6 +150,9 @@ export function CreditCardStatementDetails({
 				return Number(isRefund(right)) - Number(isRefund(left));
 			})
 		: [];
+	const groupedEntries = groupInstallmentEntries(entries, entry =>
+		entry.kind === "purchase" ? entry.purchase : null,
+	);
 	const rootId = (id: string | undefined) => {
 		const p = detail.data?.purchases.find(p => p.id === id);
 		return p?.purchaseId ?? p?.refundOfPurchaseId ?? p?.parentId ?? id;
@@ -275,6 +287,67 @@ export function CreditCardStatementDetails({
 			pendingFamilyIds.has(p.refinancingOriginalPurchaseId ?? purchaseId)
 		);
 	};
+	const deletePaymentById = (paymentId: string) => async () => {
+		await deletePayment.mutateAsync(paymentId);
+	};
+	const renderPurchaseRow = (entry: PurchaseEntry, compact: boolean) => (
+		<CreditPurchaseRow
+			anticipateDisabled={
+				readOnly ||
+				displayedStatement.isPaid ||
+				statement.isForecast === true ||
+				rowPending(entry.purchase)
+			}
+			compact={compact}
+			deleteDisabled={readOnly || statement.isForecast === true || rowPending(entry.purchase)}
+			editDisabled={readOnly || statement.isForecast === true || rowPending(entry.purchase)}
+			key={entry.id}
+			onAnticipate={() => {
+				setRecoveredAction(null);
+				setAnticipatingPurchase(entry.purchase);
+			}}
+			onAssociateFee={
+				card.access === "VIEW" || statement.isForecast === true
+					? undefined
+					: () => setAssociatingFee(entry.purchase)
+			}
+			onDelete={() => deletePurchase.mutateAsync(entry.purchase.id)}
+			onEdit={() =>
+				entry.purchase.isRefund
+					? (setRecoveredAction(null), setRefundingPurchase(entry.purchase))
+					: (entry.purchase.parentId ||
+								(entry.purchase.currentInstallment === 1 &&
+									entry.purchase.installments > 1)) &&
+						  !entry.purchase.isSynced
+						? setChoosingEditScope(entry.purchase)
+						: setEditingPurchase(
+								entry.purchase.isSynced && entry.purchase.parentId
+									? {
+											...entry.purchase,
+											id: entry.purchase.purchaseId ?? entry.purchase.parentId,
+											parentId: undefined,
+										}
+									: entry.purchase,
+							)
+			}
+			onRefinance={() => {
+				setRecoveredAction(null);
+				setRefinancingPurchase(entry.purchase);
+			}}
+			onRefund={() => setManagingRefunds(entry.purchase)}
+			purchase={entry.purchase}
+			readOnly={readOnly}
+			refinanceDisabled={
+				readOnly ||
+				displayedStatement.isPaid ||
+				statement.isForecast === true ||
+				rowPending(entry.purchase) ||
+				entry.purchase.isStatementCharge === true ||
+				entry.purchase.isSettled === true
+			}
+			refundDisabled={readOnly || statement.isForecast === true || rowPending(entry.purchase)}
+		/>
+	);
 	return (
 		<TabsContent className="relative flex min-h-0 min-w-0 flex-col overflow-hidden" value={statement.id}>
 			<DialogBody className="flex-1">
@@ -482,92 +555,32 @@ export function CreditCardStatementDetails({
 							/>
 						) : entries.length ? (
 							<div className="grid gap-2">
-								{entries.map(entry =>
-									entry.kind === "payment" ? (
+								{groupedEntries.map(row =>
+									row.type === "group" ? (
+										<CreditPurchaseGroupRow
+											key={row.key}
+											purchases={row.entries.flatMap(item =>
+												item.kind === "purchase" ? [item.purchase] : [],
+											)}
+										>
+											{row.entries.map(
+												item =>
+													item.kind === "purchase" && renderPurchaseRow(item, true),
+											)}
+										</CreditPurchaseGroupRow>
+									) : row.entry.kind === "payment" ? (
 										<CreditCardPaymentRow
 											deleteDisabled={
 												readOnly ||
 												statement.isForecast === true ||
-												pendingDeleteIds.has(entry.payment.id)
+												pendingDeleteIds.has(row.entry.payment.id)
 											}
-											key={entry.id}
-											onDelete={async () => {
-												await deletePayment.mutateAsync(entry.payment.id);
-											}}
-											payment={entry.payment}
+											key={row.entry.id}
+											onDelete={deletePaymentById(row.entry.payment.id)}
+											payment={row.entry.payment}
 										/>
 									) : (
-										<CreditPurchaseRow
-											anticipateDisabled={
-												readOnly ||
-												displayedStatement.isPaid ||
-												statement.isForecast === true ||
-												rowPending(entry.purchase)
-											}
-											deleteDisabled={
-												readOnly ||
-												statement.isForecast === true ||
-												rowPending(entry.purchase)
-											}
-											editDisabled={
-												readOnly ||
-												statement.isForecast === true ||
-												rowPending(entry.purchase)
-											}
-											key={entry.id}
-											onAnticipate={() => {
-												setRecoveredAction(null);
-												setAnticipatingPurchase(entry.purchase);
-											}}
-											onAssociateFee={
-												card.access === "VIEW" || statement.isForecast === true
-													? undefined
-													: () => setAssociatingFee(entry.purchase)
-											}
-											onDelete={() => deletePurchase.mutateAsync(entry.purchase.id)}
-											onEdit={() =>
-												entry.purchase.isRefund
-													? (setRecoveredAction(null),
-														setRefundingPurchase(entry.purchase))
-													: (entry.purchase.parentId ||
-																(entry.purchase.currentInstallment === 1 &&
-																	entry.purchase.installments > 1)) &&
-														  !entry.purchase.isSynced
-														? setChoosingEditScope(entry.purchase)
-														: setEditingPurchase(
-																entry.purchase.isSynced &&
-																	entry.purchase.parentId
-																	? {
-																			...entry.purchase,
-																			id:
-																				entry.purchase.purchaseId ??
-																				entry.purchase.parentId,
-																			parentId: undefined,
-																		}
-																	: entry.purchase,
-															)
-											}
-											onRefinance={() => {
-												setRecoveredAction(null);
-												setRefinancingPurchase(entry.purchase);
-											}}
-											onRefund={() => setManagingRefunds(entry.purchase)}
-											purchase={entry.purchase}
-											readOnly={readOnly}
-											refinanceDisabled={
-												readOnly ||
-												displayedStatement.isPaid ||
-												statement.isForecast === true ||
-												rowPending(entry.purchase) ||
-												entry.purchase.isStatementCharge === true ||
-												entry.purchase.isSettled === true
-											}
-											refundDisabled={
-												readOnly ||
-												statement.isForecast === true ||
-												rowPending(entry.purchase)
-											}
-										/>
+										renderPurchaseRow(row.entry, false)
 									),
 								)}
 							</div>
