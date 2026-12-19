@@ -32,10 +32,10 @@ async function main() {
 	let failures = 0;
 	for (const { userId } of users) {
 		const runId = crypto.randomUUID();
-		await executeRaw(`INSERT INTO "BankSyncRun" ("id","userId","status") VALUES ($1,$2,'QUEUED')`, [
-			runId,
-			userId,
-		]);
+		await executeRaw(
+			`INSERT INTO "BankSyncRun" ("id","userId","status","full") VALUES ($1,$2,'QUEUED',true)`,
+			[runId, userId],
+		);
 		await handleBankSyncSync(
 			createEventEnvelope({
 				aggregateId: runId,
