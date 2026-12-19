@@ -344,6 +344,8 @@ state cannot be rolled back: copy it elsewhere periodically.
 1. **Prerequisites, by hand, once:**
     - A Cloudflare token able to edit R2 and create API tokens (`CLOUDFLARE_API_TOKEN`) and the account id.
     - A GitHub token that administers the repository (environments, variables, secrets) (`GITHUB_TOKEN`) and your numeric user id.
+      Both tokens go in `infra/cloud/bootstrap.enc.env` (`sops infra/cloud/bootstrap.enc.env`, dotenv format; recipients: your
+      personal age key only, see `.sops.yaml`). The state passphrase (`TF_ENCRYPTION`) is the only value kept outside SOPS.
     - AWS credentials able to create IAM roles and OIDC providers (`AdministratorAccess` or `IAMFullAccess`), as a CLI profile
       named `tofu`. Check with `aws sts get-caller-identity --profile tofu`: the `Account` must be the Zaimu account.
       The CLI assumes the role from `role_arn` plus `source_profile`, but the OpenTofu AWS provider (Go SDK) does not read
@@ -380,7 +382,6 @@ state cannot be rolled back: copy it elsewhere periodically.
    It has two modules: `account` (once per AWS and Cloudflare account, shared by every project) and `project` (once per repository).
 
     ```sh
-    export CLOUDFLARE_API_TOKEN=... GITHUB_TOKEN=...
     export TF_ENCRYPTION='key_provider "pbkdf2" "main" { passphrase = "<long random passphrase from your password manager>" }'
     unset AWS_PROFILE
     eval "$(aws configure export-credentials --profile tofu --format env)"   # asks for the MFA code; valid for about 1h

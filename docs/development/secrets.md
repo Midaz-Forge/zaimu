@@ -14,6 +14,8 @@ output, and agents cannot write `*.enc.*` or `*.dec.*` (`scripts/agent-hooks/blo
 | `infra/compose/production.enc.env`                  | `compose.production.yaml` (`.env`)            | `sops exec-env` on the host | personal, prod    |
 | `.github/secrets/beta.enc.yaml`                     | beta/CI workflows                             | `.github/actions/sops-env`  | personal, staging |
 | `.github/secrets/stable.enc.yaml`                   | stable workflows                              | `.github/actions/sops-env`  | personal, prod    |
+| `backend/dev.enc.env`, `frontend/dev.enc.env`       | local `dev` (replaces `.env`)                 | `scripts/with-secrets.ts`   | personal          |
+| `infra/cloud/bootstrap.enc.env`                     | OpenTofu bootstrap (`account`, `project`)     | `sops exec-env`             | personal          |
 
 `.sops.yaml` maps each path to its recipients. The private keys live **outside** the repository:
 `~/.config/sops/age/{personal,staging,prod}.txt` (back them up offline: losing a key means losing every file it
@@ -35,6 +37,27 @@ sops set .github/secrets/beta.enc.yaml '["GRAFANA_TOKEN"]' '"value"'
   goes in as base64, exactly like the old GitHub secrets.
 - Adding a recipient: edit `.sops.yaml`, then `sops updatekeys <file>` on every file of the rule. Rotating a value
   that a removed recipient could read means changing the value itself, not only the recipients.
+
+## Local development and bootstrap
+
+`bun run dev` in `backend` and `frontend` goes through `scripts/with-secrets.ts`, which runs the command under
+`sops exec-env dev.enc.env`: the variables exist only in that process, with no plaintext `.env` on disk. Without the file
+or without `sops` it runs the command as is, so Bun reads a local `.env` like before (contributors and CI without the key).
+
+Migrate an existing `.env` once (the output is ciphertext, so it may be written inside the repository), then delete it:
+
+```sh
+sops encrypt --filename-override backend/dev.enc.env --input-type dotenv --output-type dotenv backend/.env > backend/dev.enc.env
+sops encrypt --filename-override frontend/dev.enc.env --input-type dotenv --output-type dotenv frontend/.env > frontend/dev.enc.env
+shred -u backend/.env frontend/.env
+sops backend/dev.enc.env   # edit later; keep backend/.env.example in sync with the variable names
+```
+
+Other commands that need the variables (`test`, repair scripts) run the same way:
+`bun ../scripts/with-secrets.ts dev.enc.env -- bun run bank-sync:resync`.
+
+`infra/cloud/bootstrap.enc.env` holds `CLOUDFLARE_API_TOKEN` and `GITHUB_TOKEN`. Only the OpenTofu state passphrase stays
+out of SOPS (`TF_ENCRYPTION`, in your password manager), and the AWS credentials come from the CLI (see `cd.md`).
 
 ## Kubernetes (sops-secrets-operator)
 
