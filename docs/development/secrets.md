@@ -54,8 +54,9 @@ CI without the key keep working with their own environment or `.env`.
 
 The per-person variables (database, Redis and RabbitMQ URLs, ports, local flags) that used to live in `.env` can be encrypted too, in
 an untracked `local.enc.env` beside each `dev.enc.env` (`backend`, `frontend`, `packages/sql`; gitignored, same personal key), so no
-plaintext env file has to exist. The `dev` scripts pass it as a second file (`sops-run dev.enc.env local.enc.env -- ...`): later
-files win among SOPS files. The development stack (`bun run dev:up`, see [the dev stack guide](dev-stack.md)) reads the same two files
+plaintext env file has to exist. `sops-run` (1.1.0+) loads `local.enc.env` from the working directory automatically when present
+(silently skipped otherwise, like `.env`) and layers it over the explicit files, so it wins over `dev.enc.env`; the `dev` scripts
+only name `dev.enc.env` (`-l/--local <path>` adds other per-person files, `--no-local` disables it). The development stack (`bun run dev:up`, see [the dev stack guide](dev-stack.md)) reads the same two files
 on the host and gives every container only its own variables; a container never sees `sops`, the age key or a plaintext `.env`.
 
 Migrate an existing `.env` once, then delete it. Pipe it through `scripts/dotenv-unquote.ts`: Bun and Vite strip the quotes of
@@ -75,7 +76,7 @@ sops backend/local.enc.env   # edit later; keep each .env.example in sync with t
 Shared values (`dev.enc.env`) migrate the same way with `--filename-override <pkg>/dev.enc.env`.
 
 Other commands that need the variables (`test`, repair scripts) run the same way:
-`sops-run dev.enc.env local.enc.env -- bun run bank-sync:resync`. `sops-run` also takes several files (dotenv, yaml, json, ini) and a
+`sops-run dev.enc.env -- bun run bank-sync:resync`. `sops-run` also takes several files (dotenv, yaml, json, ini) and a
 custom `--order`.
 
 `infra/cloud/bootstrap.enc.env` holds `CLOUDFLARE_API_TOKEN` and `GITHUB_TOKEN`; the bootstrap `tofu apply` runs through the same

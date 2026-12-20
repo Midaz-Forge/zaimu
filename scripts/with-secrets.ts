@@ -18,7 +18,13 @@ try {
 	process.exit(2);
 }
 
-const env = resolveEnv({ dotenv: args.dotenv, files: args.files, format: args.format, order: args.order });
+const env = resolveEnv({
+	dotenv: args.dotenv,
+	files: args.files,
+	format: args.format,
+	local: args.local,
+	order: args.order,
+});
 
 const passphrase = env.TF_SECRET;
 if (passphrase && !env.TF_ENCRYPTION) {

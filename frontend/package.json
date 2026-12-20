@@ -4,7 +4,7 @@
 	"version": "1.0.0",
 	"type": "module",
 	"scripts": {
-		"dev": "sops-run dev.enc.env local.enc.env -- vite --host",
+		"dev": "sops-run dev.enc.env -- vite --host",
 		"build": "bun check -b && vite build",
 		"build:associated": "bun run links:generate --strict && bun run build",
 		"links:generate": "bun scripts/generate-app-links.ts",
