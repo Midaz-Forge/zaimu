@@ -379,45 +379,48 @@ state cannot be rolled back: copy it elsewhere periodically.
     - The GitHub secrets `SOPS_AGE_KEY_BETA` (contents of `~/.config/sops/age/staging.txt`) and `SOPS_AGE_KEY_STABLE` (`prod.txt`);
       `infra.yml` needs them to decrypt `.github/secrets/*.enc.yaml`.
 2. **Bootstrap** (a person, locally, local state, never from the workflow because it creates the role the workflow assumes).
-   It has two modules: `account` (once per AWS and Cloudflare account, shared by every project) and `project` (once per repository).
+   One module, `infra/cloud/bootstrap`, with one state.
 
     ```sh
-    export TF_SECRET='<long random passphrase from your password manager>'   # scripts/with-secrets.ts expands it into TF_ENCRYPTION
-    unset AWS_PROFILE
-    eval "$(aws configure export-credentials --profile tofu --format env)"   # asks for the MFA code; valid for about 1h
-    aws sts get-caller-identity   # Account must be the Zaimu account, Arn assumed-role/<role>
+    export TF_SECRET='<long random passphrase from your password manager>'   # state passphrase; scripts/with-secrets.ts expands it into TF_ENCRYPTION
+    export TF_VAR_cloudflare_account_id=<ACCOUNT_ID>
+    export TF_VAR_stable_reviewer_ids='[<your github user id>]'
+    # CLOUDFLARE_API_TOKEN and GITHUB_TOKEN: each one comes from infra/cloud/bootstrap.enc.env, else from your shell, else from a local .env
+    # (the TF_* values above may live in that SOPS file too). AWS credentials come from the `tofu` profile and ask for the MFA code.
 
-    # CLOUDFLARE_API_TOKEN and GITHUB_TOKEN: each one comes from the SOPS file, else from your shell environment, else from a local .env
-    W="$(git rev-parse --show-toplevel)/scripts/with-secrets.ts"
-    cd infra/cloud/account        # skip when another project already applied it in this account
-    bun $W ../bootstrap.enc.env -- tofu init
-    bun $W ../bootstrap.enc.env -- tofu apply -var cloudflare_account_id=<ACCOUNT_ID>
+    bun run infra:bootstrap init
 
-    cd ../project
-    bun $W ../bootstrap.enc.env -- tofu init
-    bun $W ../bootstrap.enc.env -- tofu apply -var cloudflare_account_id=<ACCOUNT_ID> \
-      -var 'stable_reviewer_ids=[<your github user id>]'
+    # First repository of the AWS and Cloudflare accounts: creates the OIDC provider and the R2 state bucket.
+    bun run infra:bootstrap apply
+
+    # Any other repository, or this one after losing its state: the two account-wide objects already exist, so import them.
+    bun run infra:bootstrap adopt
     ```
 
-    `account` creates the R2 bucket (`tofu` by default, `-var state_bucket=...` to change; every project keeps its own `key` inside
-    it) and the GitHub OIDC provider (AWS allows one per account). `project` creates a bucket-wide R2 API token (its S3 credentials
-    are written to the GitHub secrets `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`, and to the gitignored `tmp/r2-credentials.env`
-    so you can recover them), the `zaimu-infra` role (limited to `zaimu-*` SQS, Lambda, IAM, logs and alarms), the environments
-    `infra-plan`, `infra-beta`, `infra-stable` (reviewers on stable) and the variables `INFRA_ROLE_ARN`, `AWS_REGION`,
-    `R2_ENDPOINT`, `TOFU_STATE_BUCKET`. For another repository, copy `project` with its own `name_prefix` and `github_repository`.
+    `scripts/bootstrap.ts` runs `tofu` inside `infra/cloud/bootstrap` through `scripts/with-secrets.ts`; `plan`, `import`, `output`
+    and any other `tofu` subcommand pass through (`bun run infra:bootstrap plan`). Confirm the account with
+    `aws sts get-caller-identity` (the Zaimu account, `assumed-role/<role>`) before applying.
 
-    The bootstrap state is encrypted by OpenTofu itself (`encryption` block in both modules, AES-GCM with a key derived from the
-    passphrase in `TF_SECRET`, expanded into `TF_ENCRYPTION`; `enforced = true` rejects a plaintext state). Commit `infra/cloud/account/terraform.tfstate` and
-    `infra/cloud/project/terraform.tfstate` after each apply; backups (`*.backup`) stay ignored. The `project` state holds the R2
+    The module has two parts. The account-wide part is the R2 bucket (`tofu` by default, `-var state_bucket=...` to change; every
+    repository keeps its own `key` inside it) and the GitHub OIDC provider (AWS allows one per account): `adopt_account=false`
+    (default) creates them, `adopt_account=true` imports them through `import` blocks (rerunning with the flag after the import is a
+    no-op). Both have `prevent_destroy` and ignore attribute drift, since every repository's state points at them. The
+    per-repository part creates a bucket-wide R2 API token (its S3 credentials are written to the GitHub secrets `R2_ACCESS_KEY_ID`
+    and `R2_SECRET_ACCESS_KEY`, and to the gitignored `tmp/r2-credentials.env` so you can recover them), the `zaimu-infra` role
+    (limited to `zaimu-*` SQS, Lambda, IAM, logs and alarms), the environments `infra-plan`, `infra-beta`, `infra-stable` (reviewers
+    on stable) and the variables `INFRA_ROLE_ARN`, `AWS_REGION`, `R2_ENDPOINT`, `TOFU_STATE_BUCKET`. For another repository, copy
+    `bootstrap` with its own `name_prefix` and `github_repository`.
+
+    The bootstrap state is encrypted by OpenTofu itself (`encryption` block, AES-GCM with a key derived from the passphrase in
+    `TF_SECRET`, expanded into `TF_ENCRYPTION`; `enforced = true` rejects a plaintext state). Commit
+    `infra/cloud/bootstrap/terraform.tfstate` after each apply; backups (`*.backup`) stay ignored. The state holds the R2
     credentials, so the passphrase is the only thing protecting them: keep it in a password manager, never in the repository or
-    SOPS (the bootstrap needs it first), and use the same one on every run. Losing it loses the state (re-import the resources); a
-    wrong one makes `tofu` fail without touching the file. There is no lock and encrypted files cannot be merged: apply from one
-    machine at a time. Git history keeps every committed version, so rotate the R2 token if the passphrase ever leaks.
+    SOPS (the bootstrap needs it first), and use the same one on every run. Losing it loses the state (rerun with
+    `adopt_account=true`; the per-repository resources then fail on what already exists, so import those too); a wrong one makes
+    `tofu` fail without touching the file. There is no lock and encrypted files cannot be merged: apply from one machine at a time.
+    Git history keeps every committed version, so rotate the R2 token if the passphrase ever leaks.
 
-    Rerunning either module only syncs it with the code, **as long as its committed state is kept**. With the state lost, `account`
-    fails on what already exists: import it first
-    (`tofu import aws_iam_openid_connect_provider.github arn:aws:iam::<AWS_ACCOUNT_ID>:oidc-provider/token.actions.githubusercontent.com`
-    and `tofu import cloudflare_r2_bucket.state <ACCOUNT_ID>/<bucket>`), then apply.
+    Rerunning the module only syncs it with the code, **as long as its committed state is kept**.
 
 3. **Webhook secret:** set `POLP_WEBHOOK_SECRET` with `sops .github/secrets/beta.enc.yaml` (and `stable.enc.yaml`) and commit; the
    workflow reads it from there. It still lands in the OpenTofu state, so keep the R2 bucket private.

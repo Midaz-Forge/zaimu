@@ -18,6 +18,7 @@
 		"dev:frontend": "bun -F frontend tauri dev",
 		"dev:up": "bun scripts/dev-up.ts up",
 		"format": "bun fmt",
+		"infra:bootstrap": "bun scripts/bootstrap.ts",
 		"prepare": "bun run ./prepare.ts || true",
 		"start": "turbo start",
 		"test": "bun run test:runner && bun run scripts/test-runner.ts backend all && bun run scripts/test-runner.ts sql all",

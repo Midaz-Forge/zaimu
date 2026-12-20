@@ -1,5 +1,10 @@
-# Per-project part of the bootstrap (apply ../account first, once per AWS account). Applied by a person, from a laptop, with local state (see docs/development/cd.md). It creates what the
-# `infra.yml` workflow needs in order to run, so the workflow must never apply it.
+# One-time setup of the repository's infrastructure, applied by a person from a laptop with local state (see docs/development/cd.md).
+# It creates what the `infra.yml` workflow needs in order to run, so the workflow must never apply it.
+#
+# It also holds the two things shared by every repository of the AWS and Cloudflare accounts: the GitHub OIDC provider (AWS allows one
+# per account) and the R2 bucket of the OpenTofu state. The first repository creates them (`tofu apply`); every later one, or this
+# one after losing its state, adopts what exists (`tofu apply -var adopt_account=true`). They are protected from destroy and from
+# attribute drift, because a second repository's state also points at them.
 terraform {
   required_version = ">= 1.8"
 
@@ -39,7 +44,7 @@ variable "github_repository" {
 
 variable "state_bucket" {
   type        = string
-  description = "Name of the R2 bucket that holds the OpenTofu state (created by ../account)."
+  description = "Name of the R2 bucket that holds the OpenTofu state of every repository."
   default     = "tofu"
 }
 
@@ -52,6 +57,12 @@ variable "r2_permission_group_ids" {
   type        = list(string)
   description = "Cloudflare permission groups for the state token (default: Workers R2 Storage Write and Read)."
   default     = ["bf7481a1826f439697cb59a20b22293e", "b4992e1108244f5d8bfbd5744320c2e1"]
+}
+
+variable "adopt_account" {
+  type        = bool
+  description = "Import the account-wide OIDC provider and state bucket instead of creating them. Use it when they already exist (another repository created them, or this state was lost). The default creates them."
+  default     = false
 }
 
 variable "credentials_file" {
@@ -73,7 +84,7 @@ variable "name_prefix" {
 provider "aws" {
   region = var.region
   default_tags {
-    tags = { project = "zaimu", managed-by = "opentofu-project" }
+    tags = { project = "zaimu", managed-by = "opentofu-bootstrap" }
   }
 }
 
@@ -128,9 +139,39 @@ resource "local_sensitive_file" "r2_credentials" {
   content         = "R2_ACCESS_KEY_ID=${local.r2_access_key_id}\nR2_SECRET_ACCESS_KEY=${local.r2_secret_access_key}\n"
 }
 
-# Created once per AWS account by ../account; apply that module first.
-data "aws_iam_openid_connect_provider" "github" {
-  url = "https://token.actions.githubusercontent.com"
+# Account-wide: one OIDC provider per AWS account and one state bucket per Cloudflare account, shared by every repository.
+import {
+  for_each = var.adopt_account ? toset(["github"]) : toset([])
+  to       = aws_iam_openid_connect_provider.github
+  id       = "arn:aws:iam::${local.account_id}:oidc-provider/token.actions.githubusercontent.com"
+}
+
+resource "aws_iam_openid_connect_provider" "github" {
+  url            = "https://token.actions.githubusercontent.com"
+  client_id_list = ["sts.amazonaws.com"]
+
+  lifecycle {
+    prevent_destroy = true
+    # Tags belong to whichever repository created it, and the default tags above must not rewrite a shared object.
+    ignore_changes = [tags, tags_all]
+  }
+}
+
+import {
+  for_each = var.adopt_account ? toset(["state"]) : toset([])
+  to       = cloudflare_r2_bucket.state
+  id       = "${var.cloudflare_account_id}/${var.state_bucket}/default"
+}
+
+resource "cloudflare_r2_bucket" "state" {
+  account_id = var.cloudflare_account_id
+  name       = var.state_bucket
+
+  lifecycle {
+    prevent_destroy = true
+    # Changing any of these replaces the bucket, which would drop every repository's state.
+    ignore_changes = [jurisdiction, location, storage_class]
+  }
 }
 
 data "aws_iam_policy_document" "trust" {
@@ -138,7 +179,7 @@ data "aws_iam_policy_document" "trust" {
     actions = ["sts:AssumeRoleWithWebIdentity"]
     principals {
       type        = "Federated"
-      identifiers = [data.aws_iam_openid_connect_provider.github.arn]
+      identifiers = [aws_iam_openid_connect_provider.github.arn]
     }
     condition {
       test     = "StringEquals"
