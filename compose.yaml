@@ -36,20 +36,98 @@ x-mounts:
   frontend: &frontend ./frontend:/app/frontend:ro
   healthcheck: &healthcheck ./scripts/dev-healthcheck.sh:/app/scripts/dev-healthcheck.sh:ro
   # `bun install` writes node_modules, so the services mount the installed trees read-only.
-  nm-root: &nm-root nm-root:/app/node_modules:ro
-  nm-backend: &nm-backend nm-backend:/app/backend/node_modules:ro
-  nm-frontend: &nm-frontend nm-frontend:/app/frontend/node_modules:ro
-  nm-finance: &nm-finance nm-finance:/app/packages/finance/node_modules:ro
-  nm-observability: &nm-observability nm-observability:/app/packages/observability/node_modules:ro
-  nm-polp-api: &nm-polp-api nm-polp-api:/app/packages/polp-api/node_modules:ro
-  nm-sql: &nm-sql nm-sql:/app/packages/sql/node_modules:ro
-  sql-out: &sql-out sql-out:/app/packages/sql/out:ro
+  nm-root:
+    &nm-root {
+      type: volume,
+      source: state,
+      target: /app/node_modules,
+      read_only: true,
+      volume: { subpath: nm/root },
+    }
+  nm-backend:
+    &nm-backend {
+      type: volume,
+      source: state,
+      target: /app/backend/node_modules,
+      read_only: true,
+      volume: { subpath: nm/backend },
+    }
+  nm-frontend:
+    &nm-frontend {
+      type: volume,
+      source: state,
+      target: /app/frontend/node_modules,
+      read_only: true,
+      volume: { subpath: nm/frontend },
+    }
+  nm-finance:
+    &nm-finance {
+      type: volume,
+      source: state,
+      target: /app/packages/finance/node_modules,
+      read_only: true,
+      volume: { subpath: nm/finance },
+    }
+  nm-observability:
+    &nm-observability {
+      type: volume,
+      source: state,
+      target: /app/packages/observability/node_modules,
+      read_only: true,
+      volume: { subpath: nm/observability },
+    }
+  nm-polp-api:
+    &nm-polp-api {
+      type: volume,
+      source: state,
+      target: /app/packages/polp-api/node_modules,
+      read_only: true,
+      volume: { subpath: nm/polp-api },
+    }
+  nm-sql:
+    &nm-sql {
+      type: volume,
+      source: state,
+      target: /app/packages/sql/node_modules,
+      read_only: true,
+      volume: { subpath: nm/sql },
+    }
+  sql-out:
+    &sql-out {
+      type: volume,
+      source: state,
+      target: /app/packages/sql/out,
+      read_only: true,
+      volume: { subpath: gen/sql-out },
+    }
 
 services:
+  # A new volume is root-owned and a subpath must exist before it is mounted: create them once, owned by the service user.
+  volumes-init:
+    image: oven/bun:latest
+    user: "0:0"
+    userns_mode: keep-id
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [CHOWN]
+    security_opt: ["no-new-privileges:true"]
+    entrypoint: ["sh", "-ec"]
+    command:
+      - |
+        cd /state
+        mkdir -p bun-cache gen/backend-out gen/frontend-cache gen/sdk gen/sql-out nm/backend nm/finance nm/frontend nm/observability nm/polp-api nm/root nm/sql
+        chown 1000:1000 . bun-cache gen gen/* nm nm/*
+    volumes:
+      - state:/state
+    restart: "no"
+
   # Installs dependencies, emits the contracts, generates the SDK and applies migrations, then stays up to watch the
   # migrations: a change restarts this service only (scripts/dev-migration-watch.sh), which repeats the steps below.
   prepare:
     <<: *service
+    depends_on:
+      volumes-init:
+        condition: service_completed_successfully
     environment:
       <<: *env
       BUN_INSTALL_CACHE_DIR: /bun-cache
@@ -66,18 +144,38 @@ services:
       - *frontend
       - ./scripts/dev-migration-watch.sh:/app/scripts/dev-migration-watch.sh:ro
       # A dedicated cache: the host's bun cache is never writable from a container.
-      - bun-cache:/bun-cache
-      - nm-root:/app/node_modules
-      - nm-backend:/app/backend/node_modules
-      - nm-frontend:/app/frontend/node_modules
-      - nm-finance:/app/packages/finance/node_modules
-      - nm-observability:/app/packages/observability/node_modules
-      - nm-polp-api:/app/packages/polp-api/node_modules
-      - nm-sql:/app/packages/sql/node_modules
-      - sql-out:/app/packages/sql/out
-      - backend-out:/app/backend/out
-      - frontend-cache:/app/frontend/.cache
-      - sdk:/app/frontend/src/lib/api/generated
+      - { type: volume, source: state, target: /bun-cache, volume: { subpath: bun-cache } }
+      - { type: volume, source: state, target: /app/node_modules, volume: { subpath: nm/root } }
+      - { type: volume, source: state, target: /app/backend/node_modules, volume: { subpath: nm/backend } }
+      - { type: volume, source: state, target: /app/frontend/node_modules, volume: { subpath: nm/frontend } }
+      - {
+          type: volume,
+          source: state,
+          target: /app/packages/finance/node_modules,
+          volume: { subpath: nm/finance },
+        }
+      - {
+          type: volume,
+          source: state,
+          target: /app/packages/observability/node_modules,
+          volume: { subpath: nm/observability },
+        }
+      - {
+          type: volume,
+          source: state,
+          target: /app/packages/polp-api/node_modules,
+          volume: { subpath: nm/polp-api },
+        }
+      - { type: volume, source: state, target: /app/packages/sql/node_modules, volume: { subpath: nm/sql } }
+      - { type: volume, source: state, target: /app/packages/sql/out, volume: { subpath: gen/sql-out } }
+      - { type: volume, source: state, target: /app/backend/out, volume: { subpath: gen/backend-out } }
+      - { type: volume, source: state, target: /app/frontend/.cache, volume: { subpath: gen/frontend-cache } }
+      - {
+          type: volume,
+          source: state,
+          target: /app/frontend/src/lib/api/generated,
+          volume: { subpath: gen/sdk },
+        }
     command:
       - |
         date +%s > /tmp/zaimu-dev-started-at
@@ -192,7 +290,13 @@ services:
       - *frontend
       - *healthcheck
       - ./frontend/src/routeTree.gen.ts:/app/frontend/src/routeTree.gen.ts
-      - sdk:/app/frontend/src/lib/api/generated:ro
+      - {
+          type: volume,
+          source: state,
+          target: /app/frontend/src/lib/api/generated,
+          read_only: true,
+          volume: { subpath: gen/sdk },
+        }
       - *nm-root
       - *nm-frontend
       - *nm-finance
@@ -222,15 +326,6 @@ networks:
     external: true
 
 volumes:
-  backend-out:
-  bun-cache:
-  frontend-cache:
-  nm-backend:
-  nm-finance:
-  nm-frontend:
-  nm-observability:
-  nm-polp-api:
-  nm-root:
-  nm-sql:
-  sdk:
-  sql-out:
+  # One volume, one subpath per mount point (created by `volumes-init`): installed dependencies (nm/), generated output
+  # (gen/) and the bun cache.
+  state:

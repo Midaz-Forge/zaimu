@@ -37,10 +37,11 @@ code-execution bug in it (the `__vite-browser-external` + `import.meta.glob` RCE
 - The repository is mounted **read-only and only the directories the service reads**. `.git`, `.github`, `docs`, `infra`,
   `plans` and `.claude` are never mounted, so a container cannot plant a git hook, a `package.json` script or a file the host later runs.
   The frontend gets no backend source.
-- Everything a service must write is a named volume or a tmpfs: `node_modules` (one volume per workspace, read-only for the
-  services), `packages/sql/out`, `backend/out`, the generated SDK, Vite's cache and temp directories. The only writable host file is
+- Everything a service must write is the single `state` volume (one subpath per mount point, created by `volumes-init`) or a tmpfs:
+  `node_modules` of every workspace (read-only for the services), `packages/sql/out`, `backend/out`, the generated SDK, the bun
+  cache; Vite's cache and temp directories are tmpfs. The only writable host file is
   `frontend/src/routeTree.gen.ts`, which the TanStack Router plugin regenerates.
-- `bun install` uses its own cache volume: the host's bun cache is never writable from a container.
+- `bun install` uses its own cache (`state` volume): the host's bun cache is never writable from a container.
 - `frontend` holds no secret of the backend. Without `sops` or the age key in any container, the encrypted `*.enc.env` files that
   are mounted with the source are inert.
 
