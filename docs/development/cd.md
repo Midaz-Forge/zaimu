@@ -387,15 +387,16 @@ state cannot be rolled back: copy it elsewhere periodically.
     eval "$(aws configure export-credentials --profile tofu --format env)"   # asks for the MFA code; valid for about 1h
     aws sts get-caller-identity   # Account must be the Zaimu account, Arn assumed-role/<role>
 
-    # CLOUDFLARE_API_TOKEN and GITHUB_TOKEN come from the SOPS file, only for the command it wraps
+    # CLOUDFLARE_API_TOKEN and GITHUB_TOKEN: each one comes from the SOPS file, else from your shell environment, else from a local .env
+    W="$(git rev-parse --show-toplevel)/scripts/with-secrets.ts"
     cd infra/cloud/account        # skip when another project already applied it in this account
     tofu init
-    sops exec-env ../bootstrap.enc.env 'tofu apply -var cloudflare_account_id=<ACCOUNT_ID>'
+    bun $W ../bootstrap.enc.env -- tofu apply -var cloudflare_account_id=<ACCOUNT_ID>
 
     cd ../project
     tofu init
-    sops exec-env ../bootstrap.enc.env \
-      "tofu apply -var cloudflare_account_id=<ACCOUNT_ID> -var 'stable_reviewer_ids=[<your github user id>]'"
+    bun $W ../bootstrap.enc.env -- tofu apply -var cloudflare_account_id=<ACCOUNT_ID> \
+      -var 'stable_reviewer_ids=[<your github user id>]'
     ```
 
     `account` creates the R2 bucket (`tofu` by default, `-var state_bucket=...` to change; every project keeps its own `key` inside

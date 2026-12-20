@@ -40,9 +40,15 @@ sops set .github/secrets/beta.enc.yaml '["GRAFANA_TOKEN"]' '"value"'
 
 ## Local development and bootstrap
 
-`bun run dev` in `backend` and `frontend` goes through `scripts/with-secrets.ts`, which runs the command under
-`sops exec-env dev.enc.env`: the variables exist only in that process, with no plaintext `.env` on disk. Without the file
-or without `sops` it runs the command as is, so Bun reads a local `.env` like before (contributors and CI without the key).
+`bun run dev` in `backend` and `frontend` goes through `scripts/with-secrets.ts`, which decrypts `dev.enc.env` in memory and
+starts the command with those variables: no plaintext `.env` on disk. Each variable resolves on its own, first match wins:
+
+1. `dev.enc.env` (empty values are ignored);
+2. the machine environment;
+3. the local `.env`, which Bun and Vite load themselves for variables the process does not define.
+
+A missing file, a missing `sops` or a failed decryption (no key) only skips step 1, with a one-line warning, so contributors and
+CI without the key keep working with their own environment or `.env`.
 
 Migrate an existing `.env` once (the output is ciphertext, so it may be written inside the repository), then delete it:
 
@@ -56,7 +62,8 @@ sops backend/dev.enc.env   # edit later; keep backend/.env.example in sync with 
 Other commands that need the variables (`test`, repair scripts) run the same way:
 `bun ../scripts/with-secrets.ts dev.enc.env -- bun run bank-sync:resync`.
 
-`infra/cloud/bootstrap.enc.env` holds `CLOUDFLARE_API_TOKEN` and `GITHUB_TOKEN`. Only the OpenTofu state passphrase stays
+`infra/cloud/bootstrap.enc.env` holds `CLOUDFLARE_API_TOKEN` and `GITHUB_TOKEN`; the bootstrap `tofu apply` runs through the same
+`scripts/with-secrets.ts`, so each variable also falls back to the machine environment and a local `.env`. Only the OpenTofu state passphrase stays
 out of SOPS (`TF_ENCRYPTION`, in your password manager), and the AWS credentials come from the CLI (see `cd.md`).
 
 ## Kubernetes (sops-secrets-operator)
