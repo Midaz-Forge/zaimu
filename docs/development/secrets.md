@@ -7,15 +7,16 @@ output, and agents cannot write `*.enc.*` or `*.dec.*` (`scripts/agent-hooks/blo
 
 ## Files
 
-| File                                                | Consumer                                      | Decrypted by                | age recipients    |
-| --------------------------------------------------- | --------------------------------------------- | --------------------------- | ----------------- |
-| `infra/kubernetes/overlays/staging/secret.enc.yaml` | Secret `zaimu-env`, namespace `zaimu-staging` | sops-secrets-operator       | personal, staging |
-| `infra/kubernetes/overlays/prod/secret.enc.yaml`    | Secret `zaimu-env`, namespace `zaimu-prod`    | sops-secrets-operator       | personal, prod    |
-| `infra/compose/production.enc.env`                  | `compose.production.yaml` (`.env`)            | `sops exec-env` on the host | personal, prod    |
-| `.github/secrets/beta.enc.yaml`                     | beta/CI workflows                             | `.github/actions/sops-env`  | personal, staging |
-| `.github/secrets/stable.enc.yaml`                   | stable workflows                              | `.github/actions/sops-env`  | personal, prod    |
-| `backend/dev.enc.env`, `frontend/dev.enc.env`       | local `dev` (replaces `.env`)                 | `sops-run`                  | personal          |
-| `infra/cloud/bootstrap.enc.env`                     | OpenTofu bootstrap (`account`, `project`)     | `sops exec-env`             | personal          |
+| File                                                | Consumer                                             | Decrypted by                    | age recipients    |
+| --------------------------------------------------- | ---------------------------------------------------- | ------------------------------- | ----------------- |
+| `infra/kubernetes/overlays/staging/secret.enc.yaml` | Secret `zaimu-env`, namespace `zaimu-staging`        | sops-secrets-operator           | personal, staging |
+| `infra/kubernetes/overlays/prod/secret.enc.yaml`    | Secret `zaimu-env`, namespace `zaimu-prod`           | sops-secrets-operator           | personal, prod    |
+| `infra/compose/production.enc.env`                  | `compose.production.yaml` (`.env`)                   | `sops exec-env` on the host     | personal, prod    |
+| `.github/secrets/beta.enc.yaml`                     | beta/CI workflows                                    | `.github/actions/sops-env`      | personal, staging |
+| `.github/secrets/stable.enc.yaml`                   | stable workflows                                     | `.github/actions/sops-env`      | personal, prod    |
+| `backend/dev.enc.env`, `frontend/dev.enc.env`       | local `dev` (replaces `.env`)                        | `sops-run`, `scripts/dev-up.ts` | personal          |
+| `{backend,frontend,packages/sql}/local.enc.env`     | per-person variables (replace `.env`); **untracked** | same                            | personal          |
+| `infra/cloud/bootstrap.enc.env`                     | OpenTofu bootstrap (`account`, `project`)            | `sops exec-env`                 | personal          |
 
 `.sops.yaml` maps each path to its recipients. The private keys live **outside** the repository:
 `~/.config/sops/age/{personal,staging,prod}.txt` (back them up offline: losing a key means losing every file it
@@ -51,17 +52,30 @@ resolves on its own, first match wins (change it with `--order`, see `sops-run -
 A missing file, a missing `sops` or a failed decryption (no key) only skips step 1, with a one-line warning, so contributors and
 CI without the key keep working with their own environment or `.env`.
 
-Migrate an existing `.env` once (the output is ciphertext, so it may be written inside the repository), then delete it:
+The per-person variables (database, Redis and RabbitMQ URLs, ports, local flags) that used to live in `.env` can be encrypted too, in
+an untracked `local.enc.env` beside each `dev.enc.env` (`backend`, `frontend`, `packages/sql`; gitignored, same personal key), so no
+plaintext env file has to exist. The `dev` scripts pass it as a second file (`sops-run dev.enc.env local.enc.env -- ...`): later
+files win among SOPS files. The development stack (`bun run dev:up`, see [the dev stack guide](dev-stack.md)) reads the same two files
+on the host and gives every container only its own variables; a container never sees `sops`, the age key or a plaintext `.env`.
+
+Migrate an existing `.env` once, then delete it. Pipe it through `scripts/dotenv-unquote.ts`: Bun and Vite strip the quotes of
+`KEY="value"` when they load a `.env`, but SOPS keeps a dotenv value verbatim, so encrypting the file as is would hand the
+application `"value"` with the quotes included (a quoted `DATABASE_URL` then fails with `getaddrinfo ENOTFOUND`). The output is
+ciphertext, so it may be written inside the repository:
 
 ```sh
-sops encrypt --filename-override backend/dev.enc.env --input-type dotenv --output-type dotenv backend/.env > backend/dev.enc.env
-sops encrypt --filename-override frontend/dev.enc.env --input-type dotenv --output-type dotenv frontend/.env > frontend/dev.enc.env
-shred -u backend/.env frontend/.env
-sops backend/dev.enc.env   # edit later; keep backend/.env.example in sync with the variable names
+for pkg in backend frontend packages/sql; do
+  bun scripts/dotenv-unquote.ts "$pkg/.env" |
+    sops encrypt --filename-override "$pkg/local.enc.env" --input-type dotenv --output-type dotenv /dev/stdin > "$pkg/local.enc.env"
+done
+shred -u backend/.env frontend/.env packages/sql/.env
+sops backend/local.enc.env   # edit later; keep each .env.example in sync with the variable names
 ```
 
+Shared values (`dev.enc.env`) migrate the same way with `--filename-override <pkg>/dev.enc.env`.
+
 Other commands that need the variables (`test`, repair scripts) run the same way:
-`sops-run dev.enc.env -- bun run bank-sync:resync`. `sops-run` also takes several files (dotenv, yaml, json, ini) and a
+`sops-run dev.enc.env local.enc.env -- bun run bank-sync:resync`. `sops-run` also takes several files (dotenv, yaml, json, ini) and a
 custom `--order`.
 
 `infra/cloud/bootstrap.enc.env` holds `CLOUDFLARE_API_TOKEN` and `GITHUB_TOKEN`; the bootstrap `tofu apply` runs through the same

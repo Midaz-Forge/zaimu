@@ -22,6 +22,8 @@ node_modules/
 # Env files
 .env
 .env*.local
+# Per-person encrypted variables (replace `.env`); never committed, see docs/development/secrets.md
+local.enc.env
 
 # Expo
 .expo

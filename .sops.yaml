@@ -7,6 +7,9 @@ creation_rules:
   # Local development and the bootstrap run on the maintainer's machine only: no cluster or workflow reads them.
   - path_regex: ^(backend|frontend)/dev\.enc\.env$
     age: age1q33cpf8wj8l5guc76qwagpn7r828w5nd27hmw9s2t9ehzg2kzdkqxuvlvk
+  # Untracked per-person variables (they replace `.env`), encrypted with the same personal key.
+  - path_regex: ^(backend|frontend|packages/sql)/local\.enc\.env$
+    age: age1q33cpf8wj8l5guc76qwagpn7r828w5nd27hmw9s2t9ehzg2kzdkqxuvlvk
   - path_regex: ^infra/cloud/bootstrap\.enc\.env$
     age: age1q33cpf8wj8l5guc76qwagpn7r828w5nd27hmw9s2t9ehzg2kzdkqxuvlvk
   - path_regex: ^infra/kubernetes/overlays/staging/secret\.enc\.yaml$
