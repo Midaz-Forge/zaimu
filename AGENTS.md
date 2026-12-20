@@ -42,6 +42,14 @@ Delegate unrelated tasks to subagents: when a request contains tasks with no dep
 
 When a clearly more optimized way to do something exists, do it, whether or not the cost it removes is the measured bottleneck. Do not skip a better algorithm, batching, fewer round trips or less repeated work because the time is spent elsewhere or because the current version is "fast enough". Preserve behavior exactly, cover the equivalence with tests where the project has them, and say in the final report what was optimized.
 
+## Helper scripts and CLIs
+
+When a task needs a fixed sequence of commands, environment preparation (credentials, secrets, passphrases, directory changes, flags) or is something you or the user will run again, build a small script or CLI for it instead of documenting a multi-step shell recipe or asking the user to retype commands. This is not limited to infrastructure: any repeated or error-prone procedure qualifies (bootstrap, releases, data fixes, local setup, diagnostics).
+
+- Put it in `scripts/` (kebab-case, Bun/TypeScript), expose it as a root `package.json` script, and keep it thin: reuse existing wrappers (for example `scripts/with-secrets.ts`) and pass unknown arguments through to the underlying tool.
+- Give it a usage header and one command per intent (`init`, `plan`, `apply`, ...); document that one command in the relevant guide under `docs/development/` instead of the expanded recipe.
+- It never widens permissions: secrets still come from SOPS or the machine environment and are never printed, and it does not cross the Local boundary by itself (the user still runs the command that pushes, deploys or touches remote state).
+
 ## Commits
 
 After every completed task, commit with the local Git user as author and committer and a `Co-authored-by:` trailer for the agent:
