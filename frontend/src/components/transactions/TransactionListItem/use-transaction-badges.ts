@@ -20,29 +20,18 @@ export function useTransactionBadges(transaction: Transaction) {
 			: undefined) ||
 		transaction.destinationName ||
 		(transaction.type === "INCOME" ? transaction.sourceName : undefined);
-	// The other side of a transfer that crossed to another person is an ordinary account badge while the viewer
-	// can still see that account (the viewer's own nickname wins); once access ends only the person remains.
+	// The other side of a transfer that crossed to another person is shown as that person (name and photo),
+	// never as one of their accounts.
 	const counterpartPersonName = transaction.counterpartOwnerName || sharedOwnerName;
-	const counterpartAccountLabel =
-		(transaction.counterpartFinancialAccountId
-			? nicknames.get(transaction.counterpartFinancialAccountId)
-			: undefined) || transaction.counterpartAccountName;
 	const counterpart: TransactionBadgeAccount | undefined = transaction.counterpartFinancialAccountId
-		? counterpartAccountLabel
-			? {
-					id: transaction.counterpartFinancialAccountId,
-					name: counterpartAccountLabel,
-					type: (transaction.counterpartAccountType ?? undefined) as
-						TransactionBadgeAccount["type"] | undefined,
-				}
-			: {
-					id: transaction.counterpartFinancialAccountId,
+		? {
+				id: transaction.counterpartFinancialAccountId,
+				name: counterpartPersonName,
+				person: {
+					image: transaction.counterpartOwnerImage ?? undefined,
 					name: counterpartPersonName,
-					person: {
-						image: transaction.counterpartOwnerImage ?? undefined,
-						name: counterpartPersonName,
-					},
-				}
+				},
+			}
 		: undefined;
 	const otherPerson = (id: string): TransactionBadgeAccount => ({
 		id,

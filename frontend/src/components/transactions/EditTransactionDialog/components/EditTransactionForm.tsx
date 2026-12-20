@@ -275,11 +275,9 @@ export function EditTransactionForm({
 				sideOwner(draft.originFinancialAccountId, originAccount) !==
 					sideOwner(draft.destinationFinancialAccountId, destinationAccount)));
 	const debtApplies = draft.type !== "TRANSFER" || sentToAnotherPerson;
-	const partnerAccount = accountsQuery.data?.find(item => item.id === partnerId);
+	// The linked side is always presented as the person, not as one of their accounts.
 	const partnerOption = {
-		label: partnerAccount
-			? ownerLabel(getFinancialAccountOptionLabel(partnerAccount), partnerAccount)
-			: transaction.counterpartOwnerName || sharedOwnerName,
+		label: transaction.counterpartOwnerName || sharedOwnerName,
 		value: partnerId,
 	};
 	const withPartnerIfLinked = <T extends { value: string }>(options: T[]) =>
