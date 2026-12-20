@@ -10,6 +10,7 @@
  *    their variables.
  */
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { patchUpdate } from "./dev-patch-update";
 import { composeOverride, serviceEnv } from "./secrets-env";
@@ -38,6 +39,10 @@ if (command !== "up") {
 }
 
 if (!flags.includes("--no-update")) await patchUpdate(root);
+
+// The host's bun cache, mounted into `prepare` only (compose.yaml).
+process.env.BUN_INSTALL_CACHE_DIR ??= join(homedir(), ".bun/install/cache");
+mkdirSync(process.env.BUN_INSTALL_CACHE_DIR, { recursive: true });
 
 const runtime = process.env.XDG_RUNTIME_DIR;
 if (!runtime) {

@@ -115,8 +115,8 @@ services:
     command:
       - |
         cd /state
-        mkdir -p bun-cache gen/backend-out gen/frontend-cache gen/sdk gen/sql-out nm/backend nm/finance nm/frontend nm/observability nm/polp-api nm/root nm/sql
-        chown 1000:1000 . bun-cache gen gen/* nm nm/*
+        mkdir -p gen/backend-out gen/frontend-cache gen/sdk gen/sql-out nm/backend nm/finance nm/frontend nm/observability nm/polp-api nm/root nm/sql
+        chown 1000:1000 . gen gen/* nm nm/*
     volumes:
       - state:/state
     restart: "no"
@@ -143,8 +143,9 @@ services:
       - *backend
       - *frontend
       - ./scripts/dev-migration-watch.sh:/app/scripts/dev-migration-watch.sh:ro
-      # A dedicated cache: the host's bun cache is never writable from a container.
-      - { type: volume, source: state, target: /bun-cache, volume: { subpath: bun-cache } }
+      # The host's bun cache, shared with the host's own installs. Only this service mounts it (never the internet-facing
+      # frontend), and `dev-up.ts` defaults the variable to ~/.bun/install/cache.
+      - ${BUN_INSTALL_CACHE_DIR:?set BUN_INSTALL_CACHE_DIR}:/bun-cache
       - { type: volume, source: state, target: /app/node_modules, volume: { subpath: nm/root } }
       - { type: volume, source: state, target: /app/backend/node_modules, volume: { subpath: nm/backend } }
       - { type: volume, source: state, target: /app/frontend/node_modules, volume: { subpath: nm/frontend } }
@@ -326,6 +327,5 @@ networks:
     external: true
 
 volumes:
-  # One volume, one subpath per mount point (created by `volumes-init`): installed dependencies (nm/), generated output
-  # (gen/) and the bun cache.
+  # One volume, one subpath per mount point (created by `volumes-init`): installed dependencies (nm/) and generated output (gen/).
   state:

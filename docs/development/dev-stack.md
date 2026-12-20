@@ -38,10 +38,12 @@ code-execution bug in it (the `__vite-browser-external` + `import.meta.glob` RCE
   `plans` and `.claude` are never mounted, so a container cannot plant a git hook, a `package.json` script or a file the host later runs.
   The frontend gets no backend source.
 - Everything a service must write is the single `state` volume (one subpath per mount point, created by `volumes-init`) or a tmpfs:
-  `node_modules` of every workspace (read-only for the services), `packages/sql/out`, `backend/out`, the generated SDK, the bun
-  cache; Vite's cache and temp directories are tmpfs. The only writable host file is
+  `node_modules` of every workspace (read-only for the services), `packages/sql/out`, `backend/out`, the generated SDK;
+  Vite's cache and temp directories are tmpfs. The only writable host file is
   `frontend/src/routeTree.gen.ts`, which the TanStack Router plugin regenerates.
-- `bun install` uses its own cache (`state` volume): the host's bun cache is never writable from a container.
+- `bun install` uses the host's bun cache (`BUN_INSTALL_CACHE_DIR`, default `~/.bun/install/cache`), mounted read-write into `prepare`
+  only: the internet-facing `frontend` never sees it. A dependency install script running in `prepare` could therefore plant files in
+  the cache that the host's own installs reuse; the 7-day cooldown of the patch update and the frozen lockfile limit that risk.
 - `frontend` holds no secret of the backend. Without `sops` or the age key in any container, the encrypted `*.enc.env` files that
   are mounted with the source are inert.
 
