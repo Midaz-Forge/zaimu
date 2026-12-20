@@ -382,7 +382,7 @@ state cannot be rolled back: copy it elsewhere periodically.
    It has two modules: `account` (once per AWS and Cloudflare account, shared by every project) and `project` (once per repository).
 
     ```sh
-    export TF_ENCRYPTION='key_provider "pbkdf2" "main" { passphrase = "<long random passphrase from your password manager>" }'
+    export TF_SECRET='<long random passphrase from your password manager>'   # scripts/with-secrets.ts expands it into TF_ENCRYPTION
     unset AWS_PROFILE
     eval "$(aws configure export-credentials --profile tofu --format env)"   # asks for the MFA code; valid for about 1h
     aws sts get-caller-identity   # Account must be the Zaimu account, Arn assumed-role/<role>
@@ -390,11 +390,11 @@ state cannot be rolled back: copy it elsewhere periodically.
     # CLOUDFLARE_API_TOKEN and GITHUB_TOKEN: each one comes from the SOPS file, else from your shell environment, else from a local .env
     W="$(git rev-parse --show-toplevel)/scripts/with-secrets.ts"
     cd infra/cloud/account        # skip when another project already applied it in this account
-    tofu init
+    bun $W ../bootstrap.enc.env -- tofu init
     bun $W ../bootstrap.enc.env -- tofu apply -var cloudflare_account_id=<ACCOUNT_ID>
 
     cd ../project
-    tofu init
+    bun $W ../bootstrap.enc.env -- tofu init
     bun $W ../bootstrap.enc.env -- tofu apply -var cloudflare_account_id=<ACCOUNT_ID> \
       -var 'stable_reviewer_ids=[<your github user id>]'
     ```
@@ -407,7 +407,7 @@ state cannot be rolled back: copy it elsewhere periodically.
     `R2_ENDPOINT`, `TOFU_STATE_BUCKET`. For another repository, copy `project` with its own `name_prefix` and `github_repository`.
 
     The bootstrap state is encrypted by OpenTofu itself (`encryption` block in both modules, AES-GCM with a key derived from the
-    passphrase in `TF_ENCRYPTION`; `enforced = true` rejects a plaintext state). Commit `infra/cloud/account/terraform.tfstate` and
+    passphrase in `TF_SECRET`, expanded into `TF_ENCRYPTION`; `enforced = true` rejects a plaintext state). Commit `infra/cloud/account/terraform.tfstate` and
     `infra/cloud/project/terraform.tfstate` after each apply; backups (`*.backup`) stay ignored. The `project` state holds the R2
     credentials, so the passphrase is the only thing protecting them: keep it in a password manager, never in the repository or
     SOPS (the bootstrap needs it first), and use the same one on every run. Losing it loses the state (re-import the resources); a

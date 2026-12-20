@@ -43,6 +43,7 @@
 		"eslint": "^10.9.1",
 		"eslint-config-biome": "^2.1.3",
 		"lint-staged": "^16.4.0",
+		"sops-run": "^1.0.0",
 		"turbo": "^2.10.12",
 		"typescript": "^6.0.3",
 		"typescript-eslint": "^8.68.0"

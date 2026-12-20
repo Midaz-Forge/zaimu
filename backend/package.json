@@ -5,7 +5,7 @@
 	"scripts": {
 		"build": "bun scripts/build.ts",
 		"check-types": "bun check",
-		"dev": "bun ../scripts/with-secrets.ts dev.enc.env -- bun run --parallel dev:api dev:worker",
+		"dev": "sops-run dev.enc.env -- bun run --parallel dev:api dev:worker",
 		"dev:api": "bun --preload ./scripts/otel-preload.ts --watch src/main.ts",
 		"dev:worker": "bun --preload ./scripts/otel-preload.ts --watch src/worker.ts",
 		"performance:benchmark": "bun run performance/benchmark.ts",

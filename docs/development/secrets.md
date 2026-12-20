@@ -14,7 +14,7 @@ output, and agents cannot write `*.enc.*` or `*.dec.*` (`scripts/agent-hooks/blo
 | `infra/compose/production.enc.env`                  | `compose.production.yaml` (`.env`)            | `sops exec-env` on the host | personal, prod    |
 | `.github/secrets/beta.enc.yaml`                     | beta/CI workflows                             | `.github/actions/sops-env`  | personal, staging |
 | `.github/secrets/stable.enc.yaml`                   | stable workflows                              | `.github/actions/sops-env`  | personal, prod    |
-| `backend/dev.enc.env`, `frontend/dev.enc.env`       | local `dev` (replaces `.env`)                 | `scripts/with-secrets.ts`   | personal          |
+| `backend/dev.enc.env`, `frontend/dev.enc.env`       | local `dev` (replaces `.env`)                 | `sops-run`                  | personal          |
 | `infra/cloud/bootstrap.enc.env`                     | OpenTofu bootstrap (`account`, `project`)     | `sops exec-env`             | personal          |
 
 `.sops.yaml` maps each path to its recipients. The private keys live **outside** the repository:
@@ -40,8 +40,9 @@ sops set .github/secrets/beta.enc.yaml '["GRAFANA_TOKEN"]' '"value"'
 
 ## Local development and bootstrap
 
-`bun run dev` in `backend` and `frontend` goes through `scripts/with-secrets.ts`, which decrypts `dev.enc.env` in memory and
-starts the command with those variables: no plaintext `.env` on disk. Each variable resolves on its own, first match wins:
+`bun run dev` in `backend` and `frontend` goes through [`sops-run`](https://www.npmjs.com/package/sops-run) (root dev dependency),
+which decrypts `dev.enc.env` in memory and starts the command with those variables: no plaintext `.env` on disk. Each variable
+resolves on its own, first match wins (change it with `--order`, see `sops-run --help`):
 
 1. `dev.enc.env` (empty values are ignored);
 2. the machine environment;
@@ -60,11 +61,13 @@ sops backend/dev.enc.env   # edit later; keep backend/.env.example in sync with 
 ```
 
 Other commands that need the variables (`test`, repair scripts) run the same way:
-`bun ../scripts/with-secrets.ts dev.enc.env -- bun run bank-sync:resync`.
+`sops-run dev.enc.env -- bun run bank-sync:resync`. `sops-run` also takes several files (dotenv, yaml, json, ini) and a
+custom `--order`.
 
 `infra/cloud/bootstrap.enc.env` holds `CLOUDFLARE_API_TOKEN` and `GITHUB_TOKEN`; the bootstrap `tofu apply` runs through the same
-`scripts/with-secrets.ts`, so each variable also falls back to the machine environment and a local `.env`. Only the OpenTofu state passphrase stays
-out of SOPS (`TF_ENCRYPTION`, in your password manager), and the AWS credentials come from the CLI (see `cd.md`).
+`scripts/with-secrets.ts`, a thin Zaimu wrapper over `sops-run` (same resolution, so each variable also falls back to the machine
+environment and a local `.env`). It adds one thing: `TF_SECRET`, the OpenTofu state passphrase, is expanded into the `TF_ENCRYPTION`
+key provider. The passphrase stays out of SOPS (in your password manager), and the AWS credentials come from the CLI (see `cd.md`).
 
 ## Kubernetes (sops-secrets-operator)
 
