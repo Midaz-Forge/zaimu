@@ -1,12 +1,10 @@
 import amqp from "amqplib";
 import { RedisClient } from "bun";
-import { config } from "dotenv";
 import pg from "pg";
 
-// Run from backend so Bun loads the same environment as the API and worker.
+// Run from backend so it resolves backend dependencies; the variables come from the service's own environment.
+// Optional arguments select the checks to run (default: all), so each development service probes only what it uses.
 const timeoutMs = 5000;
-const frontendEnv: Record<string, string> = {};
-config({ path: ["../frontend/.env.local", "../frontend/.env"], processEnv: frontendEnv, quiet: true });
 
 async function http(url: string) {
 	const response = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(timeoutMs) });
@@ -16,7 +14,6 @@ async function http(url: string) {
 
 const checks: Record<string, () => Promise<unknown>> = {
 	api: () => http(`http://127.0.0.1:${process.env.PORT || 3333}/health`),
-	frontend: () => http(`http://127.0.0.1:${frontendEnv.PORT || 5173}/`),
 	postgres: async () => {
 		if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL is required");
 		const client = new pg.Client({
@@ -54,16 +51,26 @@ const checks: Record<string, () => Promise<unknown>> = {
 	},
 };
 
+const requested = process.argv.slice(2);
+const unknown = requested.filter(name => !(name in checks));
+if (unknown.length > 0) {
+	console.error(`Unknown checks: ${unknown.join(", ")}`);
+	process.exit(2);
+}
+const selected = Object.entries(checks).filter(
+	([name]) => requested.length === 0 || requested.includes(name),
+);
+
 // Bound the whole probe, including protocol handshakes and resource cleanup.
 const results: Record<string, string> = {};
 const deadline = setTimeout(() => {
-	for (const name of Object.keys(checks)) results[name] ??= "timeout";
+	for (const [name] of selected) results[name] ??= "timeout";
 	console.log(JSON.stringify(results));
 	process.exit(1);
 }, timeoutMs + 1000);
 
 await Promise.all(
-	Object.entries(checks).map(async ([name, check]) => {
+	selected.map(async ([name, check]) => {
 		try {
 			await check();
 			results[name] = "ok";

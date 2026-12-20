@@ -6,6 +6,9 @@ if (
 		path =>
 			path === "scripts/setup-worktree.ts" ||
 			path === "scripts/test-runner.ts" ||
+			path === "scripts/dotenv-unquote.ts" ||
+			path === "scripts/secrets-env.ts" ||
+			path.startsWith("scripts/dev-") ||
 			path === "scripts/tsconfig.json" ||
 			path.startsWith("scripts/testing/") ||
 			path.startsWith("scripts/agent-hooks/"),

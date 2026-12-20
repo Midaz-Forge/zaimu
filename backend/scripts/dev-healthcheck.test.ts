@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-async function probe(mode: string) {
+async function probe(mode: string, ...checks: string[]) {
 	const directory = await mkdtemp(join(tmpdir(), "zaimu-health-"));
 	const preload = join(directory, "mock.ts");
 	await writeFile(
@@ -28,12 +28,15 @@ globalThis.fetch = async () => ${mode === "timeout" ? "new Promise(() => {})" : 
 `,
 	);
 	try {
-		const child = Bun.spawn([process.execPath, "--preload", preload, "scripts/dev-healthcheck.ts"], {
-			cwd: new URL("..", import.meta.url).pathname,
-			env: { ...process.env, DATABASE_URL: "postgres://unused", REDIS_URL: "redis://unused" },
-			stderr: "pipe",
-			stdout: "pipe",
-		});
+		const child = Bun.spawn(
+			[process.execPath, "--preload", preload, "scripts/dev-healthcheck.ts", ...checks],
+			{
+				cwd: new URL("..", import.meta.url).pathname,
+				env: { ...process.env, DATABASE_URL: "postgres://unused", REDIS_URL: "redis://unused" },
+				stderr: "pipe",
+				stdout: "pipe",
+			},
+		);
 		const output = await new Response(child.stdout).text();
 		const errors = await new Response(child.stderr).text();
 		if (!output) throw new Error(errors);
@@ -47,19 +50,24 @@ test("healthy only when every service passes", async () => {
 	const result = await probe("ok");
 	expect(result.results).toEqual({
 		api: "ok",
-		frontend: "ok",
 		postgres: "ok",
 		rabbitmq: "ok",
 		redis: "ok",
 	});
 	expect(result.code).toBe(0);
-	expect(result.results).toEqual({
-		api: "ok",
-		frontend: "ok",
-		postgres: "ok",
-		rabbitmq: "ok",
-		redis: "ok",
+}, 20000);
+
+test("only the requested checks run, and an unknown name is rejected", async () => {
+	const result = await probe("ok", "postgres", "redis");
+	expect(result.results).toEqual({ postgres: "ok", redis: "ok" });
+	expect(result.code).toBe(0);
+	const rejected = Bun.spawn([process.execPath, "scripts/dev-healthcheck.ts", "frontend"], {
+		cwd: new URL("..", import.meta.url).pathname,
+		stderr: "pipe",
+		stdout: "pipe",
 	});
+	expect(await rejected.exited).toBe(2);
+	expect(await new Response(rejected.stderr).text()).toContain("Unknown checks: frontend");
 }, 20000);
 
 test("dependency failure marks unhealthy without exposing driver credentials", async () => {
@@ -73,7 +81,6 @@ test("stalled checks exit within global deadline and retain completed results", 
 	const result = await probe("timeout");
 	expect(result.code).toBe(1);
 	expect(result.results.api).toBe("timeout");
-	expect(result.results.frontend).toBe("timeout");
 	expect(result.results.postgres).toBe("ok");
 }, 20000);
 

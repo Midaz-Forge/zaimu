@@ -1,6 +1,16 @@
 #!/bin/sh
-# Docker invokes this inside the dev container. Only PID 1 is signalled.
-if bun run --cwd backend scripts/dev-healthcheck.ts; then
+# Docker invokes this inside a development service. Only PID 1 is signalled.
+# `dev-healthcheck.sh frontend` probes the Vite server; any other arguments name the backend checks to run
+# (api, postgres, rabbitmq, redis; none runs them all).
+probe() {
+  if [ "${1:-}" = frontend ]; then
+    bun -e 'const response = await fetch(`http://127.0.0.1:${process.env.PORT || 5173}/`, { redirect: "error", signal: AbortSignal.timeout(5000) }); await response.body?.cancel(); process.exit(response.ok ? 0 : 1)'
+  else
+    bun run --cwd backend scripts/dev-healthcheck.ts "$@"
+  fi
+}
+
+if probe "$@"; then
   echo 0 > /tmp/zaimu-dev-health-failures
   exit 0
 fi

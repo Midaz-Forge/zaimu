@@ -1,5 +1,16 @@
 {
 	"compilerOptions": { "types": ["bun", "node"] },
 	"extends": "@hyoretsu/configs/ts-lib",
-	"include": ["agent-hooks/**/*.ts", "setup-worktree.ts", "test-runner.ts", "testing/**/*.ts"]
+	"include": [
+		"agent-hooks/**/*.ts",
+		"dev-patch-update.ts",
+		"dev-up.ts",
+		"dotenv-unquote.test.ts",
+		"dotenv-unquote.ts",
+		"secrets-env.ts",
+		"secrets-env.test.ts",
+		"setup-worktree.ts",
+		"test-runner.ts",
+		"testing/**/*.ts"
+	]
 }

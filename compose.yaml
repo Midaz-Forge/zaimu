@@ -1,42 +1,236 @@
 name: zaimu
 
+# Development stack. Start it with `bun run dev:up` (scripts/dev-up.ts): the host decrypts the SOPS secrets and hands every
+# service only its own variables, so neither `sops` nor the age key exists in a container. See docs/development/dev-stack.md.
+#
+# Every service runs as an unprivileged user without capabilities, on a read-only root filesystem. The repository is
+# mounted read-only and only the directories a service reads (never `.git`, `.github`, `docs`, `infra`, `plans`). Whatever a
+# service must write is a named volume or a tmpfs, never the host tree. The one exception is the TanStack Router plugin's
+# `frontend/src/routeTree.gen.ts`, mounted as a single writable file.
+
+x-service: &service
+  image: oven/bun:latest
+  init: true
+  user: "1000:1000"
+  userns_mode: keep-id
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  working_dir: /app
+  entrypoint: ["sh", "-ec"]
+  restart: unless-stopped
+  networks: [proxy]
+
+x-env: &env
+  HOME: /tmp
+  DO_NOT_TRACK: "1"
+
+# Read-only mounts shared by the services. Aliases keep every service on the same short list.
+x-mounts:
+  manifest: &manifest ./package.json:/app/package.json:ro
+  bunfig: &bunfig ./bunfig.toml:/app/bunfig.toml:ro
+  tsconfig: &tsconfig ./tsconfig.json:/app/tsconfig.json:ro
+  shared: &shared ./shared:/app/shared:ro
+  packages: &packages ./packages:/app/packages:ro
+  backend: &backend ./backend:/app/backend:ro
+  frontend: &frontend ./frontend:/app/frontend:ro
+  healthcheck: &healthcheck ./scripts/dev-healthcheck.sh:/app/scripts/dev-healthcheck.sh:ro
+  # `bun install` writes node_modules, so the services mount the installed trees read-only.
+  nm-root: &nm-root nm-root:/app/node_modules:ro
+  nm-backend: &nm-backend nm-backend:/app/backend/node_modules:ro
+  nm-frontend: &nm-frontend nm-frontend:/app/frontend/node_modules:ro
+  nm-finance: &nm-finance nm-finance:/app/packages/finance/node_modules:ro
+  nm-observability: &nm-observability nm-observability:/app/packages/observability/node_modules:ro
+  nm-polp-api: &nm-polp-api nm-polp-api:/app/packages/polp-api/node_modules:ro
+  nm-sql: &nm-sql nm-sql:/app/packages/sql/node_modules:ro
+  sql-out: &sql-out sql-out:/app/packages/sql/out:ro
+
 services:
-  dev:
-    image: oven/bun:latest
-    working_dir: /app
-    init: true
+  # Installs dependencies, emits the contracts, generates the SDK and applies migrations, then stays up to watch the
+  # migrations: a change restarts this service only (scripts/dev-migration-watch.sh), which repeats the steps below.
+  prepare:
+    <<: *service
     environment:
+      <<: *env
       BUN_INSTALL_CACHE_DIR: /bun-cache
-      HOME: /tmp
+    tmpfs: ["/tmp"]
     volumes:
-      - .:/app
-      - ${BUN_INSTALL_CACHE_DIR:?set BUN_INSTALL_CACHE_DIR}:/bun-cache
-    entrypoint: ["sh", "-ec"]
+      - *manifest
+      - ./bun.lock:/app/bun.lock:ro
+      - *bunfig
+      - *tsconfig
+      - ./patches:/app/patches:ro
+      - *shared
+      - *packages
+      - *backend
+      - *frontend
+      - ./scripts/dev-migration-watch.sh:/app/scripts/dev-migration-watch.sh:ro
+      # A dedicated cache: the host's bun cache is never writable from a container.
+      - bun-cache:/bun-cache
+      - nm-root:/app/node_modules
+      - nm-backend:/app/backend/node_modules
+      - nm-frontend:/app/frontend/node_modules
+      - nm-finance:/app/packages/finance/node_modules
+      - nm-observability:/app/packages/observability/node_modules
+      - nm-polp-api:/app/packages/polp-api/node_modules
+      - nm-sql:/app/packages/sql/node_modules
+      - sql-out:/app/packages/sql/out
+      - backend-out:/app/backend/out
+      - frontend-cache:/app/frontend/.cache
+      - sdk:/app/frontend/src/lib/api/generated
+    command:
+      - |
+        date +%s > /tmp/zaimu-dev-started-at
+        sh /app/scripts/dev-migration-watch.sh &
+        bun install --frozen-lockfile
+        mkdir -p frontend/node_modules/.vite frontend/node_modules/.vite-temp
+        bun run --filter '*' export
+        bun run --filter '*' generate
+        bun run --cwd packages/sql migrate:deploy
+        touch /tmp/dev-prepare-ready
+        wait
+    healthcheck:
+      test: ["CMD", "test", "-f", "/tmp/dev-prepare-ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 10m
+
+  backend:
+    <<: *service
+    environment: *env
+    depends_on:
+      prepare:
+        condition: service_healthy
+    tmpfs: ["/tmp"]
+    volumes:
+      - *manifest
+      - *bunfig
+      - *tsconfig
+      - *shared
+      - *packages
+      - *backend
+      - *healthcheck
+      - *nm-root
+      - *nm-backend
+      - *nm-finance
+      - *nm-observability
+      - *nm-polp-api
+      - *nm-sql
+      - *sql-out
     command:
       - |
         date +%s > /tmp/zaimu-dev-started-at
         echo 0 > /tmp/zaimu-dev-health-failures
-        sh /app/scripts/dev-migration-watch.sh &
-        bun install --frozen-lockfile
-        bun turbo run export --filter=sql
-        bun -F sql migrate:deploy
-        exec bun dev
+        cd backend
+        exec bun --preload ./scripts/otel-preload.ts --watch src/main.ts
     healthcheck:
-      test: ["CMD", "sh", "/app/scripts/dev-healthcheck.sh"]
+      test: ["CMD", "sh", "/app/scripts/dev-healthcheck.sh", "api", "postgres", "rabbitmq", "redis"]
       interval: 30s
       timeout: 10s
       retries: 3
       start_period: 5m
-    restart: unless-stopped
-    networks:
-      - proxy
     labels:
-      caddy_1: zaimu.hyoretsu.com
-      caddy_1.reverse_proxy: "{{upstreams 3000}}"
+      caddy: zaimu-api.hyoretsu.com
+      caddy.log: ""
+      caddy.reverse_proxy: "{{upstreams 3333}}"
 
-      caddy_2: zaimu-api.hyoretsu.com
-      caddy_2.reverse_proxy: "{{upstreams 3333}}"
+  worker:
+    <<: *service
+    environment: *env
+    depends_on:
+      prepare:
+        condition: service_healthy
+    tmpfs: ["/tmp"]
+    volumes:
+      - *manifest
+      - *bunfig
+      - *tsconfig
+      - *shared
+      - *packages
+      - *backend
+      - *healthcheck
+      - *nm-root
+      - *nm-backend
+      - *nm-finance
+      - *nm-observability
+      - *nm-polp-api
+      - *nm-sql
+      - *sql-out
+    command:
+      - |
+        date +%s > /tmp/zaimu-dev-started-at
+        echo 0 > /tmp/zaimu-dev-health-failures
+        cd backend
+        exec bun --preload ./scripts/otel-preload.ts --watch src/worker.ts
+    healthcheck:
+      test: ["CMD", "sh", "/app/scripts/dev-healthcheck.sh", "postgres", "rabbitmq", "redis"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 5m
+
+  # The only service reachable from the internet: it holds no backend secrets and no backend source.
+  frontend:
+    <<: *service
+    environment: *env
+    depends_on:
+      prepare:
+        condition: service_healthy
+    # A tmpfs is root-owned unless told otherwise, and Vite runs as uid 1000: make the cache directories writable like /tmp.
+    tmpfs:
+      - /tmp
+      - /app/frontend/.tanstack:mode=1777
+      - /app/frontend/node_modules/.vite:mode=1777
+      - /app/frontend/node_modules/.vite-temp:mode=1777
+    volumes:
+      - *manifest
+      - *bunfig
+      - *tsconfig
+      - *shared
+      - *packages
+      - *frontend
+      - *healthcheck
+      - ./frontend/src/routeTree.gen.ts:/app/frontend/src/routeTree.gen.ts
+      - sdk:/app/frontend/src/lib/api/generated:ro
+      - *nm-root
+      - *nm-frontend
+      - *nm-finance
+      - *nm-observability
+      - *nm-polp-api
+      - *nm-sql
+    command:
+      - |
+        date +%s > /tmp/zaimu-dev-started-at
+        echo 0 > /tmp/zaimu-dev-health-failures
+        cd frontend
+        exec bun run vite --host
+    healthcheck:
+      test: ["CMD", "sh", "/app/scripts/dev-healthcheck.sh", "frontend"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 5m
+    labels:
+      caddy: zaimu.hyoretsu.com
+      caddy.import: vite_guard
+      caddy.log: ""
+      caddy.reverse_proxy: "{{upstreams 3000}}"
 
 networks:
   proxy:
     external: true
+
+volumes:
+  backend-out:
+  bun-cache:
+  frontend-cache:
+  nm-backend:
+  nm-finance:
+  nm-frontend:
+  nm-observability:
+  nm-polp-api:
+  nm-root:
+  nm-sql:
+  sdk:
+  sql-out:

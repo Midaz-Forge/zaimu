@@ -1,0 +1,61 @@
+# Development stack
+
+`compose.yaml` runs the development environment as four containers. Start it with `bun run dev:up` and stop it with
+`bun run dev:down`; never with a bare `docker compose up`, which would recreate the services without their variables.
+
+| Service    | Runs                                                       | Receives                                                                                     |
+| ---------- | ---------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `prepare`  | `bun install`, contract export, SDK generation, migrations | backend variables and the SQL package's `DATABASE_URL`; watches migrations                   |
+| `backend`  | API (`src/main.ts`), routed to `zaimu-api.hyoretsu.com`    | `backend/dev.enc.env` + `backend/local.enc.env`                                              |
+| `worker`   | `src/worker.ts`                                            | the same backend variables                                                                   |
+| `frontend` | Vite, routed to `zaimu.hyoretsu.com`                       | `frontend/dev.enc.env` + `frontend/local.enc.env` only: no backend secret, no backend source |
+
+`backend`, `worker` and `frontend` wait for `prepare` to be healthy. A change under `packages/sql/migrations` or
+`packages/sql/src/prisma` restarts only `prepare` (`scripts/dev-migration-watch.sh`), which repeats the steps; the services reload
+the new contract through their own watchers.
+
+## What `bun run dev:up` does
+
+1. **Updates the dependencies** to the newest _patch_ releases of every workspace and commits them as
+   `chore(deps): update dependencies to latest patch versions` (`scripts/dev-patch-update.ts`). Only releases older than seven
+   days are considered, so a freshly published version is never pulled in. The step is skipped when a manifest or `bun.lock`
+   already has uncommitted changes, and reverted if `bun install` or the commit hooks fail. Pass `--no-update` to skip it, or set
+   `DEV_UPDATE_TARGET=minor` to also take minor releases (what the `^` ranges allow).
+2. **Decrypts the secrets on the host** (`dev.enc.env` and the untracked `local.enc.env` of each package, see
+   [secrets](secrets.md)) and writes each service's variables to a compose override in `$XDG_RUNTIME_DIR` (a tmpfs, mode 0600).
+   The override is deleted as soon as compose has created the containers. `sops` and the age key never enter a container, and
+   there is no plaintext `.env` in the repository.
+3. **Starts the stack.**
+
+## Hardening
+
+A compromised dev server is the realistic threat: Vite is reachable from the internet through the reverse proxy, and a
+code-execution bug in it (the `__vite-browser-external` + `import.meta.glob` RCE of December 2026 wrote web shells into
+`frontend/public`) gives an attacker everything its process can reach. Every service therefore runs as follows.
+
+- Unprivileged user (`uid 1000`, rootless podman `keep-id`), `cap_drop: [ALL]`, `no-new-privileges`, read-only root filesystem.
+- The repository is mounted **read-only and only the directories the service reads**. `.git`, `.github`, `docs`, `infra`,
+  `plans` and `.claude` are never mounted, so a container cannot plant a git hook, a `package.json` script or a file the host later runs.
+  The frontend gets no backend source.
+- Everything a service must write is a named volume or a tmpfs: `node_modules` (one volume per workspace, read-only for the
+  services), `packages/sql/out`, `backend/out`, the generated SDK, Vite's cache and temp directories. The only writable host file is
+  `frontend/src/routeTree.gen.ts`, which the TanStack Router plugin regenerates.
+- `bun install` uses its own cache volume: the host's bun cache is never writable from a container.
+- `frontend` holds no secret of the backend. Without `sops` or the age key in any container, the encrypted `*.enc.env` files that
+  are mounted with the source are inert.
+
+Residual risks: a service can still reach the network (databases, the internet), and what `frontend` holds (its own variables) is
+readable by code running in it. `routeTree.gen.ts` can be rewritten by a compromised `frontend`; it is tracked, so `git diff` shows it.
+
+## Edge filter
+
+The reverse proxy refuses the exploit shape on the public development hosts (`vite_guard` in `/opt/caddy/snippets.conf`): a
+`/@id/__vite-browser-external:` module id may only contain a bare module name. `/@fs/` is not blocked because the dev app loads files
+through it. This is a stopgap; the fix is a patched Vite and keeping the dev server off the public internet where possible.
+
+## Troubleshooting
+
+- `docker compose ps` shows health; logs: `docker compose logs -f backend`.
+- Run the backend probes by hand: `docker compose exec backend sh /app/scripts/dev-healthcheck.sh api postgres rabbitmq redis`.
+- A migration or startup failure shows in `docker compose logs prepare`; `prepare` restarts until it succeeds.
+- A quoted value in a migrated `.env` must go through `scripts/dotenv-unquote.ts` (see [secrets](secrets.md)).

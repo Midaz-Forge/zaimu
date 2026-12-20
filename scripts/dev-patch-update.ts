@@ -1,0 +1,88 @@
+/**
+ * Updates every workspace to the newest *patch* releases and commits the result, before the development stack starts
+ * (`bun run dev:up`, see docs/development/dev-stack.md). Runs on the host, never in a container.
+ *
+ * - Only releases older than `cooldown` are considered, so a freshly published (possibly hijacked) version is not pulled in.
+ * - Only dependency manifests and `bun.lock` are touched. If any of them already has uncommitted changes the step is
+ *   skipped, so work in progress is never bundled into the commit; the commit is limited to the changed manifests.
+ * - If the install or the commit hooks fail, the update is reverted and the stack starts on the versions already committed.
+ */
+export const updater = "npm-check-updates@23.1.1";
+export const cooldown = "7d";
+export const commitMessage = (target: string) =>
+	`chore(deps): update dependencies to latest ${target} versions`;
+
+export async function patchUpdate(root: string, target = process.env.DEV_UPDATE_TARGET ?? "patch") {
+	const git = (...args: string[]) => {
+		const result = Bun.spawnSync(["git", ...args], { cwd: root, stderr: "pipe", stdout: "pipe" });
+		return {
+			code: result.exitCode,
+			err: result.stderr.toString().trim(),
+			out: result.stdout.toString().trim(),
+		};
+	};
+	const run = (...command: string[]) =>
+		Bun.spawnSync(command, { cwd: root, stderr: "inherit", stdout: "inherit" }).exitCode;
+
+	if (git("symbolic-ref", "-q", "HEAD").code !== 0)
+		return console.warn("dependency update skipped: detached HEAD");
+	const tracked = git("ls-files", "-z", "--", "*package.json").out.split("\0").filter(Boolean);
+	const files = [...tracked.filter(path => !path.includes("node_modules/")), "bun.lock"];
+	if (git("status", "--porcelain", "--", ...files).out !== "")
+		return console.warn("dependency update skipped: a manifest or bun.lock has uncommitted changes");
+
+	const revert = () => {
+		git("restore", "--staged", "--", ...files);
+		git("checkout", "--", ...files);
+		run("bun", "install", "--frozen-lockfile");
+	};
+
+	console.log(`Checking for ${target} updates (releases older than ${cooldown})...`);
+	const update = run(
+		"bunx",
+		"--bun",
+		updater,
+		"--cwd",
+		root,
+		"--workspaces",
+		"--root",
+		"--target",
+		target,
+		"--cooldown",
+		cooldown,
+		"--packageManager",
+		"bun",
+		"--upgrade",
+	);
+	if (update !== 0) {
+		revert();
+		return console.warn("dependency update skipped: the updater failed");
+	}
+	const changed = git("diff", "--name-only", "--", ...files)
+		.out.split("\n")
+		.filter(Boolean);
+	if (changed.length === 0) return console.log("Dependencies are already up to date.");
+
+	if (run("bun", "install") !== 0) {
+		revert();
+		return console.warn("dependency update reverted: `bun install` failed");
+	}
+	const paths = [
+		...new Set([...changed, ...git("diff", "--name-only", "--", "bun.lock").out.split("\n")]),
+	].filter(Boolean);
+	git("add", "--", ...paths);
+	const message = commitMessage(target);
+	const commit = Bun.spawnSync(
+		["git", "-c", "commit.gpgsign=false", "commit", "-m", message, "--", ...paths],
+		{
+			cwd: root,
+			stderr: "inherit",
+			stdout: "inherit",
+		},
+	);
+	if (commit.exitCode !== 0) {
+		revert();
+		return console.warn("dependency update reverted: the commit hooks rejected it");
+	}
+	console.log(`Committed ${git("rev-parse", "--short", "HEAD").out}: ${message}`);
+}
