@@ -71,6 +71,12 @@ variable "credentials_file" {
   default     = "../../../tmp/r2-credentials.env"
 }
 
+variable "protect_default_branch" {
+  type        = bool
+  description = "Create the ruleset that requires an approving review (Code Owners included, see .github/CODEOWNERS) on the default branch. Needs the GitHub token's Administration permission and a plan that supports rulesets on this repository."
+  default     = true
+}
+
 variable "stable_reviewer_ids" {
   type        = list(number)
   description = "GitHub user ids that approve `infra-stable` runs."
@@ -265,6 +271,47 @@ resource "github_repository_environment" "stable" {
   environment = "infra-stable"
   reviewers {
     users = var.stable_reviewer_ids
+  }
+}
+
+# Anyone who can change `.sops.yaml`, `*.enc.*`, workflows or infra reaches the secrets, so those paths need the Code Owners'
+# review (.github/CODEOWNERS). Repository admins (the maintainer) and the GitHub Actions app (the release job pushes the version
+# commit and tag) bypass the pull request requirement; everyone else goes through a reviewed pull request.
+resource "github_repository_ruleset" "default_branch" {
+  count       = var.protect_default_branch ? 1 : 0
+  name        = "protect-default-branch"
+  repository  = data.github_repository.this.name
+  target      = "branch"
+  enforcement = "active"
+
+  conditions {
+    ref_name {
+      include = ["~DEFAULT_BRANCH"]
+      exclude = []
+    }
+  }
+
+  bypass_actors {
+    actor_id    = 5 # repository role: admin
+    actor_type  = "RepositoryRole"
+    bypass_mode = "always"
+  }
+
+  bypass_actors {
+    actor_id    = 15368 # the GitHub Actions app
+    actor_type  = "Integration"
+    bypass_mode = "always"
+  }
+
+  rules {
+    deletion         = true
+    non_fast_forward = true
+
+    pull_request {
+      required_approving_review_count = 1
+      require_code_owner_review       = true
+      dismiss_stale_reviews_on_push   = true
+    }
   }
 }
 

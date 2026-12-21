@@ -7,7 +7,12 @@
  *   plan    tofu plan
  *   apply   tofu apply: creates everything, including the account-wide OIDC provider and R2 state bucket (first repository)
  *   adopt   tofu apply -var adopt_account=true: imports the account-wide objects that already exist, then applies the rest
+ *   keys    only the SOPS key step below
  *   <other> passed to tofu untouched (`import`, `state list`, `output`, ...)
+ *
+ * `apply` and `adopt` first run scripts/sops-keys.ts: when the per-project age keys of the staging and prod SOPS channels do not
+ * exist yet it creates them, grants them on the SOPS files and stores them as the GitHub secrets SOPS_AGE_KEY_BETA/STABLE
+ * (nothing is generated when they exist; pass `--no-keys` to skip the step). The private keys never enter the OpenTofu state.
  *
  * `TF_SECRET` (state passphrase), `CLOUDFLARE_API_TOKEN` and `GITHUB_TOKEN` come from `infra/cloud/bootstrap.enc.env`, the
  * machine environment or `.env`, in that order (scripts/with-secrets.ts). Variables go through OpenTofu's own
@@ -26,10 +31,13 @@ if (!command || command === "--help" || command === "-h") {
 	process.exit(command ? 0 : 2);
 }
 
-const tofuArgs = command === "adopt" ? ["apply", "-var", "adopt_account=true", ...rest] : [command, ...rest];
+const skipKeys = rest.includes("--no-keys");
+const tofuRest = rest.filter(arg => arg !== "--no-keys");
+const tofuArgs =
+	command === "adopt" ? ["apply", "-var", "adopt_account=true", ...tofuRest] : [command, ...tofuRest];
 const env: Record<string, string | undefined> = { ...process.env };
 
-if (!env.AWS_ACCESS_KEY_ID) {
+if (command !== "keys" && !env.AWS_ACCESS_KEY_ID) {
 	const profile = env.AWS_BOOTSTRAP_PROFILE ?? "tofu";
 	const exported = Bun.spawnSync(
 		["aws", "configure", "export-credentials", "--profile", profile, "--format", "env"],
@@ -53,17 +61,25 @@ if (!env.AWS_ACCESS_KEY_ID) {
 	env.AWS_PROFILE = undefined;
 }
 
-const child = Bun.spawn(
-	[
-		"bun",
-		resolve(root, "scripts/with-secrets.ts"),
-		resolve(root, "infra/cloud/bootstrap.enc.env"),
-		"--",
-		"tofu",
-		`-chdir=${resolve(root, "infra/cloud/bootstrap")}`,
-		...tofuArgs,
-	],
-	{ env, stderr: "inherit", stdin: "inherit", stdout: "inherit" },
+const withSecrets = (...cmd: string[]) => [
+	"bun",
+	resolve(root, "scripts/with-secrets.ts"),
+	resolve(root, "infra/cloud/bootstrap.enc.env"),
+	"--",
+	...cmd,
+];
+
+async function spawn(cmd: string[]) {
+	const child = Bun.spawn(cmd, { env, stderr: "inherit", stdin: "inherit", stdout: "inherit" });
+	for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => child.kill(signal));
+	return child.exited;
+}
+
+if (command === "keys" || ((command === "apply" || command === "adopt") && !skipKeys)) {
+	const status = await spawn(withSecrets("bun", resolve(root, "scripts/sops-keys.ts")));
+	if (status !== 0 || command === "keys") process.exit(status);
+}
+
+process.exit(
+	await spawn(withSecrets("tofu", `-chdir=${resolve(root, "infra/cloud/bootstrap")}`, ...tofuArgs)),
 );
-for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => child.kill(signal));
-process.exit(await child.exited);

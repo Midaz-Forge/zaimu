@@ -343,7 +343,9 @@ state cannot be rolled back: copy it elsewhere periodically.
 
 1. **Prerequisites, by hand, once:**
     - An account-level Cloudflare token (`CLOUDFLARE_API_TOKEN`) with Account → Workers R2 Storage: Edit and Account → Account API Tokens: Edit (the bootstrap creates an R2-only token for CI, so CI never gets this one), and the account id.
-    - A GitHub token that administers the repository (environments, variables, secrets) (`GITHUB_TOKEN`) and your numeric user id.
+    - A GitHub token that administers the repository (`GITHUB_TOKEN`: environments, variables, secrets and, for the branch ruleset,
+      Administration) and your numeric user id. Rulesets on a private repository need a GitHub plan that supports them; without one,
+      pass `-var protect_default_branch=false`.
       Both tokens go in `infra/cloud/bootstrap.enc.env` (`sops infra/cloud/bootstrap.enc.env`, dotenv format; recipients: your
       personal age key only, see `.sops.yaml`). The state passphrase (`TF_SECRET`) may live there too; see the trade-off below.
     - AWS credentials able to create IAM roles and OIDC providers (`AdministratorAccess` or `IAMFullAccess`), as a CLI profile
@@ -376,8 +378,8 @@ state cannot be rolled back: copy it elsewhere periodically.
         user with access keys instead of SSO, replace the `personal` blocks with `[profile personal]` holding
         `aws_access_key_id`/`aws_secret_access_key` in `~/.aws/credentials`.
 
-    - The GitHub secrets `SOPS_AGE_KEY_BETA` (contents of `~/.config/sops/age/staging.txt`) and `SOPS_AGE_KEY_STABLE` (`prod.txt`);
-      `infra.yml` needs them to decrypt `.github/secrets/*.enc.yaml`.
+    - `gh` (GitHub CLI), `age-keygen` and `sops` installed: the bootstrap creates the per-project SOPS keys (`SOPS_AGE_KEY_BETA` and
+      `SOPS_AGE_KEY_STABLE`, which `infra.yml` needs to decrypt `.github/secrets/*.enc.yaml`) itself, see step 2.
 2. **Bootstrap** (a person, locally, local state, never from the workflow because it creates the role the workflow assumes).
    One module, `infra/cloud/bootstrap`, with one state.
 
@@ -396,6 +398,19 @@ state cannot be rolled back: copy it elsewhere periodically.
     # Any other repository, or this one after losing its state: the two account-wide objects already exist, so import them.
     bun run infra:bootstrap adopt
     ```
+
+    `apply` and `adopt` first run `scripts/sops-keys.ts` (also `bun run sops:keys`; skip it with `--no-keys`). For each channel with
+    SOPS files (staging: `SOPS_AGE_KEY_BETA`; prod: `SOPS_AGE_KEY_STABLE`) it looks at two things: the key file
+    `~/.config/sops/age/<repo>-<channel>.txt` on this machine and the secret in GitHub. When neither exists it generates the key
+    (`age-keygen -pq=false`, mode 600), grants its public key on that channel's SOPS files (`sops:add`, which re-keys them; you must
+    be a current recipient) and stores the private key as the GitHub secret with `gh secret set`. When they exist it does nothing,
+    and when only GitHub has the secret it warns instead of generating (a new key would silently rotate it): restore the file from
+    your password manager, or delete the secret in GitHub to rotate on purpose. The private keys never enter the OpenTofu state, and
+    the step never prints them. Back the key files up, and give the cluster operator both (`secrets.md`, Kubernetes).
+
+    The module also creates the ruleset `protect-default-branch` (`protect_default_branch`, default true): the default branch needs
+    an approving review, Code Owners included (`.github/CODEOWNERS` covers `.sops.yaml`, `*.enc.*`, `.github/` and `infra/`), with the
+    repository admin role and the GitHub Actions app (the stable release job pushes the version commit and tag) allowed to bypass.
 
     `scripts/bootstrap.ts` runs `tofu` inside `infra/cloud/bootstrap` through `scripts/with-secrets.ts`; `plan`, `import`, `output`
     and any other `tofu` subcommand pass through (`bun run infra:bootstrap plan`). Confirm the account with

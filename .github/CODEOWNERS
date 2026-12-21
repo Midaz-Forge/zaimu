@@ -1,0 +1,6 @@
+# Whoever can change who may decrypt secrets, or what runs with them, needs the owner's review (see docs/development/secrets.md).
+# Enforced by the `protect-default-branch` ruleset that infra/cloud/bootstrap manages ("Require review from Code Owners").
+/.sops.yaml          @hyoretsu
+*.enc.*              @hyoretsu
+/.github/            @hyoretsu
+/infra/              @hyoretsu

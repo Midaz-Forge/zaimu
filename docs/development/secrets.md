@@ -19,8 +19,8 @@ output, and agents cannot write `*.enc.*` or `*.dec.*` (`scripts/agent-hooks/blo
 | `infra/cloud/bootstrap.enc.env`                     | OpenTofu bootstrap (`bootstrap`)                     | `sops exec-env`                 | personal          |
 
 `.sops.yaml` maps each path to its recipients. The private keys live **outside** the repository:
-`~/.config/sops/age/{personal,staging,prod}.txt` (back them up offline: losing a key means losing every file it
-can decrypt). `~/.config/sops/age/keys.txt` is what `sops` reads by default; keep the keys you work with in it.
+`~/.config/sops/age/personal.txt` (shared by all your projects) and `<repo>-staging.txt`/`<repo>-prod.txt` per project, created by
+`bun run infra:bootstrap` (back them up offline: losing a key means losing every file it can decrypt). `~/.config/sops/age/keys.txt` is what `sops` reads by default; keep the keys you work with in it.
 Keys are classic X25519 (`age-keygen -pq=false`): the operator's embedded SOPS does not read post-quantum recipients.
 
 ## Everyday use
@@ -126,7 +126,7 @@ One-time bootstrap (by a person; nothing here is automated):
 
     ```sh
     kubectl create namespace sops-operator
-    cat ~/.config/sops/age/staging.txt ~/.config/sops/age/prod.txt |
+    cat ~/.config/sops/age/zaimu-staging.txt ~/.config/sops/age/zaimu-prod.txt |
       kubectl -n sops-operator create secret generic sops-age-keys --from-file=keys.txt=/dev/stdin
     ```
 
@@ -159,7 +159,9 @@ The host needs `sops` and the `prod` age key. `.env` is gitignored.
 
 `.github/actions/sops-env` installs a pinned, checksum-verified SOPS, decrypts `.github/secrets/<channel>.enc.yaml`,
 masks every value and exports the non-empty ones to the following steps. The only secrets left in GitHub for this are
-`SOPS_AGE_KEY_BETA` (contents of `staging.txt`) and `SOPS_AGE_KEY_STABLE` (contents of `prod.txt`).
+`SOPS_AGE_KEY_BETA` (the staging key) and `SOPS_AGE_KEY_STABLE` (the prod key). `bun run infra:bootstrap apply` creates both when
+they do not exist (`scripts/sops-keys.ts`, also `bun run sops:keys`): a key per project and channel at
+`~/.config/sops/age/<repo>-<channel>.txt`, granted on that channel's files and stored with `gh secret set`, never in the OpenTofu state.
 
 | Workflow                                                      | Channel                                                                 |
 | ------------------------------------------------------------- | ----------------------------------------------------------------------- |
