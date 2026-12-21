@@ -25,84 +25,42 @@ x-env: &env
   HOME: /tmp
   DO_NOT_TRACK: "1"
 
-# Read-only mounts shared by the services. Aliases keep every service on the same short list.
-x-mounts:
-  manifest: &manifest ./package.json:/app/package.json:ro
-  bunfig: &bunfig ./bunfig.toml:/app/bunfig.toml:ro
-  tsconfig: &tsconfig ./tsconfig.json:/app/tsconfig.json:ro
-  shared: &shared ./shared:/app/shared:ro
-  packages: &packages ./packages:/app/packages:ro
-  backend: &backend ./backend:/app/backend:ro
-  frontend: &frontend ./frontend:/app/frontend:ro
-  healthcheck: &healthcheck ./scripts/dev-healthcheck.sh:/app/scripts/dev-healthcheck.sh:ro
-  # `bun install` writes node_modules, so the services mount the installed trees read-only.
-  nm-root:
-    &nm-root {
-      type: volume,
-      source: state,
-      target: /app/node_modules,
-      read_only: true,
-      volume: { subpath: nm/root },
-    }
-  nm-backend:
-    &nm-backend {
-      type: volume,
-      source: state,
-      target: /app/backend/node_modules,
-      read_only: true,
-      volume: { subpath: nm/backend },
-    }
-  nm-frontend:
-    &nm-frontend {
-      type: volume,
-      source: state,
-      target: /app/frontend/node_modules,
-      read_only: true,
-      volume: { subpath: nm/frontend },
-    }
-  nm-finance:
-    &nm-finance {
-      type: volume,
-      source: state,
-      target: /app/packages/finance/node_modules,
-      read_only: true,
-      volume: { subpath: nm/finance },
-    }
-  nm-observability:
-    &nm-observability {
-      type: volume,
-      source: state,
-      target: /app/packages/observability/node_modules,
-      read_only: true,
-      volume: { subpath: nm/observability },
-    }
-  nm-polp-api:
-    &nm-polp-api {
-      type: volume,
-      source: state,
-      target: /app/packages/polp-api/node_modules,
-      read_only: true,
-      volume: { subpath: nm/polp-api },
-    }
-  nm-sql:
-    &nm-sql {
-      type: volume,
-      source: state,
-      target: /app/packages/sql/node_modules,
-      read_only: true,
-      volume: { subpath: nm/sql },
-    }
-  sql-out:
-    &sql-out {
-      type: volume,
-      source: state,
-      target: /app/packages/sql/out,
-      read_only: true,
-      volume: { subpath: gen/sql-out },
-    }
+# Every long-running service starts once `prepare` has installed, generated and migrated.
+x-app: &app
+  <<: *service
+  environment: *env
+  depends_on:
+    prepare:
+      condition: service_healthy
+  tmpfs: ["/tmp"]
+
+# `backend` and `worker` run the same source and mount the same read-only trees.
+x-backend: &backend
+  <<: *app
+  volumes:
+    - ./package.json:/app/package.json:ro
+    - ./bunfig.toml:/app/bunfig.toml:ro
+    - ./tsconfig.json:/app/tsconfig.json:ro
+    - ./shared:/app/shared:ro
+    - ./packages:/app/packages:ro
+    - ./backend:/app/backend:ro
+    - ./scripts/dev-healthcheck.sh:/app/scripts/dev-healthcheck.sh:ro
+    - nm-root:/app/node_modules:ro
+    - nm-backend:/app/backend/node_modules:ro
+    - nm-finance:/app/packages/finance/node_modules:ro
+    - nm-observability:/app/packages/observability/node_modules:ro
+    - nm-polp-api:/app/packages/polp-api/node_modules:ro
+    - nm-sql:/app/packages/sql/node_modules:ro
+    - sql-out:/app/packages/sql/out:ro
+
+x-healthcheck: &healthcheck
+  interval: 30s
+  timeout: 10s
+  retries: 3
+  start_period: 5m
 
 services:
-  # A new volume is root-owned and a subpath must exist before it is mounted: create them once, owned by the service user.
+  # A new named volume is root-owned and the services run as uid 1000: hand every volume over once.
   volumes-init:
     image: oven/bun:latest
     user: "0:0"
@@ -112,13 +70,19 @@ services:
     cap_add: [CHOWN]
     security_opt: ["no-new-privileges:true"]
     entrypoint: ["sh", "-ec"]
-    command:
-      - |
-        cd /state
-        mkdir -p gen/backend-out gen/frontend-cache gen/sdk gen/sql-out nm/backend nm/finance nm/frontend nm/observability nm/polp-api nm/root nm/sql
-        chown 1000:1000 . gen gen/* nm nm/*
+    command: ["chown 1000:1000 /v/*"]
     volumes:
-      - state:/state
+      - backend-out:/v/backend-out
+      - frontend-cache:/v/frontend-cache
+      - nm-backend:/v/nm-backend
+      - nm-finance:/v/nm-finance
+      - nm-frontend:/v/nm-frontend
+      - nm-observability:/v/nm-observability
+      - nm-polp-api:/v/nm-polp-api
+      - nm-root:/v/nm-root
+      - nm-sql:/v/nm-sql
+      - sdk:/v/sdk
+      - sql-out:/v/sql-out
     restart: "no"
 
   # Installs dependencies, emits the contracts, generates the SDK and applies migrations, then stays up to watch the
@@ -133,50 +97,30 @@ services:
       BUN_INSTALL_CACHE_DIR: /bun-cache
     tmpfs: ["/tmp"]
     volumes:
-      - *manifest
+      - ./package.json:/app/package.json:ro
       - ./bun.lock:/app/bun.lock:ro
-      - *bunfig
-      - *tsconfig
+      - ./bunfig.toml:/app/bunfig.toml:ro
+      - ./tsconfig.json:/app/tsconfig.json:ro
       - ./patches:/app/patches:ro
-      - *shared
-      - *packages
-      - *backend
-      - *frontend
+      - ./shared:/app/shared:ro
+      - ./packages:/app/packages:ro
+      - ./backend:/app/backend:ro
+      - ./frontend:/app/frontend:ro
       - ./scripts/dev-migration-watch.sh:/app/scripts/dev-migration-watch.sh:ro
       # The host's bun cache, shared with the host's own installs. Only this service mounts it (never the internet-facing
       # frontend), and `dev-up.ts` defaults the variable to ~/.bun/install/cache.
       - ${BUN_INSTALL_CACHE_DIR:?set BUN_INSTALL_CACHE_DIR}:/bun-cache
-      - { type: volume, source: state, target: /app/node_modules, volume: { subpath: nm/root } }
-      - { type: volume, source: state, target: /app/backend/node_modules, volume: { subpath: nm/backend } }
-      - { type: volume, source: state, target: /app/frontend/node_modules, volume: { subpath: nm/frontend } }
-      - {
-          type: volume,
-          source: state,
-          target: /app/packages/finance/node_modules,
-          volume: { subpath: nm/finance },
-        }
-      - {
-          type: volume,
-          source: state,
-          target: /app/packages/observability/node_modules,
-          volume: { subpath: nm/observability },
-        }
-      - {
-          type: volume,
-          source: state,
-          target: /app/packages/polp-api/node_modules,
-          volume: { subpath: nm/polp-api },
-        }
-      - { type: volume, source: state, target: /app/packages/sql/node_modules, volume: { subpath: nm/sql } }
-      - { type: volume, source: state, target: /app/packages/sql/out, volume: { subpath: gen/sql-out } }
-      - { type: volume, source: state, target: /app/backend/out, volume: { subpath: gen/backend-out } }
-      - { type: volume, source: state, target: /app/frontend/.cache, volume: { subpath: gen/frontend-cache } }
-      - {
-          type: volume,
-          source: state,
-          target: /app/frontend/src/lib/api/generated,
-          volume: { subpath: gen/sdk },
-        }
+      - nm-root:/app/node_modules
+      - nm-backend:/app/backend/node_modules
+      - nm-frontend:/app/frontend/node_modules
+      - nm-finance:/app/packages/finance/node_modules
+      - nm-observability:/app/packages/observability/node_modules
+      - nm-polp-api:/app/packages/polp-api/node_modules
+      - nm-sql:/app/packages/sql/node_modules
+      - sql-out:/app/packages/sql/out
+      - backend-out:/app/backend/out
+      - frontend-cache:/app/frontend/.cache
+      - sdk:/app/frontend/src/lib/api/generated
     command:
       - |
         date +%s > /tmp/zaimu-dev-started-at
@@ -196,27 +140,7 @@ services:
       start_period: 10m
 
   backend:
-    <<: *service
-    environment: *env
-    depends_on:
-      prepare:
-        condition: service_healthy
-    tmpfs: ["/tmp"]
-    volumes:
-      - *manifest
-      - *bunfig
-      - *tsconfig
-      - *shared
-      - *packages
-      - *backend
-      - *healthcheck
-      - *nm-root
-      - *nm-backend
-      - *nm-finance
-      - *nm-observability
-      - *nm-polp-api
-      - *nm-sql
-      - *sql-out
+    <<: *backend
     command:
       - |
         date +%s > /tmp/zaimu-dev-started-at
@@ -224,38 +148,15 @@ services:
         cd backend
         exec bun --preload ./scripts/otel-preload.ts --watch src/main.ts
     healthcheck:
+      <<: *healthcheck
       test: ["CMD", "sh", "/app/scripts/dev-healthcheck.sh", "api", "postgres", "rabbitmq", "redis"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 5m
     labels:
       caddy: zaimu-api.hyoretsu.com
       caddy.log: ""
       caddy.reverse_proxy: "{{upstreams 3333}}"
 
   worker:
-    <<: *service
-    environment: *env
-    depends_on:
-      prepare:
-        condition: service_healthy
-    tmpfs: ["/tmp"]
-    volumes:
-      - *manifest
-      - *bunfig
-      - *tsconfig
-      - *shared
-      - *packages
-      - *backend
-      - *healthcheck
-      - *nm-root
-      - *nm-backend
-      - *nm-finance
-      - *nm-observability
-      - *nm-polp-api
-      - *nm-sql
-      - *sql-out
+    <<: *backend
     command:
       - |
         date +%s > /tmp/zaimu-dev-started-at
@@ -263,19 +164,12 @@ services:
         cd backend
         exec bun --preload ./scripts/otel-preload.ts --watch src/worker.ts
     healthcheck:
+      <<: *healthcheck
       test: ["CMD", "sh", "/app/scripts/dev-healthcheck.sh", "postgres", "rabbitmq", "redis"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 5m
 
   # The only service reachable from the internet: it holds no backend secrets and no backend source.
   frontend:
-    <<: *service
-    environment: *env
-    depends_on:
-      prepare:
-        condition: service_healthy
+    <<: *app
     # A tmpfs is root-owned unless told otherwise, and Vite runs as uid 1000: make the cache directories writable like /tmp.
     tmpfs:
       - /tmp
@@ -283,27 +177,21 @@ services:
       - /app/frontend/node_modules/.vite:mode=1777
       - /app/frontend/node_modules/.vite-temp:mode=1777
     volumes:
-      - *manifest
-      - *bunfig
-      - *tsconfig
-      - *shared
-      - *packages
-      - *frontend
-      - *healthcheck
+      - ./package.json:/app/package.json:ro
+      - ./bunfig.toml:/app/bunfig.toml:ro
+      - ./tsconfig.json:/app/tsconfig.json:ro
+      - ./shared:/app/shared:ro
+      - ./packages:/app/packages:ro
+      - ./frontend:/app/frontend:ro
+      - ./scripts/dev-healthcheck.sh:/app/scripts/dev-healthcheck.sh:ro
       - ./frontend/src/routeTree.gen.ts:/app/frontend/src/routeTree.gen.ts
-      - {
-          type: volume,
-          source: state,
-          target: /app/frontend/src/lib/api/generated,
-          read_only: true,
-          volume: { subpath: gen/sdk },
-        }
-      - *nm-root
-      - *nm-frontend
-      - *nm-finance
-      - *nm-observability
-      - *nm-polp-api
-      - *nm-sql
+      - sdk:/app/frontend/src/lib/api/generated:ro
+      - nm-root:/app/node_modules:ro
+      - nm-frontend:/app/frontend/node_modules:ro
+      - nm-finance:/app/packages/finance/node_modules:ro
+      - nm-observability:/app/packages/observability/node_modules:ro
+      - nm-polp-api:/app/packages/polp-api/node_modules:ro
+      - nm-sql:/app/packages/sql/node_modules:ro
     command:
       - |
         date +%s > /tmp/zaimu-dev-started-at
@@ -311,11 +199,8 @@ services:
         cd frontend
         exec bun run vite --host
     healthcheck:
+      <<: *healthcheck
       test: ["CMD", "sh", "/app/scripts/dev-healthcheck.sh", "frontend"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 5m
     labels:
       caddy: zaimu.hyoretsu.com
       caddy.import: vite_guard
@@ -326,6 +211,16 @@ networks:
   proxy:
     external: true
 
+# Installed dependencies (nm-*) and generated output (sql-out, backend-out, frontend-cache, sdk): written by `prepare` only.
 volumes:
-  # One volume, one subpath per mount point (created by `volumes-init`): installed dependencies (nm/) and generated output (gen/).
-  state:
+  backend-out:
+  frontend-cache:
+  nm-backend:
+  nm-finance:
+  nm-frontend:
+  nm-observability:
+  nm-polp-api:
+  nm-root:
+  nm-sql:
+  sdk:
+  sql-out:
