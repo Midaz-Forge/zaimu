@@ -153,7 +153,7 @@ services:
     labels:
       caddy: zaimu-api.hyoretsu.com
       caddy.log: ""
-      caddy.reverse_proxy: "{{upstreams 3333}}"
+      caddy.import: "proxy {{upstreams 3333}}"
 
   worker:
     <<: *backend
@@ -204,7 +204,7 @@ services:
     labels:
       caddy: zaimu.hyoretsu.com
       caddy.log: ""
-      caddy.reverse_proxy: "{{upstreams 3000}}"
+      caddy.import: "proxy {{upstreams 3000}}"
 
 networks:
   proxy:

@@ -54,7 +54,9 @@ readable by code running in it. `routeTree.gen.ts` can be rewritten by a comprom
 
 The reverse proxy refuses the exploit shape on the public development hosts. The `vite_guard` matcher is imported by the `cloudflare_tls`
 snippet in `/opt/caddy/snippets.conf` (outside the repo) and applies to every site automatically, so projects must not import `vite_guard`
-themselves (it would define the matcher twice). A
+themselves (it would define the matcher twice). Services publish through the host `proxy` snippet with the label
+`caddy.import: "proxy {{upstreams PORT}}"` (`caddy.import_0: cloudflare` plus `caddy.import_1: "proxy ..."` where a service also needs the
+`cloudflare` import), which adds compression, rate limiting, security headers, `vite_guard` and `X-Real-IP` instead of a bare `reverse_proxy`. A
 `/@id/__vite-browser-external:` module id may only contain a bare module name. `/@fs/` is not blocked because the dev app loads files
 through it. This is a stopgap; the fix is a patched Vite and keeping the dev server off the public internet where possible.
 

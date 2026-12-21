@@ -28,8 +28,8 @@ services:
     restart: always
     labels:
       caddy: api.zaimu.me
-      caddy.import: cloudflare
-      caddy.reverse_proxy: "{{upstreams 3333}}"
+      caddy.import_0: cloudflare
+      caddy.import_1: "proxy {{upstreams 3333}}"
 
   frontend:
     image: ${FRONTEND_IMAGE:-ghcr.io/hyoretsu/zaimu_frontend:${IMAGE_TAG:-stable}}
@@ -42,8 +42,8 @@ services:
     restart: always
     labels:
       caddy: zaimu.me
-      caddy.import: cloudflare
-      caddy.reverse_proxy: "{{upstreams 3000}}"
+      caddy.import_0: cloudflare
+      caddy.import_1: "proxy {{upstreams 3000}}"
 
   worker:
     <<: *after-migrate
