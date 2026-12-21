@@ -92,7 +92,7 @@ provider "github" {
   owner = var.github_owner
 }
 
-# Authenticates through CLOUDFLARE_API_TOKEN (needs R2 edit and API token create permissions).
+# Authenticates through CLOUDFLARE_API_TOKEN (needs R2 edit and Account API Tokens edit permissions).
 provider "cloudflare" {}
 
 data "aws_caller_identity" "current" {}
@@ -105,8 +105,9 @@ locals {
 }
 
 # R2 derives its S3 credentials from an API token: access key id = token id, secret = sha256(token value).
-resource "cloudflare_api_token" "state" {
-  name = "${var.name_prefix}-tofu-state"
+resource "cloudflare_account_token" "state" {
+  account_id = var.cloudflare_account_id
+  name       = "${var.name_prefix}-tofu-state"
   policies = [{
     effect            = "allow"
     permission_groups = [for id in var.r2_permission_group_ids : { id = id }]
@@ -117,8 +118,8 @@ resource "cloudflare_api_token" "state" {
 }
 
 locals {
-  r2_access_key_id     = cloudflare_api_token.state.id
-  r2_secret_access_key = sha256(cloudflare_api_token.state.value)
+  r2_access_key_id     = cloudflare_account_token.state.id
+  r2_secret_access_key = sha256(cloudflare_account_token.state.value)
 }
 
 resource "github_actions_secret" "r2_access_key_id" {

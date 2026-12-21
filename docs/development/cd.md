@@ -342,7 +342,7 @@ state cannot be rolled back: copy it elsewhere periodically.
 ### Setup
 
 1. **Prerequisites, by hand, once:**
-    - A Cloudflare token able to edit R2 and create API tokens (`CLOUDFLARE_API_TOKEN`) and the account id.
+    - An account-level Cloudflare token (`CLOUDFLARE_API_TOKEN`) with Account → Workers R2 Storage: Edit and Account → Account API Tokens: Edit (the bootstrap creates an R2-only token for CI, so CI never gets this one), and the account id.
     - A GitHub token that administers the repository (environments, variables, secrets) (`GITHUB_TOKEN`) and your numeric user id.
       Both tokens go in `infra/cloud/bootstrap.enc.env` (`sops infra/cloud/bootstrap.enc.env`, dotenv format; recipients: your
       personal age key only, see `.sops.yaml`). The state passphrase (`TF_SECRET`) may live there too; see the trade-off below.
