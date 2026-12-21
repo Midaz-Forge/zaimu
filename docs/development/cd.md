@@ -345,7 +345,7 @@ state cannot be rolled back: copy it elsewhere periodically.
     - A Cloudflare token able to edit R2 and create API tokens (`CLOUDFLARE_API_TOKEN`) and the account id.
     - A GitHub token that administers the repository (environments, variables, secrets) (`GITHUB_TOKEN`) and your numeric user id.
       Both tokens go in `infra/cloud/bootstrap.enc.env` (`sops infra/cloud/bootstrap.enc.env`, dotenv format; recipients: your
-      personal age key only, see `.sops.yaml`). The state passphrase (`TF_ENCRYPTION`) is the only value kept outside SOPS.
+      personal age key only, see `.sops.yaml`). The state passphrase (`TF_SECRET`) may live there too; see the trade-off below.
     - AWS credentials able to create IAM roles and OIDC providers (`AdministratorAccess` or `IAMFullAccess`), as a CLI profile
       named `tofu`. Check with `aws sts get-caller-identity --profile tofu`: the `Account` must be the Zaimu account.
       The CLI assumes the role from `role_arn` plus `source_profile`, but the OpenTofu AWS provider (Go SDK) does not read
@@ -382,7 +382,8 @@ state cannot be rolled back: copy it elsewhere periodically.
    One module, `infra/cloud/bootstrap`, with one state.
 
     ```sh
-    export TF_SECRET='<long random passphrase from your password manager>'   # state passphrase; scripts/with-secrets.ts expands it into TF_ENCRYPTION
+    # TF_SECRET (the state passphrase; scripts/with-secrets.ts expands it into TF_ENCRYPTION) lives in infra/cloud/bootstrap.enc.env,
+    # or `export TF_SECRET='<long random passphrase>'` in your shell instead.
     # TF_VAR_cloudflare_account_id and TF_VAR_stable_reviewer_ids live in infra/cloud/bootstrap.enc.env (add other variables there as TF_VAR_<name>)
     # CLOUDFLARE_API_TOKEN and GITHUB_TOKEN: each one comes from infra/cloud/bootstrap.enc.env, else from your shell, else from a local .env
     # AWS credentials come from the `tofu` profile and ask for the MFA code.
@@ -413,8 +414,9 @@ state cannot be rolled back: copy it elsewhere periodically.
     The bootstrap state is encrypted by OpenTofu itself (`encryption` block, AES-GCM with a key derived from the passphrase in
     `TF_SECRET`, expanded into `TF_ENCRYPTION`; `enforced = true` rejects a plaintext state). Commit
     `infra/cloud/bootstrap/terraform.tfstate` after each apply; backups (`*.backup`) stay ignored. The state holds the R2
-    credentials, so the passphrase is the only thing protecting them: keep it in a password manager, never in the repository or
-    SOPS (the bootstrap needs it first), and use the same one on every run. Losing it loses the state (rerun with
+    credentials, so the passphrase is the only thing protecting them: keep a copy in a password manager and use the same one on every run. Keeping it in `bootstrap.enc.env` is
+    allowed (it is read like the tokens), but then the state is only as safe as your age key, since the state and the passphrase
+    both sit in the repository: prefer your shell or `.env` when the age key is shared or less protected than the password manager. Losing it loses the state (rerun with
     `adopt_account=true`; the per-repository resources then fail on what already exists, so import those too); a wrong one makes
     `tofu` fail without touching the file. There is no lock and encrypted files cannot be merged: apply from one machine at a time.
     Git history keeps every committed version, so rotate the R2 token if the passphrase ever leaks.

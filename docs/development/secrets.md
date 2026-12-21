@@ -79,10 +79,10 @@ Other commands that need the variables (`test`, repair scripts) run the same way
 `sops-run dev.enc.env -- bun run bank-sync:resync`. `sops-run` also takes several files (dotenv, yaml, json, ini) and a
 custom `--order`.
 
-`infra/cloud/bootstrap.enc.env` holds `CLOUDFLARE_API_TOKEN` and `GITHUB_TOKEN`; the bootstrap `tofu apply` runs through the same
+`infra/cloud/bootstrap.enc.env` holds `CLOUDFLARE_API_TOKEN`, `GITHUB_TOKEN` and `TF_SECRET`; the bootstrap `tofu apply` runs through the same
 `scripts/with-secrets.ts`, a thin Zaimu wrapper over `sops-run` (same resolution, so each variable also falls back to the machine
 environment and a local `.env`). It adds one thing: `TF_SECRET`, the OpenTofu state passphrase, is expanded into the `TF_ENCRYPTION`
-key provider. The passphrase stays out of SOPS (in your password manager), and the AWS credentials come from the CLI (see `cd.md`).
+key provider. `TF_SECRET` may also come from the machine environment (see `cd.md` for the trade-off of keeping it in SOPS). The AWS credentials come from the CLI (see `cd.md`).
 
 ## Kubernetes (sops-secrets-operator)
 

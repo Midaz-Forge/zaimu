@@ -9,8 +9,8 @@
  *   adopt   tofu apply -var adopt_account=true: imports the account-wide objects that already exist, then applies the rest
  *   <other> passed to tofu untouched (`import`, `state list`, `output`, ...)
  *
- * Needs `TF_SECRET` (state passphrase) in the machine environment or `.env`; `CLOUDFLARE_API_TOKEN` and `GITHUB_TOKEN` come from
- * `infra/cloud/bootstrap.enc.env`, the machine environment or `.env` (scripts/with-secrets.ts). Variables go through OpenTofu's own
+ * `TF_SECRET` (state passphrase), `CLOUDFLARE_API_TOKEN` and `GITHUB_TOKEN` come from `infra/cloud/bootstrap.enc.env`, the
+ * machine environment or `.env`, in that order (scripts/with-secrets.ts). Variables go through OpenTofu's own
  * `TF_VAR_<name>` (e.g. `TF_VAR_cloudflare_account_id`, `TF_VAR_stable_reviewer_ids='[123]'`), which can live in that same SOPS file.
  * AWS credentials: used as they are when `AWS_ACCESS_KEY_ID` is set, otherwise exported from the `tofu` profile (asks the MFA code).
  */

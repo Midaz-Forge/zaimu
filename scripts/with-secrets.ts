@@ -4,7 +4,7 @@
  * Usage: `bun scripts/with-secrets.ts <file.enc.env> -- <command...>`; it takes the options of `sops-run --help`.
  *
  * Variables resolve exactly like `sops-run` (SOPS file, then machine environment, then `.env`). On top of that,
- * `TF_SECRET` (machine environment or `.env`, never SOPS) is expanded into the `TF_ENCRYPTION` key provider that the
+ * `TF_SECRET` (from any of those sources, `bootstrap.enc.env` included) is expanded into the `TF_ENCRYPTION` key provider that the
  * OpenTofu bootstrap modules expect, unless `TF_ENCRYPTION` is already set.
  */
 import { parseCliArguments, resolveEnv, run, USAGE, UsageError } from "sops-run";
