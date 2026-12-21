@@ -11,7 +11,7 @@
  *   <other> passed to tofu untouched (`import`, `state list`, `output`, ...)
  *
  * `apply` and `adopt` first run scripts/sops-keys.ts: when the per-project age keys of the staging and prod SOPS channels do not
- * exist yet it creates them, grants them on the SOPS files and stores them as the GitHub secrets SOPS_AGE_KEY_STAGING/STABLE
+ * exist yet it creates them, grants them on the SOPS files and stores them as the GitHub secrets SOPS_AGE_KEY_STAGING/PRODUCTION
  * (nothing is generated when they exist; pass `--no-keys` to skip the step). The private keys never enter the OpenTofu state.
  *
  * `TF_SECRET` (state passphrase), `CLOUDFLARE_API_TOKEN` and `GITHUB_TOKEN` come from `infra/cloud/bootstrap.enc.env`, the
