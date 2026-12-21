@@ -19,6 +19,7 @@
 		"dev:up": "bun scripts/dev-up.ts up",
 		"format": "bun fmt",
 		"infra:bootstrap": "bun scripts/bootstrap.ts",
+		"sops:add": "bun scripts/sops-add.ts",
 		"prepare": "bun run ./prepare.ts || true",
 		"start": "turbo start",
 		"test": "bun run test:runner && bun run scripts/test-runner.ts backend all && bun run scripts/test-runner.ts sql all",
