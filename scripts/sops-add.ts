@@ -5,7 +5,7 @@
  *
  *   bun run sops:add <age1... public key> --to <selector>[,<selector>...] [--dry-run] [--yes]
  *
- * `--to` is required on purpose: a selector is a substring of a rule's path (`dev`, `beta`, `staging`, `kubernetes`, ...) or `all`.
+ * `--to` is required on purpose: a selector is a substring of a rule's path (`dev`, `staging`, `production`, `kubernetes`, ...) or `all`.
  * Run the script without arguments to list the rules. A key already present in a rule is left alone, so the command is safe to repeat.
  *
  * You must already be able to decrypt the files you re-key (`sops updatekeys` needs a current recipient's private key). The script never

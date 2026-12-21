@@ -10,9 +10,9 @@ configMapGenerator:
       - config.js
 images:
   - name: ghcr.io/hyoretsu/zaimu_backend
-    newTag: beta
+    newTag: nightly
   - name: ghcr.io/hyoretsu/zaimu_frontend
-    newTag: beta
+    newTag: nightly
 patches:
   - target: { kind: Ingress, name: zaimu }
     patch: |-

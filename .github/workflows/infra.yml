@@ -1,7 +1,7 @@
 name: Infra
 
 # Pull requests touching infra/ or the Lambda sources: format, validate and plan (read-only). Pushes to main apply
-# beta; stable only applies after manual approval of the `infra-stable` environment. Never destroys.
+# staging; production only applies after manual approval of the `infra-production` environment. Never destroys.
 on:
   pull_request:
     paths:
@@ -12,8 +12,8 @@ on:
       [infra/cloud/**, backend/src/lambda/**, backend/scripts/export-lambda.ts, .github/workflows/infra.yml]
   workflow_dispatch:
     inputs:
-      stable:
-        description: Also plan and apply stable (needs approval)
+      production:
+        description: Also plan and apply production (needs approval)
         type: boolean
         default: false
 
@@ -27,9 +27,9 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  beta:
+  staging:
     runs-on: ubuntu-latest
-    environment: ${{ github.event_name == 'pull_request' && 'infra-plan' || 'infra-beta' }}
+    environment: ${{ github.event_name == 'pull_request' && 'infra-plan' || 'infra-staging' }}
     steps:
       - uses: actions/checkout@v4
       - name: Load SOPS secrets
@@ -37,8 +37,8 @@ jobs:
         if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         uses: ./.github/actions/sops-env
         with:
-          channel: beta
-          age-key: ${{ secrets.SOPS_AGE_KEY_BETA }}
+          environment: staging
+          age-key: ${{ secrets.SOPS_AGE_KEY_STAGING }}
       - uses: oven-sh/setup-bun@v2
       - uses: opentofu/setup-opentofu@v1
         with: { tofu_version: 1.10.x }
@@ -52,7 +52,7 @@ jobs:
           role-to-assume: ${{ vars.INFRA_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}
       - name: Init
-        working-directory: infra/cloud/envs/beta
+        working-directory: infra/cloud/envs/staging
         env:
           AWS_ENDPOINT_URL_S3: ${{ vars.R2_ENDPOINT }}
         run: >-
@@ -60,34 +60,34 @@ jobs:
           -backend-config="access_key=${{ secrets.R2_ACCESS_KEY_ID }}"
           -backend-config="secret_key=${{ secrets.R2_SECRET_ACCESS_KEY }}"
       - run: tofu validate
-        working-directory: infra/cloud/envs/beta
+        working-directory: infra/cloud/envs/staging
       - name: Plan
-        working-directory: infra/cloud/envs/beta
+        working-directory: infra/cloud/envs/staging
         env:
           TF_VAR_polp_webhook_secret: ${{ env.POLP_WEBHOOK_SECRET }}
           AWS_ENDPOINT_URL_S3: ${{ vars.R2_ENDPOINT }}
-        run: tofu plan -input=false -out=beta.tfplan
+        run: tofu plan -input=false -out=staging.tfplan
       - name: Apply
         if: github.event_name != 'pull_request'
-        working-directory: infra/cloud/envs/beta
+        working-directory: infra/cloud/envs/staging
         env:
           TF_VAR_polp_webhook_secret: ${{ env.POLP_WEBHOOK_SECRET }}
           AWS_ENDPOINT_URL_S3: ${{ vars.R2_ENDPOINT }}
-        run: tofu apply -input=false beta.tfplan
+        run: tofu apply -input=false staging.tfplan
 
-  stable:
-    if: github.event_name == 'workflow_dispatch' && inputs.stable
-    needs: beta
+  production:
+    if: github.event_name == 'workflow_dispatch' && inputs.production
+    needs: staging
     runs-on: ubuntu-latest
     # Required reviewers on this environment are the approval gate.
-    environment: infra-stable
+    environment: infra-production
     steps:
       - uses: actions/checkout@v4
       - name: Load SOPS secrets
         uses: ./.github/actions/sops-env
         with:
-          channel: stable
-          age-key: ${{ secrets.SOPS_AGE_KEY_STABLE }}
+          environment: production
+          age-key: ${{ secrets.SOPS_AGE_KEY_PRODUCTION }}
       - uses: oven-sh/setup-bun@v2
       - uses: opentofu/setup-opentofu@v1
         with: { tofu_version: 1.10.x }
@@ -99,7 +99,7 @@ jobs:
           role-to-assume: ${{ vars.INFRA_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}
       - name: Init
-        working-directory: infra/cloud/envs/stable
+        working-directory: infra/cloud/envs/production
         env:
           AWS_ENDPOINT_URL_S3: ${{ vars.R2_ENDPOINT }}
         run: >-
@@ -107,10 +107,10 @@ jobs:
           -backend-config="access_key=${{ secrets.R2_ACCESS_KEY_ID }}"
           -backend-config="secret_key=${{ secrets.R2_SECRET_ACCESS_KEY }}"
       - name: Plan and apply
-        working-directory: infra/cloud/envs/stable
+        working-directory: infra/cloud/envs/production
         env:
           TF_VAR_polp_webhook_secret: ${{ env.POLP_WEBHOOK_SECRET }}
           AWS_ENDPOINT_URL_S3: ${{ vars.R2_ENDPOINT }}
         run: |
-          tofu plan -input=false -out=stable.tfplan
-          tofu apply -input=false stable.tfplan
+          tofu plan -input=false -out=production.tfplan
+          tofu apply -input=false production.tfplan

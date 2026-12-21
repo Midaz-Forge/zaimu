@@ -1,7 +1,7 @@
-name: CD - beta
+name: CD - nightly
 
-# Every push to main: CI first, then `beta` + `sha-<commit>` images, and (when the frontend changed) the
-# beta apps: rolling `beta` prerelease and Google Play `beta` track. Stable releases live in stable.yml.
+# Every push to main: CI first, then `nightly` + `sha-<commit>` images, and (when the frontend changed) the
+# nightly apps: rolling `nightly` prerelease and Google Play `beta` track. Stable releases live in stable.yml.
 on:
   push:
     branches: [main]
@@ -18,7 +18,7 @@ on:
   workflow_dispatch:
     inputs:
       target:
-        description: Images to publish as beta (after CI)
+        description: Images to publish as nightly (after CI)
         type: choice
         options: [none, all, backend, worker, frontend]
         default: all
@@ -31,12 +31,12 @@ on:
 permissions:
   contents: read
 
-# Image publications are never cancelled: cancelling one midway would leave the mutable `beta` tag and the
+# Image publications are never cancelled: cancelling one midway would leave the mutable `nightly` tag and the
 # registry cache half-updated. Only build-only app dispatches without images are disposable. Pushes that
 # arrive meanwhile collapse into one pending run, and CI diffs against the last successful run, so no
 # commit's changes are skipped by the collapse.
 concurrency:
-  group: beta-${{ github.ref }}-${{ github.event_name == 'push' || inputs.target != 'none' }}
+  group: nightly-${{ github.ref }}-${{ github.event_name == 'push' || inputs.target != 'none' }}
   cancel-in-progress: ${{ github.event_name == 'workflow_dispatch' && inputs.target == 'none' }}
 
 jobs:
@@ -47,7 +47,7 @@ jobs:
       contents: read
       actions: read
     uses: ./.github/workflows/ci.yml
-    # Beta only type-checks and builds; unit tests run on pull requests, integration and E2E on the stable release.
+    # Nightly only type-checks and builds; unit tests run on pull requests, integration and E2E on the stable release.
     with:
       tests: none
 
@@ -92,8 +92,8 @@ jobs:
       - name: Load SOPS secrets
         uses: ./.github/actions/sops-env
         with:
-          channel: beta
-          age-key: ${{ secrets.SOPS_AGE_KEY_BETA }}
+          environment: staging
+          age-key: ${{ secrets.SOPS_AGE_KEY_STAGING }}
       - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
       - name: Image metadata
@@ -102,7 +102,7 @@ jobs:
         with:
           images: ghcr.io/${{ github.repository }}_${{ matrix.service }}${{ matrix.variant.suffix }}
           tags: |
-            type=raw,value=beta
+            type=raw,value=nightly
             type=sha,format=long
       - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
         with:
@@ -134,9 +134,9 @@ jobs:
         env:
           IMAGE: ghcr.io/${{ github.repository }}_${{ matrix.service }}${{ matrix.variant.suffix }}
           DIGEST: ${{ steps.build.outputs.digest }}
-        run: printf 'Published `%s@%s` as beta from `%s`\n' "$IMAGE" "$DIGEST" "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+        run: printf 'Published `%s@%s` as nightly from `%s`\n' "$IMAGE" "$DIGEST" "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
 
-  # Services CI found unaffected are identical to the current `beta`: give them this commit's
+  # Services CI found unaffected are identical to the current `nightly`: give them this commit's
   # sha tag without building, so every commit that went through main has a complete image set.
   retag-unchanged:
     name: Image / ${{ matrix.service }}${{ matrix.variant.suffix }} (unchanged)
@@ -158,23 +158,23 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Reuse the current beta image
+      - name: Reuse the current nightly image
         env:
           IMAGE: ghcr.io/${{ github.repository }}_${{ matrix.service }}${{ matrix.variant.suffix }}
         run: |
           image="${IMAGE,,}"
-          if ! docker buildx imagetools inspect "$image:beta" >/dev/null 2>&1; then
-            echo "::error::No beta image for $image yet; run CD manually with target=all or $image's service."
+          if ! docker buildx imagetools inspect "$image:nightly" >/dev/null 2>&1; then
+            echo "::error::No nightly image for $image yet; run CD manually with target=all or $image's service."
             exit 1
           fi
-          docker buildx imagetools create --tag "$image:sha-$GITHUB_SHA" "$image:beta"
+          docker buildx imagetools create --tag "$image:sha-$GITHUB_SHA" "$image:nightly"
           printf 'Tagged unchanged `%s` as `sha-%s`\n' "$image" "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
 
   # A version tag never rebuilds images: it promotes the exact images main already built and CI-verified.
 
-  # Beta apps: main pushes that affected the frontend, or a manual build-only dispatch (artifacts only).
+  # Nightly apps: main pushes that affected the frontend, or a manual build-only dispatch (artifacts only).
   apps:
-    name: Beta apps
+    name: Nightly apps
     needs: ci
     if: >-
       needs.ci.result == 'success' && (
@@ -186,6 +186,6 @@ jobs:
     uses: ./.github/workflows/apps.yml
     secrets: inherit
     with:
-      channel: beta
+      channel: nightly
       platform: ${{ inputs.platform || 'all' }}
       publish: ${{ github.event_name == 'push' }}

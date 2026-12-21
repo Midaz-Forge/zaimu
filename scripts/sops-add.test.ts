@@ -10,7 +10,7 @@ creation_rules:
   # dev
   - path_regex: ^(backend|frontend)/dev\\.enc\\.env$
     age: ${personal}
-  - path_regex: ^\\.github/secrets/beta\\.enc\\.yaml$
+  - path_regex: ^\\.github/secrets/staging\\.enc\\.yaml$
     age: >-
       ${personal},
       ${staging}
@@ -39,15 +39,15 @@ describe("addRecipient", () => {
 	});
 
 	test("appends to an existing block without touching the rest", () => {
-		const { text } = addRecipient(config, person, ["beta"]);
+		const { text } = addRecipient(config, person, ["staging"]);
 		expect(text).toContain(`      ${personal},\n      ${staging},\n      ${person}\n\n  - path_regex`);
 		expect(text).toContain(`    age: ${personal}\n`);
 	});
 
 	test("edits the last rule and several rules at once", () => {
-		const { changed, text } = addRecipient(config, person, ["prod", "beta"]);
+		const { changed, text } = addRecipient(config, person, ["prod", "staging"]);
 		expect(changed.map(rule => rule.display)).toEqual([
-			".github/secrets/beta.enc.yaml",
+			".github/secrets/staging.enc.yaml",
 			"infra/kubernetes/overlays/prod/secret.enc.yaml",
 		]);
 		expect(text.endsWith(`      ${personal},\n      ${person}\n`)).toBe(true);

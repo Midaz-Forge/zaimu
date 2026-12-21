@@ -1,12 +1,12 @@
 name: CD - stable
 
 # Manual release of `main`: `gh workflow run stable.yml -f version=X.Y.Z`. The current `main` commit must already
-# have its `sha-<commit>` images (its beta run finished), the integration and E2E tests pass, then a release
+# have its `sha-<commit>` images (its nightly run finished), the integration and E2E tests pass, then a release
 # commit sets every recorded version to X.Y.Z and is tagged `vX.Y.Z` (both pushed to `main` together, so a
 # `main` that moved meanwhile aborts before anything is published). The verified `sha-<commit>` images are
 # retagged `stable` + `X.Y.Z` (no rebuild; the release commit only changes versions), apps are built from the
 # release commit with the final version and published as an immutable release, and the bundle goes to the
-# Google Play `production` track. A failed run is retried by re-running its failed jobs. Beta lives in beta.yml.
+# Google Play `production` track. A failed run is retried by re-running its failed jobs. Nightly lives in nightly.yml.
 on:
   workflow_dispatch:
     inputs:
@@ -24,7 +24,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Fails fast, before the tests, when there is nothing releasable: no wait, the beta run must already be done.
+  # Fails fast, before the tests, when there is nothing releasable: no wait, the nightly run must already be done.
   verify:
     name: Verify the commit
     runs-on: ubuntu-latest
@@ -73,13 +73,13 @@ jobs:
           images=$(jq -r --arg repo "${REPOSITORY,,}" '.[] | "\($repo)_\(.service)\(.variant.suffix)"' <<< "$MATRIX")
           for image in $images; do
             if ! docker buildx imagetools inspect "$image:sha-$GITHUB_SHA" >/dev/null 2>&1; then
-              echo "::error::$image:sha-$GITHUB_SHA does not exist. Wait for the beta run of $GITHUB_SHA to finish (or fix it) and run this workflow again."
+              echo "::error::$image:sha-$GITHUB_SHA does not exist. Wait for the nightly run of $GITHUB_SHA to finish (or fix it) and run this workflow again."
               exit 1
             fi
           done
           echo "images=$(jq -cn --arg images "$images" '$images | split("\n")')" >> "$GITHUB_OUTPUT"
 
-  # Integration and E2E run only here, on every package that has them (not diffed against beta), before anything is released.
+  # Integration and E2E run only here, on every package that has them (not diffed against nightly), before anything is released.
   tests:
     name: Integration and E2E tests
     needs: verify
@@ -167,7 +167,7 @@ jobs:
       sha: ${{ needs.release.outputs.sha }}
 
   # Every recorded version holds the upcoming release; once it is published, move them to the next patch so the
-  # following betas sort above it. Skipped (not failed) apps leave the version untouched for a re-run.
+  # following nightlies sort above it. Skipped (not failed) apps leave the version untouched for a re-run.
   bump:
     name: Bump next patch version
     needs: apps

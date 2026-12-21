@@ -1,4 +1,4 @@
-# IMAGE_TAG selects the release channel: `stable` (version tags, default) or `beta` (every main build).
+# IMAGE_TAG selects the release channel: `stable` (version tags, default) or `nightly` (every main build).
 # Pin BACKEND_IMAGE / FRONTEND_IMAGE by digest for real deploys.
 x-backend-image: &backend-image ${BACKEND_IMAGE:-ghcr.io/hyoretsu/zaimu_backend:${IMAGE_TAG:-stable}}
 x-after-migrate: &after-migrate

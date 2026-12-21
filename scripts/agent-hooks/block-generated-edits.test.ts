@@ -51,9 +51,9 @@ describe("block-generated-edits", () => {
 
 	test("blocks hand edits of encrypted secrets and any decrypted file", () => {
 		expect(
-			findGenerated({ tool_input: { file_path: resolve(root, ".github/secrets/beta.enc.yaml") } })
+			findGenerated({ tool_input: { file_path: resolve(root, ".github/secrets/staging.enc.yaml") } })
 				?.path,
-		).toBe(".github/secrets/beta.enc.yaml");
+		).toBe(".github/secrets/staging.enc.yaml");
 		expect(findGenerated({ tool_input: { file_path: resolve(root, "infra/prod.dec.env") } })?.path).toBe(
 			"infra/prod.dec.env",
 		);

@@ -1,12 +1,12 @@
 name: Apps
 
-# Native apps for one channel, called by beta.yml and stable.yml. Plans the platforms and version, builds each
+# Native apps for one channel, called by nightly.yml and stable.yml. Plans the platforms and version, builds each
 # platform, publishes the GitHub release (and the updater mirror) and uploads the Android bundle to Google Play.
 on:
   workflow_call:
     inputs:
       channel:
-        description: beta or stable
+        description: nightly or stable
         type: string
         required: true
       platform:
@@ -53,8 +53,8 @@ jobs:
       - name: Load SOPS secrets
         uses: ./.github/actions/sops-env
         with:
-          channel: ${{ inputs.channel }}
-          age-key: ${{ inputs.channel == 'stable' && secrets.SOPS_AGE_KEY_STABLE || secrets.SOPS_AGE_KEY_BETA }}
+          environment: ${{ inputs.channel == 'stable' && 'production' || 'staging' }}
+          age-key: ${{ inputs.channel == 'stable' && secrets.SOPS_AGE_KEY_PRODUCTION || secrets.SOPS_AGE_KEY_STAGING }}
       - name: Plan platforms and version
         id: plan
         env:
@@ -63,7 +63,7 @@ jobs:
           CHANNEL: ${{ inputs.channel }}
           PLATFORM: ${{ inputs.platform }}
           PUBLISH: ${{ inputs.publish }}
-          BETA_PLATFORMS: ${{ vars.BETA_APP_PLATFORMS }}
+          NIGHTLY_PLATFORMS: ${{ vars.NIGHTLY_APP_PLATFORMS }}
         run: python .github/scripts/plan-cd.py
       - name: Validate production web URLs
         run: python .github/scripts/validate-build-urls.py
@@ -181,8 +181,8 @@ jobs:
       - name: Load SOPS secrets
         uses: ./.github/actions/sops-env
         with:
-          channel: ${{ inputs.channel }}
-          age-key: ${{ inputs.channel == 'stable' && secrets.SOPS_AGE_KEY_STABLE || secrets.SOPS_AGE_KEY_BETA }}
+          environment: ${{ inputs.channel == 'stable' && 'production' || 'staging' }}
+          age-key: ${{ inputs.channel == 'stable' && secrets.SOPS_AGE_KEY_PRODUCTION || secrets.SOPS_AGE_KEY_STAGING }}
       - name: Install workspace dependencies
         run: bun install --frozen-lockfile --ignore-scripts
       - name: Build web assets and generated contracts
@@ -250,33 +250,33 @@ jobs:
           done < "$RUNNER_TEMP/old-assets"
           gh release upload "$TAG" release-assets/*
           gh release edit "$TAG" --draft=false --latest
-          # Beta installs graduate to the stable build: the beta channel's GitHub manifest serves it too.
-          if gh release view beta >/dev/null 2>&1; then
-            gh release upload beta release-assets/updater-*.json --clobber
+          # Nightly installs graduate to the stable build: the nightly channel's GitHub manifest serves it too.
+          if gh release view nightly >/dev/null 2>&1; then
+            gh release upload nightly release-assets/updater-*.json --clobber
           fi
           printf 'Published [%s](https://github.com/%s/releases/tag/%s) from `%s`\n' "$TAG" "$GITHUB_REPOSITORY" "$TAG" "$SOURCE_SHA" >> "$GITHUB_STEP_SUMMARY"
-      # Beta: one rolling prerelease named `beta`, recreated for every main build.
-      - name: Publish rolling beta prerelease
-        if: needs.plan.outputs.channel == 'beta'
+      # Nightly: one rolling prerelease named `nightly`, recreated for every main build.
+      - name: Publish rolling nightly prerelease
+        if: needs.plan.outputs.channel == 'nightly'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.plan.outputs.tag }}
           VERSION: ${{ needs.plan.outputs.version }}
-          TITLE: ${{ needs.plan.outputs.name }} beta
+          TITLE: ${{ needs.plan.outputs.name }} nightly
         run: |
           gh release delete "$TAG" --cleanup-tag --yes 2>/dev/null || true
           gh release create "$TAG" --target "$SOURCE_SHA" --draft --prerelease --title "$TITLE" \
-            --notes "Beta build \`$VERSION\` from $SOURCE_SHA. Not a stable release."
+            --notes "Nightly build \`$VERSION\` from $SOURCE_SHA. Not a stable release."
           gh release upload "$TAG" release-assets/*
           gh release edit "$TAG" --draft=false --prerelease --latest=false
-          printf 'Published [beta %s](https://github.com/%s/releases/tag/%s) from `%s`\n' "$VERSION" "$GITHUB_REPOSITORY" "$TAG" "$SOURCE_SHA" >> "$GITHUB_STEP_SUMMARY"
+          printf 'Published [nightly %s](https://github.com/%s/releases/tag/%s) from `%s`\n' "$VERSION" "$GITHUB_REPOSITORY" "$TAG" "$SOURCE_SHA" >> "$GITHUB_STEP_SUMMARY"
       # Optional CDN mirror so installed apps can update from a private repository. Failure never undoes the
       # release: apps fall back to the GitHub manifest.
       - name: Load SOPS secrets
         uses: ./.github/actions/sops-env
         with:
-          channel: ${{ inputs.channel }}
-          age-key: ${{ inputs.channel == 'stable' && secrets.SOPS_AGE_KEY_STABLE || secrets.SOPS_AGE_KEY_BETA }}
+          environment: ${{ inputs.channel == 'stable' && 'production' || 'staging' }}
+          age-key: ${{ inputs.channel == 'stable' && secrets.SOPS_AGE_KEY_PRODUCTION || secrets.SOPS_AGE_KEY_STAGING }}
       - name: Mirror updater to CDN
         continue-on-error: true
         env:
@@ -291,7 +291,7 @@ jobs:
         run: python .github/scripts/publish-updater-cdn.py
 
   # The Play bundle comes from this same run and is uploaded right after the release: nothing to
-  # promote later, and no artifact can expire before it is used. Beta -> `beta` track, stable -> `production`
+  # promote later, and no artifact can expire before it is used. Nightly -> `beta` track (Google Play's name for open testing), stable -> `production`
   # (add required reviewers to the `google-play-production` environment to gate it).
   play:
     name: Google Play${{ matrix.variant.suffix }} / ${{ needs.plan.outputs.track }}
@@ -300,7 +300,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: google-play-${{ needs.plan.outputs.track }}
-    # Uploads serialize across tags and branches; a beta never races a stable upload.
+    # Uploads serialize across tags and branches; a nightly never races a stable upload.
     concurrency:
       group: google-play-${{ github.repository }}
       cancel-in-progress: false
@@ -326,8 +326,8 @@ jobs:
       - name: Load SOPS secrets
         uses: ./.github/actions/sops-env
         with:
-          channel: ${{ inputs.channel }}
-          age-key: ${{ inputs.channel == 'stable' && secrets.SOPS_AGE_KEY_STABLE || secrets.SOPS_AGE_KEY_BETA }}
+          environment: ${{ inputs.channel == 'stable' && 'production' || 'staging' }}
+          age-key: ${{ inputs.channel == 'stable' && secrets.SOPS_AGE_KEY_PRODUCTION || secrets.SOPS_AGE_KEY_STAGING }}
       - uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1
         with:
           serviceAccountJsonPlainText: ${{ env.PLAY_SERVICE_ACCOUNT_JSON }}

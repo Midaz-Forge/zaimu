@@ -1,6 +1,6 @@
 variable "name_prefix" {
   type        = string
-  description = "Resource name prefix, e.g. zaimu-beta."
+  description = "Resource name prefix, e.g. zaimu-staging."
 }
 
 variable "lambda_bundle" {

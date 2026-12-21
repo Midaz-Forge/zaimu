@@ -2,11 +2,11 @@
 
 Private repositories cannot be read by installed apps, so each variant gets
 `updates/<variant>/<version>/<payload>` plus `updates/<variant>/latest.json` for the stable channel, and the same
-under `updates/<variant>/beta/` for the beta channel (manifest written last, so clients never see a manifest
-whose files are missing). A stable release also becomes the beta channel's latest, so beta installs graduate to
+under `updates/<variant>/nightly/` for the nightly channel (manifest written last, so clients never see a manifest
+whose files are missing). A stable release also becomes the nightly channel's latest, so nightly installs graduate to
 it. Apps fall back to the GitHub release manifest when this is skipped.
 
-Beta payloads accumulate with every main build: add a lifecycle rule to the bucket for `updates/*/beta/`.
+Nightly payloads accumulate with every main build: add a lifecycle rule to the bucket for `updates/*/nightly/`.
 """
 import json
 import os
@@ -20,7 +20,7 @@ if any(not os.environ.get(name) for name in required):
 
 assets = Path("release-assets")
 cdn = os.environ["CDN_URL"].rstrip("/")
-beta = os.environ.get("CHANNEL", "stable") == "beta"
+nightly = os.environ.get("CHANNEL", "stable") == "nightly"
 prefix = os.environ.get("S3_PREFIX", "").strip("/")
 bucket = f"s3://{os.environ['S3_BUCKET']}/" + (f"{prefix}/" if prefix else "")
 endpoint = os.environ["S3_ENDPOINT"]
@@ -32,7 +32,7 @@ manifests = sorted(assets.glob("updater-*.json"))
 for manifest_file in manifests:
     variant = manifest_file.stem.removeprefix("updater-")
     manifest = json.loads(manifest_file.read_text())
-    root = f"updates/{variant}" + ("/beta" if beta else "")
+    root = f"updates/{variant}" + ("/nightly" if nightly else "")
     folder = f"{root}/{manifest['version']}"
     for platform in manifest["platforms"].values():
         payload = platform["url"].rsplit("/", 1)[-1]
@@ -40,7 +40,7 @@ for manifest_file in manifests:
         platform["url"] = f"{cdn}/{folder}/{payload}"
     mirrored = Path(os.environ["RUNNER_TEMP"]) / manifest_file.name
     mirrored.write_text(json.dumps(manifest, indent=2) + "\n")
-    latest = [f"{root}/latest.json"] + ([] if beta else [f"updates/{variant}/beta/latest.json"])
+    latest = [f"{root}/latest.json"] + ([] if nightly else [f"updates/{variant}/nightly/latest.json"])
     for key in latest:
         upload(mirrored, key, "--content-type", "application/json", "--cache-control", "no-cache")
 print(f"Mirrored {len(manifests)} updater manifest(s) to {cdn}")

@@ -1,7 +1,7 @@
 """After a stable release, move every committed version to the next patch.
 
-tauri.conf.json always holds the upcoming release (see plan-cd.py): once `vX.Y.Z` is published, beta apps of
-`X.Y.Z` would sort below it, so the next beta cycle needs `X.Y.(Z+1)`. A no-op unless the file still holds
+tauri.conf.json always holds the upcoming release (see plan-cd.py): once `vX.Y.Z` is published, nightly apps of
+`X.Y.Z` would sort below it, so the next nightly cycle needs `X.Y.(Z+1)`. A no-op unless the file still holds
 the released version, which makes re-runs and manual minor/major bumps safe.
 """
 import importlib.util

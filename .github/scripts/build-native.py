@@ -27,8 +27,8 @@ def tauri(*args):
     run(bun, "run", "tauri", *args)
 
 config = json.loads((native / "tauri.conf.json").read_text(encoding="utf-8"))
-# tauri.conf.json holds the upcoming MAJOR.MINOR.PATCH; the shipped version (`X.Y.Z-beta.N` on the
-# beta channel) is injected through the config overlay so the file never changes between channels.
+# tauri.conf.json holds the upcoming MAJOR.MINOR.PATCH; the shipped version (`X.Y.Z-nightly.N` on the
+# nightly channel) is injected through the config overlay so the file never changes between channels.
 base_version = os.environ["BASE_VERSION"]
 version = os.environ["EXPECTED_VERSION"]
 channel = os.environ.get("CHANNEL", "stable")
@@ -46,7 +46,7 @@ override = {"build": {"beforeBuildCommand": ""}, "version": version, "bundle": {
     "android": {"versionCode": build_number},
     "iOS": {"bundleVersion": str(build_number)}}}
 if platform == "ios" and os.environ.get("IOS_SIGNING_ENABLED") == "true":
-    # App Store Connect rejects prerelease marketing versions; the build number tells betas apart.
+    # App Store Connect rejects prerelease marketing versions; the build number tells nightlies apart.
     override["version"] = base_version
 # In-app updates (desktop only). Enabled solely when the public key is configured, because
 # `createUpdaterArtifacts` fails the build without TAURI_SIGNING_PRIVATE_KEY.
@@ -60,12 +60,12 @@ if updater:
     repository = os.environ["GITHUB_REPOSITORY"]
     manifest = f"updater-{variant or 'default'}.json"
     override["bundle"]["createUpdaterArtifacts"] = True
-    # Each channel follows its own manifests: stable reads the repository's latest release, beta reads the
-    # rolling `beta` prerelease (which a stable release also feeds, so beta installs graduate to stable).
+    # Each channel follows its own manifests: stable reads the repository's latest release, nightly reads the
+    # rolling `nightly` prerelease (which a stable release also feeds, so nightly installs graduate to stable).
     # Tried in order: the CDN mirror (works for private repositories) first, then the GitHub release.
-    if channel == "beta":
-        endpoints = [f"https://github.com/{repository}/releases/download/beta/{manifest}"]
-        cdn_path = f"updates/{variant or 'default'}/beta/latest.json"
+    if channel == "nightly":
+        endpoints = [f"https://github.com/{repository}/releases/download/nightly/{manifest}"]
+        cdn_path = f"updates/{variant or 'default'}/nightly/latest.json"
     else:
         endpoints = [f"https://github.com/{repository}/releases/latest/download/{manifest}"]
         cdn_path = f"updates/{variant or 'default'}/latest.json"

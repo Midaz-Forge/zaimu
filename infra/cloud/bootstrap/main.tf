@@ -79,7 +79,7 @@ variable "protect_default_branch" {
 
 variable "stable_reviewer_ids" {
   type        = list(number)
-  description = "GitHub user ids that approve `infra-stable` runs."
+  description = "GitHub user ids that approve `infra-production` runs."
 }
 
 variable "name_prefix" {
@@ -105,7 +105,7 @@ data "aws_caller_identity" "current" {}
 
 locals {
   repo         = "${var.github_owner}/${var.github_repository}"
-  environments = ["infra-plan", "infra-beta", "infra-stable"]
+  environments = ["infra-plan", "infra-staging", "infra-production"]
   account_id   = data.aws_caller_identity.current.account_id
   r2_endpoint  = "https://${var.cloudflare_account_id}.r2.cloudflarestorage.com"
 }
@@ -261,14 +261,24 @@ resource "github_repository_environment" "plan" {
   environment = "infra-plan"
 }
 
-resource "github_repository_environment" "beta" {
-  repository  = data.github_repository.this.name
-  environment = "infra-beta"
+moved {
+  from = github_repository_environment.beta
+  to   = github_repository_environment.staging
 }
 
-resource "github_repository_environment" "stable" {
+moved {
+  from = github_repository_environment.stable
+  to   = github_repository_environment.production
+}
+
+resource "github_repository_environment" "staging" {
   repository  = data.github_repository.this.name
-  environment = "infra-stable"
+  environment = "infra-staging"
+}
+
+resource "github_repository_environment" "production" {
+  repository  = data.github_repository.this.name
+  environment = "infra-production"
   reviewers {
     users = var.stable_reviewer_ids
   }

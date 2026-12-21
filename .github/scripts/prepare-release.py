@@ -39,7 +39,7 @@ for item in matrix:
             "url": f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/releases/download/{os.environ['RELEASE_TAG']}/{fragment['asset']}"}
     records.append(metadata)
 # Installed apps read updater-<variant>.json from the repository's latest release (stable) or from the
-# rolling `beta` prerelease (beta).
+# rolling `nightly` prerelease (nightly).
 for slug, platforms in manifests.items():
     (output / f"updater-{slug}.json").write_text(json.dumps({
         "version": os.environ["EXPECTED_VERSION"],

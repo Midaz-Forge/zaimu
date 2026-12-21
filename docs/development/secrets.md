@@ -12,8 +12,8 @@ output, and agents cannot write `*.enc.*` or `*.dec.*` (`scripts/agent-hooks/blo
 | `infra/kubernetes/overlays/staging/secret.enc.yaml` | Secret `zaimu-env`, namespace `zaimu-staging`        | sops-secrets-operator           | personal, staging |
 | `infra/kubernetes/overlays/prod/secret.enc.yaml`    | Secret `zaimu-env`, namespace `zaimu-prod`           | sops-secrets-operator           | personal, prod    |
 | `infra/compose/production.enc.env`                  | `compose.production.yaml` (`.env`)                   | `sops exec-env` on the host     | personal, prod    |
-| `.github/secrets/beta.enc.yaml`                     | beta/CI workflows                                    | `.github/actions/sops-env`      | personal, staging |
-| `.github/secrets/stable.enc.yaml`                   | stable workflows                                     | `.github/actions/sops-env`      | personal, prod    |
+| `.github/secrets/staging.enc.yaml`                  | nightly and CI workflows                             | `.github/actions/sops-env`      | personal, staging |
+| `.github/secrets/production.enc.yaml`               | stable workflows                                     | `.github/actions/sops-env`      | personal, prod    |
 | `backend/dev.enc.env`, `frontend/dev.enc.env`       | local `dev` (replaces `.env`)                        | `sops-run`, `scripts/dev-up.ts` | personal          |
 | `{backend,frontend,packages/sql}/local.enc.env`     | per-person variables (replace `.env`); **untracked** | same                            | personal          |
 | `infra/cloud/bootstrap.enc.env`                     | OpenTofu bootstrap (`bootstrap`)                     | `sops exec-env`                 | personal          |
@@ -27,8 +27,8 @@ Keys are classic X25519 (`age-keygen -pq=false`): the operator's embedded SOPS d
 
 ```sh
 sops infra/kubernetes/overlays/staging/secret.enc.yaml   # edit in $EDITOR, re-encrypted on save
-sops decrypt .github/secrets/beta.enc.yaml | less          # read only; never redirect to a file in the repository
-sops set .github/secrets/beta.enc.yaml '["GRAFANA_TOKEN"]' '"value"'
+sops decrypt .github/secrets/staging.enc.yaml | less          # read only; never redirect to a file in the repository
+sops set .github/secrets/staging.enc.yaml '["GRAFANA_TOKEN"]' '"value"'
 ```
 
 - The Kubernetes files are a `SopsSecret` (`isindir.github.com/v1alpha3`); only `spec.secretTemplates` is encrypted
@@ -157,17 +157,17 @@ The host needs `sops` and the `prod` age key. `.env` is gitignored.
 
 ## GitHub Actions
 
-`.github/actions/sops-env` installs a pinned, checksum-verified SOPS, decrypts `.github/secrets/<channel>.enc.yaml`,
+`.github/actions/sops-env` installs a pinned, checksum-verified SOPS, decrypts `.github/secrets/<environment>.enc.yaml`,
 masks every value and exports the non-empty ones to the following steps. The only secrets left in GitHub for this are
-`SOPS_AGE_KEY_BETA` (the staging key) and `SOPS_AGE_KEY_STABLE` (the prod key). `bun run infra:bootstrap apply` creates both when
-they do not exist (`scripts/sops-keys.ts`, also `bun run sops:keys`): a key per project and channel at
-`~/.config/sops/age/<repo>-<channel>.txt`, granted on that channel's files and stored with `gh secret set`, never in the OpenTofu state.
+`SOPS_AGE_KEY_STAGING` (the staging key) and `SOPS_AGE_KEY_PRODUCTION` (the prod key). `bun run infra:bootstrap apply` creates both when
+they do not exist (`scripts/sops-keys.ts`, also `bun run sops:keys`): a key per project and environment at
+`~/.config/sops/age/<repo>-<environment>.txt`, granted on that environment's files and stored with `gh secret set`, never in the OpenTofu state.
 
-| Workflow                                                      | Channel                                                                 |
-| ------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| `beta.yml` images, `grafana-dashboards.yml`, `infra.yml` beta | `beta`                                                                  |
-| `apps.yml`                                                    | `inputs.channel` (`beta` or `stable`), including the Google Play upload |
-| `infra.yml` stable                                            | `stable`                                                                |
+| Workflow                                                            | Environment                                                                                         |
+| ------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `nightly.yml` images, `grafana-dashboards.yml`, `infra.yml` staging | `staging`                                                                                           |
+| `apps.yml`                                                          | `inputs.channel` (`nightly` → `staging`, `stable` → `production`), including the Google Play upload |
+| `infra.yml` production                                              | `production`                                                                                        |
 
 Not migrated, because they are needed before any decryption or are issued by GitHub: `GITHUB_TOKEN`, the OIDC role,
 `R2_ACCESS_KEY_ID`/`R2_SECRET_ACCESS_KEY` (written by `infra/cloud/bootstrap`), and every `vars.*`.

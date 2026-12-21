@@ -75,9 +75,9 @@ describe.skipIf(!tools)("sops:keys end to end", () => {
 				"creation_rules:",
 				"  - path_regex: ^dev\\.enc\\.env$",
 				`    age: ${me}`,
-				"  - path_regex: ^\\.github/secrets/beta\\.enc\\.yaml$",
+				"  - path_regex: ^\\.github/secrets/staging\\.enc\\.yaml$",
 				`    age: ${me}`,
-				"  - path_regex: ^\\.github/secrets/stable\\.enc\\.yaml$",
+				"  - path_regex: ^\\.github/secrets/production\\.enc\\.yaml$",
 				`    age: ${me}`,
 				"",
 			].join("\n"),
@@ -85,8 +85,8 @@ describe.skipIf(!tools)("sops:keys end to end", () => {
 		mkdirSync(join(dir, ".github", "secrets"), { recursive: true });
 		for (const [name, type] of [
 			["dev.enc.env", "dotenv"],
-			[".github/secrets/beta.enc.yaml", "yaml"],
-			[".github/secrets/stable.enc.yaml", "yaml"],
+			[".github/secrets/staging.enc.yaml", "yaml"],
+			[".github/secrets/production.enc.yaml", "yaml"],
 		] as const) {
 			const body = type === "dotenv" ? "TOKEN=\n" : 'TOKEN: ""\n';
 			const out = Bun.spawnSync(
@@ -119,14 +119,16 @@ describe.skipIf(!tools)("sops:keys end to end", () => {
 		expect(statSync(staging).mode & 0o777).toBe(0o600);
 		expect(statSync(prod).mode & 0o777).toBe(0o600);
 
-		expect(readFileSync(join(ghDir, "SOPS_AGE_KEY_BETA.value"), "utf8")).toContain("AGE-SECRET-KEY-");
-		expect(readFileSync(join(ghDir, "SOPS_AGE_KEY_STABLE.value"), "utf8")).toContain("AGE-SECRET-KEY-");
+		expect(readFileSync(join(ghDir, "SOPS_AGE_KEY_STAGING.value"), "utf8")).toContain("AGE-SECRET-KEY-");
+		expect(readFileSync(join(ghDir, "SOPS_AGE_KEY_PRODUCTION.value"), "utf8")).toContain(
+			"AGE-SECRET-KEY-",
+		);
 		expect(run.stdout.toString() + run.stderr.toString()).not.toContain("AGE-SECRET-KEY-");
 
-		expect(canRead(staging, ".github/secrets/beta.enc.yaml")).toBe(true);
-		expect(canRead(staging, ".github/secrets/stable.enc.yaml")).toBe(false);
-		expect(canRead(prod, ".github/secrets/stable.enc.yaml")).toBe(true);
-		expect(canRead(prod, ".github/secrets/beta.enc.yaml")).toBe(false);
+		expect(canRead(staging, ".github/secrets/staging.enc.yaml")).toBe(true);
+		expect(canRead(staging, ".github/secrets/production.enc.yaml")).toBe(false);
+		expect(canRead(prod, ".github/secrets/production.enc.yaml")).toBe(true);
+		expect(canRead(prod, ".github/secrets/staging.enc.yaml")).toBe(false);
 		expect(canRead(staging, "dev.enc.env")).toBe(false);
 		expect(canRead(personal, "dev.enc.env")).toBe(true);
 	});

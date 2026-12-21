@@ -1,15 +1,15 @@
 name: Load SOPS secrets
 description: >-
-  Decrypt .github/secrets/<channel>.enc.yaml with the channel's age key, mask every value and export the non-empty
+  Decrypt .github/secrets/<environment>.enc.yaml with the environment's age key, mask every value and export the non-empty
   ones to the environment of the following steps. Requires the repository to be checked out first. Never use it in
   pull_request workflows (forks get no secrets).
 
 inputs:
-  channel:
-    description: beta or stable
+  environment:
+    description: staging or production
     required: true
   age-key:
-    description: Private age key of the channel (secrets.SOPS_AGE_KEY_BETA or secrets.SOPS_AGE_KEY_STABLE).
+    description: Private age key of the environment (secrets.SOPS_AGE_KEY_STAGING or secrets.SOPS_AGE_KEY_PRODUCTION).
     required: true
 
 runs:
@@ -36,6 +36,6 @@ runs:
     - name: Decrypt and export
       shell: bash
       env:
-        CHANNEL: ${{ inputs.channel }}
+        ENVIRONMENT: ${{ inputs.environment }}
         SOPS_AGE_KEY: ${{ inputs.age-key }}
-      run: python3 .github/scripts/sops-env.py ".github/secrets/${CHANNEL}.enc.yaml"
+      run: python3 .github/scripts/sops-env.py ".github/secrets/${ENVIRONMENT}.enc.yaml"

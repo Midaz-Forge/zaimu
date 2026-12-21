@@ -5,7 +5,7 @@
  *
  *   bun run sops:keys
  *
- * For each channel (staging -> GitHub secret SOPS_AGE_KEY_BETA, prod -> SOPS_AGE_KEY_STABLE) that has rules in `.sops.yaml`:
+ * For each channel (staging -> GitHub secret SOPS_AGE_KEY_STAGING, prod -> SOPS_AGE_KEY_PRODUCTION) that has rules in `.sops.yaml`:
  *   - key file and GitHub secret both exist: nothing to do;
  *   - neither exists: generate `<keys dir>/<repo>-<channel>.txt` (`age-keygen -pq=false`, mode 600), grant its public key on the
  *     channel's SOPS files with `sops:add` (re-keying them; you must be a current recipient), then store the private key as the
@@ -31,8 +31,8 @@ export interface Channel {
 
 // Selectors are substrings of `.sops.yaml` rule paths; the ones no rule matches are ignored for projects that lack those files.
 export const CHANNELS: Channel[] = [
-	{ env: "staging", secret: "SOPS_AGE_KEY_BETA", selectors: ["beta", "staging"] },
-	{ env: "prod", secret: "SOPS_AGE_KEY_STABLE", selectors: ["stable", "prod"] },
+	{ env: "staging", secret: "SOPS_AGE_KEY_STAGING", selectors: ["staging"] },
+	{ env: "prod", secret: "SOPS_AGE_KEY_PRODUCTION", selectors: ["prod"] },
 ];
 
 export function parseRepository(remote: string) {

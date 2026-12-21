@@ -6,8 +6,8 @@ import subprocess
 from pathlib import Path
 
 ALL_PLATFORMS = "windows,linux,macos,android,ios"
-# Beta apps skip the 10x macOS runners by default; BETA_APP_PLATFORMS (repository variable) overrides.
-DEFAULT_BETA_PLATFORMS = "windows,linux,android"
+# Nightly apps skip the 10x macOS runners by default; NIGHTLY_APP_PLATFORMS (repository variable) overrides.
+DEFAULT_NIGHTLY_PLATFORMS = "windows,linux,android"
 
 def variants():
     if not Path("branding/defaults").exists():
@@ -38,7 +38,7 @@ def plan_images(selected):
             if target in ("all", service) or target == "affected" and package in affected:
                 matrix.append(entry)
             elif target == "affected":
-                # Unaffected: identical to the current beta, so it only needs this commit's sha tag.
+                # Unaffected: identical to the current nightly, so it only needs this commit's sha tag.
                 retag.append(entry)
     return {"matrix": matrix, "retag": retag}
 
@@ -46,16 +46,16 @@ def plan_apps(selected):
     platform = os.environ.get("PLATFORM", "all")
     publish = os.environ.get("PUBLISH", "false") == "true"
     channel = os.environ.get("CHANNEL", "stable")
-    if channel not in ("beta", "stable"):
-        raise ValueError("CHANNEL must be beta or stable")
+    if channel not in ("nightly", "stable"):
+        raise ValueError("CHANNEL must be nightly or stable")
     config_path = "branding/defaults/tauri.conf.json" if Path("branding/defaults").exists() else "frontend/src-tauri/tauri.conf.json"
     config = json.loads(Path(config_path).read_text())
     base = config["version"]
     if not isinstance(base, str) or not re.fullmatch(r"\d+\.\d+\.\d+", base):
-        raise ValueError("Use a literal MAJOR.MINOR.PATCH version in tauri.conf.json (prereleases are generated for beta)")
+        raise ValueError("Use a literal MAJOR.MINOR.PATCH version in tauri.conf.json (prereleases are generated for nightly)")
     outputs = {"base": base, "channel": channel, "name": config["productName"], "publish": publish}
     if channel == "stable":
-        # tauri.conf.json always holds the upcoming release: beta builds are `<it>-beta.<run>`, which sorts below it.
+        # tauri.conf.json always holds the upcoming release: nightly builds are `<it>-nightly.<run>`, which sorts below it.
         version, tag = base, "v" + base
         if publish:
             # The tag must already exist and point at the commit being built (stable.yml tags the release commit it builds).
@@ -63,15 +63,15 @@ def plan_apps(selected):
             if not remote or remote[0] != (os.environ.get("SOURCE_SHA") or os.environ["GITHUB_SHA"]):
                 raise ValueError(f"Publishing requires the existing tag {tag} on the built commit, matching the native app version")
     else:
-        version, tag = f"{base}-beta.{os.environ['GITHUB_RUN_NUMBER']}", "beta"
+        version, tag = f"{base}-nightly.{os.environ['GITHUB_RUN_NUMBER']}", "nightly"
     outputs.update(version=version, tag=tag, track="production" if channel == "stable" else "beta")
     platforms = [("windows", "ubuntu-latest", "desktop"),
                  ("linux", "ubuntu-latest", "desktop"),
                  ("macos", "macos-latest", "desktop"),
                  ("android", "ubuntu-latest", "android"),
                  ("ios", "macos-latest", "ios")]
-    if channel == "beta" and publish:
-        wanted = os.environ.get("BETA_PLATFORMS", "").strip() or DEFAULT_BETA_PLATFORMS
+    if channel == "nightly" and publish:
+        wanted = os.environ.get("NIGHTLY_PLATFORMS", "").strip() or DEFAULT_NIGHTLY_PLATFORMS
         wanted = set(wanted.replace("all", ALL_PLATFORMS).replace(" ", "").split(","))
         chosen = lambda p, k: p in wanted or k in wanted
     else:
@@ -80,9 +80,9 @@ def plan_apps(selected):
         chosen = lambda p, k: platform in ("all", p, k)
     matrix = [dict(platform=p, runner=r, kind=k, variant=v)
               for p, r, k in platforms for v in selected if chosen(p, k)]
-    if channel == "beta" and publish and release_exists("v" + base):
-        # Beta `X.Y.Z-beta.N` would sort below the already released `X.Y.Z`: nothing could update to it.
-        print(f"::notice::Beta apps skipped: v{base} is already released. Bump the version in tauri.conf.json.")
+    if channel == "nightly" and publish and release_exists("v" + base):
+        # Nightly `X.Y.Z-nightly.N` would sort below the already released `X.Y.Z`: nothing could update to it.
+        print(f"::notice::Nightly apps skipped: v{base} is already released. Bump the version in tauri.conf.json.")
         matrix = []
     outputs["matrix"] = matrix
     outputs["android"] = [m for m in matrix if m["platform"] == "android"]
