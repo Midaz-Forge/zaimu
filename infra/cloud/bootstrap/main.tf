@@ -125,13 +125,13 @@ locals {
 resource "github_actions_secret" "r2_access_key_id" {
   repository      = var.github_repository
   secret_name     = "R2_ACCESS_KEY_ID"
-  plaintext_value = local.r2_access_key_id
+  value           = local.r2_access_key_id
 }
 
 resource "github_actions_secret" "r2_secret_access_key" {
   repository      = var.github_repository
   secret_name     = "R2_SECRET_ACCESS_KEY"
-  plaintext_value = local.r2_secret_access_key
+  value           = local.r2_secret_access_key
 }
 
 resource "local_sensitive_file" "r2_credentials" {
