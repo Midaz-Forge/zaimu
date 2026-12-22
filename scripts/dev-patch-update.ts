@@ -12,11 +12,11 @@ import { dirname, resolve } from "node:path";
 export const updater = "npm-check-updates@23.1.1";
 export const cooldown = "7d";
 /**
- * Prisma 8 ships as release candidates whose CLI and `@prisma/*` packages must move together (`plans/0039`). The updater
- * reads `8.0.0-rc.40` as a prerelease line and "upgrades" it to a lower `rc.9-dev.*` build, which breaks `prisma contract emit`.
- * Bump them by hand.
+ * Dependencies pinned to a prerelease (`8.0.0-rc.40`) are never updated: with a prerelease current version the updater
+ * also considers prerelease tags and can pick a lower one (`prisma` went to `8.0.0-rc.9-dev.79`), and release candidates
+ * must move together anyway. Bump them by hand. The pattern matches any current version containing a prerelease tag.
  */
-export const rejected = "prisma,@prisma/*";
+export const rejectedVersions = "/-/";
 export const commitMessage = (target: string) =>
 	`chore(deps): update dependencies to latest ${target} versions`;
 
@@ -62,8 +62,8 @@ export async function patchUpdate(root: string, target = process.env.DEV_UPDATE_
 					target,
 					"--cooldown",
 					cooldown,
-					"--reject",
-					rejected,
+					"--rejectVersion",
+					rejectedVersions,
 					"--packageManager",
 					"bun",
 					"--upgrade",
