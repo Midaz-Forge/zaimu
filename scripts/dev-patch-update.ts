@@ -5,6 +5,7 @@
  * - Only releases older than `cooldown` are considered, so a freshly published (possibly hijacked) version is not pulled in.
  * - Only dependency manifests and `bun.lock` are touched. If any of them already has uncommitted changes the step is
  *   skipped, so work in progress is never bundled into the commit; the commit is limited to the changed manifests.
+ * - Packages listed together in `dependency-groups.txt` are kept on one version (`alignGroups`).
  * - Patches in `patchedDependencies` follow their package: when the update moves a patched package to another version,
  *   the old patch is re-applied (with fuzz) to the new release and committed under the new version (`rebasePatches`).
  * - If the install, a patch rebase or the commit hooks fail, the update is reverted and the stack starts on the versions already committed.
@@ -25,6 +26,42 @@ export const commitMessage = (target: string) =>
 	`chore(deps): update dependencies to latest ${target} versions`;
 
 const exactVersion = (range: string) => range.replace(/^[\^~=v]+/, "");
+
+const dependencyFields = ["dependencies", "devDependencies", "optionalDependencies"];
+
+/**
+ * Applies `dependency-groups.txt`: in every manifest holding a group's anchor, each other member is set to the anchor's
+ * version, so packages that only work together never drift apart. Returns the manifests it changed.
+ */
+export function alignGroups(root: string, manifests: string[]): string[] {
+	const groups = readFileSync(join(root, "scripts/dependency-groups.txt"), "utf8")
+		.split("\n")
+		.map(line => line.trim())
+		.filter(line => line && !line.startsWith("#"))
+		.map(line => line.split(/\s+/));
+	const changed: string[] = [];
+	for (const path of manifests) {
+		const file = join(root, path);
+		const json = JSON.parse(readFileSync(file, "utf8"));
+		let touched = false;
+		for (const [anchor, ...members] of groups) {
+			const field = dependencyFields.find(name => json[name]?.[anchor as string]);
+			if (!field || !anchor) continue;
+			const version = exactVersion(json[field][anchor]);
+			for (const member of members)
+				for (const name of dependencyFields)
+					if (json[name]?.[member] !== undefined && json[name][member] !== version) {
+						json[name][member] = version;
+						touched = true;
+					}
+		}
+		if (touched) {
+			writeFileSync(file, `${JSON.stringify(json, null, "\t")}\n`);
+			changed.push(path);
+		}
+	}
+	return changed;
+}
 
 const manifestSections = ["dependencies", "optionalDependencies", "peerDependencies", "peerDependenciesMeta"];
 
@@ -173,6 +210,7 @@ export async function patchUpdate(root: string, target = process.env.DEV_UPDATE_
 		revert();
 		return console.warn("dependency update skipped: the updater failed");
 	}
+	alignGroups(root, manifests);
 	const changed = git("diff", "--name-only", "--", ...files)
 		.out.split("\n")
 		.filter(Boolean);

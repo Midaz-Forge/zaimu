@@ -1,0 +1,8 @@
+# Packages that must always share one version, because they import each other's internals (one group per line, space
+# separated). The first name is the anchor: after the dev patch updater bumps the manifests (scripts/dev-patch-update.ts),
+# every other member found in the same manifest is set to the anchor's version.
+#
+# Every member must also be a direct, exactly pinned dependency of that manifest. A transitive caret range is
+# re-resolved by bun to the newest release when the anchor moves, which is how `@kubb/core` 5.42.0 broke the 5.15 CLI.
+# Lines starting with # and blank lines are ignored.
+kubb @kubb/core @kubb/ast

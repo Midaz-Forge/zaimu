@@ -20,7 +20,10 @@ the new contract through their own watchers.
    `chore(deps): update dependencies to latest patch versions` (`scripts/dev-patch-update.ts`). Only releases older than seven
    days are considered, so a freshly published version is never pulled in. The step is skipped when a manifest or `bun.lock`
    already has uncommitted changes, and reverted if `bun install` or the commit hooks fail. Pass `--no-update` to skip it, or set
-   `DEV_UPDATE_TARGET=minor` to also take minor releases (what the `^` ranges allow).
+   `DEV_UPDATE_TARGET=minor` to also take minor releases (what the `^` ranges allow). Dependencies pinned to a prerelease are
+   never updated. Packages that only work together (Kubb's `kubb`, `@kubb/core`, `@kubb/ast`) are listed in
+   `scripts/dependency-groups.txt` and set to the first name's version; each member must be an exact direct dependency. Patches
+   in `patchedDependencies` move to the new version automatically; a patch that no longer applies reverts the update.
 2. **Decrypts the secrets on the host** (`dev.enc.env` and the untracked `local.enc.env` of each package, see
    [secrets](secrets.md)) and writes each service's variables to a compose override in `$XDG_RUNTIME_DIR` (a tmpfs, mode 0600).
    The override is deleted as soon as compose has created the containers. `sops` and the age key never enter a container, and
