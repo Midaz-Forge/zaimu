@@ -6,7 +6,7 @@ terraform {
   # State lives in a Cloudflare R2 bucket (created by hand). Bucket, credentials and endpoint come from CI:
   # `-backend-config=bucket=...`, `access_key`/`secret_key` and AWS_ENDPOINT_URL_S3.
   backend "s3" {
-    key                         = "zaimu/%s/webhook-edge.tfstate"
+    key                         = "zaimu/prod/webhook-edge.tfstate"
     region                      = "auto"
     use_path_style              = true
     use_lockfile                = true

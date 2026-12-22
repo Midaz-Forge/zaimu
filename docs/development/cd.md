@@ -364,7 +364,7 @@ Kubernetes manifests and the Argo CD `Application`s stay in `infra/kubernetes/`.
 - **Push to `main`**: `plan` and `apply` of `envs/staging` with the saved plan.
 - **Production**: only by `workflow_dispatch` with `prod: true`, behind the `infra-prod` environment (required reviewers). `destroy` is never run by a workflow.
 
-State lives in a Cloudflare R2 bucket through the `s3` backend (`use_lockfile`; R2 implements the conditional writes it needs, but the lock
+State lives in a Cloudflare R2 bucket through the `s3` backend, one key per environment (`zaimu/staging/webhook-edge.tfstate`, `zaimu/prod/webhook-edge.tfstate`; nothing has been applied in the environment directories yet, only the bootstrap, so no state migration is needed) (`use_lockfile`; R2 implements the conditional writes it needs, but the lock
 was never exercised against R2: test two concurrent applies before relying on it). R2 has no bucket versioning, so a corrupted
 state cannot be rolled back: copy it elsewhere periodically.
 
