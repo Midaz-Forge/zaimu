@@ -74,6 +74,11 @@ jobs:
           TF_VAR_polp_webhook_secret: ${{ env.POLP_WEBHOOK_SECRET }}
           AWS_ENDPOINT_URL_S3: ${{ vars.R2_ENDPOINT }}
         run: tofu apply -input=false staging.tfplan
+      - name: Summarize outputs
+        if: github.event_name != 'pull_request'
+        working-directory: infra/cloud/envs/staging
+        run: |
+          tofu output -json | jq -r '"### staging webhook edge\n\n- WEBHOOK_URL: `\(.function_url.value)webhooks/polp`\n- WEBHOOK_QUEUE_URL: `\(.queue_url.value)`\n- CONSUME_POLICY_ARN: `\(.consume_policy_arn.value)`"' >> "$GITHUB_STEP_SUMMARY"
 
   prod:
     if: github.event_name == 'workflow_dispatch' && inputs.prod
@@ -114,3 +119,7 @@ jobs:
         run: |
           tofu plan -input=false -out=prod.tfplan
           tofu apply -input=false prod.tfplan
+      - name: Summarize outputs
+        working-directory: infra/cloud/envs/prod
+        run: |
+          tofu output -json | jq -r '"### prod webhook edge\n\n- WEBHOOK_URL: `\(.function_url.value)webhooks/polp`\n- WEBHOOK_QUEUE_URL: `\(.queue_url.value)`\n- CONSUME_POLICY_ARN: `\(.consume_policy_arn.value)`"' >> "$GITHUB_STEP_SUMMARY"

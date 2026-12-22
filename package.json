@@ -19,6 +19,7 @@
 		"dev:up": "bun scripts/dev-up.ts up",
 		"format": "bun fmt",
 		"infra:bootstrap": "bun scripts/bootstrap.ts",
+		"infra:outputs": "bun scripts/infra-outputs.ts",
 		"sops:add": "bun scripts/sops-add.ts",
 		"sops:keys": "bun scripts/sops-keys.ts",
 		"prepare": "bun run ./prepare.ts || true",

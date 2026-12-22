@@ -450,7 +450,7 @@ state cannot be rolled back: copy it elsewhere periodically.
     (default) creates them, `adopt_account=true` imports them through `import` blocks (rerunning with the flag after the import is a
     no-op). Both have `prevent_destroy` and ignore attribute drift, since every repository's state points at them. The
     per-repository part creates a bucket-wide R2 API token (its S3 credentials are written to the GitHub secrets `R2_ACCESS_KEY_ID`
-    and `R2_SECRET_ACCESS_KEY`, and to the gitignored `tmp/r2-credentials.env` so you can recover them), the `zaimu-infra` role
+    and `R2_SECRET_ACCESS_KEY`, and to the gitignored `tmp/r2-credentials.env` so you can recover them; `bun run infra:outputs` reuses that file), the `zaimu-infra` role
     (limited to `zaimu-*` SQS, Lambda, IAM, logs and alarms), the environments `infra-plan`, `infra-staging`, `infra-prod` (reviewers
     on prod) and the variables `INFRA_ROLE_ARN`, `AWS_REGION`, `R2_ENDPOINT`, `TOFU_STATE_BUCKET`. For another repository, copy
     `bootstrap` with its own `name_prefix` and `github_repository`.
@@ -469,8 +469,10 @@ state cannot be rolled back: copy it elsewhere periodically.
 
 3. **Webhook secret:** set `POLP_WEBHOOK_SECRET` with `sops .github/secrets/staging.enc.yaml` (and `prod.enc.yaml`) and commit; the
    workflow reads it from there. It still lands in the OpenTofu state, so keep the R2 bucket private.
-4. After the first workflow apply: register `<function_url>webhooks/polp` in the provider dashboard, set `WEBHOOK_QUEUE_URL` on the
-   worker from `queue_url` and attach `consume_policy_arn` to the worker's identity.
+4. After the first workflow apply, run `bun run infra:outputs [staging|prod|all]`. It reads the remote state (R2 credentials from
+   `tmp/r2-credentials.env`, bucket and endpoint from `gh variable get`) and writes the gitignored `tmp/infra/<env>.env` with
+   `WEBHOOK_URL` (register it in the provider dashboard), `WEBHOOK_QUEUE_URL` (set on the worker) and `CONSUME_POLICY_ARN` (attach
+   it to the worker's identity). The `infra.yml` job summary prints the same three values after each apply (they are not secret).
 
     Each environment names its resources `zaimu-<environment>` through `name_prefix`. Changing `name_prefix` replaces the resources and
     changes the webhook function URL: re-register it in the provider dashboard and update `WEBHOOK_QUEUE_URL`.

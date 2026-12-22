@@ -1,0 +1,136 @@
+#!/usr/bin/env bun
+/**
+ * Recovers the values needed after the CI applies an OpenTofu environment (docs/development/cd.md, step 4), the way the
+ * bootstrap writes `tmp/r2-credentials.env`. Usage: `bun run infra:outputs [staging|prod|all]` (default `all`).
+ *
+ * For each environment it runs `tofu init` in `infra/cloud/envs/<env>` against the remote state (mirroring `.github/workflows/infra.yml`)
+ * and `tofu output -json`, then writes the gitignored `tmp/infra/<env>.env` (mode 600) with
+ *   WEBHOOK_URL         `<function_url>webhooks/polp`, to register in the provider dashboard
+ *   WEBHOOK_QUEUE_URL   `WEBHOOK_QUEUE_URL` of the worker
+ *   CONSUME_POLICY_ARN  policy to attach to the worker's identity
+ * Only the file paths are printed. Read-only: nothing is applied and no remote state is changed.
+ *
+ * The state bucket and endpoint come from `TOFU_STATE_BUCKET` / `R2_ENDPOINT` (environment) or the repository variables of the same
+ * name (`gh variable get`), and the S3 credentials from `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY` or `tmp/r2-credentials.env`.
+ * The environment modules have no state encryption, so no passphrase is needed.
+ */
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
+
+const root = resolve(import.meta.dir, "..");
+const environments = ["staging", "prod"] as const;
+type Environment = (typeof environments)[number];
+
+type TofuOutputs = Record<string, { value?: unknown } | undefined>;
+
+/** Maps `tofu output -json` to the contents of `tmp/infra/<env>.env`; throws naming every missing output. */
+export function outputsToEnv(outputs: TofuOutputs): string {
+	const read = (name: string) => {
+		const value = outputs[name]?.value;
+		return typeof value === "string" && value ? value : undefined;
+	};
+	const functionUrl = read("function_url");
+	const queueUrl = read("queue_url");
+	const policyArn = read("consume_policy_arn");
+	const missing = [
+		["function_url", functionUrl],
+		["queue_url", queueUrl],
+		["consume_policy_arn", policyArn],
+	].filter(([, value]) => !value);
+	if (missing.length > 0) {
+		throw new Error(
+			`missing tofu outputs: ${missing.map(([name]) => name).join(", ")} (was the environment applied?)`,
+		);
+	}
+	const webhookUrl = `${(functionUrl as string).replace(/\/+$/, "")}/webhooks/polp`;
+	return `WEBHOOK_URL=${webhookUrl}\nWEBHOOK_QUEUE_URL=${queueUrl}\nCONSUME_POLICY_ARN=${policyArn}\n`;
+}
+
+/** Parses the `KEY=value` lines of a dotenv file written by the bootstrap. */
+export function parseDotenv(text: string): Record<string, string> {
+	const values: Record<string, string> = {};
+	for (const line of text.split("\n")) {
+		const match = /^\s*(?:export\s+)?([A-Za-z_]\w*)=(.*)$/.exec(line);
+		if (match) values[match[1] as string] = (match[2] as string).trim().replace(/^(["'])(.*)\1$/, "$2");
+	}
+	return values;
+}
+
+function ghVariable(name: string): string {
+	const result = Bun.spawnSync(["gh", "variable", "get", name], {
+		cwd: root,
+		stderr: "pipe",
+		stdout: "pipe",
+	});
+	if (result.exitCode !== 0) {
+		throw new Error(
+			`${name}: set it in the environment or fix \`gh variable get\` (${result.stderr.toString().trim()})`,
+		);
+	}
+	return result.stdout.toString().trim();
+}
+
+function tofu(env: Record<string, string | undefined>, cwd: string, args: string[]) {
+	return Bun.spawnSync(["tofu", `-chdir=${cwd}`, ...args], {
+		env,
+		stderr: "inherit",
+		stdin: "inherit",
+		stdout: "pipe",
+	});
+}
+
+function main() {
+	const [selection = "all", ...extra] = process.argv.slice(2);
+	if (
+		extra.length > 0 ||
+		selection === "--help" ||
+		selection === "-h" ||
+		!["all", ...environments].includes(selection)
+	) {
+		console.error("Usage: bun run infra:outputs [staging|prod|all]");
+		process.exit(selection === "--help" || selection === "-h" ? 0 : 2);
+	}
+	const selected = selection === "all" ? [...environments] : [selection as Environment];
+
+	const credentialsFile = resolve(root, "tmp/r2-credentials.env");
+	const stored = existsSync(credentialsFile) ? parseDotenv(readFileSync(credentialsFile, "utf8")) : {};
+	const accessKey = process.env.R2_ACCESS_KEY_ID ?? stored.R2_ACCESS_KEY_ID;
+	const secretKey = process.env.R2_SECRET_ACCESS_KEY ?? stored.R2_SECRET_ACCESS_KEY;
+	if (!accessKey || !secretKey) {
+		console.error(
+			"infra:outputs: R2 credentials not found; run `bun run infra:bootstrap apply` or set R2_ACCESS_KEY_ID/R2_SECRET_ACCESS_KEY.",
+		);
+		process.exit(1);
+	}
+	const bucket = process.env.TOFU_STATE_BUCKET ?? ghVariable("TOFU_STATE_BUCKET");
+	const endpoint = process.env.R2_ENDPOINT ?? ghVariable("R2_ENDPOINT");
+	const env = { ...process.env, AWS_ENDPOINT_URL_S3: endpoint };
+
+	mkdirSync(resolve(root, "tmp/infra"), { recursive: true });
+	for (const name of selected) {
+		const cwd = resolve(root, "infra/cloud/envs", name);
+		const init = tofu(env, cwd, [
+			"init",
+			"-input=false",
+			`-backend-config=bucket=${bucket}`,
+			`-backend-config=access_key=${accessKey}`,
+			`-backend-config=secret_key=${secretKey}`,
+		]);
+		if (init.exitCode !== 0) throw new Error(`tofu init failed for ${name}`);
+		const output = tofu(env, cwd, ["output", "-json"]);
+		if (output.exitCode !== 0) throw new Error(`tofu output failed for ${name}`);
+		const file = resolve(root, "tmp/infra", `${name}.env`);
+		writeFileSync(file, outputsToEnv(JSON.parse(output.stdout.toString())), { mode: 0o600 });
+		chmodSync(file, 0o600);
+		console.log(`${name}: ${file}`);
+	}
+}
+
+if (import.meta.main) {
+	try {
+		main();
+	} catch (error) {
+		console.error(`infra:outputs: ${error instanceof Error ? error.message : error}`);
+		process.exit(1);
+	}
+}
