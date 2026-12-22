@@ -1,0 +1,90 @@
+variable "region" {
+  type    = string
+  default = "us-east-2"
+}
+
+variable "github_owner" {
+  type    = string
+  default = "Midaz-Forge"
+}
+
+variable "github_repository" {
+  type    = string
+  default = "zaimu"
+}
+
+variable "state_bucket" {
+  type        = string
+  description = "Name of the R2 bucket that holds the OpenTofu state of every repository."
+  default     = "tofu"
+}
+
+variable "cloudflare_account_id" {
+  type        = string
+  description = "Cloudflare account id; also forms the R2 endpoint."
+}
+
+variable "r2_permission_group_ids" {
+  type        = list(string)
+  description = "Cloudflare permission groups for the state token (default: Workers R2 Storage Write and Read)."
+  default     = ["bf7481a1826f439697cb59a20b22293e", "b4992e1108244f5d8bfbd5744320c2e1"]
+}
+
+variable "adopt_account" {
+  type        = bool
+  description = "Import the account-wide OIDC provider and state bucket instead of creating them. Use it when they already exist (another repository created them, or this state was lost). The default creates them."
+  default     = false
+}
+
+variable "credentials_file" {
+  type        = string
+  description = "Where the R2 S3 credentials are also written, so they can be recovered. Must be gitignored."
+  default     = "../../../tmp/r2-credentials.env"
+}
+
+variable "protect_default_branch" {
+  type        = bool
+  description = "Create the ruleset that requires an approving review (Code Owners included, see .github/CODEOWNERS) on the default branch. Needs the GitHub token's Administration permission and a plan that supports rulesets on this repository."
+  default     = true
+}
+
+variable "prod_reviewer_ids" {
+  type        = list(number)
+  description = "GitHub user ids that approve `infra-prod` runs."
+}
+
+variable "name_prefix" {
+  type        = string
+  description = "Project name: prefix of every AWS resource and the name of the public files bucket."
+  default     = "zaimu"
+}
+
+variable "base_domain" {
+  type        = string
+  description = "Cloudflare zone of the project (its domain). The public files are served from cdn.<base_domain>."
+  default     = "zaimu.me"
+}
+
+variable "updater_variants" {
+  type        = list(string)
+  description = "App variants (`updates/<variant>/...`) whose nightly updater payloads expire. `default` is what an app without branding variants publishes."
+  default     = ["default"]
+}
+
+variable "nightly_retention_days" {
+  type        = number
+  description = "Days a nightly updater payload stays in the bucket."
+  default     = 30
+}
+
+variable "s3_prefix" {
+  type        = string
+  description = "Optional folder inside the bucket (the S3_PREFIX of the backend and publish-updater-cdn.py); the lifecycle rules follow it. Empty means the bucket root."
+  default     = ""
+}
+
+variable "files_env_file" {
+  type        = string
+  description = "Where the backend's S3 settings (credentials included) are written, to paste into its secret files. Must be gitignored."
+  default     = "../../../tmp/infra/files.env"
+}
