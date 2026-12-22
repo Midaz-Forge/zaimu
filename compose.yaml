@@ -190,8 +190,6 @@ services:
       - nm-frontend:/app/frontend/node_modules:ro
       - nm-finance:/app/packages/finance/node_modules:ro
       - nm-observability:/app/packages/observability/node_modules:ro
-      - nm-polp-api:/app/packages/polp-api/node_modules:ro
-      - nm-sql:/app/packages/sql/node_modules:ro
     command:
       - |
         date +%s > /tmp/zaimu-dev-started-at
