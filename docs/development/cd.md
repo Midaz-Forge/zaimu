@@ -448,3 +448,6 @@ state cannot be rolled back: copy it elsewhere periodically.
    workflow reads it from there. It still lands in the OpenTofu state, so keep the R2 bucket private.
 4. After the first workflow apply: register `<function_url>webhooks/polp` in the provider dashboard, set `WEBHOOK_QUEUE_URL` on the
    worker from `queue_url` and attach `consume_policy_arn` to the worker's identity.
+
+    Each environment names its resources `zaimu-<environment>` through `name_prefix`. Changing `name_prefix` replaces the resources and
+    changes the webhook function URL: re-register it in the provider dashboard and update `WEBHOOK_QUEUE_URL`.
