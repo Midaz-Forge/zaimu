@@ -7,8 +7,16 @@
  *   skipped, so work in progress is never bundled into the commit; the commit is limited to the changed manifests.
  * - If the install or the commit hooks fail, the update is reverted and the stack starts on the versions already committed.
  */
+import { dirname, resolve } from "node:path";
+
 export const updater = "npm-check-updates@23.1.1";
 export const cooldown = "7d";
+/**
+ * Prisma 8 ships as release candidates whose CLI and `@prisma/*` packages must move together (`plans/0039`). The updater
+ * reads `8.0.0-rc.40` as a prerelease line and "upgrades" it to a lower `rc.9-dev.*` build, which breaks `prisma contract emit`.
+ * Bump them by hand.
+ */
+export const rejected = "prisma,@prisma/*";
 export const commitMessage = (target: string) =>
 	`chore(deps): update dependencies to latest ${target} versions`;
 
@@ -38,22 +46,38 @@ export async function patchUpdate(root: string, target = process.env.DEV_UPDATE_
 	};
 
 	console.log(`Checking for ${target} updates (releases older than ${cooldown})...`);
-	const update = run(
-		"bunx",
-		"--bun",
-		updater,
-		"--cwd",
-		root,
-		"--workspaces",
-		"--root",
-		"--target",
-		target,
-		"--cooldown",
-		cooldown,
-		"--packageManager",
-		"bun",
-		"--upgrade",
+	// One updater per manifest, all at once: `--workspaces` would query the registry for one package.json at a time.
+	// Output is buffered per manifest and printed in order so the logs do not interleave.
+	const manifests = files.filter(path => path !== "bun.lock");
+	const results = await Promise.all(
+		manifests.map(async manifest => {
+			const child = Bun.spawn(
+				[
+					"bunx",
+					"--bun",
+					updater,
+					"--cwd",
+					resolve(root, dirname(manifest)),
+					"--target",
+					target,
+					"--cooldown",
+					cooldown,
+					"--packageManager",
+					"bun",
+					"--upgrade",
+				],
+				{ cwd: root, stderr: "pipe", stdout: "pipe" },
+			);
+			const [out, err, code] = await Promise.all([
+				new Response(child.stdout).text(),
+				new Response(child.stderr).text(),
+				child.exited,
+			]);
+			return { code, err, out };
+		}),
 	);
+	for (const { err, out } of results) process.stdout.write(out + err);
+	const update = results.some(({ code }) => code !== 0) ? 1 : 0;
 	if (update !== 0) {
 		revert();
 		return console.warn("dependency update skipped: the updater failed");
