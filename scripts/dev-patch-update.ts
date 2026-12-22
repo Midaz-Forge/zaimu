@@ -5,9 +5,13 @@
  * - Only releases older than `cooldown` are considered, so a freshly published (possibly hijacked) version is not pulled in.
  * - Only dependency manifests and `bun.lock` are touched. If any of them already has uncommitted changes the step is
  *   skipped, so work in progress is never bundled into the commit; the commit is limited to the changed manifests.
- * - If the install or the commit hooks fail, the update is reverted and the stack starts on the versions already committed.
+ * - Patches in `patchedDependencies` follow their package: when the update moves a patched package to another version,
+ *   the old patch is re-applied (with fuzz) to the new release and committed under the new version (`rebasePatches`).
+ * - If the install, a patch rebase or the commit hooks fail, the update is reverted and the stack starts on the versions already committed.
  */
-import { dirname, resolve } from "node:path";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
 
 export const updater = "npm-check-updates@23.1.1";
 export const cooldown = "7d";
@@ -19,6 +23,91 @@ export const cooldown = "7d";
 export const rejectedVersions = "/-/";
 export const commitMessage = (target: string) =>
 	`chore(deps): update dependencies to latest ${target} versions`;
+
+const exactVersion = (range: string) => range.replace(/^[\^~=v]+/, "");
+
+const manifestSections = ["dependencies", "optionalDependencies", "peerDependencies", "peerDependenciesMeta"];
+
+/**
+ * The package.json keys a patch removes, when the patch does nothing else (bun's own `.bun-tag-*` marker aside). Upstream
+ * reorders and renumbers manifests between releases, so a textual hunk rarely survives; the removed keys always do.
+ */
+function removedManifestKeys(patch: string): string[] | undefined {
+	const files = [...patch.matchAll(/^diff --git a\/(\S+) b\//gm)].map(match => match[1] as string);
+	if (!files.some(file => file === "package.json")) return;
+	if (!files.every(file => file === "package.json" || /(^|\/)\.bun-tag-/.test(file))) return;
+	// Entries of a manifest section sit at four spaces; nested values (`"optional": true`) are deeper.
+	return [...patch.matchAll(/^- {4}"([^"]+)":/gm)].map(match => match[1] as string);
+}
+
+/**
+ * Moves every `patchedDependencies` entry to the version its package now has in the workspace manifests. Returns an error
+ * message, or `undefined` when all patches were carried over (or none needed to move).
+ */
+export function rebasePatches(root: string, manifests: string[]): string | undefined {
+	const run = (command: string[]) => Bun.spawnSync(command, { cwd: root, stderr: "pipe", stdout: "pipe" });
+	const rootManifest = join(root, "package.json");
+	const manifest = JSON.parse(readFileSync(rootManifest, "utf8")) as {
+		patchedDependencies?: Record<string, string>;
+	};
+	const patched = manifest.patchedDependencies ?? {};
+	const pinned = (name: string) => {
+		for (const path of manifests) {
+			const json = JSON.parse(readFileSync(join(root, path), "utf8"));
+			for (const field of ["dependencies", "devDependencies", "optionalDependencies"])
+				if (json[field]?.[name]) return exactVersion(json[field][name]);
+		}
+	};
+
+	for (const [key, file] of Object.entries(patched)) {
+		const at = key.lastIndexOf("@");
+		const name = key.slice(0, at);
+		const next = pinned(name);
+		if (!next || next === key.slice(at + 1)) continue;
+
+		const edit = run(["bun", "patch", `${name}@${next}`]);
+		const folder = /node_modules\/\S+/.exec(edit.stdout.toString())?.[0];
+		if (edit.exitCode !== 0 || !folder)
+			return `bun patch ${name}@${next} failed: ${edit.stderr.toString().trim()}`;
+		const old = readFileSync(resolve(root, file), "utf8");
+		const removed = removedManifestKeys(old);
+		if (removed) {
+			const path = join(root, folder, "package.json");
+			const json = JSON.parse(readFileSync(path, "utf8"));
+			for (const section of manifestSections)
+				for (const dependency of removed) delete json[section]?.[dependency];
+			writeFileSync(path, `${JSON.stringify(json, null, 2)}\n`);
+		} else {
+			// Not a manifest patch: re-apply it with fuzz, its context naming sibling packages at the new version.
+			const scratch = mkdtempSync(join(tmpdir(), "patch-rebase-"));
+			const moved = join(scratch, "moved.patch");
+			writeFileSync(moved, old.replaceAll(key.slice(at + 1), next));
+			const apply = run([
+				"patch",
+				"-p1",
+				"-F3",
+				"--no-backup-if-mismatch",
+				"-d",
+				join(root, folder),
+				"-i",
+				moved,
+			]);
+			rmSync(scratch, { force: true, recursive: true });
+			if (apply.exitCode !== 0)
+				return `${file} no longer applies to ${name}@${next}: ${apply.stdout.toString().trim()}`;
+		}
+		const commit = run(["bun", "patch", "--commit", folder]);
+		if (commit.exitCode !== 0)
+			return `bun patch --commit ${folder} failed: ${commit.stderr.toString().trim()}`;
+
+		// `--commit` adds the new entry; the old one and its file are obsolete.
+		const after = JSON.parse(readFileSync(rootManifest, "utf8"));
+		delete after.patchedDependencies[key];
+		writeFileSync(rootManifest, `${JSON.stringify(after, null, "\t")}\n`);
+		if (existsSync(join(root, file))) rmSync(join(root, file));
+		console.log(`Rebased ${file} onto ${name}@${next}`);
+	}
+}
 
 export async function patchUpdate(root: string, target = process.env.DEV_UPDATE_TARGET ?? "patch") {
 	const git = (...args: string[]) => {
@@ -40,8 +129,8 @@ export async function patchUpdate(root: string, target = process.env.DEV_UPDATE_
 		return console.warn("dependency update skipped: a manifest or bun.lock has uncommitted changes");
 
 	const revert = () => {
-		git("restore", "--staged", "--", ...files);
-		git("checkout", "--", ...files);
+		git("restore", "--staged", "--worktree", "--source=HEAD", "--", ...files, "patches");
+		git("clean", "-fdq", "--", "patches");
 		run("bun", "install", "--frozen-lockfile");
 	};
 
@@ -93,8 +182,17 @@ export async function patchUpdate(root: string, target = process.env.DEV_UPDATE_
 		revert();
 		return console.warn("dependency update reverted: `bun install` failed");
 	}
+	const rebase = rebasePatches(root, manifests);
+	if (rebase) {
+		revert();
+		return console.warn(`dependency update reverted: ${rebase}`);
+	}
 	const paths = [
-		...new Set([...changed, ...git("diff", "--name-only", "--", "bun.lock").out.split("\n")]),
+		...new Set([
+			...changed,
+			...git("diff", "--name-only", "--", "bun.lock", "package.json", "patches").out.split("\n"),
+			...git("ls-files", "--others", "--exclude-standard", "--", "patches").out.split("\n"),
+		]),
 	].filter(Boolean);
 	git("add", "--", ...paths);
 	const message = commitMessage(target);
