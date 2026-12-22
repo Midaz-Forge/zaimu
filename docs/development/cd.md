@@ -392,7 +392,7 @@ state cannot be rolled back: copy it elsewhere periodically.
     ```sh
     # TF_SECRET (the state passphrase; scripts/with-secrets.ts expands it into TF_ENCRYPTION) lives in infra/cloud/bootstrap.enc.env,
     # or `export TF_SECRET='<long random passphrase>'` in your shell instead.
-    # TF_VAR_cloudflare_account_id and TF_VAR_stable_reviewer_ids live in infra/cloud/bootstrap.enc.env (add other variables there as TF_VAR_<name>)
+    # TF_VAR_cloudflare_account_id and TF_VAR_prod_reviewer_ids live in infra/cloud/bootstrap.enc.env (add other variables there as TF_VAR_<name>)
     # CLOUDFLARE_API_TOKEN and GITHUB_TOKEN: each one comes from infra/cloud/bootstrap.enc.env, else from your shell, else from a local .env
     # AWS credentials come from the `tofu` profile and ask for the MFA code.
 

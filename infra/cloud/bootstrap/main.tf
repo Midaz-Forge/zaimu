@@ -77,7 +77,7 @@ variable "protect_default_branch" {
   default     = true
 }
 
-variable "stable_reviewer_ids" {
+variable "prod_reviewer_ids" {
   type        = list(number)
   description = "GitHub user ids that approve `infra-prod` runs."
 }
@@ -280,7 +280,7 @@ resource "github_repository_environment" "prod" {
   repository  = data.github_repository.this.name
   environment = "infra-prod"
   reviewers {
-    users = var.stable_reviewer_ids
+    users = var.prod_reviewer_ids
   }
 }
 
