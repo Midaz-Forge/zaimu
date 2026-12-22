@@ -1,8 +1,9 @@
 name: Load SOPS secrets
 description: >-
-  Decrypt .github/secrets/<environment>.enc.yaml with the environment's age key, mask every value and export the non-empty
-  ones to the environment of the following steps. Requires the repository to be checked out first. Never use it in
-  pull_request workflows (forks get no secrets).
+  Export the environment's non-secret settings (.github/vars/<environment>.env, when present), then decrypt
+  .github/secrets/<environment>.enc.yaml with the environment's age key, mask every value and export the non-empty ones
+  to the environment of the following steps; a secret wins over a setting of the same name. Requires the repository to
+  be checked out first. Never use it in pull_request workflows (forks get no secrets).
 
 inputs:
   environment:
@@ -15,6 +16,11 @@ inputs:
 runs:
   using: composite
   steps:
+    - name: Load committed variables
+      shell: bash
+      env:
+        ENVIRONMENT: ${{ inputs.environment }}
+      run: python3 .github/scripts/load-vars.py ".github/vars/${ENVIRONMENT}.env"
     - name: Install SOPS
       shell: bash
       env:

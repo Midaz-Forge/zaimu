@@ -158,7 +158,8 @@ The host needs `sops` and the `prod` age key. `.env` is gitignored.
 ## GitHub Actions
 
 `.github/actions/sops-env` installs a pinned, checksum-verified SOPS, decrypts `.github/secrets/<environment>.enc.yaml`,
-masks every value and exports the non-empty ones to the following steps. The only secrets left in GitHub for this are
+masks every value and exports the non-empty ones to the following steps. Before that it exports the environment's non-secret
+settings from `.github/vars/<environment>.env` (plain committed dotenv, see [Continuous delivery](cd.md#per-environment-variables)); a secret wins on a clash. The only secrets left in GitHub for this are
 `SOPS_AGE_KEY_STAGING` (the staging key) and `SOPS_AGE_KEY_PRODUCTION` (the prod key). `bun run infra:bootstrap apply` creates both when
 they do not exist (`scripts/sops-keys.ts`, also `bun run sops:keys`): a key per project and environment at
 `~/.config/sops/age/<repo>-<environment>.txt`, granted on that environment's files and stored with `gh secret set`, never in the OpenTofu state.
@@ -170,7 +171,8 @@ they do not exist (`scripts/sops-keys.ts`, also `bun run sops:keys`): a key per 
 | `infra.yml` prod                                                    | `prod`                                                                                        |
 
 Not migrated, because they are needed before any decryption or are issued by GitHub: `GITHUB_TOKEN`, the OIDC role,
-`R2_ACCESS_KEY_ID`/`R2_SECRET_ACCESS_KEY` (written by `infra/cloud/bootstrap`), and every `vars.*`.
+`R2_ACCESS_KEY_ID`/`R2_SECRET_ACCESS_KEY` (written by `infra/cloud/bootstrap`), and the four repository variables `bootstrap` writes (`INFRA_ROLE_ARN`, `AWS_REGION`, `R2_ENDPOINT`, `TOFU_STATE_BUCKET`).
+Everything else non-secret lives in `.github/vars/*.env`.
 Never call the action from a `pull_request` workflow that runs fork code. The Google Play environments
 (`google-play-beta`, `google-play-production`) still gate the upload job by reviewers; only the service account JSON moved.
 To change a value that a workflow needs, edit the encrypted file in a normal commit; secrets are read from the commit

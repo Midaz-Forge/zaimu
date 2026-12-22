@@ -33,8 +33,6 @@ jobs:
     name: App plan
     runs-on: ubuntu-slim
     timeout-minutes: 10
-    env:
-      VITE_API_URL: ${{ vars.VITE_API_URL }}
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
       variants: ${{ steps.plan.outputs.variants }}
@@ -63,7 +61,6 @@ jobs:
           CHANNEL: ${{ inputs.channel }}
           PLATFORM: ${{ inputs.platform }}
           PUBLISH: ${{ inputs.publish }}
-          NIGHTLY_PLATFORMS: ${{ vars.NIGHTLY_APP_PLATFORMS }}
         run: python .github/scripts/plan-cd.py
       - name: Validate production web URLs
         run: python .github/scripts/validate-build-urls.py
@@ -105,8 +102,6 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.matrix) }}
     env:
-      VITE_API_URL: ${{ vars.VITE_API_URL }}
-      VITE_CDN_URL: ${{ vars.VITE_CDN_URL }}
       # Pin compiler and Bun (packageManager) for every platform.
       RUST_TOOLCHAIN: "1.95.0"
       ANDROID_TARGET_SDK: "36"
@@ -192,9 +187,6 @@ jobs:
       - name: Build native app
         env:
           IOS_SIGNING_ENABLED: ${{ vars.IOS_SIGNING_ENABLED }}
-          APPLE_DEVELOPMENT_TEAM: ${{ vars.APPLE_DEVELOPMENT_TEAM }}
-          # Optional in-app desktop updates; without the public key, builds are unchanged.
-          TAURI_UPDATER_PUBKEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
         run: python .github/scripts/build-native.py
       - name: Upload installers and build metadata
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -283,11 +275,8 @@ jobs:
           AWS_ACCESS_KEY_ID: ${{ env.S3_ACCESS_KEY_ID }}
           AWS_DEFAULT_REGION: auto
           AWS_SECRET_ACCESS_KEY: ${{ env.S3_SECRET_ACCESS_KEY }}
-          CDN_URL: ${{ vars.VITE_CDN_URL }}
+          CDN_URL: ${{ env.VITE_CDN_URL }}
           CHANNEL: ${{ needs.plan.outputs.channel }}
-          S3_BUCKET: ${{ vars.S3_BUCKET }}
-          S3_ENDPOINT: ${{ vars.S3_ENDPOINT }}
-          S3_PREFIX: ${{ vars.S3_PREFIX }}
         run: python .github/scripts/publish-updater-cdn.py
 
   # The Play bundle comes from this same run and is uploaded right after the release: nothing to

@@ -6,7 +6,7 @@ import subprocess
 from pathlib import Path
 
 ALL_PLATFORMS = "windows,linux,macos,android,ios"
-# Nightly apps skip the 10x macOS runners by default; NIGHTLY_APP_PLATFORMS (repository variable) overrides.
+# Nightly apps skip the 10x macOS runners by default; NIGHTLY_APP_PLATFORMS (.github/vars/staging.env) overrides.
 DEFAULT_NIGHTLY_PLATFORMS = "windows,linux,android"
 
 def variants():
@@ -71,7 +71,7 @@ def plan_apps(selected):
                  ("android", "ubuntu-latest", "android"),
                  ("ios", "macos-latest", "ios")]
     if channel == "nightly" and publish:
-        wanted = os.environ.get("NIGHTLY_PLATFORMS", "").strip() or DEFAULT_NIGHTLY_PLATFORMS
+        wanted = os.environ.get("NIGHTLY_APP_PLATFORMS", "").strip() or DEFAULT_NIGHTLY_PLATFORMS
         wanted = set(wanted.replace("all", ALL_PLATFORMS).replace(" ", "").split(","))
         chosen = lambda p, k: p in wanted or k in wanted
     else:
