@@ -14,6 +14,15 @@ frontend = root / "frontend"
 native = frontend / "src-tauri"
 platform = os.environ["PLATFORM"]
 variant = os.environ.get("VARIANT", "")
+# iOS is signed only with the complete set of signing material; none of it builds an unsigned simulator app.
+IOS_SIGNING_KEYS = ("APPLE_DEVELOPMENT_TEAM", "IOS_CERTIFICATE", "IOS_CERTIFICATE_PASSWORD", "IOS_MOBILE_PROVISION")
+ios_signed = False
+if platform == "ios":
+    present = [key for key in IOS_SIGNING_KEYS if os.environ.get(key)]
+    if present and len(present) != len(IOS_SIGNING_KEYS):
+        missing = ", ".join(key for key in IOS_SIGNING_KEYS if key not in present)
+        raise ValueError(f"Partial iOS signing configuration, missing: {missing}")
+    ios_signed = bool(present)
 output = root / "native-artifacts"
 output.mkdir()
 public = output / "release"
@@ -45,7 +54,7 @@ if build_number > 2_100_000_000:
 override = {"build": {"beforeBuildCommand": ""}, "version": version, "bundle": {
     "android": {"versionCode": build_number},
     "iOS": {"bundleVersion": str(build_number)}}}
-if platform == "ios" and os.environ.get("IOS_SIGNING_ENABLED") == "true":
+if platform == "ios" and ios_signed:
     # App Store Connect rejects prerelease marketing versions; the build number tells nightlies apart.
     override["version"] = base_version
 # In-app updates (desktop only). Enabled solely when the public key is configured, because
@@ -181,15 +190,7 @@ android {
         tauri("android", "build", "--debug", "--apk", "--ci", "--config", str(ci_config))
         collect("gen/android/app/build/outputs/apk/**/*-debug.apk")
 elif platform == "ios":
-    signed = os.environ.get("IOS_SIGNING_ENABLED") == "true"
-    if signed:
-        for key in ("APPLE_DEVELOPMENT_TEAM", "IOS_CERTIFICATE", "IOS_CERTIFICATE_PASSWORD", "IOS_MOBILE_PROVISION"):
-            if not os.environ.get(key):
-                raise ValueError(f"{key} required for a signed IPA")
-    else:
-        # Never pass partially configured signing material to an unsigned build.
-        for key in ("IOS_CERTIFICATE", "IOS_CERTIFICATE_PASSWORD", "IOS_MOBILE_PROVISION", "APPLE_DEVELOPMENT_TEAM"):
-            os.environ.pop(key, None)
+    signed = ios_signed
     run("rustup", "target", "add", "aarch64-apple-ios", "aarch64-apple-ios-sim")
     if not (native / "gen/apple").exists():
         tauri("ios", "init", "--ci")

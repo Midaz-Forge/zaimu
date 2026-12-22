@@ -268,9 +268,9 @@ stable build gets its own, higher one.
 Google Play is part of the same pipeline instead of a separate promotion: the `play` job
 runs after the GitHub release, downloads the signed AAB built **by that same run** (so no
 artifact can expire before use), verifies it against the build metadata and uploads it: nightly
-builds to the `beta` track (Google Play's open-testing track name), stable builds to `production`. Enable it with repository variable
-`GOOGLE_PLAY_ENABLED=true` and configure `PLAY_SERVICE_ACCOUNT_JSON` in GitHub environments
-`google-play-beta` and `google-play-production`; add required reviewers to the production
+builds to the `beta` track (Google Play's open-testing track name), stable builds to `production`. The job always runs on a
+published release (the app is assumed to exist in Play): `PLAY_SERVICE_ACCOUNT_JSON` is a SOPS secret, and the GitHub environments
+`google-play-beta` and `google-play-production` gate it; add required reviewers to the production
 environment so a stable tag waits for approval before reaching users. Uploads serialize across
 runs. Retry failed upload jobs from the same run; never rebuild an already published version.
 
@@ -281,10 +281,10 @@ and builds an unsigned ARM64 simulator `.app`, distributed as
 `ios-<variant>-simulator.tar.gz`. This is a real iOS compile, not a device IPA;
 use an Apple Silicon simulator to run it. It needs no Apple Developer credentials.
 
-For a device IPA set repository variable `IOS_SIGNING_ENABLED=true` and
-`APPLE_DEVELOPMENT_TEAM`, then provide secrets `IOS_CERTIFICATE` (base64 `.p12`),
-`IOS_CERTIFICATE_PASSWORD` and `IOS_MOBILE_PROVISION` (base64 App Store provisioning
-profile). The profile must match the app identifier and signing team. Tauri imports
+Signing is inferred, there is no flag: with `APPLE_DEVELOPMENT_TEAM` (a key of `.github/vars/<environment>.env`) and the
+secrets `IOS_CERTIFICATE` (base64 `.p12`), `IOS_CERTIFICATE_PASSWORD` and `IOS_MOBILE_PROVISION` (base64 App Store
+provisioning profile) all present, the build is a device IPA; with none of them it is the unsigned simulator build, and a
+partial set fails the build naming the missing keys. The profile must match the app identifier and signing team. Tauri imports
 temporary signing material and exports with `app-store-connect`. The build number
 uses the same monotonic scheme as Android, and signed builds keep the plain `X.Y.Z`
 marketing version on every channel (App Store Connect rejects prerelease versions). IPA is

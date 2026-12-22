@@ -185,8 +185,6 @@ jobs:
           mkdir -p backend/static
           bun turbo run build --filter frontend --env-mode=loose
       - name: Build native app
-        env:
-          IOS_SIGNING_ENABLED: ${{ vars.IOS_SIGNING_ENABLED }}
         run: python .github/scripts/build-native.py
       - name: Upload installers and build metadata
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -285,7 +283,7 @@ jobs:
   play:
     name: Google Play${{ matrix.variant.suffix }} / ${{ needs.plan.outputs.track }}
     needs: [plan, release]
-    if: needs.plan.outputs.publish == 'true' && needs.plan.outputs.android != '[]' && vars.GOOGLE_PLAY_ENABLED == 'true'
+    if: needs.plan.outputs.publish == 'true' && needs.plan.outputs.android != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: google-play-${{ needs.plan.outputs.track }}
