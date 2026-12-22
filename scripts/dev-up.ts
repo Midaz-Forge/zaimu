@@ -30,7 +30,7 @@ const compose = (files: string[], ...args: string[]) =>
 			...args,
 		],
 		{ stderr: "inherit", stdout: "inherit" },
-	).exitCode;
+	).exitCode ?? 1;
 
 if (command === "down") process.exit(compose([], "down", "--remove-orphans"));
 if (command !== "up") {
