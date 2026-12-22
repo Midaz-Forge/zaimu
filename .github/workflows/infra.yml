@@ -48,8 +48,8 @@ jobs:
       - uses: opentofu/setup-opentofu@v1
         with: { tofu_version: 1.10.x }
       - run: bun install --frozen-lockfile
-      - run: bun run export
-        working-directory: backend
+      # Through Turbo so the SQL contract and generated clients the export reads are produced first.
+      - run: bun turbo run export --filter backend --env-mode=loose
       - run: tofu fmt -check -recursive
         working-directory: infra
       - uses: aws-actions/configure-aws-credentials@v4
@@ -107,8 +107,8 @@ jobs:
       - uses: opentofu/setup-opentofu@v1
         with: { tofu_version: 1.10.x }
       - run: bun install --frozen-lockfile
-      - run: bun run export
-        working-directory: backend
+      # Through Turbo so the SQL contract and generated clients the export reads are produced first.
+      - run: bun turbo run export --filter backend --env-mode=loose
       - uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ vars.INFRA_ROLE_ARN }}
