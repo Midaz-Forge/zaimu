@@ -4,13 +4,13 @@ variable "region" {
 }
 
 variable "github_owner" {
-  type    = string
-  default = "Midaz-Forge"
+  type        = string
+  description = "Owner of the GitHub repository. scripts/bootstrap.ts fills TF_VAR_github_owner from the `origin` remote."
 }
 
 variable "github_repository" {
-  type    = string
-  default = "zaimu"
+  type        = string
+  description = "Name of the GitHub repository. scripts/bootstrap.ts fills TF_VAR_github_repository from the `origin` remote."
 }
 
 variable "state_bucket" {
