@@ -293,6 +293,20 @@ uses the same monotonic scheme as Android, and signed builds keep the plain `X.Y
 marketing version on every channel (App Store Connect rejects prerelease versions). IPA is
 attached to the GitHub release; App Store Connect/TestFlight upload is not configured.
 
+## Grafana dashboards (OpenTofu)
+
+`infra/cloud/grafana` manages the project's folder (title `Zaimu`, optional uid from `GRAFANA_FOLDER_UID`) and one `grafana_dashboard`
+per `observability/grafana/dashboards/*.json` (`overwrite = true`, so dashboards previously pushed with curl are adopted by their
+uid). State lives in the same R2 bucket (`zaimu/grafana.tfstate`). `.github/workflows/grafana-dashboards.yml` runs on changes to
+the dashboards, the module or the workflow: a pull request (non-fork) only runs `tofu fmt -check`, `validate` and `plan`; a push to
+`main` or a manual run also applies. Applies are never cancelled; only superseded pull request plans are. Without `GRAFANA_URL`
+(`.github/vars/staging.env`) or `GRAFANA_TOKEN` (SOPS) the job skips with a notice.
+
+No admin credential is needed. Once, by hand, in Grafana: create a service account with the **Editor** role, add a token and store
+it with `sops set .github/secrets/staging.enc.yaml '["GRAFANA_TOKEN"]' '"<token>"'`. If `GRAFANA_FOLDER_UID` names a folder that
+already exists, import it before the first apply (`tofu import grafana_folder.this <uid>` in `infra/cloud/grafana`, with
+`GRAFANA_URL`, `GRAFANA_AUTH` and the R2 backend settings).
+
 ## Local verification
 
 Validate workflows with `actionlint .github/workflows/*.yml`.
