@@ -103,10 +103,16 @@ jobs:
     outputs:
       sha: ${{ steps.commit.outputs.sha }}
     steps:
+      - name: Create the release app token
+        id: app-token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          app-id: ${{ secrets.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          # The deploy key bypasses the default-branch ruleset (infra/cloud/bootstrap/github.tf); GITHUB_TOKEN cannot.
-          ssh-key: ${{ secrets.RELEASE_DEPLOY_KEY }}
+          # The app bypasses the default-branch ruleset (infra/cloud/bootstrap/github.tf); GITHUB_TOKEN cannot.
+          token: ${{ steps.app-token.outputs.token }}
       - name: Set the version, commit and tag
         id: commit
         env:
@@ -179,10 +185,16 @@ jobs:
     permissions:
       contents: write
     steps:
+      - name: Create the release app token
+        id: app-token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          app-id: ${{ secrets.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: main
-          ssh-key: ${{ secrets.RELEASE_DEPLOY_KEY }}
+          token: ${{ steps.app-token.outputs.token }}
       - name: Bump the committed version
         id: bump
         env:

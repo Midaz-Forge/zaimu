@@ -48,6 +48,12 @@ variable "protect_default_branch" {
   default     = true
 }
 
+variable "release_app_id" {
+  type        = number
+  description = "Numeric id of the GitHub App (installed on this repository with Contents: write) whose token the stable release job uses to push to the protected default branch; it becomes a ruleset bypass actor. The app's id and private key go in the Actions secrets RELEASE_APP_ID and RELEASE_APP_PRIVATE_KEY (docs/development/cd.md). Null leaves the release job without a bypass."
+  default     = null
+}
+
 variable "prod_reviewer_ids" {
   type        = list(number)
   description = "GitHub user ids that approve `infra-prod` runs."
