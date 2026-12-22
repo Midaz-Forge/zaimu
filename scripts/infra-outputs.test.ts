@@ -4,14 +4,15 @@ import { outputsToEnv, parseDotenv } from "./infra-outputs";
 const outputs = {
 	queue_url: { value: "https://sqs.us-east-2.amazonaws.com/1/zaimu-staging" },
 	region: { value: "us-east-2" },
-	webhook_url: { value: "https://staging-webhook.zaimu.me/webhooks/polp" },
+	webhook_url: { value: "https://staging-webhook.zaimu.me" },
 	worker_access_key_id: { value: "AKIAEXAMPLE" },
 	worker_secret_access_key: { sensitive: true, value: "secret" },
 };
 
 test("maps tofu outputs to the env file", () => {
 	expect(outputsToEnv(outputs)).toBe(
-		"WEBHOOK_URL=https://staging-webhook.zaimu.me/webhooks/polp\n" +
+		"WEBHOOK_URL=https://staging-webhook.zaimu.me\n" +
+			"WEBHOOK_URL_POLP=https://staging-webhook.zaimu.me/polp\n" +
 			"WEBHOOK_QUEUE_URL=https://sqs.us-east-2.amazonaws.com/1/zaimu-staging\n" +
 			"AWS_ACCESS_KEY_ID=AKIAEXAMPLE\n" +
 			"AWS_SECRET_ACCESS_KEY=secret\n" +

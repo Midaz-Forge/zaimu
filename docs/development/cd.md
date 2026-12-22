@@ -389,7 +389,7 @@ state cannot be rolled back: copy it elsewhere periodically.
 
 Each environment applies `modules/webhook-edge` (SQS queue and DLQ, the Lambda behind a function URL, alarms, and the worker's IAM
 user `<name_prefix>-worker` with the consume policy attached and an access key) and `modules/webhook-domain`. Lambda function URLs
-cannot take custom domains, so a Cloudflare Worker forwards every request unchanged (method, headers, body) to the function URL and
+cannot take custom domains, so a Cloudflare Worker forwards every request (method, headers, body, query) to the function URL, prepending the `/webhooks` path prefix the Lambda serves (public URLs are `https://<host>/<source>`), and
 is attached with a Workers custom domain (DNS record and certificate included) to `webhook.<base_domain>` (prod) or
 `staging-webhook.<base_domain>` (staging: free certificates cover one subdomain level, so not `webhook.staging.<domain>`).
 Replacing the Lambda never changes the public URL. CI needs `CLOUDFLARE_API_TOKEN` (secret), `CLOUDFLARE_ACCOUNT_ID` and `BASE_DOMAIN`
@@ -523,14 +523,14 @@ through `sops`).
    workflow reads it from there. It still lands in the OpenTofu state, so keep the R2 bucket private.
 4. After the first workflow apply, run `bun run infra:outputs [staging|prod|all]`. It reads the remote state (R2 credentials from
    `tmp/r2-credentials.env`, bucket and endpoint from `gh variable get`) and writes the gitignored `tmp/infra/<env>.env` (mode 600,
-   it holds a secret) with `WEBHOOK_URL`, `WEBHOOK_QUEUE_URL` and the worker's `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and
+   it holds a secret) with `WEBHOOK_URL` (host only), `WEBHOOK_URL_POLP`, `WEBHOOK_QUEUE_URL` and the worker's `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and
    `AWS_REGION`. Then, by hand:
-    - register `WEBHOOK_URL` once in the provider dashboard: it is the stable `https://<host>/webhooks/polp` and no longer changes
-      when the Lambda is replaced;
+    - register `WEBHOOK_URL_POLP` once in the Polp dashboard: it is the stable `https://<host>/polp` (the Worker adds the `/webhooks`
+      prefix the Lambda serves) and no longer changes when the Lambda is replaced;
     - put `WEBHOOK_QUEUE_URL` and the worker's `AWS_*` in the worker's secrets (`infra/kubernetes/overlays/<env>/secret.enc.yaml` or
       `infra/compose/production.enc.env`) through `sops`; the consume policy is already attached to the worker's IAM user.
 
-    The `infra.yml` job summary prints only the public `WEBHOOK_URL` and `WEBHOOK_QUEUE_URL`, never a credential. The worker's access
+    The `infra.yml` job summary prints only the public `WEBHOOK_URL`, `WEBHOOK_URL_POLP` and `WEBHOOK_QUEUE_URL`, never a credential. The worker's access
     key lives in the environment's state (like `POLP_WEBHOOK_SECRET`): keep the R2 bucket private, and rotate it by tainting
     `module.webhook_edge.aws_iam_access_key.worker` (`tofu apply -replace=...` from a trusted machine) and rerunning `infra:outputs`.
 

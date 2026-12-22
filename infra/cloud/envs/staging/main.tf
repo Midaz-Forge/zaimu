@@ -72,7 +72,7 @@ module "webhook_domain" {
 output "function_url" { value = module.webhook_edge.function_url }
 output "queue_url" { value = module.webhook_edge.queue_url }
 output "consume_policy_arn" { value = module.webhook_edge.consume_policy_arn }
-output "webhook_url" { value = "https://${module.webhook_domain.hostname}/webhooks/polp" }
+output "webhook_url" { value = "https://${module.webhook_domain.hostname}" }
 output "region" { value = var.region }
 output "worker_access_key_id" { value = module.webhook_edge.worker_access_key_id }
 output "worker_secret_access_key" {

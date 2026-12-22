@@ -83,7 +83,7 @@ jobs:
         if: github.event_name != 'pull_request'
         working-directory: infra/cloud/envs/staging
         run: |
-          tofu output -json | jq -r '"### staging webhook edge\n\n- WEBHOOK_URL: `\(.webhook_url.value)`\n- WEBHOOK_QUEUE_URL: `\(.queue_url.value)`\n\nThe worker credentials stay in the state: `bun run infra:outputs` writes them to `tmp/infra/staging.env`."' >> "$GITHUB_STEP_SUMMARY"
+          tofu output -json | jq -r '"### staging webhook edge\n\n- WEBHOOK_URL: `\(.webhook_url.value)`\n- WEBHOOK_URL_POLP: `\(.webhook_url.value)/polp`\n- WEBHOOK_QUEUE_URL: `\(.queue_url.value)`\n\nThe worker credentials stay in the state: `bun run infra:outputs` writes them to `tmp/infra/staging.env`."' >> "$GITHUB_STEP_SUMMARY"
 
   prod:
     if: github.event_name == 'workflow_dispatch' && inputs.prod
@@ -132,4 +132,4 @@ jobs:
       - name: Summarize outputs
         working-directory: infra/cloud/envs/prod
         run: |
-          tofu output -json | jq -r '"### prod webhook edge\n\n- WEBHOOK_URL: `\(.webhook_url.value)`\n- WEBHOOK_QUEUE_URL: `\(.queue_url.value)`\n\nThe worker credentials stay in the state: `bun run infra:outputs` writes them to `tmp/infra/prod.env`."' >> "$GITHUB_STEP_SUMMARY"
+          tofu output -json | jq -r '"### prod webhook edge\n\n- WEBHOOK_URL: `\(.webhook_url.value)`\n- WEBHOOK_URL_POLP: `\(.webhook_url.value)/polp`\n- WEBHOOK_QUEUE_URL: `\(.queue_url.value)`\n\nThe worker credentials stay in the state: `bun run infra:outputs` writes them to `tmp/infra/prod.env`."' >> "$GITHUB_STEP_SUMMARY"

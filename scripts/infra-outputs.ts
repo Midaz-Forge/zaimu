@@ -5,8 +5,8 @@
  *
  * For each environment it runs `tofu init` in `infra/cloud/envs/<env>` against the remote state (mirroring `.github/workflows/infra.yml`)
  * and `tofu output -json`, then writes the gitignored `tmp/infra/<env>.env` (mode 600) with
- *   WEBHOOK_URL            stable `https://<webhook host>/webhooks/polp` (Cloudflare Worker in front of the Lambda), registered once
- *                          in the provider dashboard
+ *   WEBHOOK_URL            stable `https://<webhook host>` (Cloudflare Worker in front of the Lambda), no path
+ *   WEBHOOK_URL_POLP       `<WEBHOOK_URL>/polp`, registered once in the Polp dashboard (one line per webhook source)
  *   WEBHOOK_QUEUE_URL      `WEBHOOK_QUEUE_URL` of the worker
  *   AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_REGION   credentials of the worker's IAM user (consume policy only)
  * Only the file paths are printed; the file holds a secret and is gitignored. Read-only: nothing is applied and no remote state is changed.
@@ -19,6 +19,8 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "n
 import { resolve } from "node:path";
 
 const root = resolve(import.meta.dir, "..");
+/** Webhook sources served by the edge; each gets a `WEBHOOK_URL_<SOURCE>=<host>/<source>` line. */
+const webhookSources = ["polp"] as const;
 const environments = ["staging", "prod"] as const;
 type Environment = (typeof environments)[number];
 
@@ -42,7 +44,12 @@ export function outputsToEnv(outputs: TofuOutputs): string {
 	if (missing.length > 0) {
 		throw new Error(`missing tofu outputs: ${missing.join(", ")} (was the environment applied?)`);
 	}
-	return values.map(([key, , value]) => `${key}=${value}\n`).join("");
+	const host = (read("webhook_url") ?? "").replace(/\/+$/, "");
+	const lines = values.map(([key, , value]) => `${key}=${key === "WEBHOOK_URL" ? host : value}\n`);
+	const sourceLines = webhookSources.map(
+		source => `WEBHOOK_URL_${source.toUpperCase()}=${host}/${source}\n`,
+	);
+	return [lines[0], ...sourceLines, ...lines.slice(1)].join("");
 }
 
 /** Parses the `KEY=value` lines of a dotenv file written by the bootstrap. */
