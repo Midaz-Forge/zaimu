@@ -63,6 +63,12 @@ export function alignGroups(root: string, manifests: string[]): string[] {
 	return changed;
 }
 
+// ANSI colours only on a terminal, and never when NO_COLOR is set (https://no-color.org).
+const colour = process.stdout.isTTY && !process.env.NO_COLOR;
+const paint = (code: number, text: string) => (colour ? `\x1b[${code}m${text}\x1b[0m` : text);
+const dim = (text: string) => paint(2, text);
+const bold = (text: string) => paint(1, text);
+
 interface Versions {
 	name: string;
 	versions: Map<string, string>;
@@ -96,11 +102,13 @@ export function printChangelog(before: Versions[], after: Versions[]) {
 	const width = Math.max(
 		...blocks.flatMap(({ rows }) => rows.map(([dependency]) => dependency?.length ?? 0)),
 	);
-	console.log("\nChangelog");
+	console.log(`\n${bold("Changelog")}`);
 	for (const { name, rows } of blocks) {
-		console.log(`── ${name} ${"─".repeat(Math.max(3, 40 - name.length))}`);
+		console.log(paint(36, `── ${bold(name)} ${"─".repeat(Math.max(3, 40 - name.length))}`));
 		for (const [dependency, from, to] of rows)
-			console.log(`  ${(dependency ?? "").padEnd(width)}  ${from} → ${to}`);
+			console.log(
+				`  ${(dependency ?? "").padEnd(width)}  ${paint(31, from)} ${dim("→")} ${paint(32, to)}`,
+			);
 	}
 	console.log("");
 }
@@ -218,7 +226,7 @@ export async function patchUpdate(root: string, target = process.env.DEV_UPDATE_
 	// Its own report is discarded (shown only on failure); the changelog below is built from the manifests' diff.
 	const manifests = files.filter(path => path !== "bun.lock");
 	const before = readVersions(root, manifests);
-	for (const { name } of before) console.log(`Upgrading ${name}...`);
+	for (const { name } of before) console.log(dim(`Upgrading ${name}...`));
 	const results = await Promise.all(
 		manifests.map(async manifest => {
 			const child = Bun.spawn(
