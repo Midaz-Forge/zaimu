@@ -62,6 +62,8 @@ export async function patchUpdate(root: string, target = process.env.DEV_UPDATE_
 					target,
 					"--cooldown",
 					cooldown,
+					"--reject",
+					rejected,
 					"--packageManager",
 					"bun",
 					"--upgrade",
