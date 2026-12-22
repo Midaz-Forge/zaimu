@@ -1,6 +1,6 @@
 # IMAGE_TAG selects the release channel: `stable` (version tags, default) or `nightly` (every main build).
 # Pin BACKEND_IMAGE / FRONTEND_IMAGE by digest for real deploys.
-x-backend-image: &backend-image ${BACKEND_IMAGE:-ghcr.io/hyoretsu/zaimu_backend:${IMAGE_TAG:-stable}}
+x-backend-image: &backend-image ${BACKEND_IMAGE:-ghcr.io/midaz-forge/zaimu_backend:${IMAGE_TAG:-stable}}
 x-after-migrate: &after-migrate
   depends_on:
     migrate:
@@ -32,7 +32,7 @@ services:
       caddy.import_1: "proxy {{upstreams 3333}}"
 
   frontend:
-    image: ${FRONTEND_IMAGE:-ghcr.io/hyoretsu/zaimu_frontend:${IMAGE_TAG:-stable}}
+    image: ${FRONTEND_IMAGE:-ghcr.io/midaz-forge/zaimu_frontend:${IMAGE_TAG:-stable}}
     env_file: .env
     volumes:
       - ./infra/compose/frontend-config.js:/public/config.js:ro

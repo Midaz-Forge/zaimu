@@ -6,7 +6,7 @@ metadata:
 spec:
   description: Zaimu
   sourceRepos:
-    - https://github.com/hyoretsu/zaimu
+    - https://github.com/Midaz-Forge/zaimu
     - https://isindir.github.io/sops-secrets-operator/
   destinations:
     - { server: https://kubernetes.default.svc, namespace: zaimu-staging }

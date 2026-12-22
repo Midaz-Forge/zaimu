@@ -9,9 +9,9 @@ configMapGenerator:
     files:
       - config.js
 images:
-  - name: ghcr.io/hyoretsu/zaimu_backend
+  - name: ghcr.io/midaz-forge/zaimu_backend
     newTag: stable
-  - name: ghcr.io/hyoretsu/zaimu_frontend
+  - name: ghcr.io/midaz-forge/zaimu_frontend
     newTag: stable
 patches:
   - target: { kind: Ingress, name: zaimu }

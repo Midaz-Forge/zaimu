@@ -15,7 +15,7 @@ spec:
       restartPolicy: Never
       containers:
         - name: migrate
-          image: ghcr.io/hyoretsu/zaimu_backend
+          image: ghcr.io/midaz-forge/zaimu_backend
           imagePullPolicy: Always
           workingDir: /app/packages/sql
           command: ["bun", "run", "migrate:deploy"]

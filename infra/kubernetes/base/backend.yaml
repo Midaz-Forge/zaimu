@@ -18,7 +18,7 @@ spec:
     spec:
       containers:
         - name: backend
-          image: ghcr.io/hyoretsu/zaimu_backend
+          image: ghcr.io/midaz-forge/zaimu_backend
           # nightly is a moving tag: IfNotPresent would keep the node's stale copy.
           imagePullPolicy: Always
           ports:

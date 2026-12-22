@@ -12,7 +12,7 @@ resources:
   - pdb.yaml
   - ingress.yaml
 images:
-  - name: ghcr.io/hyoretsu/zaimu_backend
+  - name: ghcr.io/midaz-forge/zaimu_backend
     newTag: stable
-  - name: ghcr.io/hyoretsu/zaimu_frontend
+  - name: ghcr.io/midaz-forge/zaimu_frontend
     newTag: stable
