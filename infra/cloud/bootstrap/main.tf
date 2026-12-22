@@ -34,7 +34,7 @@ variable "region" {
 
 variable "github_owner" {
   type    = string
-  default = "hyoretsu"
+  default = "Midaz-Forge"
 }
 
 variable "github_repository" {
@@ -485,8 +485,9 @@ resource "github_repository_environment" "prod" {
 }
 
 # Anyone who can change `.sops.yaml`, `*.enc.*`, workflows or infra reaches the secrets, so those paths need the Code Owners'
-# review (.github/CODEOWNERS). Repository admins (the maintainer) and the GitHub Actions app (the release job pushes the version
-# commit and tag) bypass the pull request requirement; everyone else goes through a reviewed pull request.
+# review (.github/CODEOWNERS). Repository admins (the maintainer) bypass the pull request requirement; everyone else goes through a reviewed pull request.
+# GitHub rejects the built-in GitHub Actions app as a bypass actor, so a release job that pushes to the default branch needs a
+# token of an admin or of an installed GitHub App added here instead.
 resource "github_repository_ruleset" "default_branch" {
   count       = var.protect_default_branch ? 1 : 0
   name        = "protect-default-branch"
@@ -504,12 +505,6 @@ resource "github_repository_ruleset" "default_branch" {
   bypass_actors {
     actor_id    = 5 # repository role: admin
     actor_type  = "RepositoryRole"
-    bypass_mode = "always"
-  }
-
-  bypass_actors {
-    actor_id    = 15368 # the GitHub Actions app
-    actor_type  = "Integration"
     bypass_mode = "always"
   }
 
