@@ -753,6 +753,67 @@ describe("bank sync local integration", () => {
 			)[0].amount,
 		).toBe(555);
 	});
+	test("pocket movements become a suggested transfer to the savings account of the same name", async () => {
+		await sql.executeRaw(
+			`WITH inserted AS (INSERT INTO "FinancialAccount" ("id","userId","type","name") VALUES ('pocket-faturas','owner','SAVINGS','Faturas'),('pocket-other','other','SAVINGS','Reserva') RETURNING "id") INSERT INTO "FinancialAccountAsset" ("financialAccountId","assetCode","balance") SELECT "id",'BRL',0 FROM inserted`,
+		);
+		const reserve = remote("pocket-reserve", {
+			amount: -3027.34,
+			date: "2026-12-19",
+			description: "Dinheiro reservado faturas",
+		});
+		expect(await processRemote(reserve)).toBe("pending");
+		const draft = async (identity: string) =>
+			(
+				await sql.queryRaw<{
+					amount: number;
+					description: string | null;
+					destinationFinancialAccountId: string | null;
+					originFinancialAccountId: string | null;
+					type: string;
+				}>(
+					`SELECT i."amount", i."description", i."destinationFinancialAccountId", i."originFinancialAccountId", i."type" FROM "BankSyncRecord" r JOIN "TransactionImportItem" i ON i."id"=r."reviewItemId" WHERE r."identity"=$1`,
+					[identity],
+				)
+			)[0];
+		expect(await draft("polp:pocket-reserve")).toMatchObject({
+			description: null,
+			destinationFinancialAccountId: "pocket-faturas",
+			originFinancialAccountId: "account",
+			type: "TRANSFER",
+		});
+		// The draft is not ambiguous to settle: it stays a transfer, and an untouched one still follows bank corrections.
+		expect(await processRemote(reserve)).toBe("unchanged");
+		expect(await processRemote({ ...reserve, amount: -3000 })).toBe("unchanged");
+		expect(await draft("polp:pocket-reserve")).toMatchObject({
+			amount: 3000,
+			destinationFinancialAccountId: "pocket-faturas",
+			originFinancialAccountId: "account",
+			type: "TRANSFER",
+		});
+		expect(
+			await processRemote(
+				remote("pocket-withdraw", {
+					amount: 169.56,
+					date: "2026-11-01",
+					description: "Dinheiro retirado Faturas",
+				}),
+			),
+		).toBe("pending");
+		expect(await draft("polp:pocket-withdraw")).toMatchObject({
+			destinationFinancialAccountId: "account",
+			originFinancialAccountId: "pocket-faturas",
+			type: "TRANSFER",
+		});
+		// Without a savings account of that name, or with the name of another user's, the bank record is booked as is.
+		for (const [id, description] of [
+			["pocket-unknown", "Dinheiro reservado Viagem"],
+			["pocket-foreign", "Dinheiro reservado Reserva"],
+		] as const)
+			expect(await processRemote(remote(id, { amount: -10, date: "2026-12-20", description }))).toBe(
+				"imported",
+			);
+	});
 	test("mapping changes preserve history and route corrections to the original destination", async () => {
 		const input = remote("mapping-change", { date: "2026-07-02", description: "Mapping change" });
 		expect(await processRemote(input)).toBe("imported");

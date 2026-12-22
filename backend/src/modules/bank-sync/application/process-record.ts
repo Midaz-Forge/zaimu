@@ -23,6 +23,7 @@ import { externalReference, type NormalizedRecord } from "../domain/normalize";
 import { type Binding, findCandidates } from "./candidates";
 import { type LocalKind, localSnapshot, sameSnapshot } from "./local-snapshot";
 import { billedNativeMoney, nativeReviewMoney } from "./native-review-money";
+import { findPocketTransfer, type PocketTransfer } from "./pocket-transfer";
 import type { RecordContext } from "./record-context";
 import { refreshUntouchedReview, reviewSnapshot } from "./review-snapshot";
 import { forgetExternalRecords, refreshAppliedSnapshots } from "./review-tracking";
@@ -138,6 +139,7 @@ async function createReview(
 	binding: Binding,
 	record: ExternalRecord,
 	remote: NormalizedRecord,
+	pocket: PocketTransfer | null = null,
 ) {
 	remote = await nativeReviewMoney(
 		remote,
@@ -187,7 +189,15 @@ async function createReview(
 			userId,
 		});
 		importId = batch.id;
-		const item = transactionInput(binding, remote, reference);
+		const item = pocket
+			? {
+					...transactionInput(binding, remote, reference),
+					...pocket,
+					description: null,
+					storeName: null,
+					type: "TRANSFER" as const,
+				}
+			: transactionInput(binding, remote, reference);
 		await executeRaw(
 			`INSERT INTO "TransactionImportItem" ("id", "transactionImportId", "externalId", "amount", "date", "time", "description", "type", "originFinancialAccountId", "destinationFinancialAccountId", "storeName") VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
 			[
@@ -197,7 +207,7 @@ async function createReview(
 				item.amount,
 				remote.date,
 				remote.time,
-				remote.description.slice(0, 1000),
+				item.description === null ? null : remote.description.slice(0, 1000),
 				item.type,
 				item.originFinancialAccountId,
 				item.destinationFinancialAccountId,
@@ -509,6 +519,8 @@ async function dissolveResolvableReview(
 	}>(`SELECT "reviewItemId", "appliedSnapshot", "localId" FROM "BankSyncRecord" WHERE "id"=$1`, [recordId]);
 	const applied = fresh?.appliedSnapshot;
 	if (!fresh?.reviewItemId || !applied?.review) return false;
+	// A suggested pocket transfer is the point of the draft: nothing about it is ambiguous to settle.
+	if ((applied.review as Record<string, unknown>).type === "TRANSFER") return false;
 	const untouched =
 		!("creditCardImportId" in (applied.review as Record<string, unknown>)) &&
 		sameSnapshot(
@@ -813,6 +825,11 @@ export async function processRecord(
 		remote.operation === "REFUND"
 			? []
 			: await findCandidates(userId, binding, remote, { context, recordId: record.id });
+	// The provider does not expose pockets (caixinhas): their movements come as plain outflows and inflows, so a
+	// new one that names a savings account is offered as a transfer in the review instead of being booked as is.
+	const pocket = candidates.length ? null : await findPocketTransfer(userId, binding, remote);
+	if (pocket && remote.currency === nativeCurrency)
+		return createReview(userId, binding, record, remote, pocket);
 	if (
 		(remote.operation === "PAYMENT" &&
 			!candidates.some(candidate => candidate.exact && candidate.raw.paymentCreditCardId)) ||

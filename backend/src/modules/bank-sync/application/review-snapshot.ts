@@ -43,6 +43,12 @@ export async function refreshUntouchedReview(
 			remote.statementDate ?? remote.date,
 			remote.dueDate ?? remote.date,
 		);
+	} else if ((record.appliedSnapshot.review as Record<string, unknown>).type === "TRANSFER") {
+		// A suggested pocket transfer follows the bank's amount and moment, and keeps its accounts and type.
+		await executeRaw(
+			`UPDATE "TransactionImportItem" SET "amount"=$2, "date"=$3, "time"=$4, "updatedAt"=now() WHERE "id"=$1`,
+			[record.reviewItemId, Math.abs(remote.amount), remote.date, remote.time],
+		);
 	} else {
 		await executeRaw(
 			`UPDATE "TransactionImportItem" SET "amount"=$2, "date"=$3, "time"=$4, "description"=$5, "type"=$6, "originFinancialAccountId"=$7, "destinationFinancialAccountId"=$8, "storeName"=$9, "updatedAt"=now() WHERE "id"=$1`,
