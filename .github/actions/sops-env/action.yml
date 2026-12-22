@@ -6,7 +6,7 @@ description: >-
 
 inputs:
   environment:
-    description: staging or production
+    description: staging or prod
     required: true
   age-key:
     description: Private age key of the environment (secrets.SOPS_AGE_KEY_STAGING or secrets.SOPS_AGE_KEY_PRODUCTION).

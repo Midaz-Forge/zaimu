@@ -36,7 +36,7 @@ variable "polp_webhook_secret" {
 provider "aws" {
   region = var.region
   default_tags {
-    tags = { project = "zaimu", environment = "production", managed-by = "opentofu" }
+    tags = { project = "zaimu", environment = "prod", managed-by = "opentofu" }
   }
 }
 

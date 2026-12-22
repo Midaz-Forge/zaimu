@@ -1,7 +1,7 @@
 name: Infra
 
 # Pull requests touching infra/ or the Lambda sources: format, validate and plan (read-only). Pushes to main apply
-# staging; production only applies after manual approval of the `infra-production` environment. Never destroys.
+# staging; prod only applies after manual approval of the `infra-prod` environment. Never destroys.
 on:
   pull_request:
     paths:
@@ -12,8 +12,8 @@ on:
       [infra/cloud/**, backend/src/lambda/**, backend/scripts/export-lambda.ts, .github/workflows/infra.yml]
   workflow_dispatch:
     inputs:
-      production:
-        description: Also plan and apply production (needs approval)
+      prod:
+        description: Also plan and apply prod (needs approval)
         type: boolean
         default: false
 
@@ -75,18 +75,18 @@ jobs:
           AWS_ENDPOINT_URL_S3: ${{ vars.R2_ENDPOINT }}
         run: tofu apply -input=false staging.tfplan
 
-  production:
-    if: github.event_name == 'workflow_dispatch' && inputs.production
+  prod:
+    if: github.event_name == 'workflow_dispatch' && inputs.prod
     needs: staging
     runs-on: ubuntu-latest
     # Required reviewers on this environment are the approval gate.
-    environment: infra-production
+    environment: infra-prod
     steps:
       - uses: actions/checkout@v4
       - name: Load SOPS secrets
         uses: ./.github/actions/sops-env
         with:
-          environment: production
+          environment: prod
           age-key: ${{ secrets.SOPS_AGE_KEY_PRODUCTION }}
       - uses: oven-sh/setup-bun@v2
       - uses: opentofu/setup-opentofu@v1
@@ -99,7 +99,7 @@ jobs:
           role-to-assume: ${{ vars.INFRA_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}
       - name: Init
-        working-directory: infra/cloud/envs/production
+        working-directory: infra/cloud/envs/prod
         env:
           AWS_ENDPOINT_URL_S3: ${{ vars.R2_ENDPOINT }}
         run: >-
@@ -107,10 +107,10 @@ jobs:
           -backend-config="access_key=${{ secrets.R2_ACCESS_KEY_ID }}"
           -backend-config="secret_key=${{ secrets.R2_SECRET_ACCESS_KEY }}"
       - name: Plan and apply
-        working-directory: infra/cloud/envs/production
+        working-directory: infra/cloud/envs/prod
         env:
           TF_VAR_polp_webhook_secret: ${{ env.POLP_WEBHOOK_SECRET }}
           AWS_ENDPOINT_URL_S3: ${{ vars.R2_ENDPOINT }}
         run: |
-          tofu plan -input=false -out=production.tfplan
-          tofu apply -input=false production.tfplan
+          tofu plan -input=false -out=prod.tfplan
+          tofu apply -input=false prod.tfplan

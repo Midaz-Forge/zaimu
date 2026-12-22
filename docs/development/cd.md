@@ -5,9 +5,9 @@
 Everything merged to `main` is **nightly**; only a version tag (`vX.Y.Z`) becomes **stable**.
 
 Two vocabularies, never mixed: the **channel** (`nightly`, `stable`) names a build and tags its images, releases and updater
-manifests; the **environment** (`staging`, `production`) names where it runs and names the SOPS files, the age keys
+manifests; the **environment** (`staging`, `prod`) names where it runs and names the SOPS files, the age keys
 (`SOPS_AGE_KEY_STAGING`, `SOPS_AGE_KEY_PRODUCTION`), the OpenTofu environments and the GitHub environments. Nightly runs
-against staging and stable against production. Names fixed by third parties stay as they are: the Google Play `beta` and
+against staging and stable against prod. Names fixed by third parties stay as they are: the Google Play `beta` and
 `production` tracks.
 Delivery is split by trigger, so each run only contains what applies to it:
 
@@ -334,12 +334,12 @@ only when an exactly reproducible rollout is required.
 
 ## Infrastructure (OpenTofu)
 
-`infra/cloud/` holds the cloud resources as OpenTofu (`modules/webhook-edge`, `envs/staging`, `envs/production`);
+`infra/cloud/` holds the cloud resources as OpenTofu (`modules/webhook-edge`, `envs/staging`, `envs/prod`);
 Kubernetes manifests and the Argo CD `Application`s stay in `infra/kubernetes/`. `.github/workflows/infra.yml`:
 
 - **Pull request** touching `infra/cloud/` or `backend/src/lambda/`: `tofu fmt -check`, `validate` and `plan` (the bundle comes from `bun run export`). Nothing is applied.
 - **Push to `main`**: `plan` and `apply` of `envs/staging` with the saved plan.
-- **Production**: only by `workflow_dispatch` with `production: true`, behind the `infra-production` environment (required reviewers). `destroy` is never run by a workflow.
+- **Production**: only by `workflow_dispatch` with `prod: true`, behind the `infra-prod` environment (required reviewers). `destroy` is never run by a workflow.
 
 State lives in a Cloudflare R2 bucket through the `s3` backend (`use_lockfile`; R2 implements the conditional writes it needs, but the lock
 was never exercised against R2: test two concurrent applies before relying on it). R2 has no bucket versioning, so a corrupted
@@ -428,8 +428,8 @@ state cannot be rolled back: copy it elsewhere periodically.
     no-op). Both have `prevent_destroy` and ignore attribute drift, since every repository's state points at them. The
     per-repository part creates a bucket-wide R2 API token (its S3 credentials are written to the GitHub secrets `R2_ACCESS_KEY_ID`
     and `R2_SECRET_ACCESS_KEY`, and to the gitignored `tmp/r2-credentials.env` so you can recover them), the `zaimu-infra` role
-    (limited to `zaimu-*` SQS, Lambda, IAM, logs and alarms), the environments `infra-plan`, `infra-staging`, `infra-production` (reviewers
-    on production) and the variables `INFRA_ROLE_ARN`, `AWS_REGION`, `R2_ENDPOINT`, `TOFU_STATE_BUCKET`. For another repository, copy
+    (limited to `zaimu-*` SQS, Lambda, IAM, logs and alarms), the environments `infra-plan`, `infra-staging`, `infra-prod` (reviewers
+    on prod) and the variables `INFRA_ROLE_ARN`, `AWS_REGION`, `R2_ENDPOINT`, `TOFU_STATE_BUCKET`. For another repository, copy
     `bootstrap` with its own `name_prefix` and `github_repository`.
 
     The bootstrap state is encrypted by OpenTofu itself (`encryption` block, AES-GCM with a key derived from the passphrase in
@@ -444,7 +444,7 @@ state cannot be rolled back: copy it elsewhere periodically.
 
     Rerunning the module only syncs it with the code, **as long as its committed state is kept**.
 
-3. **Webhook secret:** set `POLP_WEBHOOK_SECRET` with `sops .github/secrets/staging.enc.yaml` (and `production.enc.yaml`) and commit; the
+3. **Webhook secret:** set `POLP_WEBHOOK_SECRET` with `sops .github/secrets/staging.enc.yaml` (and `prod.enc.yaml`) and commit; the
    workflow reads it from there. It still lands in the OpenTofu state, so keep the R2 bucket private.
 4. After the first workflow apply: register `<function_url>webhooks/polp` in the provider dashboard, set `WEBHOOK_QUEUE_URL` on the
    worker from `queue_url` and attach `consume_policy_arn` to the worker's identity.

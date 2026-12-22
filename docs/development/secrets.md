@@ -1,6 +1,6 @@
 # Secrets (SOPS + age)
 
-Every secret of staging, production and the GitHub workflows is committed **encrypted** with
+Every secret of staging, prod and the GitHub workflows is committed **encrypted** with
 [SOPS](https://github.com/getsops/sops) and [age](https://github.com/FiloSottile/age). Plaintext never enters the
 repository: the pre-commit validator rejects `.env` files, `*.dec.*` files and `*.enc.*` files that are not SOPS
 output, and agents cannot write `*.enc.*` or `*.dec.*` (`scripts/agent-hooks/block-generated-edits.ts`).
@@ -13,7 +13,7 @@ output, and agents cannot write `*.enc.*` or `*.dec.*` (`scripts/agent-hooks/blo
 | `infra/kubernetes/overlays/prod/secret.enc.yaml`    | Secret `zaimu-env`, namespace `zaimu-prod`           | sops-secrets-operator           | personal, prod    |
 | `infra/compose/production.enc.env`                  | `compose.production.yaml` (`.env`)                   | `sops exec-env` on the host     | personal, prod    |
 | `.github/secrets/staging.enc.yaml`                  | nightly and CI workflows                             | `.github/actions/sops-env`      | personal, staging |
-| `.github/secrets/production.enc.yaml`               | stable workflows                                     | `.github/actions/sops-env`      | personal, prod    |
+| `.github/secrets/prod.enc.yaml`                     | stable workflows                                     | `.github/actions/sops-env`      | personal, prod    |
 | `backend/dev.enc.env`, `frontend/dev.enc.env`       | local `dev` (replaces `.env`)                        | `sops-run`, `scripts/dev-up.ts` | personal          |
 | `{backend,frontend,packages/sql}/local.enc.env`     | per-person variables (replace `.env`); **untracked** | same                            | personal          |
 | `infra/cloud/bootstrap.enc.env`                     | OpenTofu bootstrap (`bootstrap`)                     | `sops exec-env`                 | personal          |
@@ -163,11 +163,11 @@ masks every value and exports the non-empty ones to the following steps. The onl
 they do not exist (`scripts/sops-keys.ts`, also `bun run sops:keys`): a key per project and environment at
 `~/.config/sops/age/<repo>-<environment>.txt`, granted on that environment's files and stored with `gh secret set`, never in the OpenTofu state.
 
-| Workflow                                                            | Environment                                                                                         |
-| ------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `nightly.yml` images, `grafana-dashboards.yml`, `infra.yml` staging | `staging`                                                                                           |
-| `apps.yml`                                                          | `inputs.channel` (`nightly` → `staging`, `stable` → `production`), including the Google Play upload |
-| `infra.yml` production                                              | `production`                                                                                        |
+| Workflow                                                            | Environment                                                                                   |
+| ------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `nightly.yml` images, `grafana-dashboards.yml`, `infra.yml` staging | `staging`                                                                                     |
+| `apps.yml`                                                          | `inputs.channel` (`nightly` → `staging`, `stable` → `prod`), including the Google Play upload |
+| `infra.yml` prod                                                    | `prod`                                                                                        |
 
 Not migrated, because they are needed before any decryption or are issued by GitHub: `GITHUB_TOKEN`, the OIDC role,
 `R2_ACCESS_KEY_ID`/`R2_SECRET_ACCESS_KEY` (written by `infra/cloud/bootstrap`), and every `vars.*`.
