@@ -131,7 +131,7 @@ One-time bootstrap (by a person; nothing here is automated):
     ```
 
 2. `kubectl apply -f infra/kubernetes/argocd/project.yaml -f infra/kubernetes/argocd/sops-operator.yaml`.
-3. Fill the real values: `sops infra/kubernetes/overlays/<env>/secret.enc.yaml`, commit, push.
+3. Fill the real values. When the environment already runs on a hand-made `zaimu-env`, `bun run sops:import-live <staging|prod>` rebuilds the overlay's file from that live Secret (values piped to `sops encrypt`, never printed; it applies nothing). Otherwise: `sops infra/kubernetes/overlays/<env>/secret.enc.yaml`, commit, push.
 4. Migrating from the hand-made Secret: delete `zaimu-env` right before the first sync (running pods keep their
    loaded environment). The PreSync migrate Job runs before the `SopsSecret` exists on the first sync, so create the
    Secret first with `argocd app sync zaimu-<env> --resource isindir.github.com:SopsSecret:zaimu-env`, then sync normally.

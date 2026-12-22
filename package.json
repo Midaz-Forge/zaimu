@@ -21,6 +21,7 @@
 		"infra:bootstrap": "bun scripts/bootstrap.ts",
 		"infra:outputs": "bun scripts/infra-outputs.ts",
 		"sops:add": "bun scripts/sops-add.ts",
+		"sops:import-live": "bun scripts/sops-import-live-secret.ts",
 		"sops:keys": "bun scripts/sops-keys.ts",
 		"prepare": "bun run ./prepare.ts || true",
 		"start": "turbo start",
