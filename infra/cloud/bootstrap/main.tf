@@ -83,8 +83,39 @@ variable "prod_reviewer_ids" {
 }
 
 variable "name_prefix" {
-  type    = string
-  default = "zaimu"
+  type        = string
+  description = "Project name: prefix of every AWS resource and the name of the public files bucket."
+  default     = "zaimu"
+}
+
+variable "base_domain" {
+  type        = string
+  description = "Cloudflare zone of the project (its domain). The public files are served from cdn.<base_domain>."
+  default     = "zaimu.me"
+}
+
+variable "updater_variants" {
+  type        = list(string)
+  description = "App variants (`updates/<variant>/...`) whose nightly updater payloads expire. `default` is what an app without branding variants publishes."
+  default     = ["default"]
+}
+
+variable "nightly_retention_days" {
+  type        = number
+  description = "Days a nightly updater payload stays in the bucket."
+  default     = 30
+}
+
+variable "s3_prefix" {
+  type        = string
+  description = "Optional folder inside the bucket (the S3_PREFIX of the backend and publish-updater-cdn.py); the lifecycle rules follow it. Empty means the bucket root."
+  default     = ""
+}
+
+variable "files_env_file" {
+  type        = string
+  description = "Where the backend's S3 settings (credentials included) are written, to paste into its secret files. Must be gitignored."
+  default     = "../../../tmp/infra/files.env"
 }
 
 provider "aws" {
@@ -98,16 +129,22 @@ provider "github" {
   owner = var.github_owner
 }
 
-# Authenticates through CLOUDFLARE_API_TOKEN (needs R2 edit and Account API Tokens edit permissions).
+# Authenticates through CLOUDFLARE_API_TOKEN (needs R2 edit, Zone read, DNS edit and Account API Tokens edit permissions).
 provider "cloudflare" {}
 
 data "aws_caller_identity" "current" {}
+
+data "cloudflare_zone" "this" {
+  filter = { name = var.base_domain }
+}
 
 locals {
   repo         = "${var.github_owner}/${var.github_repository}"
   environments = ["infra-plan", "infra-staging", "infra-prod"]
   account_id   = data.aws_caller_identity.current.account_id
   r2_endpoint  = "https://${var.cloudflare_account_id}.r2.cloudflarestorage.com"
+  cdn_domain   = "cdn.${var.base_domain}"
+  files_prefix = var.s3_prefix == "" ? "" : "${trim(var.s3_prefix, "/")}/"
 }
 
 # R2 derives its S3 credentials from an API token: access key id = token id, secret = sha256(token value).
@@ -129,21 +166,120 @@ locals {
 }
 
 resource "github_actions_secret" "r2_access_key_id" {
-  repository      = var.github_repository
-  secret_name     = "R2_ACCESS_KEY_ID"
-  value           = local.r2_access_key_id
+  repository  = var.github_repository
+  secret_name = "R2_ACCESS_KEY_ID"
+  value       = local.r2_access_key_id
 }
 
 resource "github_actions_secret" "r2_secret_access_key" {
-  repository      = var.github_repository
-  secret_name     = "R2_SECRET_ACCESS_KEY"
-  value           = local.r2_secret_access_key
+  repository  = var.github_repository
+  secret_name = "R2_SECRET_ACCESS_KEY"
+  value       = local.r2_secret_access_key
 }
 
 resource "local_sensitive_file" "r2_credentials" {
   filename        = "${path.module}/${var.credentials_file}"
   file_permission = "0600"
   content         = "R2_ACCESS_KEY_ID=${local.r2_access_key_id}\nR2_SECRET_ACCESS_KEY=${local.r2_secret_access_key}\n"
+}
+
+# Public files: backend uploads (S3_PREFIX is an optional folder) and the Tauri updater payloads under
+# `updates/<variant>/[nightly/]...` (.github/scripts/publish-updater-cdn.py). Served through the R2 custom domain
+# cdn.<base_domain>, whose DNS record Cloudflare creates itself.
+resource "cloudflare_r2_bucket" "files" {
+  account_id = var.cloudflare_account_id
+  name       = var.name_prefix
+
+  lifecycle {
+    prevent_destroy = true
+    # Changing any of these replaces the bucket, which would drop every public file.
+    ignore_changes = [jurisdiction, location, storage_class]
+  }
+}
+
+resource "cloudflare_r2_custom_domain" "files" {
+  account_id  = var.cloudflare_account_id
+  bucket_name = cloudflare_r2_bucket.files.name
+  domain      = local.cdn_domain
+  enabled     = true
+  zone_id     = data.cloudflare_zone.this.zone_id
+}
+
+# R2 lifecycle conditions only match key prefixes, so "keys under updates/ containing /nightly/" is one rule per variant
+# (`updates/<variant>/nightly/`). A variant missing from `updater_variants` keeps its nightly payloads forever.
+resource "cloudflare_r2_bucket_lifecycle" "files" {
+  account_id  = var.cloudflare_account_id
+  bucket_name = cloudflare_r2_bucket.files.name
+  rules = [for variant in var.updater_variants : {
+    id      = "expire-nightly-${variant}"
+    enabled = true
+    conditions = {
+      prefix = "${local.files_prefix}updates/${variant}/nightly/"
+    }
+    delete_objects_transition = {
+      condition = {
+        type    = "Age"
+        max_age = var.nightly_retention_days * 86400
+      }
+    }
+  }]
+}
+
+# Read and write on this bucket only: used by the backend (uploads) and by apps.yml (updater mirror).
+data "cloudflare_account_api_token_permission_groups_list" "bucket_read" {
+  account_id = var.cloudflare_account_id
+  name       = "Workers R2 Storage Bucket Item Read"
+}
+
+data "cloudflare_account_api_token_permission_groups_list" "bucket_write" {
+  account_id = var.cloudflare_account_id
+  name       = "Workers R2 Storage Bucket Item Write"
+}
+
+resource "cloudflare_account_token" "files" {
+  account_id = var.cloudflare_account_id
+  name       = "${var.name_prefix}-files"
+  policies = [{
+    effect = "allow"
+    permission_groups = [
+      { id = data.cloudflare_account_api_token_permission_groups_list.bucket_read.result[0].id },
+      { id = data.cloudflare_account_api_token_permission_groups_list.bucket_write.result[0].id },
+    ]
+    resources = jsonencode({
+      "com.cloudflare.edge.r2.bucket.${var.cloudflare_account_id}_default_${cloudflare_r2_bucket.files.name}" = "*"
+    })
+  }]
+}
+
+locals {
+  files_access_key_id     = cloudflare_account_token.files.id
+  files_secret_access_key = sha256(cloudflare_account_token.files.value)
+}
+
+resource "github_actions_secret" "s3_access_key_id" {
+  repository  = var.github_repository
+  secret_name = "S3_ACCESS_KEY_ID"
+  value       = local.files_access_key_id
+}
+
+resource "github_actions_secret" "s3_secret_access_key" {
+  repository  = var.github_repository
+  secret_name = "S3_SECRET_ACCESS_KEY"
+  value       = local.files_secret_access_key
+}
+
+# For the backend's secret files (kubernetes secret.enc.yaml / compose production.enc.env, through sops).
+resource "local_sensitive_file" "files_env" {
+  filename        = "${path.module}/${var.files_env_file}"
+  file_permission = "0600"
+  content = join("\n", [
+    "S3_BUCKET=${cloudflare_r2_bucket.files.name}",
+    "S3_ENDPOINT=${local.r2_endpoint}",
+    "S3_ACCESS_KEY_ID=${local.files_access_key_id}",
+    "S3_SECRET_ACCESS_KEY=${local.files_secret_access_key}",
+    "S3_PUBLIC_URL=https://${local.cdn_domain}",
+    "",
+  ])
 }
 
 # Account-wide: one OIDC provider per AWS account and one state bucket per Cloudflare account, shared by every repository.
@@ -330,7 +466,10 @@ locals {
     AWS_REGION        = var.region
     INFRA_ROLE_ARN    = aws_iam_role.infra.arn
     R2_ENDPOINT       = local.r2_endpoint
+    S3_BUCKET         = cloudflare_r2_bucket.files.name
+    S3_ENDPOINT       = local.r2_endpoint
     TOFU_STATE_BUCKET = var.state_bucket
+    VITE_CDN_URL      = "https://${local.cdn_domain}"
   }
 }
 

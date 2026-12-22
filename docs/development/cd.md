@@ -121,17 +121,18 @@ file, so a secret wins over a setting of the same name. A job that reads one of 
 | Key                                          | Used by                                                               |
 | -------------------------------------------- | --------------------------------------------------------------------- |
 | `VITE_API_URL`                               | web/native builds, `validate-build-urls.py`                           |
-| `VITE_CDN_URL`                               | native builds (updater CDN endpoint), updater mirror                  |
 | `TAURI_UPDATER_PUBKEY`                       | desktop updater (unset disables in-app updates)                       |
-| `S3_BUCKET`, `S3_ENDPOINT`, `S3_PREFIX`      | updater mirror (`publish-updater-cdn.py`)                             |
+| `S3_PREFIX`                                  | updater mirror (`publish-updater-cdn.py`), optional folder            |
 | `APPLE_DEVELOPMENT_TEAM`                     | iOS signing                                                           |
 | `NIGHTLY_APP_PLATFORMS` (`staging.env` only) | platforms of a nightly app build; unset means `windows,linux,android` |
 | `GRAFANA_URL`, `GRAFANA_FOLDER_UID`          | `grafana-dashboards.yml` (staging file)                               |
 
-The only repository variables left are the four written by `infra/cloud/bootstrap`: `INFRA_ROLE_ARN`, `AWS_REGION`,
-`R2_ENDPOINT` and `TOFU_STATE_BUCKET`, which are needed before any file can be read.
+The remaining repository variables are written by `infra/cloud/bootstrap`: `INFRA_ROLE_ARN`, `AWS_REGION`, `R2_ENDPOINT` and
+`TOFU_STATE_BUCKET` (needed before any file can be read), plus the public files bucket's `S3_BUCKET`, `S3_ENDPOINT` and
+`VITE_CDN_URL` (read by `apps.yml` as `vars.*`, never from the files above). The `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY`
+secrets are also bootstrap-written GitHub secrets, not part of `.github/secrets/*.enc.yaml`.
 
-Workflow secrets (signing keys, store credentials, S3, Grafana, `DATABASE_URL`) live encrypted in `.github/secrets/` and are loaded by `.github/actions/sops-env` ([Secrets](secrets.md)). Third-party workflow actions are pinned to commit SHAs with version comments. The first-party
+Workflow secrets (signing keys, store credentials, Grafana, `DATABASE_URL`) live encrypted in `.github/secrets/` and are loaded by `.github/actions/sops-env` ([Secrets](secrets.md)). Third-party workflow actions are pinned to commit SHAs with version comments. The first-party
 `hyoretsu/gh-actions` actions used by `ci.yml` track `@main`; pin them to a commit SHA once the
 action repository's changes are pushed.
 
@@ -197,12 +198,14 @@ and above the previous release). Only the repository's latest stable release is 
 installs, so nightlies never update them.
 
 **Private repositories:** installed apps cannot read GitHub releases, so the release job can mirror
-payloads and manifests into the public media bucket. Set secrets `S3_ACCESS_KEY_ID` and
-`S3_SECRET_ACCESS_KEY`, and set `VITE_CDN_URL`, `S3_BUCKET`, `S3_ENDPOINT` and optionally
-`S3_PREFIX` in `.github/vars/<environment>.env` (the same bucket the backend uses; the CDN serves the prefix root).
+payloads and manifests into the public files bucket. The bootstrap creates that bucket and writes everything the mirror
+needs: the secrets `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY` (a token limited to that bucket) and the repository
+variables `S3_BUCKET`, `S3_ENDPOINT` and `VITE_CDN_URL` (`https://cdn.<base_domain>`; see [Public files](#public-files-bucket-and-cdn)).
+Only the optional `S3_PREFIX` stays in `.github/vars/<environment>.env` (the same bucket the backend uses; the CDN serves the prefix root).
+`apps.yml` reads the credentials from `secrets.*` and the rest from `vars.*`.
 `publish-updater-cdn.py` uploads `updates/<variant>[/nightly]/<version>/<payload>` and then the channel's
-`latest.json` (skipping with a notice when unconfigured). Nightly payloads pile up with every main build:
-add a lifecycle rule expiring `updates/*/nightly/` objects after a few weeks.
+`latest.json` (skipping with a notice when unconfigured). Nightly payloads pile up with every main build: a lifecycle
+rule of the bucket expires them after 30 days.
 When `VITE_CDN_URL` is set, `build-native.py` lists the CDN manifest first and the GitHub one second;
 the updater tries endpoints in order, so public repositories keep working without any bucket. The
 signature protects integrity, so a public bucket is safe.
@@ -368,10 +371,26 @@ State lives in a Cloudflare R2 bucket through the `s3` backend, one key per envi
 was never exercised against R2: test two concurrent applies before relying on it). R2 has no bucket versioning, so a corrupted
 state cannot be rolled back: copy it elsewhere periodically.
 
+### Public files bucket and CDN
+
+The bootstrap creates the project's public files bucket, an R2 bucket named after the project (`zaimu`, `prevent_destroy`),
+served by the R2 custom domain `cdn.<base_domain>` (variable `base_domain`, default `zaimu.me`; the zone is looked up by name and
+Cloudflare creates the DNS record). It holds the backend's public uploads (`S3_PREFIX` is an optional folder) and the Tauri
+updater payloads under `updates/<variant>/[nightly/]...`. R2 lifecycle conditions only match key prefixes, so the nightly
+retention is one rule per variant (`updates/<variant>/nightly/`, 30 days, variables `updater_variants` default `["default"]`,
+`nightly_retention_days` and `s3_prefix`): a variant missing from `updater_variants` is not cleaned up. A scoped token with object
+read/write on that bucket alone is created; its S3 credentials (access key id = token id, secret = sha256 of the token value, like the
+state token) become the GitHub secrets `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY`, and the variables `S3_BUCKET`, `S3_ENDPOINT` and
+`VITE_CDN_URL` are written next to them. The same values are saved to the gitignored `tmp/infra/files.env` (mode 600, with
+`S3_PUBLIC_URL=https://cdn.<base_domain>`): paste them into the backend's secret files (`overlays/*/secret.enc.yaml`, `production.enc.env`,
+through `sops`).
+
 ### Setup
 
 1. **Prerequisites, by hand, once:**
-    - An account-level Cloudflare token (`CLOUDFLARE_API_TOKEN`) with Account → Workers R2 Storage: Edit and Account → Account API Tokens: Edit (the bootstrap creates an R2-only token for CI, so CI never gets this one), and the account id.
+    - An account-level Cloudflare token (`CLOUDFLARE_API_TOKEN`) with Account → Workers R2 Storage: Edit, Account → Account API Tokens: Edit
+      and Zone → Zone: Read and Zone → DNS: Edit on the project's zone (the bootstrap creates scoped tokens for CI, so CI never gets
+      this one; the R2 custom domain creates the `cdn.` DNS record), and the account id.
     - A GitHub token that administers the repository (`GITHUB_TOKEN`: environments, variables, secrets and, for the branch ruleset,
       Administration) and your numeric user id. Rulesets on a private repository need a GitHub plan that supports them; without one,
       pass `-var protect_default_branch=false`.
