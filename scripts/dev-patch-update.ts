@@ -63,6 +63,48 @@ export function alignGroups(root: string, manifests: string[]): string[] {
 	return changed;
 }
 
+interface Versions {
+	name: string;
+	versions: Map<string, string>;
+}
+
+/** Name and declared version of every dependency, per manifest. */
+function readVersions(root: string, manifests: string[]): Versions[] {
+	return manifests.map(path => {
+		const json = JSON.parse(readFileSync(join(root, path), "utf8"));
+		const versions = new Map<string, string>();
+		for (const field of [...dependencyFields, "peerDependencies"])
+			for (const [name, version] of Object.entries<string>(json[field] ?? {}))
+				versions.set(name, version);
+		return { name: json.name ?? path, versions };
+	});
+}
+
+/** One block per package that changed, separated by a rule; nothing is printed when nothing changed. */
+export function printChangelog(before: Versions[], after: Versions[]) {
+	const blocks = after.flatMap(({ name, versions }, index) => {
+		const rows = [...versions]
+			.filter(([dependency, version]) => before[index]?.versions.get(dependency) !== version)
+			.map(([dependency, version]) => [
+				dependency,
+				before[index]?.versions.get(dependency) ?? "-",
+				version,
+			]);
+		return rows.length > 0 ? [{ name, rows }] : [];
+	});
+	if (blocks.length === 0) return;
+	const width = Math.max(
+		...blocks.flatMap(({ rows }) => rows.map(([dependency]) => dependency?.length ?? 0)),
+	);
+	console.log("\nChangelog");
+	for (const { name, rows } of blocks) {
+		console.log(`── ${name} ${"─".repeat(Math.max(3, 40 - name.length))}`);
+		for (const [dependency, from, to] of rows)
+			console.log(`  ${(dependency ?? "").padEnd(width)}  ${from} → ${to}`);
+	}
+	console.log("");
+}
+
 const manifestSections = ["dependencies", "optionalDependencies", "peerDependencies", "peerDependenciesMeta"];
 
 /**
@@ -173,8 +215,10 @@ export async function patchUpdate(root: string, target = process.env.DEV_UPDATE_
 
 	console.log(`Checking for ${target} updates (releases older than ${cooldown})...`);
 	// One updater per manifest, all at once: `--workspaces` would query the registry for one package.json at a time.
-	// Output is buffered per manifest and printed in order so the logs do not interleave.
+	// Its own report is discarded (shown only on failure); the changelog below is built from the manifests' diff.
 	const manifests = files.filter(path => path !== "bun.lock");
+	const before = readVersions(root, manifests);
+	for (const { name } of before) console.log(`Upgrading ${name}...`);
 	const results = await Promise.all(
 		manifests.map(async manifest => {
 			const child = Bun.spawn(
@@ -204,9 +248,9 @@ export async function patchUpdate(root: string, target = process.env.DEV_UPDATE_
 			return { code, err, out };
 		}),
 	);
-	for (const { err, out } of results) process.stdout.write(out + err);
-	const update = results.some(({ code }) => code !== 0) ? 1 : 0;
-	if (update !== 0) {
+	const failed = results.filter(({ code }) => code !== 0);
+	if (failed.length > 0) {
+		for (const { err, out } of failed) process.stderr.write(out + err);
 		revert();
 		return console.warn("dependency update skipped: the updater failed");
 	}
@@ -247,4 +291,5 @@ export async function patchUpdate(root: string, target = process.env.DEV_UPDATE_
 		return console.warn("dependency update reverted: the commit hooks rejected it");
 	}
 	console.log(`Committed ${git("rev-parse", "--short", "HEAD").out}: ${message}`);
+	printChangelog(before, readVersions(root, manifests));
 }
