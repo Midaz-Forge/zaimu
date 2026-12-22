@@ -55,14 +55,12 @@ variable "prod_reviewer_ids" {
 
 variable "name_prefix" {
   type        = string
-  description = "Project name: prefix of every AWS resource and the name of the public files bucket."
-  default     = "zaimu"
+  description = "Project name: prefix of every AWS resource and the name of the public files bucket. scripts/bootstrap.ts fills TF_VAR_name_prefix with the repository name unless it is already set."
 }
 
 variable "base_domain" {
   type        = string
-  description = "Cloudflare zone of the project (its domain). The public files are served from cdn.<base_domain>."
-  default     = "zaimu.me"
+  description = "Cloudflare zone of the project (its domain, e.g. example.com; required, there is no sensible default). The public files are served from cdn.<base_domain>. Set TF_VAR_base_domain in infra/cloud/bootstrap.enc.env."
 }
 
 variable "updater_variants" {

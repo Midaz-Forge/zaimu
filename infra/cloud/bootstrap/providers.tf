@@ -30,7 +30,7 @@ terraform {
 provider "aws" {
   region = var.region
   default_tags {
-    tags = { project = "zaimu", managed-by = "opentofu-bootstrap" }
+    tags = { project = var.name_prefix, managed-by = "opentofu-bootstrap" }
   }
 }
 

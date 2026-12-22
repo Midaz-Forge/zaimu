@@ -402,7 +402,7 @@ Tunnels > the tunnel > Routes).
 ### Public files bucket and CDN
 
 The bootstrap creates the project's public files bucket, an R2 bucket named after the project (`zaimu`, `prevent_destroy`),
-served by the R2 custom domain `cdn.<base_domain>` (variable `base_domain`, default `zaimu.me`; the zone is looked up by name and
+served by the R2 custom domain `cdn.<base_domain>` (variable `base_domain`, required: `TF_VAR_base_domain` in `infra/cloud/bootstrap.enc.env`; the zone is looked up by name and
 Cloudflare creates the DNS record). It holds the backend's public uploads (`S3_PREFIX` is an optional folder) and the Tauri
 updater payloads under `updates/<variant>/[nightly/]...`. R2 lifecycle conditions only match key prefixes, so the nightly
 retention is one rule per variant (`updates/<variant>/nightly/`, 30 days, variables `updater_variants` default `["default"]`,
@@ -465,7 +465,7 @@ through `sops`).
     # TF_SECRET (the state passphrase; scripts/with-secrets.ts expands it into TF_ENCRYPTION) lives in infra/cloud/bootstrap.enc.env,
     # or `export TF_SECRET='<long random passphrase>'` in your shell instead.
     # TF_VAR_cloudflare_account_id and TF_VAR_prod_reviewer_ids live in infra/cloud/bootstrap.enc.env (add other variables there as TF_VAR_<name>:
-    # TF_VAR_base_domain, TF_VAR_name_prefix; github_owner and github_repository come from the `origin` remote on their own)
+    # TF_VAR_base_domain (required); github_owner, github_repository and name_prefix come from the `origin` remote on their own)
     # CLOUDFLARE_API_TOKEN and GITHUB_TOKEN: each one comes from infra/cloud/bootstrap.enc.env, else from your shell, else from a local .env
     # AWS credentials come from the `tofu` profile and ask for the MFA code.
 
@@ -506,7 +506,7 @@ through `sops`).
     Workers scripts of the account plus Zone read, DNS and Workers routes edit on the zone only), the public files bucket (see
     above) and the variables `INFRA_ROLE_ARN`, `AWS_REGION`, `R2_ENDPOINT`, `TOFU_STATE_BUCKET`, `CLOUDFLARE_ACCOUNT_ID`,
     `BASE_DOMAIN`. For another repository, copy
-    `bootstrap` with its own `name_prefix` and `github_repository`.
+    `bootstrap` with its own `base_domain` (`github_repository` and `name_prefix` follow that checkout's `origin` remote).
 
     The bootstrap state is encrypted by OpenTofu itself (`encryption` block, AES-GCM with a key derived from the passphrase in
     `TF_SECRET`, expanded into `TF_ENCRYPTION`; `enforced = true` rejects a plaintext state). Commit

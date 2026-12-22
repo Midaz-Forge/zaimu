@@ -17,7 +17,7 @@
  * `TF_SECRET` (state passphrase), `CLOUDFLARE_API_TOKEN` and `GITHUB_TOKEN` come from `infra/cloud/bootstrap.enc.env`, the
  * machine environment or `.env`, in that order (scripts/with-secrets.ts). Variables go through OpenTofu's own
  * `TF_VAR_<name>` (e.g. `TF_VAR_cloudflare_account_id`, `TF_VAR_prod_reviewer_ids='[123]'`), which can live in that same SOPS file.
- * `TF_VAR_github_owner` and `TF_VAR_github_repository` come from the `origin` remote unless already set.
+ * `TF_VAR_github_owner`, `TF_VAR_github_repository` and `TF_VAR_name_prefix` (the repository name) come from the `origin` remote unless already set.
  * AWS credentials: used as they are when `AWS_ACCESS_KEY_ID` is set, otherwise exported from the `tofu` profile (asks the MFA code).
  */
 import { resolve } from "node:path";
@@ -68,6 +68,7 @@ const repo = /[:/]([^/:]+)\/([^/]+?)(?:\.git)?$/.exec(remote);
 if (repo) {
 	env.TF_VAR_github_owner ??= repo[1];
 	env.TF_VAR_github_repository ??= repo[2];
+	env.TF_VAR_name_prefix ??= repo[2];
 }
 
 const withSecrets = (...cmd: string[]) => [
