@@ -1,3 +1,21 @@
+# Write-access deploy key of the release job. The private key only exists in the (encrypted) state and the Actions secret.
+resource "tls_private_key" "release" {
+  algorithm = "ED25519"
+}
+
+resource "github_repository_deploy_key" "release" {
+  repository = data.github_repository.this.name
+  title      = "release (managed by OpenTofu)"
+  key        = tls_private_key.release.public_key_openssh
+  read_only  = false
+}
+
+resource "github_actions_secret" "release_deploy_key" {
+  repository  = data.github_repository.this.name
+  secret_name = "RELEASE_DEPLOY_KEY"
+  value       = tls_private_key.release.private_key_openssh
+}
+
 resource "github_actions_secret" "r2_access_key_id" {
   repository  = var.github_repository
   secret_name = "R2_ACCESS_KEY_ID"
@@ -61,9 +79,8 @@ resource "github_repository_environment" "prod" {
 }
 
 # Anyone who can change `.sops.yaml`, `*.enc.*`, workflows or infra reaches the secrets, so those paths need the Code Owners'
-# review (.github/CODEOWNERS). Repository admins (the maintainer) bypass the pull request requirement; everyone else goes through a reviewed pull request.
-# GitHub rejects the built-in GitHub Actions app as a bypass actor, so a release job that pushes to the default branch needs a
-# token of an admin or of an installed GitHub App added here instead.
+# review (.github/CODEOWNERS). Repository admins (the maintainer) and the release deploy key bypass the pull request requirement;
+# everyone else goes through a reviewed pull request.
 resource "github_repository_ruleset" "default_branch" {
   count       = var.protect_default_branch ? 1 : 0
   name        = "protect-default-branch"
@@ -81,6 +98,13 @@ resource "github_repository_ruleset" "default_branch" {
   bypass_actors {
     actor_id    = 5 # repository role: admin
     actor_type  = "RepositoryRole"
+    bypass_mode = "always"
+  }
+
+  # The release job (.github/workflows/stable.yml) pushes the version commit over SSH with this key; GitHub does not accept the
+  # built-in GitHub Actions app as a bypass actor, and the key cannot reach any other repository.
+  bypass_actors {
+    actor_type  = "DeployKey"
     bypass_mode = "always"
   }
 

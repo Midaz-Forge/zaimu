@@ -104,6 +104,9 @@ jobs:
       sha: ${{ steps.commit.outputs.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          # The deploy key bypasses the default-branch ruleset (infra/cloud/bootstrap/github.tf); GITHUB_TOKEN cannot.
+          ssh-key: ${{ secrets.RELEASE_DEPLOY_KEY }}
       - name: Set the version, commit and tag
         id: commit
         env:
@@ -179,6 +182,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: main
+          ssh-key: ${{ secrets.RELEASE_DEPLOY_KEY }}
       - name: Bump the committed version
         id: bump
         env:
