@@ -31,7 +31,7 @@
 		"web-vitals": "5.1.0"
 	},
 	"devDependencies": {
-		"@types/bun": "^1.4.0",
+		"@types/bun": "^1.4.5",
 		"@types/source-map-support": "0.5.10"
 	}
 }

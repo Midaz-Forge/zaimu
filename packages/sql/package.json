@@ -28,7 +28,7 @@
 	"devDependencies": {
 		"@hyoretsu/configs": "^1.2.38",
 		"prisma": "8.0.0-rc.40",
-		"@types/node": "^25.9.6",
+		"@types/node": "^25.9.13",
 		"@types/pg": "8.20.4",
 		"typescript": "^6.0.3"
 	}
