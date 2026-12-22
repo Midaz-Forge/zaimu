@@ -112,6 +112,8 @@
       },
       "devDependencies": {
         "@hyoretsu/configs": "^1.2.38",
+        "@kubb/ast": "5.15.3",
+        "@kubb/core": "5.15.3",
         "@playwright/test": "^1.63.0",
         "@tailwindcss/vite": "^4.3.3",
         "@tanstack/router-devtools": "^1.167.1",

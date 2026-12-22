@@ -78,6 +78,8 @@
 		"ajv": "^8.18.0",
 		"backend": "workspace:*",
 		"fake-indexeddb": "^6.2.5",
+		"@kubb/ast": "5.15.3",
+		"@kubb/core": "5.15.3",
 		"kubb": "5.15.3",
 		"tailwindcss": "^4.3.3",
 		"typescript": "^6.0.3",
