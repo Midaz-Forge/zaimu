@@ -1,7 +1,8 @@
 terraform {
   required_version = ">= 1.8"
   required_providers {
-    aws = { source = "hashicorp/aws", version = "~> 5.0" }
+    aws        = { source = "hashicorp/aws", version = "~> 5.0" }
+    cloudflare = { source = "cloudflare/cloudflare", version = "~> 5.0" }
   }
   # State lives in a Cloudflare R2 bucket (created by hand). Bucket, credentials and endpoint come from CI:
   # `-backend-config=bucket=...`, `access_key`/`secret_key` and AWS_ENDPOINT_URL_S3.
@@ -33,6 +34,18 @@ variable "polp_webhook_secret" {
   sensitive = true
 }
 
+variable "base_domain" {
+  type        = string
+  description = "Cloudflare zone of the project; the webhook is served from webhook.<base_domain>."
+}
+
+variable "cloudflare_account_id" {
+  type = string
+}
+
+# Authenticates through CLOUDFLARE_API_TOKEN (Workers Scripts edit and Zone/DNS edit, created by the bootstrap).
+provider "cloudflare" {}
+
 provider "aws" {
   region = var.region
   default_tags {
@@ -47,6 +60,22 @@ module "webhook_edge" {
   secret_env    = { POLP_WEBHOOK_SECRET = var.polp_webhook_secret }
 }
 
+module "webhook_domain" {
+  source                = "../../modules/webhook-domain"
+  name                  = "zaimu-prod-webhooks"
+  cloudflare_account_id = var.cloudflare_account_id
+  base_domain           = var.base_domain
+  hostname              = "webhook.${var.base_domain}"
+  function_url          = module.webhook_edge.function_url
+}
+
 output "function_url" { value = module.webhook_edge.function_url }
 output "queue_url" { value = module.webhook_edge.queue_url }
 output "consume_policy_arn" { value = module.webhook_edge.consume_policy_arn }
+output "webhook_url" { value = "https://${module.webhook_domain.hostname}/webhooks/polp" }
+output "region" { value = var.region }
+output "worker_access_key_id" { value = module.webhook_edge.worker_access_key_id }
+output "worker_secret_access_key" {
+  value     = module.webhook_edge.worker_secret_access_key
+  sensitive = true
+}

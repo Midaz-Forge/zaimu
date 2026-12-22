@@ -30,6 +30,11 @@ jobs:
   staging:
     runs-on: ubuntu-latest
     environment: ${{ github.event_name == 'pull_request' && 'infra-plan' || 'infra-staging' }}
+    env:
+      # Cloudflare provider (webhook domain): a token scoped by the bootstrap, and the zone and account it works on.
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      TF_VAR_base_domain: ${{ vars.BASE_DOMAIN }}
+      TF_VAR_cloudflare_account_id: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
     steps:
       - uses: actions/checkout@v4
       - name: Load SOPS secrets
@@ -78,7 +83,7 @@ jobs:
         if: github.event_name != 'pull_request'
         working-directory: infra/cloud/envs/staging
         run: |
-          tofu output -json | jq -r '"### staging webhook edge\n\n- WEBHOOK_URL: `\(.function_url.value)webhooks/polp`\n- WEBHOOK_QUEUE_URL: `\(.queue_url.value)`\n- CONSUME_POLICY_ARN: `\(.consume_policy_arn.value)`"' >> "$GITHUB_STEP_SUMMARY"
+          tofu output -json | jq -r '"### staging webhook edge\n\n- WEBHOOK_URL: `\(.webhook_url.value)`\n- WEBHOOK_QUEUE_URL: `\(.queue_url.value)`\n\nThe worker credentials stay in the state: `bun run infra:outputs` writes them to `tmp/infra/staging.env`."' >> "$GITHUB_STEP_SUMMARY"
 
   prod:
     if: github.event_name == 'workflow_dispatch' && inputs.prod
@@ -86,6 +91,11 @@ jobs:
     runs-on: ubuntu-latest
     # Required reviewers on this environment are the approval gate.
     environment: infra-prod
+    env:
+      # Cloudflare provider (webhook domain): a token scoped by the bootstrap, and the zone and account it works on.
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      TF_VAR_base_domain: ${{ vars.BASE_DOMAIN }}
+      TF_VAR_cloudflare_account_id: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
     steps:
       - uses: actions/checkout@v4
       - name: Load SOPS secrets
@@ -122,4 +132,4 @@ jobs:
       - name: Summarize outputs
         working-directory: infra/cloud/envs/prod
         run: |
-          tofu output -json | jq -r '"### prod webhook edge\n\n- WEBHOOK_URL: `\(.function_url.value)webhooks/polp`\n- WEBHOOK_QUEUE_URL: `\(.queue_url.value)`\n- CONSUME_POLICY_ARN: `\(.consume_policy_arn.value)`"' >> "$GITHUB_STEP_SUMMARY"
+          tofu output -json | jq -r '"### prod webhook edge\n\n- WEBHOOK_URL: `\(.webhook_url.value)`\n- WEBHOOK_QUEUE_URL: `\(.queue_url.value)`\n\nThe worker credentials stay in the state: `bun run infra:outputs` writes them to `tmp/infra/prod.env`."' >> "$GITHUB_STEP_SUMMARY"

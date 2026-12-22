@@ -360,7 +360,7 @@ only when an exactly reproducible rollout is required.
 
 ## Infrastructure (OpenTofu)
 
-`infra/cloud/` holds the cloud resources as OpenTofu (`modules/webhook-edge`, `envs/staging`, `envs/prod`);
+`infra/cloud/` holds the cloud resources as OpenTofu (`modules/webhook-edge`, `modules/webhook-domain`, `envs/staging`, `envs/prod`);
 Kubernetes manifests and the Argo CD `Application`s stay in `infra/kubernetes/`. `.github/workflows/infra.yml`:
 
 - **Pull request** touching `infra/cloud/` or `backend/src/lambda/`: `tofu fmt -check`, `validate` and `plan` (the bundle comes from `bun run export`). Nothing is applied.
@@ -370,6 +370,20 @@ Kubernetes manifests and the Argo CD `Application`s stay in `infra/kubernetes/`.
 State lives in a Cloudflare R2 bucket through the `s3` backend, one key per environment (`zaimu/staging/webhook-edge.tfstate`, `zaimu/prod/webhook-edge.tfstate`; nothing has been applied in the environment directories yet, only the bootstrap, so no state migration is needed) (`use_lockfile`; R2 implements the conditional writes it needs, but the lock
 was never exercised against R2: test two concurrent applies before relying on it). R2 has no bucket versioning, so a corrupted
 state cannot be rolled back: copy it elsewhere periodically.
+
+### Webhook edge and its stable domain
+
+Each environment applies `modules/webhook-edge` (SQS queue and DLQ, the Lambda behind a function URL, alarms, and the worker's IAM
+user `<name_prefix>-worker` with the consume policy attached and an access key) and `modules/webhook-domain`. Lambda function URLs
+cannot take custom domains, so a Cloudflare Worker forwards every request unchanged (method, headers, body) to the function URL and
+is attached with a Workers custom domain (DNS record and certificate included) to `webhook.<base_domain>` (prod) or
+`staging-webhook.<base_domain>` (staging: free certificates cover one subdomain level, so not `webhook.staging.<domain>`).
+Replacing the Lambda never changes the public URL. CI needs `CLOUDFLARE_API_TOKEN` (secret), `CLOUDFLARE_ACCOUNT_ID` and `BASE_DOMAIN`
+(variables, passed as `TF_VAR_*`); the bootstrap writes all three.
+
+The app's hostnames (`zaimu.me`, `api.`, `staging.`, `staging-api.`) are not managed by OpenTofu: the shared Cloudflare Tunnel routes
+them and creates their DNS records from the dashboard. A new app hostname needs a route added there (Zero Trust > Networks >
+Tunnels > the tunnel > Routes).
 
 ### Public files bucket and CDN
 
@@ -388,9 +402,11 @@ through `sops`).
 ### Setup
 
 1. **Prerequisites, by hand, once:**
-    - An account-level Cloudflare token (`CLOUDFLARE_API_TOKEN`) with Account → Workers R2 Storage: Edit, Account → Account API Tokens: Edit
-      and Zone → Zone: Read and Zone → DNS: Edit on the project's zone (the bootstrap creates scoped tokens for CI, so CI never gets
-      this one; the R2 custom domain creates the `cdn.` DNS record), and the account id.
+    - An account-level Cloudflare token (`CLOUDFLARE_API_TOKEN`) with Account → Workers R2 Storage: Edit, Account → Workers Scripts: Edit,
+      Account → Account API Tokens: Edit, Zone → Zone: Read and Zone → DNS: Edit on the project's zone (the bootstrap creates scoped
+      tokens for CI and for the files bucket, so CI never gets this one; the R2 custom domain creates the `cdn.` DNS record). The
+      scoped CI token it creates (Workers Scripts edit, Zone read, DNS edit, Workers Routes edit on that zone) can only grant what
+      this token holds, hence Workers Scripts: Edit, and Zone → Workers Routes: Edit. Also needed: the account id.
     - A GitHub token that administers the repository (`GITHUB_TOKEN`: environments, variables, secrets and, for the branch ruleset,
       Administration) and your numeric user id. Rulesets on a private repository need a GitHub plan that supports them; without one,
       pass `-var protect_default_branch=false`.
@@ -470,8 +486,11 @@ through `sops`).
     no-op). Both have `prevent_destroy` and ignore attribute drift, since every repository's state points at them. The
     per-repository part creates a bucket-wide R2 API token (its S3 credentials are written to the GitHub secrets `R2_ACCESS_KEY_ID`
     and `R2_SECRET_ACCESS_KEY`, and to the gitignored `tmp/r2-credentials.env` so you can recover them; `bun run infra:outputs` reuses that file), the `zaimu-infra` role
-    (limited to `zaimu-*` SQS, Lambda, IAM, logs and alarms), the environments `infra-plan`, `infra-staging`, `infra-prod` (reviewers
-    on prod) and the variables `INFRA_ROLE_ARN`, `AWS_REGION`, `R2_ENDPOINT`, `TOFU_STATE_BUCKET`. For another repository, copy
+    (limited to `zaimu-*` SQS, Lambda, IAM roles, policies and worker users, logs and alarms), the environments `infra-plan`,
+    `infra-staging`, `infra-prod` (reviewers on prod), a second scoped Cloudflare token for CI (secret `CLOUDFLARE_API_TOKEN`:
+    Workers scripts of the account plus Zone read, DNS and Workers routes edit on the zone only), the public files bucket (see
+    above) and the variables `INFRA_ROLE_ARN`, `AWS_REGION`, `R2_ENDPOINT`, `TOFU_STATE_BUCKET`, `CLOUDFLARE_ACCOUNT_ID`,
+    `BASE_DOMAIN`. For another repository, copy
     `bootstrap` with its own `name_prefix` and `github_repository`.
 
     The bootstrap state is encrypted by OpenTofu itself (`encryption` block, AES-GCM with a key derived from the passphrase in
@@ -489,9 +508,17 @@ through `sops`).
 3. **Webhook secret:** set `POLP_WEBHOOK_SECRET` with `sops .github/secrets/staging.enc.yaml` (and `prod.enc.yaml`) and commit; the
    workflow reads it from there. It still lands in the OpenTofu state, so keep the R2 bucket private.
 4. After the first workflow apply, run `bun run infra:outputs [staging|prod|all]`. It reads the remote state (R2 credentials from
-   `tmp/r2-credentials.env`, bucket and endpoint from `gh variable get`) and writes the gitignored `tmp/infra/<env>.env` with
-   `WEBHOOK_URL` (register it in the provider dashboard), `WEBHOOK_QUEUE_URL` (set on the worker) and `CONSUME_POLICY_ARN` (attach
-   it to the worker's identity). The `infra.yml` job summary prints the same three values after each apply (they are not secret).
+   `tmp/r2-credentials.env`, bucket and endpoint from `gh variable get`) and writes the gitignored `tmp/infra/<env>.env` (mode 600,
+   it holds a secret) with `WEBHOOK_URL`, `WEBHOOK_QUEUE_URL` and the worker's `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and
+   `AWS_REGION`. Then, by hand:
+    - register `WEBHOOK_URL` once in the provider dashboard: it is the stable `https://<host>/webhooks/polp` and no longer changes
+      when the Lambda is replaced;
+    - put `WEBHOOK_QUEUE_URL` and the worker's `AWS_*` in the worker's secrets (`infra/kubernetes/overlays/<env>/secret.enc.yaml` or
+      `infra/compose/production.enc.env`) through `sops`; the consume policy is already attached to the worker's IAM user.
 
-    Each environment names its resources `zaimu-<environment>` through `name_prefix`. Changing `name_prefix` replaces the resources and
-    changes the webhook function URL: re-register it in the provider dashboard and update `WEBHOOK_QUEUE_URL`.
+    The `infra.yml` job summary prints only the public `WEBHOOK_URL` and `WEBHOOK_QUEUE_URL`, never a credential. The worker's access
+    key lives in the environment's state (like `POLP_WEBHOOK_SECRET`): keep the R2 bucket private, and rotate it by tainting
+    `module.webhook_edge.aws_iam_access_key.worker` (`tofu apply -replace=...` from a trusted machine) and rerunning `infra:outputs`.
+
+    Each environment names its resources `zaimu-<environment>` through `name_prefix`. Changing `name_prefix` replaces the resources
+    (new queue URL and worker user, same public webhook URL): update `WEBHOOK_QUEUE_URL` and the worker's `AWS_*`.

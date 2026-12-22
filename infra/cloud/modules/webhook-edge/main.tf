@@ -117,6 +117,20 @@ resource "aws_iam_policy" "consume" {
   policy = data.aws_iam_policy_document.consume.json
 }
 
+# The worker runs outside AWS, so it gets an IAM user with only the consume policy and a long-lived access key.
+resource "aws_iam_user" "worker" {
+  name = "${var.name_prefix}-worker"
+}
+
+resource "aws_iam_user_policy_attachment" "worker_consume" {
+  user       = aws_iam_user.worker.name
+  policy_arn = aws_iam_policy.consume.arn
+}
+
+resource "aws_iam_access_key" "worker" {
+  user = aws_iam_user.worker.name
+}
+
 resource "aws_cloudwatch_metric_alarm" "oldest_message" {
   alarm_name          = "${local.name}-oldest-message"
   namespace           = "AWS/SQS"

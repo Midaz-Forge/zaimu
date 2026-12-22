@@ -2,22 +2,26 @@ import { expect, test } from "bun:test";
 import { outputsToEnv, parseDotenv } from "./infra-outputs";
 
 const outputs = {
-	consume_policy_arn: { value: "arn:aws:iam::1:policy/zaimu-staging-consume" },
-	function_url: { value: "https://abc.lambda-url.us-east-2.on.aws/" },
 	queue_url: { value: "https://sqs.us-east-2.amazonaws.com/1/zaimu-staging" },
+	region: { value: "us-east-2" },
+	webhook_url: { value: "https://staging-webhook.zaimu.me/webhooks/polp" },
+	worker_access_key_id: { value: "AKIAEXAMPLE" },
+	worker_secret_access_key: { sensitive: true, value: "secret" },
 };
 
 test("maps tofu outputs to the env file", () => {
 	expect(outputsToEnv(outputs)).toBe(
-		"WEBHOOK_URL=https://abc.lambda-url.us-east-2.on.aws/webhooks/polp\n" +
+		"WEBHOOK_URL=https://staging-webhook.zaimu.me/webhooks/polp\n" +
 			"WEBHOOK_QUEUE_URL=https://sqs.us-east-2.amazonaws.com/1/zaimu-staging\n" +
-			"CONSUME_POLICY_ARN=arn:aws:iam::1:policy/zaimu-staging-consume\n",
+			"AWS_ACCESS_KEY_ID=AKIAEXAMPLE\n" +
+			"AWS_SECRET_ACCESS_KEY=secret\n" +
+			"AWS_REGION=us-east-2\n",
 	);
 });
 
 test("names every missing output", () => {
-	expect(() => outputsToEnv({ function_url: outputs.function_url })).toThrow(
-		"queue_url, consume_policy_arn",
+	expect(() => outputsToEnv({ webhook_url: outputs.webhook_url })).toThrow(
+		"queue_url, worker_access_key_id, worker_secret_access_key, region",
 	);
 });
 

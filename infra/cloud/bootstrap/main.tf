@@ -183,6 +183,61 @@ resource "local_sensitive_file" "r2_credentials" {
   content         = "R2_ACCESS_KEY_ID=${local.r2_access_key_id}\nR2_SECRET_ACCESS_KEY=${local.r2_secret_access_key}\n"
 }
 
+# The token CI (infra.yml) uses for the Cloudflare provider of the environments: the webhook domain is a Worker plus its custom
+# domain (DNS record and certificate). Scoped to Workers scripts of the account and to this zone only.
+data "cloudflare_account_api_token_permission_groups_list" "workers_scripts_write" {
+  account_id = var.cloudflare_account_id
+  name       = "Workers Scripts Write"
+}
+
+data "cloudflare_account_api_token_permission_groups_list" "zone_read" {
+  account_id = var.cloudflare_account_id
+  name       = "Zone Read"
+}
+
+data "cloudflare_account_api_token_permission_groups_list" "dns_write" {
+  account_id = var.cloudflare_account_id
+  name       = "DNS Write"
+}
+
+data "cloudflare_account_api_token_permission_groups_list" "workers_routes_write" {
+  account_id = var.cloudflare_account_id
+  name       = "Workers Routes Write"
+}
+
+resource "cloudflare_account_token" "ci" {
+  account_id = var.cloudflare_account_id
+  name       = "${var.name_prefix}-ci"
+  policies = [
+    {
+      effect = "allow"
+      permission_groups = [
+        { id = data.cloudflare_account_api_token_permission_groups_list.workers_scripts_write.result[0].id },
+      ]
+      resources = jsonencode({
+        "com.cloudflare.api.account.${var.cloudflare_account_id}" = "*"
+      })
+    },
+    {
+      effect = "allow"
+      permission_groups = [
+        { id = data.cloudflare_account_api_token_permission_groups_list.zone_read.result[0].id },
+        { id = data.cloudflare_account_api_token_permission_groups_list.dns_write.result[0].id },
+        { id = data.cloudflare_account_api_token_permission_groups_list.workers_routes_write.result[0].id },
+      ]
+      resources = jsonencode({
+        "com.cloudflare.api.account.zone.${data.cloudflare_zone.this.zone_id}" = "*"
+      })
+    },
+  ]
+}
+
+resource "github_actions_secret" "cloudflare_api_token" {
+  repository  = var.github_repository
+  secret_name = "CLOUDFLARE_API_TOKEN"
+  value       = cloudflare_account_token.ci.value
+}
+
 # Public files: backend uploads (S3_PREFIX is an optional folder) and the Tauri updater payloads under
 # `updates/<variant>/[nightly/]...` (.github/scripts/publish-updater-cdn.py). Served through the R2 custom domain
 # cdn.<base_domain>, whose DNS record Cloudflare creates itself.
@@ -342,7 +397,7 @@ resource "aws_iam_role" "infra" {
   assume_role_policy = data.aws_iam_policy_document.trust.json
 }
 
-# Least privilege: only the services and `zaimu-*` names that modules/webhook-edge manages.
+# Least privilege: only the services and `zaimu-*` names that modules/webhook-edge manages (the worker is `zaimu-<env>-worker`).
 data "aws_iam_policy_document" "infra" {
   statement {
     actions   = ["sqs:*"]
@@ -360,6 +415,15 @@ data "aws_iam_policy_document" "infra" {
       "iam:AttachRolePolicy", "iam:DetachRolePolicy", "iam:UpdateAssumeRolePolicy",
     ]
     resources = ["arn:aws:iam::${local.account_id}:role/${var.name_prefix}-*-webhooks"]
+  }
+  statement {
+    actions = [
+      "iam:CreateUser", "iam:DeleteUser", "iam:GetUser", "iam:UpdateUser", "iam:TagUser", "iam:UntagUser", "iam:ListUserTags",
+      "iam:ListUserPolicies", "iam:ListAttachedUserPolicies", "iam:ListGroupsForUser",
+      "iam:AttachUserPolicy", "iam:DetachUserPolicy",
+      "iam:CreateAccessKey", "iam:DeleteAccessKey", "iam:ListAccessKeys", "iam:UpdateAccessKey", "iam:GetAccessKeyLastUsed",
+    ]
+    resources = ["arn:aws:iam::${local.account_id}:user/${var.name_prefix}-*-worker"]
   }
   statement {
     actions = [
@@ -463,13 +527,15 @@ resource "github_repository_ruleset" "default_branch" {
 
 locals {
   actions_variables = {
-    AWS_REGION        = var.region
-    INFRA_ROLE_ARN    = aws_iam_role.infra.arn
-    R2_ENDPOINT       = local.r2_endpoint
-    S3_BUCKET         = cloudflare_r2_bucket.files.name
-    S3_ENDPOINT       = local.r2_endpoint
-    TOFU_STATE_BUCKET = var.state_bucket
-    VITE_CDN_URL      = "https://${local.cdn_domain}"
+    AWS_REGION            = var.region
+    BASE_DOMAIN           = var.base_domain
+    CLOUDFLARE_ACCOUNT_ID = var.cloudflare_account_id
+    INFRA_ROLE_ARN        = aws_iam_role.infra.arn
+    R2_ENDPOINT           = local.r2_endpoint
+    S3_BUCKET             = cloudflare_r2_bucket.files.name
+    S3_ENDPOINT           = local.r2_endpoint
+    TOFU_STATE_BUCKET     = var.state_bucket
+    VITE_CDN_URL          = "https://${local.cdn_domain}"
   }
 }
 

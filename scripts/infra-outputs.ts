@@ -5,10 +5,11 @@
  *
  * For each environment it runs `tofu init` in `infra/cloud/envs/<env>` against the remote state (mirroring `.github/workflows/infra.yml`)
  * and `tofu output -json`, then writes the gitignored `tmp/infra/<env>.env` (mode 600) with
- *   WEBHOOK_URL         `<function_url>webhooks/polp`, to register in the provider dashboard
- *   WEBHOOK_QUEUE_URL   `WEBHOOK_QUEUE_URL` of the worker
- *   CONSUME_POLICY_ARN  policy to attach to the worker's identity
- * Only the file paths are printed. Read-only: nothing is applied and no remote state is changed.
+ *   WEBHOOK_URL            stable `https://<webhook host>/webhooks/polp` (Cloudflare Worker in front of the Lambda), registered once
+ *                          in the provider dashboard
+ *   WEBHOOK_QUEUE_URL      `WEBHOOK_QUEUE_URL` of the worker
+ *   AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_REGION   credentials of the worker's IAM user (consume policy only)
+ * Only the file paths are printed; the file holds a secret and is gitignored. Read-only: nothing is applied and no remote state is changed.
  *
  * The state bucket and endpoint come from `TOFU_STATE_BUCKET` / `R2_ENDPOINT` (environment) or the repository variables of the same
  * name (`gh variable get`), and the S3 credentials from `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY` or `tmp/r2-credentials.env`.
@@ -29,21 +30,19 @@ export function outputsToEnv(outputs: TofuOutputs): string {
 		const value = outputs[name]?.value;
 		return typeof value === "string" && value ? value : undefined;
 	};
-	const functionUrl = read("function_url");
-	const queueUrl = read("queue_url");
-	const policyArn = read("consume_policy_arn");
-	const missing = [
-		["function_url", functionUrl],
-		["queue_url", queueUrl],
-		["consume_policy_arn", policyArn],
-	].filter(([, value]) => !value);
+	const fields = [
+		["WEBHOOK_URL", "webhook_url"],
+		["WEBHOOK_QUEUE_URL", "queue_url"],
+		["AWS_ACCESS_KEY_ID", "worker_access_key_id"],
+		["AWS_SECRET_ACCESS_KEY", "worker_secret_access_key"],
+		["AWS_REGION", "region"],
+	] as const;
+	const values = fields.map(([key, output]) => [key, output, read(output)] as const);
+	const missing = values.filter(([, , value]) => !value).map(([, output]) => output);
 	if (missing.length > 0) {
-		throw new Error(
-			`missing tofu outputs: ${missing.map(([name]) => name).join(", ")} (was the environment applied?)`,
-		);
+		throw new Error(`missing tofu outputs: ${missing.join(", ")} (was the environment applied?)`);
 	}
-	const webhookUrl = `${(functionUrl as string).replace(/\/+$/, "")}/webhooks/polp`;
-	return `WEBHOOK_URL=${webhookUrl}\nWEBHOOK_QUEUE_URL=${queueUrl}\nCONSUME_POLICY_ARN=${policyArn}\n`;
+	return values.map(([key, , value]) => `${key}=${value}\n`).join("");
 }
 
 /** Parses the `KEY=value` lines of a dotenv file written by the bootstrap. */
