@@ -36,21 +36,23 @@ export function AccountBindingRow({
 	const identity = useCacheIdentity();
 	const queryClient = useQueryClient();
 	const binding = connection.bindings.find(b => b.remoteAccountId === account.id);
+	const card = account.kind === "CREDIT";
+	const investment = account.kind === "INVESTMENT";
 	const [destination, setDestination] = useState(
-		binding?.creditCardId ?? binding?.financialAccountId ?? "none",
+		binding?.creditCardId ?? binding?.financialAccountId ?? (investment ? CREATE_DESTINATION : "none"),
 	);
 	const [pending, setPending] = useState(false);
 	const [showTransactions, setShowTransactions] = useState(false);
-	const card = account.kind === "CREDIT";
-	const investment = account.kind === "INVESTMENT";
 	const options = sortByLabel(
 		destinations
 			.filter(a =>
-				card
-					? a.type === "CREDIT_CARD" && a.creditCard?.currency === account.currencyCode
-					: (investment ? ["SAVINGS"] : ["CHECKING", "SAVINGS", "CASH"]).includes(a.type) &&
-						(primaryCurrency(a) === account.currencyCode ||
-							a.assets?.some(asset => asset.assetCode === account.currencyCode)),
+				investment
+					? a.id === binding?.financialAccountId
+					: card
+						? a.type === "CREDIT_CARD" && a.creditCard?.currency === account.currencyCode
+						: ["CHECKING", "SAVINGS", "CASH"].includes(a.type) &&
+							(primaryCurrency(a) === account.currencyCode ||
+								a.assets?.some(asset => asset.assetCode === account.currencyCode)),
 			)
 			.map(a => ({ label: accountLabel(a), value: card ? a.creditCard!.id : a.id }))
 			.filter(
@@ -113,7 +115,9 @@ export function AccountBindingRow({
 				label="Destino local"
 				onValueChange={setDestination}
 				options={[
-					{ label: "Não importar esta conta", special: true, value: "none" },
+					...(investment
+						? []
+						: [{ label: "Não importar esta conta", special: true, value: "none" }]),
 					{
 						label: card
 							? "Criar cartão automaticamente"
@@ -126,7 +130,7 @@ export function AccountBindingRow({
 					...options,
 				]}
 				placeholder="Selecione conta ou cartão"
-				searchable
+				searchable={!investment}
 				value={destination}
 			/>
 			<ActionGroup>
