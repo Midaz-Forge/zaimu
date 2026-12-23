@@ -163,6 +163,7 @@ export function EditImportedTransactionDialog({
 								destinationAmount={
 									draft.destinationAmount ? String(draft.destinationAmount) : ""
 								}
+								entryId={item?.id}
 								fees={fees}
 								feesIncludedInAmount
 								includeYield

@@ -329,7 +329,13 @@ export function EditImportedCreditPurchaseDialog({
 									)}
 								</>
 							}
-							store={<StorePicker onValueChange={setStoreName} value={storeName} />}
+							store={
+								<StorePicker
+									entryId={item.id}
+									onValueChange={setStoreName}
+									value={storeName}
+								/>
+							}
 							tags={
 								<TagPicker
 									aiContext={{ description, merchant: storeName }}

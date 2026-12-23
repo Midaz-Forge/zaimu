@@ -1766,4 +1766,132 @@ describe("bank sync local integration", () => {
 		expect((await sql.queryRaw('SELECT * FROM "Transaction"')).length).toBeGreaterThan(0);
 		expect((await sql.queryRaw('SELECT * FROM "BankSyncIdentity"')).length).toBeGreaterThan(0);
 	});
+	test("the CNPJ names the store as the catalog does, learns the user's choice and never publishes a person", async () => {
+		const taxId = "11222333000181";
+		const outflow = (id: string, changes = {}) =>
+			remote(id, {
+				counterpartyName: "Olx",
+				counterpartyTaxId: "11.222.333/0001-81",
+				description: `Compra ${id}`,
+				...changes,
+			});
+		const storeOf = async (id: string) =>
+			(
+				await sql.queryRaw<{ storeName: string | null }>(
+					`SELECT t."storeName" FROM "BankSyncRecord" r JOIN "Transaction" t ON t."id"=r."localId" WHERE r."identity"=$1`,
+					[`polp:${id}`],
+				)
+			)[0]?.storeName;
+		const { learnStoreTaxIds, storesForBankEntry } =
+			await import("~/modules/stores/application/store-tax-ids");
+		const { resolveStore } = await import("~/modules/stores/application/resolve-store");
+		await processRemote(outflow("tax-1", { amount: -11.01, date: "2026-02-01" }));
+		expect(await storeOf("tax-1")).toBe("Olx");
+		// The user changed the entry's store: from now on that is the store of this CNPJ.
+		await resolveStore("owner", "OLX Brasil");
+		await sql.executeRaw(
+			`UPDATE "Transaction" SET "storeName"='OLX Brasil' WHERE "id"=(SELECT "localId" FROM "BankSyncRecord" WHERE "identity"='polp:tax-1')`,
+		);
+		await learnStoreTaxIds("owner");
+		await processRemote(outflow("tax-2", { amount: -11.02, date: "2026-02-02" }));
+		expect(await storeOf("tax-2")).toBe("OLX Brasil");
+		// A second store picked for the same CNPJ: nothing can tell them apart, so the user chooses.
+		await resolveStore("owner", "OLX Pay");
+		await sql.executeRaw(
+			`UPDATE "Transaction" SET "storeName"='OLX Pay' WHERE "id"=(SELECT "localId" FROM "BankSyncRecord" WHERE "identity"='polp:tax-2')`,
+		);
+		await learnStoreTaxIds("owner");
+		await processRemote(outflow("tax-3", { amount: -11.03, date: "2026-02-03" }));
+		expect(await storeOf("tax-3")).toBeNull();
+		const [entry] = await sql.queryRaw<{ localId: string }>(
+			`SELECT "localId" FROM "BankSyncRecord" WHERE "identity"='polp:tax-3'`,
+		);
+		expect((await storesForBankEntry("owner", entry.localId)).map(store => store.name).sort()).toEqual([
+			"OLX Brasil",
+			"OLX Pay",
+			"Olx",
+		]);
+		expect(await storesForBankEntry("other", entry.localId)).toEqual([]);
+		expect(
+			await sql.queryRaw(`SELECT "source" FROM "StoreTaxId" WHERE "taxId"=$1 ORDER BY "source"`, [
+				taxId,
+			]),
+		).toEqual([{ source: "AUTO" }, { source: "USER" }, { source: "USER" }]);
+		await processRemote(
+			outflow("tax-person", {
+				amount: -11.04,
+				counterpartyName: "Pessoa Teste",
+				counterpartyTaxId: "529.982.247-25",
+				date: "2026-02-04",
+			}),
+		);
+		expect(await storeOf("tax-person")).toBe("Pessoa Teste");
+		expect(
+			await sql.queryRaw(`SELECT 1 FROM "Store" WHERE "normalizedName"='pessoa teste'`),
+		).toHaveLength(0);
+	});
+	test("a card refund with a single purchase of the same store, value and date settles by itself", async () => {
+		await sql.executeRaw(`WITH inserted_accounts AS (INSERT INTO "FinancialAccount" ("id","userId","type") VALUES ('refund-account','owner','CREDIT_CARD') RETURNING "id") INSERT INTO "FinancialAccountAsset" ("financialAccountId","assetCode","balance") VALUES ('refund-account','BRL',0);
+   INSERT INTO "CreditCard" ("id","financialAccountId","creditLimit","dueDay","statementDay") VALUES ('refund-card','refund-account',1000,10,1);`);
+		const target = {
+			...binding,
+			creditCardId: "refund-card",
+			financialAccountId: null,
+			remoteAccountId: "remote-refund-card",
+		};
+		const bill = { closingDate: "2026-07-01", dueDate: "2026-07-10", id: "refund-bill" };
+		const card = (id: string, amount: number, day: string, changes = {}) =>
+			normalizeTransaction(
+				{
+					accountId: "remote-refund-card",
+					amount,
+					billId: bill.id,
+					counterpartyName: "Loja Azul",
+					counterpartyTaxId: "11444777000161",
+					date: `2026-06-${day}`,
+					description: amount < 0 ? `ESTORNO ${id}` : `AZUL*${id}`,
+					id,
+					provider: "POLP",
+					purchaseDate: `2026-06-${day}`,
+					...changes,
+				},
+				true,
+				[bill],
+			);
+		const { settleMatchedRefunds } = await import("../application/settle-matched-refunds");
+		const settle = () => sql.withRawTransaction(() => settleMatchedRefunds("owner", "refund-card"));
+		const state = async (id: string) =>
+			(
+				await sql.queryRaw<{ localKind: string | null; state: string }>(
+					`SELECT "state","localKind" FROM "BankSyncRecord" WHERE "identity"=$1`,
+					[`polp:${id}`],
+				)
+			)[0];
+		expect(await processRemote(card("buy", 80, "05"), target)).toBe("imported");
+		expect(await processRemote(card("back", -80, "20"), target)).toBe("pending");
+		// Same store, another value: stays for the user.
+		expect(await processRemote(card("partial", -30, "21"), target)).toBe("pending");
+		expect(await settle()).toBe(1);
+		expect(await state("back")).toEqual({ localKind: "REFUND", state: "APPLIED" });
+		expect(await state("partial")).toEqual({ localKind: null, state: "REVIEW" });
+		const [refund] = await sql.queryRaw<{ purchase: string }>(
+			`SELECT p."description" AS "purchase" FROM "CreditRefundRecord" f JOIN "CreditPurchaseRecord" p ON p."id"=f."purchaseId" WHERE p."creditCardId"='refund-card'`,
+		);
+		expect(refund.purchase).toBe("AZUL*buy");
+		expect(await settle()).toBe(0);
+		// Two equal purchases of the store: ambiguous.
+		await processRemote(card("twin-1", 45, "06"), target);
+		await processRemote(card("twin-2", 45, "07"), target);
+		await processRemote(card("twin-back", -45, "22"), target);
+		// Another company with the same value, and a purchase made after the refund.
+		await processRemote(
+			card("other", 60, "08", { counterpartyName: "Outra", counterpartyTaxId: "11222333000181" }),
+			target,
+		);
+		await processRemote(card("later", 60, "25"), target);
+		await processRemote(card("other-back", -60, "23"), target);
+		expect(await settle()).toBe(0);
+		expect((await state("twin-back")).state).toBe("REVIEW");
+		expect((await state("other-back")).state).toBe("REVIEW");
+	});
 });

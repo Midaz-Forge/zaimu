@@ -11,7 +11,7 @@ const compare = (left: string, right: string) => {
 		if (a[index] !== b[index]) return a[index] - b[index];
 	return a.length - b.length;
 };
-export function localCatalogPage<Item extends { id: string; name: string; userId: string }>(
+export function localCatalogPage<Item extends { id: string; name: string; userId: string | null }>(
 	rows: Item[],
 	owner: string,
 	domain: string,

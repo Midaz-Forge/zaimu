@@ -1,22 +1,38 @@
 import Elysia, { t } from "elysia";
 import { requireUserId } from "~/modules/auth";
 import { resolveStore } from "~/modules/stores/application/resolve-store";
+import {
+	editStore,
+	proposeStoreEdit,
+	reviewStoreProposal,
+} from "~/modules/stores/application/store-proposals";
+import { storesForBankEntry } from "~/modules/stores/application/store-tax-ids";
 import { normalizeStoreName } from "~/modules/stores/domain/normalize-store-name";
+import { requireAdmin } from "~/modules/taxes/admin-access";
 import { catalogFilterHash, catalogPage, decodeCatalogCursor } from "~/shared/application/catalog-pagination";
 import { HttpException } from "~/shared/errors";
 import { distributedCache } from "~/shared/infra/cache";
-import { db, queryRows } from "~/shared/infra/sql";
+import { db, queryRaw, queryRows } from "~/shared/infra/sql";
+import {
+	StoreEditBody,
+	StoreId,
+	StoreItemReturn,
+	StoreNameBody,
+	StoreProposalMutationReturn,
+	StoreReviewBody,
+	StoreReviewProposalReturn,
+} from "../dto/store";
 
 const textCodec = "pg/text@1";
 const boolCodec = "pg/bool@1";
+const params = t.Object({ id: StoreId });
 
 /**
- * Store catalog page rows for one user. Ownership, projection and limit use the typed builder; only the
+ * Global store catalog page rows, without names replaced by a rename or merge. Projection and limit use the typed builder; only the
  * PostgreSQL-specific capabilities the builder lacks (public.normalize_search, strpos, COLLATE "C") are
  * expressed as typed, fully parameterized raw expressions. Order and cursor are byte-wise ("C") on (name, id).
  */
 export const listStoreRows = (
-	userId: string,
 	search: string,
 	cursor: { id: string; name: string } | undefined,
 	rowLimit: number,
@@ -27,7 +43,7 @@ export const listStoreRows = (
 				const cName = functions.raw`${fields.name} COLLATE "C"`.returns(textCodec);
 				const cId = functions.raw`${fields.id} COLLATE "C"`.returns(textCodec);
 				return functions.and(
-					functions.eq(fields.userId, userId),
+					functions.eq(fields.mergedIntoId, null),
 					functions.raw`strpos(public.normalize_search(${fields.name}), public.normalize_search(${search})) > 0`.returns(
 						boolCodec,
 					),
@@ -77,9 +93,9 @@ export const StoresController = new Elysia({ prefix: "/stores" })
 			const cached = await distributedCache.remember(
 				userId,
 				"stores:list",
-				{ cursor: query.cursor, limit, search, version: 3 },
+				{ cursor: query.cursor, limit, search, version: 4 },
 				async () => {
-					const rows = await listStoreRows(userId, search, cursor ?? undefined, limit + 1);
+					const rows = await listStoreRows(search, cursor ?? undefined, limit + 1);
 					return catalogPage(rows, limit, hash);
 				},
 			);
@@ -112,10 +128,74 @@ export const StoresController = new Elysia({ prefix: "/stores" })
 			if (!normalizeStoreName(body.name).name) throw new HttpException("Informe o nome da loja", 400);
 			const store = await resolveStore(userId, body.name);
 			if (!store) throw new HttpException("Loja não criada", 500);
-			return store;
+			// Who added a store other people see is not disclosed.
+			return { ...store, userId: store.userId === userId ? userId : null };
 		},
 		{
-			body: t.Object({ name: t.String({ maxLength: 200 }) }),
+			body: StoreNameBody,
 			detail: { operationId: "postStores", tags: ["Stores"] },
+		},
+	)
+	.get(
+		"/suggested",
+		async ({ query, request }) => storesForBankEntry(await requireUserId(request), query.entryId),
+		{
+			detail: { operationId: "getStoresSuggested", tags: ["Stores"] },
+			query: t.Object({ entryId: StoreId }),
+			response: t.Array(StoreItemReturn),
+		},
+	)
+	.patch(
+		"/:id",
+		async ({ body, params: { id }, request }) =>
+			editStore(await requireAdmin(request), id, body.kind, body),
+		{
+			body: StoreEditBody,
+			detail: { operationId: "patchStoresById", tags: ["Stores"] },
+			params,
+			response: StoreProposalMutationReturn,
+		},
+	)
+	.post(
+		"/:id/proposals",
+		async ({ body, params: { id }, request }) =>
+			proposeStoreEdit(await requireUserId(request), id, body.kind, body),
+		{
+			body: StoreEditBody,
+			detail: { operationId: "postStoresByIdProposals", tags: ["Stores"] },
+			params,
+			response: StoreProposalMutationReturn,
+		},
+	)
+	.get(
+		"/review/proposals",
+		async ({ request }) => {
+			await requireAdmin(request);
+			return queryRaw<typeof StoreReviewProposalReturn.static>(
+				`SELECT p."id",p."storeId",p."authorId",u."name" AS "authorName",p."kind",p."status",p."baseVersion",p."payload",p."reason",p."reviewedAt",p."createdAt",s."name",s."version",target."name" AS "targetName"
+				 FROM "StoreProposal" p JOIN "Store" s ON s."id"=p."storeId" LEFT JOIN "user" u ON u."id"=p."authorId" LEFT JOIN "Store" target ON target."id"=p."payload"->>'targetId'
+				 WHERE p."status"='PENDING' ORDER BY p."createdAt",p."id"`,
+			);
+		},
+		{
+			detail: { operationId: "getStoresReviewProposals", tags: ["Stores"] },
+			response: t.Array(StoreReviewProposalReturn),
+		},
+	)
+	.post(
+		"/review/proposals/:id",
+		async ({ body, params: { id }, request }) =>
+			reviewStoreProposal(
+				await requireAdmin(request),
+				id,
+				body.action,
+				body.reason,
+				body.confirmedVersion,
+			),
+		{
+			body: StoreReviewBody,
+			detail: { operationId: "postStoresReviewProposalsById", tags: ["Stores"] },
+			params,
+			response: StoreProposalMutationReturn,
 		},
 	);

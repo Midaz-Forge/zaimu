@@ -507,6 +507,8 @@ namespace public {
     cryptoNetworks CryptoNetwork[]
     cryptoNetworkProposals CryptoNetworkProposal[] @relation("NetworkProposalAuthor")
     reviewedCryptoNetworkProposals CryptoNetworkProposal[] @relation("NetworkProposalReviewer")
+    storeProposals StoreProposal[] @relation("StoreProposalAuthor")
+    storeReviews StoreProposal[] @relation("StoreProposalReviewer")
     cryptoNetworkReviewAudits CryptoNetworkReviewAudit[]
     appNotifications AppNotification[]
     role Varchar(10) @default("USER")
@@ -689,16 +691,61 @@ namespace public {
 
   model Store {
     id             Varchar(36)  @id(map: "Store_pkey") @default(sql`cuid2()`)
-    userId         Varchar(36)
+    userId         Varchar(36)?
     name           Varchar(200)
     normalizedName Varchar(200)
+    mergedIntoId   Varchar(36)?
+    version        Int          @default(1)
     createdAt      TimestampJsDate(3) @default(now())
     updatedAt      TimestampJsDate(3) @default(now())
-    user           User         @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "Store_userId_fkey", index: false)
+    user           User?        @relation(fields: [userId], references: [id], onDelete: SetNull, onUpdate: Cascade, map: "Store_userId_fkey", index: false)
+    mergedInto     Store?       @relation("StoreMergedInto", fields: [mergedIntoId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "Store_mergedIntoId_fkey", index: false)
+    mergedStores   Store[]      @relation("StoreMergedInto")
     restrictedCards CreditCard[]
+    taxIds         StoreTaxId[]
+    proposals      StoreProposal[]
 
-    @@index([userId, normalizedName], map: "Store_userId_normalizedName_key", unique: true)
+    @@index([normalizedName], map: "Store_normalizedName_key", unique: true)
+    @@index([userId], map: "Store_userId_idx")
+    @@index([mergedIntoId], map: "Store_mergedIntoId_idx")
     @@map("Store")
+  }
+
+  model StoreTaxId {
+    storeId   Varchar(36)
+    taxId     Varchar(14)
+    source    Varchar(8)
+    createdAt TimestampJsDate(3) @default(now())
+    updatedAt TimestampJsDate(3) @default(now())
+    store     Store @relation(fields: [storeId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "StoreTaxId_storeId_fkey", index: false)
+
+    @@id([storeId, taxId], map: "StoreTaxId_pkey")
+    @@index([taxId], map: "StoreTaxId_taxId_idx")
+    @@map("StoreTaxId")
+  }
+
+  model StoreProposal {
+    id          Varchar(36) @id(map: "StoreProposal_pkey")
+    storeId     Varchar(36)
+    authorId    Varchar(36)
+    kind        Varchar(16)
+    status      Varchar(16) @default("PENDING")
+    baseVersion Int
+    payload     Json
+    reviewerId  Varchar(36)?
+    reason      String?
+    reviewedAt  TimestampJsDate(3)?
+    createdAt   TimestampJsDate(3) @default(now())
+    updatedAt   TimestampJsDate(3) @default(now())
+    store       Store @relation(fields: [storeId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "StoreProposal_storeId_fkey", index: false)
+    author      User  @relation("StoreProposalAuthor", fields: [authorId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "StoreProposal_authorId_fkey", index: false)
+    reviewer    User? @relation("StoreProposalReviewer", fields: [reviewerId], references: [id], onDelete: SetNull, onUpdate: Cascade, map: "StoreProposal_reviewerId_fkey", index: false)
+
+    @@index([storeId], map: "StoreProposal_storeId_idx")
+    @@index([authorId], map: "StoreProposal_authorId_idx")
+    @@index([reviewerId], map: "StoreProposal_reviewerId_idx")
+    @@index([status, createdAt], map: "StoreProposal_status_createdAt_idx")
+    @@map("StoreProposal")
   }
 
   model TagAssignment {

@@ -1,0 +1,61 @@
+import { queryRaw } from "~/shared/infra/sql";
+import { resolveStore } from "./resolve-store";
+
+/**
+ * The catalog store of a company the bank named. A store users picked for this CNPJ wins over the one the sync
+ * registered by itself. When several stores share the CNPJ nothing can tell them apart, so the answer is null and
+ * the user chooses. A CNPJ seen for the first time is learnt together with the name the bank gave.
+ */
+export async function storeNameForTaxId(userId: string, taxId: string, bankName: string | null) {
+	const links = await queryRaw<{ name: string; source: "AUTO" | "USER" }>(
+		`SELECT s."name", t."source" FROM "StoreTaxId" t JOIN "Store" s ON s."id"=t."storeId" WHERE t."taxId"=$1`,
+		[taxId],
+	);
+	const picked = links.filter(link => link.source === "USER");
+	const choices = picked.length ? picked : links;
+	if (choices.length) return choices.length === 1 ? choices[0].name : null;
+	const store = bankName ? await resolveStore(userId, bankName) : null;
+	if (!store) return null;
+	await queryRaw(
+		`INSERT INTO "StoreTaxId" ("storeId","taxId","source") VALUES ($1,$2,'AUTO') ON CONFLICT DO NOTHING`,
+		[store.id, taxId],
+	);
+	return store.name;
+}
+
+/**
+ * Learns from what the user did: when the entry of a bank record carries another store than the bank's name (e.g.
+ * "Olx" changed to "OLX Brasil", or linked to a purchase that already had its store), that store gets the CNPJ.
+ */
+export async function learnStoreTaxIds(userId: string) {
+	await queryRaw(
+		`INSERT INTO "StoreTaxId" ("storeId","taxId","source")
+		 SELECT DISTINCT COALESCE(s."mergedIntoId", s."id"), entry."taxId", 'USER'
+		 FROM (
+		   SELECT r."snapshot"->>'storeTaxId' AS "taxId", r."snapshot"->>'storeName' AS "bankName", t."storeName" AS "localName"
+		   FROM "BankSyncRecord" r JOIN "Transaction" t ON t."id"=r."localId" AND t."userId"=r."userId"
+		   WHERE r."userId"=$1 AND r."state"='APPLIED' AND r."localKind"='TRANSACTION' AND t."type"='EXPENSE'
+		   UNION ALL
+		   SELECT r."snapshot"->>'storeTaxId', r."snapshot"->>'storeName', p."storeName"
+		   FROM "BankSyncRecord" r JOIN "CreditPurchaseRecord" p ON p."id"=r."localId" AND p."userId"=r."userId"
+		   WHERE r."userId"=$1 AND r."state"='APPLIED' AND r."localKind"='PURCHASE'
+		 ) entry
+		 CROSS JOIN LATERAL (SELECT
+		   lower(regexp_replace(btrim(normalize(entry."localName", NFKC)), '\\s+', ' ', 'g')) AS "local",
+		   lower(regexp_replace(btrim(normalize(COALESCE(entry."bankName", ''), NFKC)), '\\s+', ' ', 'g')) AS "bank") names
+		 JOIN "Store" s ON s."normalizedName"=names."local"
+		 WHERE entry."taxId" IS NOT NULL AND names."local"<>names."bank"
+		 ON CONFLICT DO NOTHING`,
+		[userId],
+	);
+}
+
+/** Stores sharing the CNPJ of the bank record behind an entry or an import item: the likely choices for it. */
+export function storesForBankEntry(userId: string, entryId: string) {
+	return queryRaw<{ id: string; name: string }>(
+		`SELECT DISTINCT s."id", s."name" FROM "BankSyncRecord" r
+		 JOIN "StoreTaxId" t ON t."taxId"=r."snapshot"->>'storeTaxId' JOIN "Store" s ON s."id"=t."storeId"
+		 WHERE r."userId"=$1 AND (r."localId"=$2 OR r."reviewItemId"=$2) ORDER BY s."name", s."id"`,
+		[userId, entryId],
+	);
+}

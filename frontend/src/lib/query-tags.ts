@@ -65,6 +65,7 @@ export const auxiliaryQueryTags = {
 	"merge-history": getFinancialInstitutionsQueryKey()[0],
 	"merge-profiles": getFinancialInstitutionsQueryKey()[0],
 	"network-review": getCryptoNetworksQueryKey()[0],
+	"store-review": getStoresQueryKey({})[0],
 	"suggestion-institutions": getFinancialInstitutionsQueryKey()[0],
 	"suggestion-networks": getCryptoNetworksQueryKey()[0],
 	"tax-definitions": getTaxDefinitionsQueryKey()[0],

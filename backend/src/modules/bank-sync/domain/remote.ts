@@ -66,6 +66,8 @@ export interface RemoteTransaction {
 	categoryRef?: string | null;
 	/** Standardised establishment/company name the provider resolved for the other side of the transaction. */
 	counterpartyName?: string | null;
+	/** Tax number of the other side, as the provider sends it: a company's CNPJ, or a person's CPF. */
+	counterpartyTaxId?: string | null;
 	installmentNumber?: number;
 	totalInstallments?: number;
 	totalAmount?: number;

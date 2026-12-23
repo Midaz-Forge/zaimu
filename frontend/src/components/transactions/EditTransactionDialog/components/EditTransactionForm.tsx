@@ -410,6 +410,7 @@ export function EditTransactionForm({
 									date={draft.date}
 									description={description}
 									destinationAmount={draft.destinationAmount}
+									entryId={transaction?.id}
 									fees={draft.fees}
 									isHidden={draft.isHidden}
 									lockContractFields={isLoanCredit}

@@ -150,6 +150,7 @@ const enrichment = (raw: Raw) => ({
 	counterpartyName: isRaw(raw.counterparty)
 		? (text(raw.counterparty.alias) ?? text(raw.counterparty.name))
 		: null,
+	counterpartyTaxId: isRaw(raw.counterparty) ? text(raw.counterparty.tax_id) : null,
 });
 
 const PENDING_STATUS = new Set(["LANCAMENTO_FUTURO", "TRANSACAO_PROCESSANDO"]);

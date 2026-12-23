@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { roundMoney } from "@zaimu/finance/money";
+import { normalizeCnpj } from "~/modules/stores/domain/cnpj";
 import { categoryTags } from "./category-tags";
 import type { RemoteBill, RemoteTransaction } from "./remote";
 
@@ -24,6 +25,8 @@ export interface NormalizedRecord {
 	billed?: { amount: number; currency: string };
 	/** Establishment name resolved by the provider; null when it has none. */
 	storeName: string | null;
+	/** CNPJ of the establishment; a person's number is never kept. Absent on records read before it existed. */
+	storeTaxId?: string | null;
 	/** Spending tags derived from the provider's category, already in the user's language. */
 	tags: string[];
 }
@@ -133,6 +136,7 @@ export function normalizeTransaction(
 		pending: tx.pending === true,
 		statementDate: bill?.closingDate ? bankDate(bill.closingDate) : null,
 		storeName: tx.counterpartyName?.trim().slice(0, 100) || null,
+		storeTaxId: normalizeCnpj(tx.counterpartyTaxId),
 		tags: operation === "PAYMENT" ? [] : categoryTags(tx.categoryRef, country),
 		time: bankTime(tx.purchaseTime),
 		totalAmount,

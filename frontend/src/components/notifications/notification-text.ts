@@ -41,6 +41,10 @@ export function notificationText(type: string, payload: NotificationPayload) {
 			return "Proposta de rede cripto aguarda revisão";
 		case "NETWORK_REVIEW_RESULT":
 			return `Resultado da proposta de rede cripto: ${result}`;
+		case "STORE_REVIEW":
+			return "Sugestão de alteração de loja aguarda revisão";
+		case "STORE_REVIEW_RESULT":
+			return `Resultado da sugestão de loja: ${result}`;
 		case "INSTITUTION_REVIEW_RESULT":
 			return `Resultado da proposta: ${result}`;
 		case "DATA_SHARE":

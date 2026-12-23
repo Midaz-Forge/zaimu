@@ -1316,7 +1316,7 @@ export type LoanPaymentPageReturn = typeof LoanPaymentPageReturn.static;
 export const StoreReturn = t.Object({
 	id: t.String(),
 	name: t.String(),
-	userId: t.String(),
+	userId: t.Nullable(t.String()),
 });
 export type StoreReturn = typeof StoreReturn.static;
 

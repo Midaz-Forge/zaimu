@@ -52,7 +52,7 @@ import {
 	viewCacheParameters,
 } from "~/modules/sharing/application/shared-scope";
 import { DataAccess } from "~/modules/sharing/infra/DataSharesDTO";
-import { assertOwnedStore } from "~/modules/stores/application/restricted-store";
+import { assertCatalogStore } from "~/modules/stores/application/restricted-store";
 import { supportedCountryCodes } from "~/modules/yield-calendar/calendar-source";
 import { ensureAccountCoverage } from "~/modules/yield-calendar/ensure-coverage";
 import { HttpException } from "~/shared/errors";
@@ -815,7 +815,7 @@ export const AccountsController = new Elysia({ prefix: "/financial-accounts" })
 				// If it's a credit card, create the credit card details
 				if (type === "CREDIT_CARD" && body.creditCard) {
 					if (body.creditCard.restrictedStoreId)
-						await assertOwnedStore(body.creditCard.restrictedStoreId, userId);
+						await assertCatalogStore(body.creditCard.restrictedStoreId);
 					const cashbackAccountId = await rewardAccountForRules(account.id, creditRules);
 					const creditCard = await queryFirst(
 						db.sql.public.CreditCard.insert([
@@ -1332,7 +1332,7 @@ export const AccountsController = new Elysia({ prefix: "/financial-accounts" })
 					};
 					assertCashbackSettings(nextCashback);
 					if (body.creditCard.restrictedStoreId)
-						await assertOwnedStore(body.creditCard.restrictedStoreId, userId);
+						await assertCatalogStore(body.creditCard.restrictedStoreId);
 					if (nextCashback.cashbackAccountId)
 						await assertRewardsAccountOwnership(nextCashback.cashbackAccountId, userId);
 					const creditCard = await queryFirst(

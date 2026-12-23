@@ -5,6 +5,7 @@ import {
 	LuLandmark,
 	LuNetwork,
 	LuReceiptText,
+	LuStore,
 	LuUsers,
 } from "react-icons/lu";
 import { AdminPageLayout } from "./AdminPageLayout";
@@ -21,6 +22,12 @@ const sections = [
 		icon: LuNetwork,
 		title: "Redes cripto",
 		to: "/admin/networks",
+	},
+	{
+		description: "Consulte as lojas globais e revise sugestões de correção e junção.",
+		icon: LuStore,
+		title: "Lojas",
+		to: "/admin/stores",
 	},
 	{
 		description: "Consulte a cobertura de juros e conversões cambiais.",

@@ -1,6 +1,6 @@
 import { queryRaw } from "~/shared/infra/sql";
 import type { Binding } from "./candidates";
-import { type ExternalRecord, linkReconciledCardDraft } from "./process-record";
+import { type ExternalRecord, linkReconciledCardDraft, withCatalogStore } from "./process-record";
 
 /**
  * Approves, without waiting for the next sync, the bank sync drafts of a card import that the review just matched
@@ -15,6 +15,7 @@ export async function linkReconciledBankSyncDrafts(userId: string, importId: str
 		const [binding] = await queryRaw<Binding>(`SELECT * FROM "BankSyncBinding" WHERE "id"=$1`, [
 			bindingId,
 		]);
-		await linkReconciledCardDraft(userId, binding, record, record.snapshot);
+		const remote = await withCatalogStore(userId, binding, record.snapshot);
+		await linkReconciledCardDraft(userId, binding, record, remote);
 	}
 }

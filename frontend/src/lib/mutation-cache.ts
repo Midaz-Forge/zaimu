@@ -32,6 +32,7 @@ const auxiliaryOperations = {
 	],
 	network: ["suggestion-networks", "admin-network-catalog", "network-review", "institution-notifications"],
 	notification: ["institution-notifications"],
+	storeReview: ["store-review", "institution-notifications"],
 	tax: ["tax-definitions"],
 } as const satisfies Record<string, readonly (keyof typeof auxiliaryQueryTags)[]>;
 type MutationOperation = CacheOperation | keyof typeof auxiliaryOperations;

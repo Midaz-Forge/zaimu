@@ -104,6 +104,7 @@ import {
 	patchDebtsPeopleById,
 	patchFinancialAccountsById,
 	patchFinancialAccountYieldsById,
+	patchStoresById,
 	patchTransactionImportsByIdItemsByItemId,
 	patchTransactionsById,
 	postBalanceAdjustments,
@@ -132,6 +133,7 @@ import {
 	postLoansByIdAdvance,
 	postLoansByIdPaymentsByInstallmentNumberPay,
 	postStores,
+	postStoresByIdProposals,
 	postSync,
 	postTransactionImports,
 	postTransactionImportsByIdApprove,
@@ -178,6 +180,7 @@ import {
 	getRecurringById,
 	getRecurringByIdHistory,
 	getStores,
+	getStoresSuggested,
 	getTags,
 	getTransactionImportsBatchByBatchId,
 	getTransactionImportsById,
@@ -217,6 +220,7 @@ import type {
 	Loan,
 	LoanPayment,
 	LoanPaymentPage,
+	PatchStoresByIdBody,
 	Store,
 	StorePage,
 	TagPage,
@@ -3925,6 +3929,23 @@ export const dataService = {
 			return store;
 		},
 
+		/** Administrators only: changes the store for everybody at once. */
+		edit: (id: string, body: PatchStoresByIdBody) =>
+			patchStoresById({ body, path: { id } }).then(result => result.data),
+
+		/** The catalog store with exactly this name, ignoring case. */
+		async findByName(name: string) {
+			const key = name.trim().toLocaleLowerCase("pt-BR");
+			let cursor: string | undefined;
+			do {
+				const page = await dataService.stores.getPage({ cursor, limit: 100, search: name.trim() });
+				const store = page.items.find(item => item.name.toLocaleLowerCase("pt-BR") === key);
+				if (store) return store;
+				cursor = page.hasMore ? (page.nextCursor ?? undefined) : undefined;
+			} while (cursor);
+			return undefined;
+		},
+
 		async getPage(options: CatalogPageOptions = {}): Promise<StorePage> {
 			if (isGuestMode())
 				return localCatalogPage(
@@ -3936,6 +3957,13 @@ export const dataService = {
 
 			return getStores({ query: options }).then(result => result.data);
 		},
+
+		/** Stores with the CNPJ the bank gave for an entry; empty when it has none. */
+		getSuggested: (entryId: string) =>
+			getStoresSuggested({ query: { entryId } }).then(result => result.data),
+
+		suggestEdit: (id: string, body: PatchStoresByIdBody) =>
+			postStoresByIdProposals({ body, path: { id } }).then(result => result.data),
 	},
 
 	// ============== SUBSCRIPTIONS ==============

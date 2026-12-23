@@ -1,5 +1,6 @@
 import { assertFiatHolding } from "~/modules/accounts/application/account-assets";
 import { enqueueAccountYieldRecalculation } from "~/modules/reference-rates/application/reference-rate-jobs";
+import { learnStoreTaxIds } from "~/modules/stores/application/store-tax-ids";
 import { ensureAccountCoverage } from "~/modules/yield-calendar/ensure-coverage";
 import { createEventEnvelope, type EventEnvelope } from "~/shared/application/events";
 import { HttpException } from "~/shared/errors";
@@ -25,6 +26,7 @@ import { indexTwins, type RecordContext } from "./record-context";
 import { reallocateUnbilledDrafts } from "./review-snapshot";
 import { RunEvents } from "./run-events";
 import type { SyncError } from "./run-status";
+import { settleMatchedRefunds } from "./settle-matched-refunds";
 import { YieldRecalculations } from "./yield-recalculations";
 
 class LockLost extends Error {
@@ -380,6 +382,15 @@ async function processBinding(input: {
 		)
 			events.touch("reviews", affected);
 	}
+	// After every purchase of this read is in the book, so a refund and its purchase may arrive together.
+	if (binding.creditCardId) {
+		const cardId = binding.creditCardId;
+		const affected = await withShareRecipients([userId]);
+		if (await withWorkerCacheWrite(affected, namespaces, () => settleMatchedRefunds(userId, cardId))) {
+			events.touch("card", affected);
+			events.touch("reviews", affected);
+		}
+	}
 	// After the history: the checkpoint is the provider's balance, so partial history still ends right.
 	if (!binding.creditCardId && binding.financialAccountId && local) {
 		await renew();
@@ -519,6 +530,7 @@ export async function handleBankSyncSync(event: EventEnvelope) {
 			externalId: string;
 			remoteAccounts: RemoteAccount[];
 		}
+		await learnStoreTaxIds(userId);
 		const seen = new Set<string>();
 		// Bindings saved while the run is going are picked up by another pass instead of waiting for the next search.
 		for (;;) {

@@ -34,6 +34,9 @@ const NetworksPage = lazy(() =>
 		default: module.NetworksPage,
 	})),
 );
+const StoresPage = lazy(() =>
+	import("@/routes/admin/stores/components/StoresPage").then(module => ({ default: module.StoresPage })),
+);
 const HistoryPage = lazy(() =>
 	import("@/routes/admin/history/components/HistoryPage").then(module => ({ default: module.HistoryPage })),
 );
@@ -119,6 +122,7 @@ const screenByPath = {
 	"/admin/history": HistoryPage,
 	"/admin/institutions": InstitutionsPage,
 	"/admin/networks": NetworksPage,
+	"/admin/stores": StoresPage,
 	"/admin/taxes": TaxesPage,
 	"/admin/users": UsersPage,
 	"/budget": BudgetPage,

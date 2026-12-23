@@ -7,6 +7,7 @@ import { creditCardCurrency } from "~/modules/currencies/application/financial-m
 import { getDebtSplitInput, replaceDebtSplit } from "~/modules/debts/application";
 import { enqueueAccountYieldRecalculation } from "~/modules/reference-rates/application/reference-rate-jobs";
 import { resolveStore } from "~/modules/stores/application/resolve-store";
+import { storeNameForTaxId } from "~/modules/stores/application/store-tax-ids";
 import { getTagsByEntity, replaceEntityTags } from "~/modules/tags/application/tag-assignments";
 import {
 	findOrCreateBankSyncCardBatch,
@@ -42,11 +43,28 @@ export interface ExternalRecord extends Record<string, unknown> {
 export type ProcessOutcome = "imported" | "linked" | "pending" | "unchanged";
 /** A store can only be named on outflows; the provider's counterparty fills it when the user has not. */
 const storeFor = (remote: NormalizedRecord) => (remote.amount < 0 ? remote.storeName : null);
+/**
+ * Names the store as the global catalog does when the bank tells its CNPJ. Shared CNPJs leave the store empty, for
+ * the user to choose. Only what can hold a store is looked up: a payer never becomes one.
+ */
+export async function withCatalogStore(
+	userId: string,
+	binding: Binding,
+	remote: NormalizedRecord,
+): Promise<NormalizedRecord> {
+	if (!remote.storeTaxId || !(binding.creditCardId || remote.amount < 0)) return remote;
+	return { ...remote, storeName: await storeNameForTaxId(userId, remote.storeTaxId, remote.storeName) };
+}
+/** The catalog is public: an account counterparty without a CNPJ may be a person and only names the entry. */
+async function publishStore(userId: string, binding: Binding, remote: NormalizedRecord, name: string) {
+	if (binding.creditCardId || remote.storeTaxId) await resolveStore(userId, name);
+}
 const enrichmentless = (value: object) => ({
 	...value,
 	aliases: [],
 	identity: "",
 	storeName: null,
+	storeTaxId: null,
 	tags: [],
 });
 const dateObject = (date: string) => new Date(`${date}T00:00:00Z`);
@@ -267,7 +285,7 @@ async function applyRemote(
 				storeName: old?.storeName ?? (input.type === "EXPENSE" ? input.storeName : null),
 				tags: tags.get(localId)?.length ? tags.get(localId)! : remote.tags,
 			};
-			if (kept.storeName) await resolveStore(userId, kept.storeName);
+			if (kept.storeName) await publishStore(userId, binding, remote, kept.storeName);
 			await withTransaction(tx =>
 				persistReconciledImportItem(
 					tx,
@@ -308,7 +326,8 @@ async function applyRemote(
 						[binding.financialAccountId, input.date],
 					)
 				: [];
-		if (input.storeName && input.type === "EXPENSE") await resolveStore(userId, input.storeName);
+		if (input.storeName && input.type === "EXPENSE")
+			await publishStore(userId, binding, remote, input.storeName);
 		else input.storeName = null;
 		const id = await withTransaction(tx =>
 			persistImportItem(
@@ -363,7 +382,7 @@ async function applyRemote(
 	const keptStore =
 		(previous?.entity as { storeName?: string } | undefined)?.storeName ??
 		(remote.amount > 0 ? remote.storeName : null);
-	if (keptStore) await resolveStore(userId, keptStore);
+	if (keptStore) await publishStore(userId, binding, remote, keptStore);
 	const id = await materializeImportedPurchase(card, {
 		...remote,
 		allowBankCorrection: correcting,
@@ -417,7 +436,7 @@ async function enrichApplied(
 	const tags = hasTags ? [] : remote.tags;
 	if (kind === "TRANSACTION") {
 		if (store) {
-			await resolveStore(userId, store);
+			await publishStore(userId, binding, remote, store);
 			await executeRaw(
 				`UPDATE "Transaction" SET "storeName"=$2, "updatedAt"=now() WHERE "id"=$1 AND "userId"=$3`,
 				[localId, store, userId],
@@ -428,7 +447,7 @@ async function enrichApplied(
 	} else if (kind === "PURCHASE" && binding.creditCardId) {
 		const cardStore = !entity.storeName && remote.amount > 0 ? remote.storeName : null;
 		if (!cardStore && !tags.length) return;
-		if (cardStore) await resolveStore(userId, cardStore);
+		if (cardStore) await publishStore(userId, binding, remote, cardStore);
 		await mutateCreditBook(userId, binding.creditCardId, book => {
 			const purchase = book.purchases.find(p => p.id === localId);
 			if (!purchase) return;
@@ -734,6 +753,8 @@ export async function processRecord(
 	// The stored snapshot stays in the bank's original currency; everything below works on what the bank billed.
 	const source = remote;
 	remote = billedNativeMoney(remote, nativeCurrency) ?? remote;
+	if (record.state !== "APPLIED" || !unchangedRemote)
+		remote = await withCatalogStore(userId, binding, remote);
 	if (record.state === "REVIEW") {
 		// Only untouched drafts follow bank corrections; user edits remain intact.
 		if (!unchangedRemote) {
@@ -762,7 +783,7 @@ export async function processRecord(
 			await forgetExternalRecords([
 				{ id: record.id, remoteAccountId: binding.remoteAccountId, userId },
 			]);
-			return processRecord(userId, binding, remote, yields, context);
+			return processRecord(userId, binding, source, yields, context);
 		}
 		// An entry left without any account (its account was deleted) belongs to the binding's account again.
 		if (
@@ -770,7 +791,7 @@ export async function processRecord(
 			(await reattachOrphanTransaction(record.localId, userId, binding, yields))
 		) {
 			await refreshAppliedSnapshots(userId, record.localId);
-			return processRecord(userId, binding, remote, yields, context);
+			return processRecord(userId, binding, source, yields, context);
 		}
 		const entity = current.entity as Record<string, unknown>;
 		const accountCompatible = binding.creditCardId

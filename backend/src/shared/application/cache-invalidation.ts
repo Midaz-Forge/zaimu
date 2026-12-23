@@ -209,6 +209,8 @@ interface GlobalCacheWrite {
  * be listed from the request, so a successful call retires every cached entry through `cache:epoch`.
  */
 export const globalCacheWrites: readonly GlobalCacheWrite[] = [
+	{ pattern: /^\/stores\/review(?:\/|$)/, reason: "store-catalog", scope: "always" },
+	{ methods: ["PATCH"], pattern: /^\/stores\/[^/]+\/?$/, reason: "store-catalog", scope: "always" },
 	{
 		pattern: /^\/admin\/yield-calendar(?:\/|$)/,
 		reason: "yield-calendar",

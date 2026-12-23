@@ -186,7 +186,11 @@ test("reads the provider's counterparty (alias first) and category reference", (
 	const counterparty = { alias: null, name: "Rida Lanches LTDA", tax_id: "1" };
 	expect(
 		mapCardTransaction(card({ category_ref: "FOOD_AND_DRINK_FAST_FOOD", counterparty }), "a"),
-	).toMatchObject({ categoryRef: "FOOD_AND_DRINK_FAST_FOOD", counterpartyName: "Rida Lanches LTDA" });
+	).toMatchObject({
+		categoryRef: "FOOD_AND_DRINK_FAST_FOOD",
+		counterpartyName: "Rida Lanches LTDA",
+		counterpartyTaxId: "1",
+	});
 	expect(
 		mapAccountTransaction(account({ counterparty: { ...counterparty, alias: "Rida" } }), "a")
 			?.counterpartyName,
@@ -194,6 +198,7 @@ test("reads the provider's counterparty (alias first) and category reference", (
 	expect(mapAccountTransaction(account({ counterparty: null }), "a")).toMatchObject({
 		categoryRef: null,
 		counterpartyName: null,
+		counterpartyTaxId: null,
 	});
 });
 

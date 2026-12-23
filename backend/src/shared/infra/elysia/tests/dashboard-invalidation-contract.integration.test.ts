@@ -36,7 +36,7 @@ const exceptions: Exception[] = [
 		reason: "Preferência só de apresentação do relógio; o backend nunca a lê (grep em backend/src).",
 	},
 	{
-		pattern: /^\/stores\/$/,
+		pattern: /^\/stores\/(?:[^/]+\/proposals)?$/,
 		reason: "Catálogo de lojas: aparece em listas de lançamentos, não no dashboard (nenhuma leitura de Store).",
 	},
 	{

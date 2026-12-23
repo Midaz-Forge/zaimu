@@ -79,6 +79,7 @@ export function TransactionDetailsFields({
 	onFeesChange,
 	date,
 	description,
+	entryId,
 	lockContractFields = false,
 	onAmountChange,
 	onDateChange,
@@ -108,6 +109,8 @@ export function TransactionDetailsFields({
 	counterpartIsPoints?: boolean;
 	counterpartValue?: string;
 	cryptoSides?: TransactionCryptoSides;
+	/** Existing transaction or import item being edited: lets the store field put its CNPJ's stores first. */
+	entryId?: string;
 	onDestinationCurrencyChange?: (value: string) => void;
 	onDestinationAmountChange?: (value: string) => void;
 	destinationAmount?: string;
@@ -190,6 +193,7 @@ export function TransactionDetailsFields({
 				<FormFieldRow className="grid-cols-1">
 					<StorePicker
 						appearance={glass ? "flow" : "default"}
+						entryId={entryId}
 						onValueChange={onStoreNameChange}
 						value={storeName}
 					/>

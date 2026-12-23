@@ -37,6 +37,7 @@ import { Route as ToolsLoanComparisonRouteImport } from './routes/tools/loan-com
 import { Route as AdminHistoryIndexRouteImport } from './routes/admin/history/index'
 import { Route as AdminInstitutionsIndexRouteImport } from './routes/admin/institutions/index'
 import { Route as AdminNetworksIndexRouteImport } from './routes/admin/networks/index'
+import { Route as AdminStoresIndexRouteImport } from './routes/admin/stores/index'
 import { Route as AdminTaxesIndexRouteImport } from './routes/admin/taxes/index'
 import { Route as AdminUsersIndexRouteImport } from './routes/admin/users/index'
 import { Route as SettingsAccountIndexRouteImport } from './routes/settings/account/index'
@@ -184,6 +185,11 @@ const AdminNetworksIndexRoute = AdminNetworksIndexRouteImport.update({
   path: '/admin/networks/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AdminStoresIndexRoute = AdminStoresIndexRouteImport.update({
+  id: '/admin/stores/',
+  path: '/admin/stores/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AdminTaxesIndexRoute = AdminTaxesIndexRouteImport.update({
   id: '/admin/taxes/',
   path: '/admin/taxes/',
@@ -245,6 +251,7 @@ export interface FileRoutesByFullPath {
   '/admin/history/': typeof AdminHistoryIndexRoute
   '/admin/institutions/': typeof AdminInstitutionsIndexRoute
   '/admin/networks/': typeof AdminNetworksIndexRoute
+  '/admin/stores/': typeof AdminStoresIndexRoute
   '/admin/taxes/': typeof AdminTaxesIndexRoute
   '/admin/users/': typeof AdminUsersIndexRoute
   '/settings/account/': typeof SettingsAccountIndexRoute
@@ -279,6 +286,7 @@ export interface FileRoutesByTo {
   '/admin/history': typeof AdminHistoryIndexRoute
   '/admin/institutions': typeof AdminInstitutionsIndexRoute
   '/admin/networks': typeof AdminNetworksIndexRoute
+  '/admin/stores': typeof AdminStoresIndexRoute
   '/admin/taxes': typeof AdminTaxesIndexRoute
   '/admin/users': typeof AdminUsersIndexRoute
   '/settings/account': typeof SettingsAccountIndexRoute
@@ -316,6 +324,7 @@ export interface FileRoutesById {
   '/admin/history/': typeof AdminHistoryIndexRoute
   '/admin/institutions/': typeof AdminInstitutionsIndexRoute
   '/admin/networks/': typeof AdminNetworksIndexRoute
+  '/admin/stores/': typeof AdminStoresIndexRoute
   '/admin/taxes/': typeof AdminTaxesIndexRoute
   '/admin/users/': typeof AdminUsersIndexRoute
   '/settings/account/': typeof SettingsAccountIndexRoute
@@ -354,6 +363,7 @@ export interface FileRouteTypes {
     | '/admin/history/'
     | '/admin/institutions/'
     | '/admin/networks/'
+    | '/admin/stores/'
     | '/admin/taxes/'
     | '/admin/users/'
     | '/settings/account/'
@@ -388,6 +398,7 @@ export interface FileRouteTypes {
     | '/admin/history'
     | '/admin/institutions'
     | '/admin/networks'
+    | '/admin/stores'
     | '/admin/taxes'
     | '/admin/users'
     | '/settings/account'
@@ -424,6 +435,7 @@ export interface FileRouteTypes {
     | '/admin/history/'
     | '/admin/institutions/'
     | '/admin/networks/'
+    | '/admin/stores/'
     | '/admin/taxes/'
     | '/admin/users/'
     | '/settings/account/'
@@ -455,6 +467,7 @@ export interface RootRouteChildren {
   AdminHistoryIndexRoute: typeof AdminHistoryIndexRoute
   AdminInstitutionsIndexRoute: typeof AdminInstitutionsIndexRoute
   AdminNetworksIndexRoute: typeof AdminNetworksIndexRoute
+  AdminStoresIndexRoute: typeof AdminStoresIndexRoute
   AdminTaxesIndexRoute: typeof AdminTaxesIndexRoute
   AdminUsersIndexRoute: typeof AdminUsersIndexRoute
 }
@@ -657,6 +670,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminNetworksIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/admin/stores/': {
+      id: '/admin/stores/'
+      path: '/admin/stores'
+      fullPath: '/admin/stores/'
+      preLoaderRoute: typeof AdminStoresIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/admin/taxes/': {
       id: '/admin/taxes/'
       path: '/admin/taxes'
@@ -763,6 +783,7 @@ const rootRouteChildren: RootRouteChildren = {
   AdminHistoryIndexRoute: AdminHistoryIndexRoute,
   AdminInstitutionsIndexRoute: AdminInstitutionsIndexRoute,
   AdminNetworksIndexRoute: AdminNetworksIndexRoute,
+  AdminStoresIndexRoute: AdminStoresIndexRoute,
   AdminTaxesIndexRoute: AdminTaxesIndexRoute,
   AdminUsersIndexRoute: AdminUsersIndexRoute,
 }

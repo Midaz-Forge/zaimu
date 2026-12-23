@@ -35,6 +35,7 @@ export type {
 	PaymentSuggestionReturn as PaymentSuggestion,
 	RewardsAccountReturn as RewardsAccount,
 	StoredDebtEventReturn as StoredDebtEvent,
+	StorePageItemReturn as StorePageItem,
 	StorePageReturn as StorePage,
 	StoreReturn as Store,
 	TagPageReturn as TagPage,

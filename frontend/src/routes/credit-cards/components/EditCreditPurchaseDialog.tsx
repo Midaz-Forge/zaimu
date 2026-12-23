@@ -646,7 +646,13 @@ export function EditCreditPurchaseDialog({
 										/>
 									) : null
 								}
-								store={<StorePicker onValueChange={setStoreName} value={storeName} />}
+								store={
+									<StorePicker
+										entryId={purchaseRecordId}
+										onValueChange={setStoreName}
+										value={storeName}
+									/>
+								}
 								summary={
 									totalAmount > 0 ? (
 										<div className="border-primary/15 bg-primary/5 rounded-xl border p-3 text-sm">
