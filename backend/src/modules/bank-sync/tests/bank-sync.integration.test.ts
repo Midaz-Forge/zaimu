@@ -805,14 +805,45 @@ describe("bank sync local integration", () => {
 			originFinancialAccountId: "pocket-faturas",
 			type: "TRANSFER",
 		});
-		// Without a savings account of that name, or with the name of another user's, the bank record is booked as is.
-		for (const [id, description] of [
-			["pocket-unknown", "Dinheiro reservado Viagem"],
-			["pocket-foreign", "Dinheiro reservado Reserva"],
-		] as const)
-			expect(await processRemote(remote(id, { amount: -10, date: "2026-12-20", description }))).toBe(
-				"imported",
+		// Without a savings account of that name one is created at the same institution; another user's never counts.
+		const created = async (name: string) =>
+			sql.queryRaw<{ id: string; institutionId: string | null; type: string }>(
+				`SELECT "id","institutionId","type" FROM "FinancialAccount" WHERE "userId"='owner' AND "name"=$1`,
+				[name],
 			);
+		expect(await created("Viagem")).toHaveLength(0);
+		expect(
+			await processRemote(
+				remote("pocket-new", {
+					amount: -10,
+					date: "2026-12-20",
+					description: "Dinheiro reservado Viagem",
+				}),
+			),
+		).toBe("pending");
+		const [trip] = await created("Viagem");
+		expect(trip).toMatchObject({ institutionId: null, type: "SAVINGS" });
+		expect(await draft("polp:pocket-new")).toMatchObject({
+			destinationFinancialAccountId: trip!.id,
+			originFinancialAccountId: "account",
+			type: "TRANSFER",
+		});
+		expect(
+			await sql.queryRaw(
+				`SELECT 1 FROM "FinancialAccountAsset" WHERE "financialAccountId"=$1 AND "assetCode"='BRL'`,
+				[trip!.id],
+			),
+		).toHaveLength(1);
+		expect(
+			await processRemote(
+				remote("pocket-foreign", {
+					amount: -10,
+					date: "2026-12-20",
+					description: "Dinheiro reservado Reserva",
+				}),
+			),
+		).toBe("pending");
+		expect(await created("Reserva")).toHaveLength(1);
 	});
 	test("mapping changes preserve history and route corrections to the original destination", async () => {
 		const input = remote("mapping-change", { date: "2026-07-02", description: "Mapping change" });

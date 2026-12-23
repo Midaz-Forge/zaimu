@@ -852,9 +852,11 @@ export async function processRecord(
 			: await findCandidates(userId, binding, remote, { context, recordId: record.id });
 	// The provider does not expose pockets (caixinhas): their movements come as plain outflows and inflows, so a
 	// new one that names a savings account is offered as a transfer in the review instead of being booked as is.
-	const pocket = candidates.length ? null : await findPocketTransfer(userId, binding, remote);
-	if (pocket && remote.currency === nativeCurrency)
-		return createReview(userId, binding, record, remote, pocket);
+	const pocket =
+		candidates.length || remote.currency !== nativeCurrency
+			? null
+			: await findPocketTransfer(userId, binding, remote);
+	if (pocket) return createReview(userId, binding, record, remote, pocket);
 	if (
 		(remote.operation === "PAYMENT" &&
 			!candidates.some(candidate => candidate.exact && candidate.raw.paymentCreditCardId)) ||
