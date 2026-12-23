@@ -10,7 +10,10 @@ import {
 import { closeDatabase, queryRaw } from "~/shared/infra/sql";
 import { installContractFixture } from "../../../../../packages/sql/tests/contract-fixture";
 import { requireFixtureUrl } from "../../../../../scripts/testing/fixture";
-import { seedCreditOverviewUser } from "../../creditCards/tests/credit-overview-seed";
+import {
+	seedCreditOverviewUser,
+	unsettleCanceledInstallments,
+} from "../../creditCards/tests/credit-overview-seed";
 import { type DashboardDataRange, loadDashboardRows } from "../application/load-dashboard-data";
 
 const url = requireFixtureUrl("DATABASE_TEST_URL");
@@ -62,6 +65,7 @@ beforeAll(async () => {
 	);
 	await client.query("SET session_replication_role = replica");
 	for (const seedNumber of seeds) await seedCreditOverviewUser(client, `user-${seedNumber}`, seedNumber);
+	await unsettleCanceledInstallments(client);
 	await client.query("ANALYZE");
 });
 afterAll(async () => {

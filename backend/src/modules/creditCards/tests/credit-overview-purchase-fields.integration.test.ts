@@ -16,7 +16,7 @@ import {
 	creditOverviewSqlFor,
 	replayOverviewStatements,
 } from "../application/credit-overview";
-import { seedCreditOverviewUser } from "./credit-overview-seed";
+import { seedCreditOverviewUser, unsettleCanceledInstallments } from "./credit-overview-seed";
 
 const url = requireFixtureUrl("DATABASE_TEST_URL");
 let client: Client;
@@ -40,6 +40,7 @@ beforeAll(async () => {
 	// Random identifiers deliberately reference rows that do not exist (recurrences, settled purchases).
 	await client.query("SET session_replication_role = replica");
 	for (const seedNumber of seeds) await seedCreditOverviewUser(client, `user-${seedNumber}`, seedNumber);
+	await unsettleCanceledInstallments(client);
 	await client.query("ANALYZE");
 });
 afterAll(async () => {

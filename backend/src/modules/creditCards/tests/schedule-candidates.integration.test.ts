@@ -125,6 +125,7 @@ for (const [name, refund] of refundCases) {
 
 // The query this module used before refunds were taken into account: every plan row without a record is due.
 const legacyDueSql = `SELECT DISTINCT p."creditCardId",(p."purchaseDate"+make_interval(months=>plan."number"-1))::date::text AS "occurrenceDate" FROM "CreditPurchaseRecord" p JOIN "CreditInstallmentPlan" plan ON plan."purchaseId"=p."id" LEFT JOIN "CreditInstallmentRecord" item ON item."purchaseId"=p."id" AND item."number"=plan."number" WHERE p."creditCardId"=ANY($1) AND (p."purchaseDate"+make_interval(months=>plan."number"-1))::date <= ($2::jsonb->>p."creditCardId")::date AND item."id" IS NULL`;
+const notRefundedSql = `NOT EXISTS (SELECT 1 FROM "CreditRefundRecord" refund WHERE refund."purchaseId"=p."id" AND refund."deletedAt" IS NULL)`;
 async function legacyCandidates(at: Date) {
 	const cards = await queryRaw<{
 		id: string;
@@ -262,9 +263,17 @@ test("random books: new candidates write exactly what the old pipeline wrote for
 				else stats.added += added.length;
 			} else {
 				stats.dropped++;
-				// A dropped card must have nothing to create, nor any error to report.
+				// A dropped card must have nothing to create.
 				expect(added).toEqual([]);
-				expect(oldFailures.has(card.id)).toBe(false);
+				// The random books include invalid ones (e.g. circular refinancing), where the old pipeline failed
+				// before writing anything: then only installments canceled by a refund may still look due.
+				if (oldFailures.has(card.id))
+					expect(
+						await queryRaw(`${legacyDueSql} AND ${notRefundedSql}`, [
+							[card.id],
+							JSON.stringify({ [card.id]: card.through }),
+						]),
+					).toEqual([]);
 				expect(newState.get(card.id)).toEqual(initial.get(card.id)!);
 				if (oldState.get(card.id)!.join() !== initial.get(card.id)!.join()) stats.recomposeOnly++;
 			}

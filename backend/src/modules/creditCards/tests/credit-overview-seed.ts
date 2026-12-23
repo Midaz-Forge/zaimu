@@ -211,3 +211,13 @@ export async function seedCreditOverviewUser(client: Client, userId: string, see
 		}
 	}
 }
+
+/**
+ * The generator also builds books the ledger rejects, with a refund canceling a settled installment. Suites
+ * that replay every book call this first; the others rely on those invalid books.
+ */
+export async function unsettleCanceledInstallments(client: Client) {
+	await client.query(
+		`UPDATE "CreditInstallmentRecord" i SET "settledByPurchaseId"=NULL FROM "CreditRefundRecord" r WHERE r."purchaseId"=i."purchaseId" AND r."canceledInstallmentNumbers" IS NOT NULL`,
+	);
+}

@@ -39,9 +39,15 @@ beforeAll(async () => {
 		"../../../../../packages/sql/migrations/app/20261103T0015_native_format_baseline/custom-objects.ts",
 	);
 	for (const [, statement] of baseline.matchAll(
-		/`(CREATE (?:OR REPLACE FUNCTION public\.(?!zaimu_|cuid2)\w+|VIEW public\."\w+" AS)[\s\S]*?)`,\n\t\t"/g,
+		/`(CREATE (?:OR REPLACE FUNCTION public\.(?!zaimu_|cuid2)\w+|VIEW public\."(?!CreditEntry"|CreditConsumption")\w+" AS)[\s\S]*?)`,\n\t\t"/g,
 	))
 		await client.query(statement!);
+	// A later migration dropped columns those two views expose and recreated them.
+	await client.query(
+		await sql(
+			"../../../../../packages/sql/migrations/app/20261217T1421_drop_credit_purchase_fee_columns/credit-views.sql",
+		),
+	);
 	await client.query(await sql("../../../../../packages/sql/scripts/account-transfer-guards.sql"));
 	await client.query(await sql("../../../../../packages/sql/scripts/data-sharing.sql"));
 	await client.end();
