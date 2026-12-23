@@ -47,9 +47,9 @@ jobs:
       contents: read
       actions: read
     uses: ./.github/workflows/ci.yml
-    # Nightly only type-checks and builds; unit tests run on pull requests, integration and E2E on the stable release.
+    # Unit tests gate publishing; integration and E2E run on the stable release.
     with:
-      tests: none
+      tests: unit
 
   # ---- Images ----
 

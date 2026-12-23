@@ -6,7 +6,7 @@ on:
   workflow_call:
     inputs:
       tests:
-        description: Space-separated test categories to run (unit, integration, e2e), or `none`. Pull requests run only unit.
+        description: Space-separated test categories to run (unit, integration, e2e), or `none`. Pull requests and nightly run only unit.
         type: string
         default: unit
       checks:
@@ -91,7 +91,7 @@ jobs:
         env:
           TASKS: ${{ steps.affected.outputs.tasks }}
           EVENT: ${{ github.event_name }}
-          # Pull requests have no inputs: they run unit tests only. Integration and E2E belong to the stable release.
+          # Pull requests have no inputs: they run unit tests only, like nightly. Integration and E2E belong to the stable release.
           CATEGORIES: ${{ inputs.tests || 'unit' }}
           CHECKS: ${{ inputs.checks != false }}
         run: |
@@ -209,6 +209,12 @@ jobs:
         run: |
           bun check --project scripts/tsconfig.json
           bun run test:runner
+
+      # Generated code (API client, SQL contract) is not committed, and `bun run` does not go through Turbo.
+      - name: Generate sources
+        env:
+          PACKAGE: ${{ matrix.package }}
+        run: bunx turbo run export generate --filter="$PACKAGE..."
 
       - name: Run tests
         run: bun run --filter '${{ matrix.package }}' 'test:${{ matrix.category }}'
