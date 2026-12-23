@@ -40,6 +40,9 @@ const pool = new Pool({
 	idleTimeoutMillis: Number(process.env.PRISMA_POOL_IDLE_TIMEOUT_MS ?? 30_000),
 	max: Number(process.env.PRISMA_POOL_MAX ?? 20),
 	min: Number(process.env.PRISMA_POOL_MIN ?? 0),
+	// JIT only pays off on long analytical queries. The shared-view reads have inflated cost estimates, so
+	// Postgres spent ~14s compiling a query that runs in under 1s, past the statement timeout.
+	options: "-c jit=off",
 	query_timeout: Number(process.env.DATABASE_QUERY_TIMEOUT_MS ?? 15_000),
 	statement_timeout: Number(process.env.DATABASE_STATEMENT_TIMEOUT_MS ?? 15_000),
 });

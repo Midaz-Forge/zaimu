@@ -14,6 +14,10 @@ import {
 requireFixtureUrl("DATABASE_TEST_URL");
 afterAll(closeDatabase);
 
+test("application connections run without JIT compilation", async () => {
+	expect(await queryRaw<{ jit: string }>("SHOW jit")).toEqual([{ jit: "off" }]);
+});
+
 test("ORM builder and nested raw work share one rollback connection", async () => {
 	const id = crypto.randomUUID();
 	await expect(
