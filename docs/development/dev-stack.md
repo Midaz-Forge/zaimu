@@ -63,6 +63,24 @@ themselves (it would define the matcher twice). Services publish through the hos
 `/@id/__vite-browser-external:` module id may only contain a bare module name. `/@fs/` is not blocked because the dev app loads files
 through it. This is a stopgap; the fix is a patched Vite and keeping the dev server off the public internet where possible.
 
+## Native app on the dev server
+
+`bun run tauri:devserver <desktop|windows|android|ios>` builds a debug app, "Zaimu Dev", whose WebView loads the running Vite
+server instead of embedded assets (`scripts/tauri-devserver.ts`). Install it once: frontend changes arrive through HMR, and only
+changes to Rust, plugins, capabilities or native configuration need a rebuild. Extra options go to `tauri build`
+(for example `android --target aarch64`).
+
+The URL is `TAURI_DEVSERVER_URL`, else `VITE_PUBLIC_WEB_URL`. `sops-run` injects it from `frontend/local.enc.env`, like the database
+URLs (see [secrets](secrets.md)); it is baked into the build. A phone needs an address it can reach: the public `https` host, or
+`http://localhost:5173` with `adb reverse tcp:5173 tcp:5173` on Android.
+
+- It installs beside the production app (identifier or application id suffixed with `.dev`) and registers no URL scheme, so
+  `zaimu://` links open the production app.
+- The app's origin is the dev server's, so cookies and CORS behave as in a browser; bugs specific to embedded assets do not show.
+- Whoever controls that dev server runs code with the app's native permissions. Install it on your own devices only.
+- `windows` needs `cargo-xwin`, NSIS, LLVM and the `x86_64-pc-windows-msvc` Rust target; `android` the SDK and NDK
+  (`ANDROID_HOME`, `NDK_HOME`); `ios` macOS with Xcode and a signing team. Push delivery may not work under the `.dev` id.
+
 ## Troubleshooting
 
 - `docker compose ps` shows health; logs: `docker compose logs -f backend`.

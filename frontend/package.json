@@ -13,6 +13,7 @@
 		"test": "bun test",
 		"tauri": "tauri",
 		"tauri:dev": "tauri dev",
+		"tauri:devserver": "sops-run dev.enc.env -- bun ../scripts/tauri-devserver.ts",
 		"tauri:build": "bun run links:generate --strict && tauri build --config src-tauri/tauri.links.conf.json",
 		"tauri:android": "tauri android dev",
 		"tauri:ios": "tauri ios dev",
