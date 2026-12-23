@@ -24,7 +24,7 @@ import { type Binding, findCandidates } from "./candidates";
 import { type LocalKind, localSnapshot, sameSnapshot } from "./local-snapshot";
 import { billedNativeMoney, nativeReviewMoney } from "./native-review-money";
 import { findPocketTransfer, type PocketTransfer } from "./pocket-transfer";
-import type { RecordContext } from "./record-context";
+import { installmentClaim, type RecordContext } from "./record-context";
 import { refreshUntouchedReview, reviewSnapshot } from "./review-snapshot";
 import { forgetExternalRecords, refreshAppliedSnapshots } from "./review-tracking";
 import type { YieldRecalculations } from "./yield-recalculations";
@@ -751,7 +751,11 @@ export async function processRecord(
 		record = { ...record, appliedSnapshot: null, importId: null, reviewItemId: null, state: "NEW" };
 	}
 	if (record.state === "APPLIED" && record.localId && record.localKind) {
-		context?.claimed.add(record.localId);
+		context?.claimed.add(
+			record.localKind === "PURCHASE"
+				? installmentClaim(record.localId, remote.installmentNumber)
+				: record.localId,
+		);
 		const current = await localSnapshot(record.localKind, record.localId, userId);
 		if (!current) {
 			// The local entry is gone: forget the record and collect it again as if it were new.

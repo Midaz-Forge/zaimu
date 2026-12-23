@@ -8,7 +8,7 @@ import {
 	type NormalizedRecord,
 	recurrenceOccurrenceMatch,
 } from "../domain/normalize";
-import type { RecordContext } from "./record-context";
+import { installmentClaim, type RecordContext } from "./record-context";
 export interface Binding extends Record<string, unknown> {
 	id: string;
 	connectionId: string;
@@ -94,7 +94,11 @@ export async function findCandidates(
 	);
 	const candidates: Candidate[] = [];
 	for (const raw of [...rows, ...pending]) {
-		if (taken.has(String(raw.id))) continue;
+		const claim =
+			card && raw.source === "LOCAL" && remote.operation !== "CHARGE"
+				? installmentClaim(String(raw.id), remote.installmentNumber)
+				: String(raw.id);
+		if (taken.has(claim)) continue;
 		// One bank transaction is one entry. Another record of the same remote account already holds it, so this one
 		// is a different transaction (a transfer is still seen once from each of its two accounts, and a reconnection
 		// brings a new remote account that may adopt the entries of the old one).
@@ -205,8 +209,13 @@ export async function findCandidates(
 				source: raw.source as Candidate["source"],
 			});
 	}
+	// A pending import already matched to one of these purchases is that purchase again, not a second option.
+	const localIds = new Set(candidates.filter(c => c.source === "LOCAL").map(c => c.id));
+	const distinct = candidates.filter(
+		c => c.source !== "REVIEW" || !localIds.has(String(c.raw.reconciledCreditPurchaseId)),
+	);
 	// A same-day purchase is the right one: the day-apart ones are only candidates while none is on the same day.
-	return card && candidates.some(candidate => !candidate.dateShifted)
-		? candidates.filter(candidate => !candidate.dateShifted)
-		: candidates;
+	return card && distinct.some(candidate => !candidate.dateShifted)
+		? distinct.filter(candidate => !candidate.dateShifted)
+		: distinct;
 }

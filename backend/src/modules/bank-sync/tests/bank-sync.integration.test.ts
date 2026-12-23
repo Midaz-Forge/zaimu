@@ -1062,6 +1062,51 @@ describe("bank sync local integration", () => {
 		expect(await processRemote(installment(5, "07"), target)).toBe("imported");
 		expect(await processRemote(installment(7, "09"), target)).toBe("linked");
 	});
+	test("one run links the other installments of a purchase, past its pending statement imports", async () => {
+		await sql.executeRaw(`WITH inserted_accounts AS (INSERT INTO "FinancialAccount" ("id","userId","type") VALUES ('run-account','owner','CREDIT_CARD') RETURNING "id") INSERT INTO "FinancialAccountAsset" ("financialAccountId","assetCode","balance") VALUES ('run-account','BRL',0);
+   INSERT INTO "CreditCard" ("id","financialAccountId","creditLimit","dueDay","statementDay") VALUES ('run-card','run-account',1000,20,10);`);
+		const target = {
+			...binding,
+			creditCardId: "run-card",
+			financialAccountId: null,
+			remoteAccountId: "run-remote",
+		};
+		const installment = (number: number, month: string) =>
+			normalizeTransaction(
+				{
+					accountId: "run-remote",
+					amount: 20.44,
+					billId: `run-bill-${number}`,
+					date: "2026-03-06",
+					description: "RUN*2PRODUTOS",
+					id: `run-${number}`,
+					installmentNumber: number,
+					provider: "POLP",
+					purchaseDate: "2026-03-06",
+					totalAmount: 163.52,
+					totalInstallments: 8,
+				},
+				true,
+				[{ closingDate: `2026-${month}-10`, dueDate: `2026-${month}-20`, id: `run-bill-${number}` }],
+			);
+		expect(await processRemote(installment(8, "10"), target)).toBe("imported");
+		const [seed] = await sql.queryRaw<{ localId: string }>(
+			`SELECT "localId" FROM "BankSyncRecord" WHERE "identity"='polp:run-8'`,
+		);
+		await sql.executeRaw(
+			`INSERT INTO "CreditCardImport" ("id","userId","creditCardId","provider","fileName","statementDate","dueDate","status") VALUES ('run-file','owner','run-card','MERCADO_PAGO','fatura.pdf','2026-07-10','2026-07-20','PENDING'); INSERT INTO "CreditCardImportItem" ("id","creditCardImportId","externalId","purchaseDate","description","totalAmount","installments","currentInstallment","installmentAmount","reconciledCreditPurchaseId") VALUES ('run-item','run-file','run-file-5','2026-03-06','RUN*2PRODUTOS',163.52,8,5,20.44,'${seed.localId}')`,
+		);
+		const context: RecordContext = { claimed: new Set(), twins: [] };
+		for (const [number, month, outcome] of [
+			[8, "10", "unchanged"],
+			[7, "09", "linked"],
+			[5, "07", "linked"],
+		] as const)
+			expect(await processRemote(installment(number, month), target, "owner", context)).toBe(outcome);
+		expect(
+			await sql.queryRaw('SELECT * FROM "CreditPurchaseRecord" WHERE "description"=\'RUN*2PRODUTOS\''),
+		).toHaveLength(1);
+	});
 	test("reading the review approves a draft the review reconciled to a single purchase", async () => {
 		const target = {
 			...binding,
