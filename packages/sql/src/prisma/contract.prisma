@@ -645,7 +645,8 @@ namespace public {
 
   model AuthAccount {
     id                    Varchar(36)   @id(map: "account_pkey") @default(sql`cuid2()`)
-    issuer                Varchar(320)
+    /// Written only by Better Auth 1.7.0-1.7.2; kept nullable so old rows keep their value.
+    issuer                Varchar(320)?
     accountId             Varchar(320)
     providerId            Varchar(100)
     userId                Varchar(36)
@@ -661,7 +662,6 @@ namespace public {
     user                  User          @relation(fields: [userId], references: [id], onDelete: Cascade, map: "account_userId_fkey")
 
     @@index([providerId, accountId], map: "account_providerId_accountId_key", unique: true)
-    @@index([issuer, accountId], map: "account_issuer_accountId_key", unique: true)
     @@index([userId], map: "account_userId_idx")
     @@map("account")
   }

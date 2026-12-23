@@ -1,0 +1,96 @@
+[
+  {
+    "id": "dropIndex.account.account_issuer_accountId_key",
+    "label": "Drop index \"account_issuer_accountId_key\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "account_issuer_accountId_key",
+        "table": "account"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"account_issuer_accountId_key\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"account_issuer_accountId_key\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "index \"account_issuer_accountId_key\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop index \"account_issuer_accountId_key\"",
+        "sql": "DROP INDEX \"public\".\"account_issuer_accountId_key\"",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"account_issuer_accountId_key\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"account_issuer_accountId_key\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"account_issuer_accountId_key\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "alterNullability.dropNotNull.account.issuer",
+    "label": "Drop NOT NULL on \"account\".\"issuer\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "issuer",
+        "table": "account"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"issuer\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "account",
+          "issuer"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"issuer\" on \"account\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop NOT NULL on \"issuer\"",
+        "sql": "ALTER TABLE \"public\".\"account\" ALTER COLUMN \"issuer\" DROP NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"issuer\" is nullable",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "account",
+          "issuer",
+          "YES"
+        ]
+      }
+    ]
+  }
+]
