@@ -1018,6 +1018,50 @@ describe("bank sync local integration", () => {
 		);
 		expect(bound).toEqual({ localId: seed.localId, state: "APPLIED" });
 	});
+	test("a pending import of another installment of the plan does not hold back later installments", async () => {
+		await sql.executeRaw(`WITH inserted_accounts AS (INSERT INTO "FinancialAccount" ("id","userId","type") VALUES ('probe-account','owner','CREDIT_CARD') RETURNING "id") INSERT INTO "FinancialAccountAsset" ("financialAccountId","assetCode","balance") VALUES ('probe-account','BRL',0);
+   INSERT INTO "CreditCard" ("id","financialAccountId","creditLimit","dueDay","statementDay") VALUES ('probe-card','probe-account',1000,20,10);`);
+		const target = {
+			...binding,
+			creditCardId: "probe-card",
+			financialAccountId: null,
+			remoteAccountId: "probe-remote",
+		};
+		const installment = (number: number, month: string | null) =>
+			normalizeTransaction(
+				{
+					accountId: "probe-remote",
+					amount: number === 1 ? 20.49 : 20.44,
+					...(month ? { billId: `probe-bill-${number}` } : {}),
+					date: "2026-03-06",
+					description: "MP*2PRODUTOS",
+					id: `probe-${number}`,
+					installmentNumber: number,
+					provider: "POLP",
+					purchaseDate: "2026-03-06",
+					purchaseTime: "18:31:00",
+					totalAmount: 163.57,
+					totalInstallments: 8,
+				},
+				true,
+				month
+					? [
+							{
+								closingDate: `2026-${month}-10`,
+								dueDate: `2026-${month}-20`,
+								id: `probe-bill-${number}`,
+							},
+						]
+					: [],
+			);
+		expect(await processRemote(installment(1, null), target)).toBe("pending");
+		// The first installment now waits in the review as an item no bank record holds, like one from a statement file.
+		await sql.executeRaw(
+			`UPDATE "BankSyncRecord" SET "state"='DISCARDED', "reviewItemId"=NULL WHERE "identity"='polp:probe-1'`,
+		);
+		expect(await processRemote(installment(5, "07"), target)).toBe("imported");
+		expect(await processRemote(installment(7, "09"), target)).toBe("linked");
+	});
 	test("reading the review approves a draft the review reconciled to a single purchase", async () => {
 		const target = {
 			...binding,

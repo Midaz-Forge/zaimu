@@ -99,6 +99,15 @@ export async function findCandidates(
 		// is a different transaction (a transfer is still seen once from each of its two accounts, and a reconnection
 		// brings a new remote account that may adopt the entries of the old one).
 		if (!card && raw.source === "LOCAL" && Number(raw.boundRecords) > 0) continue;
+		// Another installment of the plan waiting in a review is not this installment: it never holds the record back.
+		if (
+			card &&
+			raw.source === "REVIEW" &&
+			!raw.isStatementCharge &&
+			remote.operation !== "CHARGE" &&
+			Number(raw.currentInstallment) !== remote.installmentNumber
+		)
+			continue;
 		if (!card && (raw.type === "YIELD") !== (remote.operation === "YIELD")) continue;
 		if (
 			card &&
