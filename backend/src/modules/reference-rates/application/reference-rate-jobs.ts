@@ -241,8 +241,9 @@ async function processFetchJob(
 			 account."yieldReferenceType" = $1::"ReferenceRateType"
 			 OR account."historicalYieldSettings"->'settings'->>'yieldReferenceType' = $1::text
 			 OR EXISTS (SELECT 1 FROM jsonb_array_elements(COALESCE((account."historicalYieldSettings"->'settings'->'rules')::jsonb, '[]'::jsonb)) historical_rule WHERE historical_rule.value->>'yieldReferenceType' = $1::text)
-			 OR EXISTS (SELECT 1 FROM "public"."FinancialAccountYieldRateHistory" history WHERE history."financialAccountId" = account."id" AND history."yieldReferenceType" = $1::"ReferenceRateType")
-			 OR EXISTS (SELECT 1 FROM "public"."FinancialInstitutionYieldRule" rule INNER JOIN "public"."FinancialInstitutionYieldPolicy" policy ON policy."id" = rule."financialYieldPolicyId" WHERE policy."financialInstitutionId" IN (account."institutionId", account."legacyInstitutionId") AND rule."yieldReferenceType" = $1::"ReferenceRateType"))`,
+			 OR account."id" IN (SELECT history."financialAccountId" FROM "public"."FinancialAccountYieldRateHistory" history WHERE history."yieldReferenceType" = $1::"ReferenceRateType")
+			 OR account."institutionId" IN (SELECT policy."financialInstitutionId" FROM "public"."FinancialInstitutionYieldRule" rule INNER JOIN "public"."FinancialInstitutionYieldPolicy" policy ON policy."id" = rule."financialYieldPolicyId" WHERE rule."yieldReferenceType" = $1::"ReferenceRateType")
+			 OR account."legacyInstitutionId" IN (SELECT policy."financialInstitutionId" FROM "public"."FinancialInstitutionYieldRule" rule INNER JOIN "public"."FinancialInstitutionYieldPolicy" policy ON policy."id" = rule."financialYieldPolicyId" WHERE rule."yieldReferenceType" = $1::"ReferenceRateType"))`,
 				[referenceType],
 			);
 			await Promise.all(

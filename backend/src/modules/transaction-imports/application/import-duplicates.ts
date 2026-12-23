@@ -101,9 +101,9 @@ export async function getPotentialDuplicates(
 			`SELECT ${transactionColumns}
 			 FROM "Transaction" t
 			 WHERE (t."originFinancialAccountId"=$1 OR t."destinationFinancialAccountId"=$1)
-			   AND (t."date"=ANY($2::date[]) OR EXISTS (
-			     SELECT 1 FROM "TransactionExternalReference" r
-			     WHERE r."transactionId"=t."id" AND r."externalId"=ANY($3::varchar[])))`,
+			   AND (t."date"=ANY($2::date[]) OR t."id" IN (
+			     SELECT r."transactionId" FROM "TransactionExternalReference" r
+			     WHERE r."externalId"=ANY($3::varchar[])))`,
 			[financialAccountId, dates, externalIds],
 		),
 		// Invoice payments are usually paid from another account of the user (e.g. a dedicated savings pot).
@@ -113,9 +113,9 @@ export async function getPotentialDuplicates(
 			 JOIN "FinancialAccount" o ON o."id"=t."originFinancialAccountId"
 			 WHERE t."paymentCreditCardId" IS NOT NULL AND t."originFinancialAccountId"<>$1
 			   AND o."userId"=(SELECT "userId" FROM "FinancialAccount" WHERE "id"=$1)
-			   AND (t."date"=ANY($2::date[]) OR EXISTS (
-			     SELECT 1 FROM "TransactionExternalReference" r
-			     WHERE r."transactionId"=t."id" AND r."externalId"=ANY($3::varchar[])))`,
+			   AND (t."date"=ANY($2::date[]) OR t."id" IN (
+			     SELECT r."transactionId" FROM "TransactionExternalReference" r
+			     WHERE r."externalId"=ANY($3::varchar[])))`,
 			[financialAccountId, dates, externalIds],
 		),
 		queryRaw<PendingItemRow>(

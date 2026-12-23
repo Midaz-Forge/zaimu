@@ -14,8 +14,9 @@ export async function enqueueDailyAccountYieldRecalculations(now = businessNow()
 		 account."yieldFixedRate" IS NOT NULL OR account."yieldReferenceType" IS NOT NULL
 		 OR account."historicalYieldSettings" IS NOT NULL
 		 OR account."transferredProfileContext" IS NOT NULL
-		 OR EXISTS (SELECT 1 FROM "FinancialAccountYieldRateHistory" history WHERE history."financialAccountId"=account."id")
-		 OR EXISTS (SELECT 1 FROM "FinancialInstitutionYieldPolicy" policy WHERE policy."financialInstitutionId" IN (account."institutionId", account."legacyInstitutionId")))`,
+		 OR account."id" IN (SELECT history."financialAccountId" FROM "FinancialAccountYieldRateHistory" history)
+		 OR account."institutionId" IN (SELECT policy."financialInstitutionId" FROM "FinancialInstitutionYieldPolicy" policy)
+		 OR account."legacyInstitutionId" IN (SELECT policy."financialInstitutionId" FROM "FinancialInstitutionYieldPolicy" policy))`,
 		[throughDate],
 	);
 	for (const account of accounts)

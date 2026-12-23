@@ -211,4 +211,38 @@ describe("data shares", () => {
 			"Recurso não encontrado",
 		);
 	});
+
+	test("widens movements by shared tag only, separately for transactions and purchases", async () => {
+		await queryRaw(
+			`INSERT INTO "Transaction" ("id","userId","amount","date","type","originFinancialAccountId") VALUES ('tag-shared',$1,5,'2026-01-02','EXPENSE','scope-checking'),('tag-other',$1,5,'2026-01-02','EXPENSE','scope-checking')`,
+			[owner],
+		);
+		await queryRaw(
+			`INSERT INTO "TagAssignment" ("id","userId","tag","entityType","entityId") VALUES ('ta-1',$1,'casa','TRANSACTION','tag-shared'),('ta-2',$1,'viagem','TRANSACTION','tag-other'),('ta-3',$1,'casa','CREDIT_PURCHASE','purchase-shared')`,
+			[owner],
+		);
+		const share = await createDataShare(owner, {
+			recipientEmail: `${recipient}@example.test`,
+			rules: [{ permission: "VIEW", scope: "TAG", tag: "casa" }],
+		});
+		await respondDataShare(recipient, share.id, "ACCEPTED");
+		const params = { actor: "$1", owners: "$2" };
+		const shared: ViewContext = {
+			actorId: recipient,
+			includeShared: true,
+			key: `view:${owner}`,
+			ownerIds: [recipient, owner],
+		};
+		const transactions = await queryRaw<{ id: string }>(
+			`SELECT t."id" FROM "Transaction" t WHERE ${movementScopeSql(shared, "t", params)} ORDER BY t."id"`,
+			[...scopeValues(shared)],
+		);
+		expect(transactions.map(row => row.id)).toEqual(["tag-shared"]);
+		const purchases = await queryRaw<{ id: string }>(
+			`SELECT p."id" FROM (VALUES ('purchase-shared',$3::text,NULL::text,NULL::text),('tag-shared',$3::text,NULL,NULL)) p("id","userId","creditCardId","recurrenceId") WHERE ${movementScopeSql(shared, "p", params, "CREDIT_PURCHASE")}`,
+			[...scopeValues(shared), owner],
+		);
+		expect(purchases.map(row => row.id)).toEqual(["purchase-shared"]);
+		await revokeDataShare(owner, share.id);
+	});
 });

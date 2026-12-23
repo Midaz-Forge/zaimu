@@ -55,7 +55,11 @@ export const budgetScopeSql = (view: ViewContext, alias: string, params: ScopePa
 export const recurrenceScopeSql = (view: ViewContext, alias: string, params: ScopeParams) =>
 	scoped(view, alias, params, "zaimu_shared_recurrences", "recurrenceId");
 
-/** Transactions (`entityType` TRANSACTION) or credit purchases (CREDIT_PURCHASE). */
+/**
+ * Transactions (`entityType` TRANSACTION) or credit purchases (CREDIT_PURCHASE).
+ * Every branch of the OR is an `IN`: Postgres prices an `EXISTS` there as if it ran once per row, which
+ * inflated the estimate enough to spend seconds in JIT compilation.
+ */
 export const movementScopeSql = (
 	view: ViewContext,
 	alias: string,
@@ -76,7 +80,7 @@ export const movementScopeSql = (
 	return `(${alias}."userId"=${params.actor} OR (${alias}."userId"=ANY(${params.owners}::varchar[]) AND (${[
 		...links,
 		`${alias}."recurrenceId" IN (${sharedIds("zaimu_shared_recurrences", "recurrenceId", params)})`,
-		`EXISTS (SELECT 1 FROM "TagAssignment" assignment WHERE assignment."entityType"='${kind}' AND assignment."entityId"=${alias}."id" AND (assignment."userId",assignment."tag") IN (SELECT tags."ownerId",tags."tag" FROM public.zaimu_shared_tags(${params.actor}) tags WHERE tags."ownerId"=ANY(${params.owners}::varchar[])))`,
+		`${alias}."id" IN (SELECT assignment."entityId" FROM "TagAssignment" assignment WHERE assignment."entityType"='${kind}' AND (assignment."userId",assignment."tag") IN (SELECT tags."ownerId",tags."tag" FROM public.zaimu_shared_tags(${params.actor}) tags WHERE tags."ownerId"=ANY(${params.owners}::varchar[])))`,
 	].join(" OR ")})))`;
 };
 

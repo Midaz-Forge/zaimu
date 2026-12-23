@@ -309,12 +309,12 @@ SELECT 'flow', jsonb_build_object('currency', account."yieldCurrency", 'destinat
 FROM "CreditPurchaseRecord" purchase
 JOIN "FinancialAccount" account ON account."id" = purchase."cashbackAccountId"
 WHERE ${movementScopeSql(view, "purchase", s, "CREDIT_PURCHASE")} AND ${accountScopeSql(view, "account", s)} AND purchase."purchaseDate" BETWEEN $2::date AND LEAST($3::date, ${businessDateSql})
-  AND (account."type" IN ('CHECKING', 'CASH', 'SAVINGS', 'INVESTMENT') OR EXISTS (SELECT 1 FROM "RewardsAccount" r WHERE r."financialAccountId"=account."id" AND r."kind"='CASHBACK')) AND purchase."cashbackAmount" > 0
+  AND (account."type" IN ('CHECKING', 'CASH', 'SAVINGS', 'INVESTMENT') OR account."id" IN (SELECT r."financialAccountId" FROM "RewardsAccount" r WHERE r."kind"='CASHBACK')) AND purchase."cashbackAmount" > 0
 UNION ALL
 SELECT 'flow', jsonb_build_object('currency',account."yieldCurrency",'destinationAccountId',account."id",'amount',reversal.amount,'date',reversal."date",'type','INCOME','recurring',false)
 FROM (${cashbackReversalsSql}) reversal JOIN "FinancialAccount" account ON account."id"=reversal."cashbackAccountId"
 WHERE ${accountScopeSql(view, "account", s)} AND reversal."date" BETWEEN $2::date AND LEAST($3::date,${businessDateSql})
- AND (account."type" IN ('CHECKING','CASH','SAVINGS','INVESTMENT') OR EXISTS(SELECT 1 FROM "RewardsAccount" reward WHERE reward."financialAccountId"=account."id" AND reward."kind"='CASHBACK'))
+ AND (account."type" IN ('CHECKING','CASH','SAVINGS','INVESTMENT') OR account."id" IN (SELECT reward."financialAccountId" FROM "RewardsAccount" reward WHERE reward."kind"='CASHBACK'))
 UNION ALL
 SELECT 'flow', jsonb_build_object('currency',account."yieldCurrency",'destinationAccountId',account."id",'amount',credit."amount",'date',credit."date",'type','INCOME','recurring',false)
 FROM "DetachedRewardCredit" credit JOIN "FinancialAccount" account ON account."id"=credit."financialAccountId"
