@@ -10,6 +10,9 @@
  *   keys    only the SOPS key step below
  *   <other> passed to tofu untouched (`import`, `state list`, `output`, ...)
  *
+ * `plan`, `apply`, `adopt`, `destroy`, `import` and `refresh` run `tofu init` first, so providers added by a change (or still
+ * needed by resources left in the state) are installed without a separate step.
+ *
  * `apply` and `adopt` first run scripts/sops-keys.ts: when the per-project age keys of the staging and prod SOPS channels do not
  * exist yet it creates them, grants them on the SOPS files and stores them as the GitHub secrets SOPS_AGE_KEY_STAGING/PRODUCTION
  * (nothing is generated when they exist; pass `--no-keys` to skip the step). The private keys never enter the OpenTofu state.
@@ -83,6 +86,13 @@ async function spawn(cmd: string[]) {
 	const child = Bun.spawn(cmd, { env, stderr: "inherit", stdin: "inherit", stdout: "inherit" });
 	for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => child.kill(signal));
 	return child.exited;
+}
+
+if (["plan", "apply", "adopt", "destroy", "import", "refresh"].includes(command)) {
+	const status = await spawn(
+		withSecrets("tofu", `-chdir=${resolve(root, "infra/cloud/bootstrap")}`, "init", "-input=false"),
+	);
+	if (status !== 0) process.exit(status);
 }
 
 if (command === "keys" || ((command === "apply" || command === "adopt") && !skipKeys)) {
