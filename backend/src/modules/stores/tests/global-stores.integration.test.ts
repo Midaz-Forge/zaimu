@@ -86,6 +86,35 @@ describe("global store catalog", () => {
 		);
 	});
 
+	test("entries follow their store on a rename and on a merge, and other stores stay", async () => {
+		const store = await add("Padaria");
+		const target = await add("Padaria Central");
+		await queryRaw(
+			`INSERT INTO "Transaction" ("id","userId","amount","date","type","storeName") VALUES
+			 ('t-own','owner',10,'2026-01-01','EXPENSE','Padaria'),('t-case','other',10,'2026-01-01','EXPENSE',' PADARIA '),
+			 ('t-else','owner',10,'2026-01-01','EXPENSE','Padaria do Zé'),('t-none','owner',10,'2026-01-01','EXPENSE',NULL)`,
+		);
+		const names = async () =>
+			Object.fromEntries(
+				(
+					await queryRaw<{ id: string; storeName: string | null }>(
+						`SELECT "id","storeName" FROM "Transaction" WHERE "id" LIKE 't-%'`,
+					)
+				).map(row => [row.id, row.storeName]),
+			);
+		const others = { "t-else": "Padaria do Zé", "t-none": null };
+		const proposal = await proposeStoreEdit("owner", store.id, "UPDATE", { name: "Padoca" });
+		expect(await names()).toMatchObject({ "t-own": "Padaria" });
+		await reviewStoreProposal("admin", proposal.id, "APPROVE");
+		expect(await names()).toEqual({ "t-case": "Padoca", "t-own": "Padoca", ...others });
+		await editStore("admin", store.id, "MERGE", { targetId: target.id });
+		expect(await names()).toEqual({
+			"t-case": "Padaria Central",
+			"t-own": "Padaria Central",
+			...others,
+		});
+	});
+
 	test("a proposal made on an outdated version asks for confirmation", async () => {
 		const store = await add("Versionada");
 		const proposal = await proposeStoreEdit("owner", store.id, "UPDATE", { name: "Versão nova" });

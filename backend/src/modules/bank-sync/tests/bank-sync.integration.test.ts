@@ -1894,4 +1894,30 @@ describe("bank sync local integration", () => {
 		expect((await state("twin-back")).state).toBe("REVIEW");
 		expect((await state("other-back")).state).toBe("REVIEW");
 	});
+	test("renaming a store updates synced entries without making them look edited by the user", async () => {
+		const { editStore } = await import("~/modules/stores/application/store-proposals");
+		const { resolveStore } = await import("~/modules/stores/application/resolve-store");
+		await sql.executeRaw(
+			`INSERT INTO "user" ("id","email","name","role") VALUES ('store-admin','store-admin@example.test','Admin','ADMIN')`,
+		);
+		const entry = (amount: number) =>
+			remote("rename-1", {
+				amount,
+				counterpartyName: "Loja Verde",
+				counterpartyTaxId: "12ABC34501DE35",
+				date: "2026-03-03",
+				description: "Compra verde",
+			});
+		expect(await processRemote(entry(-77.01))).toBe("imported");
+		const draftOf = async () =>
+			sql.queryRaw<{ amount: string; state: string; storeName: string }>(
+				`SELECT t."amount"::float8::text AS "amount", r."state", t."storeName" FROM "BankSyncRecord" r JOIN "Transaction" t ON t."id"=r."localId" WHERE r."identity"='polp:rename-1'`,
+			);
+		const store = (await resolveStore("owner", "Loja Verde"))!;
+		await editStore("store-admin", store.id, "UPDATE", { name: "Verde Store" });
+		expect(await draftOf()).toEqual([{ amount: "77.01", state: "APPLIED", storeName: "Verde Store" }]);
+		// The bank corrects the value: still applied directly, and the store keeps its new name.
+		expect(await processRemote(entry(-78.02))).toBe("imported");
+		expect(await draftOf()).toEqual([{ amount: "78.02", state: "APPLIED", storeName: "Verde Store" }]);
+	});
 });

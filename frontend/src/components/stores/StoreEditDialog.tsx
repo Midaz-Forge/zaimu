@@ -22,8 +22,8 @@ export function StoreEditDialog({
 					</DialogTitle>
 					<DialogDescription>
 						{mode === "admin"
-							? "A mudança vale para todos assim que for salva. Lançamentos já registrados mantêm o nome que têm."
-							: "As lojas são compartilhadas por todos. Um admin revisa a sugestão, e lançamentos já registrados mantêm o nome que têm."}
+							? "A mudança vale para todos assim que for salva, inclusive nos lançamentos já registrados."
+							: "As lojas são compartilhadas por todos. Um admin revisa a sugestão e, se aprovada, ela vale também para os lançamentos já registrados."}
 					</DialogDescription>
 				</DialogHeader>
 				{open && (

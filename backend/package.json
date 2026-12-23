@@ -15,6 +15,7 @@
 		"rates:repair": "bun run src/scripts/repair-reference-rates.ts",
 		"bank-sync:repair-orphans": "bun run src/scripts/repair-bank-sync-orphan-drafts.ts",
 		"bank-sync:repair": "bun run src/scripts/repair-bank-sync-reconciliation.ts",
+		"stores:repair-names": "bun run src/scripts/repair-store-names.ts",
 		"schedule:repair": "bun run src/scripts/replay-missing-recurrences.ts",
 		"schedule:repair-integrity": "bun run src/scripts/repair-credit-recurrence-integrity.ts",
 		"schedule:replay": "bun run src/scripts/replay-schedule-materialization.ts",

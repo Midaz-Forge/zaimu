@@ -2,6 +2,7 @@ import { assertInstitutionReview } from "~/modules/accounts/domain/assert-instit
 import { normalizeStoreName } from "~/modules/stores/domain/normalize-store-name";
 import { HttpException } from "~/shared/errors";
 import { withRawTransaction } from "~/shared/infra/sql";
+import { applyStoreNames } from "./apply-store-names";
 
 type Query = Parameters<Parameters<typeof withRawTransaction>[0]>[0];
 export type StoreProposalKind = "UPDATE" | "MERGE";
@@ -43,7 +44,7 @@ async function assertNameAvailable(query: Query, normalizedName: string, storeId
 	if (taken) throw new HttpException("Já existe uma loja com esse nome. Sugira juntar as duas", 409);
 }
 
-/** The old name keeps leading to the store, so entries that still carry it never recreate it. */
+/** The old name keeps leading to the store, so a form still carrying it never recreates the store. */
 async function renameStore(query: Query, store: StoreRow, input: string | undefined) {
 	const next = proposedName(input);
 	await assertNameAvailable(query, next.normalizedName, store.id);
@@ -90,6 +91,7 @@ async function applyProposal(
 ) {
 	if (kind === "MERGE") await mergeStore(query, store, payload.targetId);
 	else await renameStore(query, store, payload.name);
+	await applyStoreNames(query, kind === "MERGE" ? payload.targetId : store.id);
 }
 
 /** An administrator edits the global catalog directly; the change is kept as an approved proposal. */
