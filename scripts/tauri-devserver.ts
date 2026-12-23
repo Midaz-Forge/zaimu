@@ -36,8 +36,6 @@ export function devConfig(
 		build: { beforeBuildCommand: "", frontendDist: url },
 		// Android derives the Kotlin package and JNI symbols from the identifier: Gradle suffixes it instead.
 		...(platform === "android" ? {} : { identifier: `${base.identifier}.dev` }),
-		// No URL scheme: `zaimu://` links keep opening the production app.
-		plugins: { "deep-link": { desktop: { schemes: [] }, mobile: [] } },
 		productName: `${base.productName} Dev`,
 	};
 }
@@ -93,7 +91,7 @@ export async function withFiles<T>(changes: Map<string, string | undefined>, tas
 	}
 }
 
-/** Files of the generated Android project that the dev build changes, itself or through the Tauri plugins. */
+/** Files of the generated Android project that the dev build changes. */
 function androidChanges(native: string, name: string) {
 	const app = join(native, "gen/android/app");
 	const gradle = join(app, "build.gradle.kts");
@@ -102,8 +100,6 @@ function androidChanges(native: string, name: string) {
 		.join("\n");
 	return new Map<string, string | undefined>([
 		[gradle, suffixDebugApplicationId(readFileSync(gradle, "utf8"))],
-		// Rewritten by the deep-link plugin: only restored.
-		[join(app, "src/main/AndroidManifest.xml"), undefined],
 		[join(app, "src/debug/res/values/strings.xml"), `<resources>\n${strings}\n</resources>\n`],
 	]);
 }

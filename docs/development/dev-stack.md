@@ -74,8 +74,8 @@ The URL is `TAURI_DEVSERVER_URL`, else `VITE_PUBLIC_WEB_URL`. `sops-run` injects
 URLs (see [secrets](secrets.md)); it is baked into the build. A phone needs an address it can reach: the public `https` host, or
 `http://localhost:5173` with `adb reverse tcp:5173 tcp:5173` on Android.
 
-- It installs beside the production app (identifier or application id suffixed with `.dev`) and registers no URL scheme, so
-  `zaimu://` links open the production app.
+- It installs beside the production app (identifier or application id suffixed with `.dev`). Both register `zaimu://`, so the
+  system decides which one opens a link: Android asks and remembers a default; on desktop the last one registered wins.
 - The app's origin is the dev server's, so cookies and CORS behave as in a browser; bugs specific to embedded assets do not show.
 - Whoever controls that dev server runs code with the app's native permissions. Install it on your own devices only.
 - `windows` needs `cargo-xwin`, NSIS, LLVM and the `x86_64-pc-windows-msvc` Rust target; `android` the SDK and NDK
