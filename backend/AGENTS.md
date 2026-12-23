@@ -36,3 +36,7 @@ Bun test runner via `bun run test:unit | test:integration | test:e2e` (they dele
 ## Enums
 
 Status and error enums are contracts the frontend translates. A new or changed enum member needs matching translation keys in every locale file in the same change (see "i18n" in the root `AGENTS.md`).
+
+## Temporary scripts
+
+One-off tools used while fixing a bug or migrating existing data live in `src/scripts/temporary/` and are exposed as `tmp:<name>` in `package.json`. Each starts with a `TEMPORÁRIO` header saying when to remove it, defaults to a dry run (`--apply` writes) and refuses `NODE_ENV=production`. They are project-specific: not part of the template, so they are not propagated. Delete the file and its `tmp:` script once they have run on real data; never grow them into permanent tooling (move reusable logic to `src/scripts/` or a module instead).
