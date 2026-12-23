@@ -397,12 +397,17 @@ const decodeImportItemsCursor = (cursor?: string): ImportItemsCursor | null => {
 
 /** Normalize legacy pending batches before pagination or approval, under the batch lock. */
 export async function combinePendingAnticipationRefunds(userId: string, importId: string) {
-	await withRawTransaction(async query => {
-		const [batch] = await query<{ status: string; creditCardId: string }>(
-			`SELECT "status", "creditCardId" FROM "CreditCardImport" WHERE "id"=$1 AND "userId"=$2 FOR UPDATE`,
+	const finished = await withRawTransaction(async query => {
+		const [batch] = await query<{
+			creditCardId: string;
+			dueDate: Date;
+			statementDate: Date;
+			status: string;
+		}>(
+			`SELECT "status", "creditCardId", "dueDate", "statementDate" FROM "CreditCardImport" WHERE "id"=$1 AND "userId"=$2 FOR UPDATE`,
 			[importId, userId],
 		);
-		if (batch?.status !== "PENDING") return;
+		if (batch?.status !== "PENDING") return null;
 		const items = await query<{
 			id: string;
 			description: string;
@@ -454,7 +459,19 @@ export async function combinePendingAnticipationRefunds(userId: string, importId
 			await cleanupItemTags([anticipation.id]);
 			await query(`DELETE FROM "CreditCardImportItem" WHERE "id"=$1`, [anticipation.id]);
 		}
+		// Invoice payments are dropped above, so a statement made only of them is left with nothing to review.
+		const [remaining] = await query(
+			`SELECT 1 FROM "CreditCardImportItem" WHERE "creditCardImportId"=$1 LIMIT 1`,
+			[importId],
+		);
+		if (remaining) return null;
+		await query(
+			`UPDATE "CreditCardImport" SET "status"='APPROVED', "updatedAt"=CURRENT_TIMESTAMP WHERE "id"=$1`,
+			[importId],
+		);
+		return batch;
 	});
+	if (finished) await markStatementAsFullySynced(finished);
 }
 
 /** Optional fields (per the response schema) read identically when absent or null, so null is not serialized. */

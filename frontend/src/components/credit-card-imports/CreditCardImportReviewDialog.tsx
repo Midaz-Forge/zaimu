@@ -6,7 +6,7 @@ import {
 	useQueryClient,
 } from "@tanstack/react-query";
 import { importedAnticipation } from "@zaimu/finance/imported-anticipation";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { LuChevronDown, LuChevronUp, LuCircleAlert, LuFileCheck2, LuLink, LuTrash2 } from "react-icons/lu";
 import { ImportDialog, ImportDialogContent } from "@/components/imports";
 import type { PendingImportRecurrence } from "@/components/recurrences/AssociateImportedRecurrenceDialog";
@@ -140,6 +140,12 @@ export function CreditCardImportReviewDialog({
 	const reviewLoadFailed = awaitingCurrentReview && creditCardImport.isError;
 	const creditCardImportData = creditCardImport.data?.pages[0];
 	const items = creditCardImport.data?.pages.flatMap(page => page.items) ?? [];
+	// Reading the review can settle an import whose items were all consumed (invoice payments): it leaves the pending list.
+	const loadedPendingCount = creditCardImportData?.pendingItemCount;
+	useEffect(() => {
+		if (loadedPendingCount !== 0 || identity === null || !importId) return;
+		void invalidateQueryKeys(queryClient, [queryKeys.creditCardImports.pending(identity)]);
+	}, [loadedPendingCount, identity, importId, queryClient]);
 	const creditCards = useQuery({
 		enabled: identity !== null && open,
 		queryFn: () => dataService.creditCards.getAll(),
