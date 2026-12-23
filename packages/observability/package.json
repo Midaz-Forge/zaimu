@@ -11,7 +11,8 @@
 		"./gateway": "./src/gateway.ts"
 	},
 	"scripts": {
-		"check-types": "bun check"
+		"check-types": "bun check",
+		"test:unit": "bun test src"
 	},
 	"dependencies": {
 		"@ampproject/remapping": "2.3.0",

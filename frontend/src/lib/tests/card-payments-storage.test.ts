@@ -171,29 +171,29 @@ test("upgrades v5 guest/cache payments and replays the guest service after edits
 		syncedAt: 110,
 	});
 	expect("creditCardStatementId" in migrated.data).toBe(false);
-	expect((await storage.localTransactions.getById("cached", "user:cached"))?.data.paymentCreditCardId).toBe(
-		"cached-card",
-	);
+	// Signed-in cache rows older than the network schema are dropped; the next sync refills them.
+	expect(await storage.localTransactions.getById("cached", "user:cached")).toBeUndefined();
 	expect(await storage.localTransactions.getById("orphan", owner)).toBeUndefined();
 	const { dataService } = await import("../dataService");
 	const rows = await dataService.creditCards.getStatements("card");
+	// 2024-08-25 is a Sunday, so a payment on the 26th still belongs to August; only the excess moves on.
 	expect(rows.find(row => row.id === "august")).toMatchObject({
-		carriedOutAmount: 100,
-		isPaid: false,
-		status: "CARRIED",
+		carriedOutAmount: 0,
+		isPaid: true,
+		paidAmount: 100,
 	});
+	// September is long overdue, so what the credit does not cover rolls forward.
 	expect(rows.find(row => row.id === "september")).toMatchObject({
-		carriedInAmount: 100,
 		carriedOutAmount: 60,
-		paidAmount: 120,
+		creditInAmount: 20,
 	});
 	expect(rows.reduce((sum, row) => sum + row.balanceAmount, 0)).toBe(60);
-	expect((await dataService.creditCards.getStatement("card", "august")).payments).toHaveLength(0);
-	expect((await dataService.creditCards.getStatement("card", "september")).payments[0]?.id).toBe("payment");
+	expect((await dataService.creditCards.getStatement("card", "august")).payments[0]?.id).toBe("payment");
+	expect((await dataService.creditCards.getStatement("card", "september")).payments).toHaveLength(0);
 	expect((await dataService.creditCards.getAll())[0]?.limit.usedLimit).toBe(60);
 	await storage.localTransactions.put({ ...migrated.data, amount: 200 }, "payment", owner);
 	const edited = await dataService.creditCards.getStatements("card");
-	expect(edited.find(row => row.id === "august")?.status).toBe("CARRIED");
+	expect(edited.find(row => row.id === "august")?.isPaid).toBe(true);
 	expect(edited.find(row => row.id === "september")?.isPaid).toBe(true);
 	expect(edited.reduce((sum, row) => sum + row.balanceAmount, 0)).toBe(-20);
 	await storage.localTransactions.delete("payment", owner);
@@ -226,7 +226,7 @@ test("upgrades v5 guest/cache payments and replays the guest service after edits
 	]);
 	const beforeFailure = (await storage.localCreditBooks.getById("card", owner))!;
 	await expect(
-		dataService.creditCards.refundPurchase("card", "p2", { amount: 50, date: "2024-09-13" }),
+		dataService.creditCards.refundPurchase("card", "p2", { amount: -50, date: "2024-09-13" }),
 	).rejects.toThrow();
 	expect((await storage.localCreditBooks.getById("card", owner))!).toEqual(beforeFailure);
 	expect(

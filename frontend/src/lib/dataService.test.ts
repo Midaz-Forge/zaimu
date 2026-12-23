@@ -77,7 +77,7 @@ test("guest yields replace all same-day kinds and reject date collisions", async
 	}
 });
 
-test("statement day approval sends import ID and date in their correct URL segments", async () => {
+test("statement day approval batches the import ID and date in their correct URL segments", async () => {
 	const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
 	if (!originalWindow)
 		Object.defineProperty(globalThis, "window", {
@@ -89,7 +89,13 @@ test("statement day approval sends import ID and date in their correct URL segme
 	const originalAuth = useAuthStore.getState();
 	useAuthStore.setState({ isGuestMode: false });
 	const result = { approvedItemIds: ["a", "b", "c"], created: 3, finished: true };
-	const fetchMock = spyOn(globalThis, "fetch").mockResolvedValue(Response.json(result));
+	let sent: unknown;
+	const fetchMock = spyOn(globalThis, "fetch").mockImplementation((async (request: Request) => {
+		const body = (await request.clone().json()) as { operations: { id: string }[] };
+		sent = body;
+		const { operations } = body;
+		return Response.json({ results: operations.map(({ id }) => ({ data: result, id, status: 200 })) });
+	}) as typeof fetch);
 	try {
 		const importId = "eae76ce7-e0ce-6529-a8a1-982c64ea1b3c";
 		await expect(dataService.transactionImports.approveDay(importId, "2026-06-03")).resolves.toEqual(
@@ -98,9 +104,12 @@ test("statement day approval sends import ID and date in their correct URL segme
 		expect(fetchMock).toHaveBeenCalledTimes(1);
 		const request = fetchMock.mock.calls[0]![0] as Request;
 		expect(request.method).toBe("POST");
-		expect(new URL(request.url).pathname).toBe(
-			`/transaction-imports/${importId}/days/2026-06-03/approve`,
-		);
+		expect(new URL(request.url).pathname).toBe("/batch");
+		expect(sent).toMatchObject({
+			operations: [
+				{ method: "POST", path: `/transaction-imports/${importId}/days/2026-06-03/approve` },
+			],
+		});
 	} finally {
 		fetchMock.mockRestore();
 		useAuthStore.setState(originalAuth);

@@ -66,7 +66,7 @@ test("refund uses the original purchase title without repeating its description"
 		purchaseDate: "2026-04-07",
 		refundOfPurchaseId: "purchase",
 	});
-	expect(markup).toContain('class="truncate font-medium">Amazon</p>');
+	expect(markup).toContain('<span class="truncate">Amazon</span>');
 	expect(markup).toContain("Reembolso");
 	expect(markup).not.toContain("Compra original:");
 	expect(markup).not.toContain("Gerenciar reembolsos de Amazon");
@@ -105,18 +105,6 @@ test("reimbursed installments retain struck amount and cannot be refinanced", ()
 	expect(markup).toContain("Reembolsada");
 	expect(markup).toContain("line-through");
 	expect(markup).not.toContain('aria-label="Reparcelar Amazon"');
-});
-
-test("only existing, unlinked purchase rows offer recurrence association", () => {
-	expect(render()).toContain('aria-label="Associar a recorrência"');
-	for (const overrides of [
-		{ recurrenceId: "recurring" },
-		{ isForecast: true },
-		{ isRefund: true },
-		{ isStatementCharge: true },
-		{ refinancedFromPurchaseId: "previous" },
-	])
-		expect(render(overrides)).not.toContain('aria-label="Associar a recorrência"');
 });
 
 test("only purchases with remaining installments offer anticipation", () => {

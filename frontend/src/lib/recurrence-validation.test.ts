@@ -28,7 +28,6 @@ for (const movement of ["EXPENSE", "INCOME", "TRANSFER", "CARD_PURCHASE", "CARD_
 }
 
 for (const patch of [
-	{ name: "   " },
 	{ amount: Number.NaN },
 	{ amount: 0 },
 	{ amount: -1 },

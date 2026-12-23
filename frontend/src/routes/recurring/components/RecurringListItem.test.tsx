@@ -64,7 +64,7 @@ describe("recurring debt badge", () => {
 			debtSplit,
 			recurrence: { currency: "USD" } as NonNullable<RecurringListItemData["recurrence"]>,
 		});
-		expect(html).toContain("Ana: US$ 34,95");
+		expect(html).toContain("Ana: $ 34.95");
 	});
 
 	test("omits debt badge without a split", () => {

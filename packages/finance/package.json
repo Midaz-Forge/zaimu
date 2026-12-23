@@ -50,7 +50,8 @@
 	},
 	"scripts": {
 		"check-types": "bun check",
-		"test": "bun test src"
+		"test": "bun test src",
+		"test:unit": "bun test src"
 	},
 	"devDependencies": {
 		"@hyoretsu/configs": "^1.2.38",

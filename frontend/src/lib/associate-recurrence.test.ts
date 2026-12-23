@@ -141,7 +141,9 @@ test("guest purchase association retains installment, refund and import identiti
 	const saved = (await storage.localCreditBooks.getById(card.id, owner))!.data;
 	expect(saved).toEqual({
 		...before,
-		purchases: [{ ...before.purchases[0]!, recurrenceId: "p", recurrenceOccurrenceDate: "2026-10-01" }],
+		purchases: [
+			{ ...before.purchases[0]!, fees: [], recurrenceId: "p", recurrenceOccurrenceDate: "2026-10-01" },
+		],
 	});
 }, 30000);
 

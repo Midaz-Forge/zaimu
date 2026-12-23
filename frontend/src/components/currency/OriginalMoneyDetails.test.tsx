@@ -16,7 +16,7 @@ test("currency conversion preserves original amount even at equal nominal values
 		<OriginalMoneyDetails bookingCurrency="BRL" currency="USD" originalAmount={20} />,
 	);
 	expect(html).not.toContain("Valor original");
-	expect(html).toContain("US$");
+	expect(html).toContain("$20.00");
 });
 
 test("same-currency fees keep the original amount hidden and show fee details separately", () => {
