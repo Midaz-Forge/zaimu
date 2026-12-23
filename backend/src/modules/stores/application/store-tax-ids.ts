@@ -28,7 +28,7 @@ export async function storeNameForTaxId(userId: string, taxId: string, bankName:
  * "Olx" changed to "OLX Brasil", or linked to a purchase that already had its store), that store gets the CNPJ.
  */
 export async function learnStoreTaxIds(userId: string) {
-	await queryRaw(
+	const learnt = await queryRaw<{ storeId: string }>(
 		`INSERT INTO "StoreTaxId" ("storeId","taxId","source")
 		 SELECT DISTINCT COALESCE(s."mergedIntoId", s."id"), entry."taxId", 'USER'
 		 FROM (
@@ -45,9 +45,34 @@ export async function learnStoreTaxIds(userId: string) {
 		   lower(regexp_replace(btrim(normalize(COALESCE(entry."bankName", ''), NFKC)), '\\s+', ' ', 'g')) AS "bank") names
 		 JOIN "Store" s ON s."normalizedName"=names."local"
 		 WHERE entry."taxId" IS NOT NULL AND names."local"<>names."bank"
-		 ON CONFLICT DO NOTHING`,
+		 ON CONFLICT DO NOTHING RETURNING "storeId"`,
 		[userId],
 	);
+	return learnt.length;
+}
+
+/**
+ * Gives each CNPJ that no store holds yet to the catalog store the bank names it by most often. Only stores that
+ * already exist are used, and only spending counts: a payer never becomes a store.
+ */
+export async function linkBankNamedStores() {
+	const linked = await queryRaw<{ storeId: string }>(
+		`INSERT INTO "StoreTaxId" ("storeId","taxId","source")
+		 SELECT DISTINCT ON (named."taxId") COALESCE(s."mergedIntoId", s."id"), named."taxId", 'AUTO'
+		 FROM (
+		   SELECT r."snapshot"->>'storeTaxId' AS "taxId",
+		     lower(regexp_replace(btrim(normalize(r."snapshot"->>'storeName', NFKC)), '\\s+', ' ', 'g')) AS "name", count(*) AS "uses"
+		   FROM "BankSyncRecord" r
+		   WHERE r."snapshot"->>'storeTaxId' IS NOT NULL AND r."state"='APPLIED'
+		     AND (r."localKind" IN ('PURCHASE','REFUND') OR (r."localKind"='TRANSACTION' AND (r."snapshot"->>'amount')::numeric<0))
+		   GROUP BY 1, 2
+		 ) named
+		 JOIN "Store" s ON s."normalizedName"=named."name"
+		 WHERE NOT EXISTS (SELECT 1 FROM "StoreTaxId" t WHERE t."taxId"=named."taxId")
+		 ORDER BY named."taxId", named."uses" DESC, s."id"
+		 ON CONFLICT DO NOTHING RETURNING "storeId"`,
+	);
+	return linked.length;
 }
 
 /** Stores sharing the CNPJ of the bank record behind an entry or an import item: the likely choices for it. */

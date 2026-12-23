@@ -16,6 +16,7 @@
 		"bank-sync:repair-orphans": "bun run src/scripts/repair-bank-sync-orphan-drafts.ts",
 		"tmp:convert-pocket-transfers": "bun run src/scripts/temporary/convert-pocket-transfers.ts",
 		"bank-sync:repair": "bun run src/scripts/repair-bank-sync-reconciliation.ts",
+		"stores:backfill-cnpj": "bun run src/scripts/backfill-store-tax-ids.ts",
 		"stores:repair-names": "bun run src/scripts/repair-store-names.ts",
 		"schedule:repair": "bun run src/scripts/replay-missing-recurrences.ts",
 		"schedule:repair-integrity": "bun run src/scripts/repair-credit-recurrence-integrity.ts",

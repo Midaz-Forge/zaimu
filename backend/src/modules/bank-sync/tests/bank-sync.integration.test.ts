@@ -1951,4 +1951,66 @@ describe("bank sync local integration", () => {
 		expect(await processRemote(entry(-78.02))).toBe("imported");
 		expect(await draftOf()).toEqual([{ amount: "78.02", state: "APPLIED", storeName: "Verde Store" }]);
 	});
+	test("the CNPJ backfill reads the history again and only links stores", async () => {
+		const { applyStoreTaxIds, readStoreTaxIds } = await import("../application/backfill-store-tax-ids");
+		const { resolveStore } = await import("~/modules/stores/application/resolve-store");
+		// Read before CNPJs existed: one entry keeps the bank's name, the other had its store changed by the user.
+		const old = (id: string, amount: number, counterpartyName: string) =>
+			remote(id, { amount, counterpartyName, date: "2026-04-04", description: `Antiga ${id}` });
+		await processRemote(old("old-named", -91.01, "Loja Antiga"));
+		await processRemote(old("old-chosen", -91.02, "Razao Social SA"));
+		await resolveStore("owner", "Loja Antiga");
+		await resolveStore("owner", "Loja Bonita");
+		await sql.executeRaw(
+			`UPDATE "Transaction" SET "storeName"='Loja Bonita' WHERE "id"=(SELECT "localId" FROM "BankSyncRecord" WHERE "identity"='polp:old-chosen')`,
+		);
+		const entries = () =>
+			sql.queryRaw(
+				`SELECT to_jsonb(t) AS "row" FROM "Transaction" t JOIN "BankSyncRecord" r ON r."localId"=t."id" WHERE r."identity" LIKE 'polp:old-%' ORDER BY t."id"`,
+			);
+		const before = await entries();
+		const transaction = (id: string, amount: string, tax_id: string) => ({
+			...accountTransaction(id, amount),
+			counterparty: { alias: null, name: "Qualquer", tax_id },
+		});
+		const blocked = globalThis.fetch;
+		globalThis.fetch = polpMock(({ path }) =>
+			path === "/accounts/remote/transactions"
+				? Response.json({
+						data: [
+							transaction("old-named", "91.01", "45.723.174/0001-10"),
+							transaction("old-chosen", "91.02", "33.000.167/0001-01"),
+							transaction("old-unknown", "5.00", "529.982.247-25"),
+						],
+						meta: {},
+					})
+				: null,
+		);
+		try {
+			await sql.executeRaw(
+				`DELETE FROM "BankSyncBinding" WHERE "remoteAccountId"='remote';
+				 INSERT INTO "BankSyncConnection" ("id","userId","provider","externalId","bankName","status","remoteAccounts") VALUES ('backfill','owner','POLP','backfill-item','Bank','AUTHORISED','[]');
+				 INSERT INTO "BankSyncBinding" ("id","connectionId","remoteAccountId","financialAccountId") VALUES ('backfill-binding','backfill','remote','account')`,
+			);
+			const readings = (await readStoreTaxIds("owner")).filter(
+				reading => reading.remoteAccountId === "remote",
+			);
+			expect(readings).toHaveLength(1);
+			expect(readings[0]).toMatchObject({ failedAccounts: 0, transactions: 3 });
+			expect(readings[0].taxIds.size).toBe(2);
+			expect((await applyStoreTaxIds(readings)).records).toBe(2);
+			expect((await applyStoreTaxIds(readings)).records).toBe(0);
+		} finally {
+			globalThis.fetch = blocked;
+		}
+		expect(
+			await sql.queryRaw(
+				`SELECT s."name", t."source" FROM "StoreTaxId" t JOIN "Store" s ON s."id"=t."storeId" WHERE t."taxId" IN ('45723174000110','33000167000101') ORDER BY s."name"`,
+			),
+		).toEqual([
+			{ name: "Loja Antiga", source: "AUTO" },
+			{ name: "Loja Bonita", source: "USER" },
+		]);
+		expect(await entries()).toEqual(before);
+	});
 });
