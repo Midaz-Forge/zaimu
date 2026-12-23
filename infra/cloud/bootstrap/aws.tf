@@ -16,6 +16,11 @@ resource "aws_iam_openid_connect_provider" "github" {
   }
 }
 
+# GitHub's own `sub` prefix: repositories on immutable subjects append numeric IDs (`repo:owner@1/name@2`), so never build it by hand.
+data "github_rest_api" "oidc_subject" {
+  endpoint = "repos/${local.repo}/actions/oidc/customization/sub"
+}
+
 data "aws_iam_policy_document" "trust" {
   statement {
     actions = ["sts:AssumeRoleWithWebIdentity"]
@@ -31,7 +36,7 @@ data "aws_iam_policy_document" "trust" {
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = [for env in local.environments : "repo:${local.repo}:environment:${env}"]
+      values   = [for env in local.environments : "${jsondecode(data.github_rest_api.oidc_subject.body).sub_claim_prefix}:environment:${env}"]
     }
   }
 }
