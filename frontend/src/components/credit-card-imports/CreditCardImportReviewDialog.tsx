@@ -140,12 +140,14 @@ export function CreditCardImportReviewDialog({
 	const reviewLoadFailed = awaitingCurrentReview && creditCardImport.isError;
 	const creditCardImportData = creditCardImport.data?.pages[0];
 	const items = creditCardImport.data?.pages.flatMap(page => page.items) ?? [];
-	// Reading the review can settle an import whose items were all consumed (invoice payments): it leaves the pending list.
+	// An import can leave the pending list without this dialog acting on it: its items were all consumed (invoice
+	// payments) or another review reconciled and removed it. Either way the list must be read again.
 	const loadedPendingCount = creditCardImportData?.pendingItemCount;
+	const loadFailed = creditCardImport.isError;
 	useEffect(() => {
-		if (loadedPendingCount !== 0 || identity === null || !importId) return;
+		if ((loadedPendingCount !== 0 && !loadFailed) || identity === null || !importId) return;
 		void invalidateQueryKeys(queryClient, [queryKeys.creditCardImports.pending(identity)]);
-	}, [loadedPendingCount, identity, importId, queryClient]);
+	}, [loadedPendingCount, loadFailed, identity, importId, queryClient]);
 	const creditCards = useQuery({
 		enabled: identity !== null && open,
 		queryFn: () => dataService.creditCards.getAll(),
