@@ -94,11 +94,7 @@ export function AccountBindingRow({
 				onValueChange={setDestination}
 				options={[
 					{
-						label: card
-							? "Criar cartão automaticamente"
-							: investment
-								? "Criar conta de renda fixa automaticamente"
-								: "Criar conta automaticamente",
+						label: "Criar automaticamente",
 						special: true,
 						value: CREATE_DESTINATION,
 					},
