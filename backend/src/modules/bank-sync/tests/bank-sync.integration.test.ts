@@ -1138,6 +1138,28 @@ describe("bank sync local integration", () => {
 			await sql.queryRaw('SELECT * FROM "CreditPurchaseRecord" WHERE "description"=\'RUN*2PRODUTOS\''),
 		).toHaveLength(1);
 	});
+	test("commands and abandoned runs stay in the environment that queued them", async () => {
+		const { PostgresOutbox } = await import("~/shared/infra/outbox/PostgresOutbox");
+		const { recoverBankSyncRuns } = await import("../application/sync");
+		const outbox = new PostgresOutbox();
+		await outbox.append({ ...syncEvent("own-run"), eventId: "own-command" });
+		await sql.executeRaw(
+			`INSERT INTO "OutboxEvent" ("id","eventType","aggregateType","aggregateId","userIds","occurredAt","schemaVersion","correlationId","environment") VALUES ('peer-command','command.bank-sync-sync','bankSync','peer-run',ARRAY['owner'],now(),1,'peer-run','zaimu_peer'), ('peer-domain','changed','bankSync','peer-run',ARRAY['owner'],now(),1,'peer-run','zaimu_peer')`,
+		);
+		const claimed = (await outbox.claim(10_000)).map(event => event.eventId);
+		expect(claimed).toContain("own-command");
+		expect(claimed).toContain("peer-domain");
+		expect(claimed).not.toContain("peer-command");
+		await sql.executeRaw(
+			`INSERT INTO "BankSyncRun" ("id","userId","status","startedAt","environment") VALUES ('peer-stale','owner','QUEUED',now()-interval '1 hour','zaimu_peer')`,
+		);
+		await recoverBankSyncRuns();
+		const [run] = await sql.queryRaw<{ lockedUntil: Date | null }>(
+			`SELECT "lockedUntil" FROM "BankSyncRun" WHERE "id"='peer-stale'`,
+		);
+		expect(run!.lockedUntil).toBeNull();
+		await sql.executeRaw(`UPDATE "BankSyncRun" SET "status"='CANCELED' WHERE "id"='peer-stale'`);
+	});
 	test("reading the review approves a draft the review reconciled to a single purchase", async () => {
 		const target = {
 			...binding,

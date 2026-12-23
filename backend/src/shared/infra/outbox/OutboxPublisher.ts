@@ -18,7 +18,7 @@ export class OutboxPublisher {
 				const command = event.eventType.startsWith("command.");
 				await linkedOperation("messaging.publish", event.telemetryContext, () =>
 					this.broker.publish(
-						command ? "zaimu.commands" : "zaimu.events",
+						command ? "zaimu.commands" : "zaimu.shared",
 						command
 							? event.eventType.slice("command.".length)
 							: `domain.${event.aggregateType}.${event.eventType}`,

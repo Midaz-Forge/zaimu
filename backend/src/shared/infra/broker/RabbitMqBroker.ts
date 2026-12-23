@@ -3,7 +3,7 @@ import amqp, { type ChannelModel, type ConfirmChannel } from "amqplib";
 import type { EventEnvelope } from "~/shared/application/events";
 import type { EventBrokerPort } from "~/shared/application/ports";
 import { instrumentJob } from "../performance/job-metrics";
-import { brokerExchange, brokerQueue } from "../service-namespace";
+import { brokerExchange, brokerQueue, sharedEventsExchange } from "../service-namespace";
 import { ConsumerDeduplicator } from "./ConsumerDeduplicator";
 import { processBrokerMessage } from "./process-broker-message";
 import { declareBrokerTopology } from "./topology";
@@ -53,6 +53,7 @@ export class RabbitMqBroker implements EventBrokerPort {
 				});
 				for (const exchange of exchanges)
 					await channel.assertExchange(brokerExchange(exchange), "topic", { durable: true });
+				await channel.assertExchange(sharedEventsExchange(), "topic", { durable: true });
 				await declareBrokerTopology(channel);
 				await channel.prefetch(Number(process.env.RABBITMQ_CONSUMER_PREFETCH ?? 1));
 				for (const [queue, handler] of this.consumers)
@@ -77,7 +78,11 @@ export class RabbitMqBroker implements EventBrokerPort {
 			this.starting = undefined;
 		}
 	}
-	async publish(exchange: (typeof exchanges)[number], routingKey: string, event: EventEnvelope) {
+	async publish(
+		exchange: (typeof exchanges)[number] | "zaimu.shared",
+		routingKey: string,
+		event: EventEnvelope,
+	) {
 		const startedAt = performance.now();
 		await this.start();
 		const channel = this.publishChannel!;
@@ -85,7 +90,7 @@ export class RabbitMqBroker implements EventBrokerPort {
 		// in-flight publish on the channel (e.g. the outbox batch), serializing unrelated publishers.
 		await new Promise<void>((resolve, reject) => {
 			channel.publish(
-				brokerExchange(exchange),
+				exchange === "zaimu.shared" ? sharedEventsExchange() : brokerExchange(exchange),
 				routingKey,
 				Buffer.from(JSON.stringify(event)),
 				{

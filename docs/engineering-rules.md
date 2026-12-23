@@ -166,6 +166,10 @@ Rule evaluation for data sharing lives only in SQL (migration `20261118T2010_dat
 - Writes: resolve the owner with `requireEditableOwner` (existing rows) or `resolveCreateOwner` (new rows; root entities accept an optional `ownerId`) from `modules/auth/ownership.ts`, then run the existing logic with that owner. `zaimu.request_user` stays the actor, so the trigger is the final authority; its 42501 "Financial ownership changed" maps to HTTP 403.
 - Cache fencing and realtime events also reach users returned by `shareAffectedUserIds`. Sync and guest storage stay own-only. Statement imports are stored under the card owner and an EDIT recipient may run them: `zaimu_shared_access` resolves import items (and their `CREDIT_CARD_IMPORT_ITEM` tags) through the import they belong to (migration `20261201T0135_shared_import_access`), so the trigger still authorizes every write.
 
+## Environments sharing one database
+
+Development and staging use the same database, each with its own `SERVICE_NAMESPACE`. Work runs where it was queued: `OutboxEvent`, `BankSyncRun` and `ImportFileJob` record that namespace in `environment`, commands and abandoned jobs are only claimed by the same environment (a NULL value, from before the column, by any), and they wait while that environment is down. New background work that a request queues must follow the same rule. Domain events are the exception: whoever claims one publishes it to `<database>.shared.events`, which every environment binds its cache invalidation queue to.
+
 ## Adding a migration
 
 A database created from nothing is built by one baseline migration (`packages/sql/migrations/app/*_native_format_baseline`) followed by its successors. `packages/sql/migrations` is the only migration graph; each `migration.json` records its `from`/`to` contract hashes and provided invariants, and `migrate` writes no references.

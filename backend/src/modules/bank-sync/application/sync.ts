@@ -8,6 +8,7 @@ import type { CacheNamespace } from "~/shared/infra/cache";
 import { withShareRecipients } from "~/shared/infra/cache/worker-cache-commands";
 import { withWorkerCacheWrite } from "~/shared/infra/cache/worker-cache-write";
 import { PostgresOutbox } from "~/shared/infra/outbox";
+import { serviceNamespace } from "~/shared/infra/service-namespace";
 import { executeRaw, queryRaw, withRawTransaction } from "~/shared/infra/sql";
 import { incrementalWindow } from "../domain/incremental-window";
 import { withInstallmentTotals } from "../domain/installment-totals";
@@ -84,8 +85,8 @@ export async function startSync(userId: string, force = false, full = false) {
 		if (!binding) return { runId: null };
 		const runId = crypto.randomUUID();
 		await executeRaw(
-			`INSERT INTO "BankSyncRun" ("id", "userId", "status", "full") VALUES ($1,$2,'QUEUED',$3)`,
-			[runId, userId, full],
+			`INSERT INTO "BankSyncRun" ("id", "userId", "status", "full", "environment") VALUES ($1,$2,'QUEUED',$3,$4)`,
+			[runId, userId, full, serviceNamespace()],
 		);
 		await executeRaw('UPDATE "BankSyncConfig" SET "lastQueriedAt"=now() WHERE "userId"=$1', [userId]);
 		await new PostgresOutbox().append(
@@ -117,8 +118,8 @@ export async function enqueueScopedRun(userId: string, scope: RunScope) {
 		if (duplicate) return duplicate.id;
 		const runId = crypto.randomUUID();
 		await executeRaw(
-			`INSERT INTO "BankSyncRun" ("id", "userId", "status", "scope") VALUES ($1,$2,'QUEUED',$3::jsonb)`,
-			[runId, userId, serialized],
+			`INSERT INTO "BankSyncRun" ("id", "userId", "status", "scope", "environment") VALUES ($1,$2,'QUEUED',$3::jsonb,$4)`,
+			[runId, userId, serialized, serviceNamespace()],
 		);
 		await new PostgresOutbox().append(
 			createEventEnvelope({
@@ -595,7 +596,8 @@ export async function recoverBankSyncRuns() {
 	if (!bankSyncAvailable()) return;
 	await withRawTransaction(async () => {
 		const runs = await queryRaw<{ id: string; userId: string }>(
-			`SELECT "id", "userId" FROM "BankSyncRun" WHERE "status" IN ('RUNNING','QUEUED') AND COALESCE("lockedUntil", "startedAt"+interval '5 minutes')<now() FOR UPDATE SKIP LOCKED`,
+			`SELECT "id", "userId" FROM "BankSyncRun" WHERE "status" IN ('RUNNING','QUEUED') AND COALESCE("lockedUntil", "startedAt"+interval '5 minutes')<now() AND ("environment" IS NULL OR "environment"=$1) FOR UPDATE SKIP LOCKED`,
+			[serviceNamespace()],
 		);
 		for (const run of runs) {
 			await executeRaw(

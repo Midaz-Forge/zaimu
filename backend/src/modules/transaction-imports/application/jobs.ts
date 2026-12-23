@@ -7,6 +7,7 @@ import { withShareRecipients } from "~/shared/infra/cache/worker-cache-commands"
 import { withWorkerCacheFence } from "~/shared/infra/cache/worker-cache-write";
 import { PostgresOutbox } from "~/shared/infra/outbox";
 import { userEventBus } from "~/shared/infra/realtime";
+import { serviceNamespace } from "~/shared/infra/service-namespace";
 import { executeRaw, queryRaw, withRawTransaction } from "~/shared/infra/sql";
 import { pendingTransactionImportSummaries } from "./pending-import-summaries";
 import { createUploadedTransactionImport } from "./upload";
@@ -68,7 +69,7 @@ export async function enqueueImportBatch(
 		for (const [ordinal, file] of files.entries()) {
 			const id = crypto.randomUUID();
 			await executeRaw(
-				`INSERT INTO "ImportFileJob" ("id","batchId","userId","kind","scopeId","ordinal","status","fileName","fileType","fileBytes","provider","password","statementId") VALUES ($1,$2,$3,$4,$5,$6,'QUEUED',$7,$8,$9,$10,$11,$12)`,
+				`INSERT INTO "ImportFileJob" ("id","batchId","userId","kind","scopeId","ordinal","status","fileName","fileType","fileBytes","provider","password","statementId","environment") VALUES ($1,$2,$3,$4,$5,$6,'QUEUED',$7,$8,$9,$10,$11,$12,$13)`,
 				[
 					id,
 					batchId,
@@ -82,6 +83,7 @@ export async function enqueueImportBatch(
 					options.provider,
 					options.password ?? null,
 					options.statementId ?? null,
+					serviceNamespace(),
 				],
 			);
 			await publish(id);
@@ -117,7 +119,10 @@ export async function getImportBatch(userId: string, batchId: string) {
 	};
 }
 
-const claimableJob = `(j."status"='QUEUED' OR (j."status"='RUNNING' AND j."lockedUntil"<now())) AND NOT EXISTS (SELECT 1 FROM "ImportFileJob" p WHERE p."kind"=j."kind" AND p."scopeId"=j."scopeId" AND p."status" IN ('QUEUED','RUNNING') AND (p."createdAt",p."batchId",p."ordinal") < (j."createdAt",j."batchId",j."ordinal"))`;
+/** Jobs queued by another environment of the same database are left to its own worker. */
+const ownJob = (parameter: number) => `(j."environment" IS NULL OR j."environment"=$${parameter})`;
+const claimableJob = (parameter: number) =>
+	`${ownJob(parameter)} AND (j."status"='QUEUED' OR (j."status"='RUNNING' AND j."lockedUntil"<now())) AND NOT EXISTS (SELECT 1 FROM "ImportFileJob" p WHERE p."kind"=j."kind" AND p."scopeId"=j."scopeId" AND p."status" IN ('QUEUED','RUNNING') AND (p."createdAt",p."batchId",p."ordinal") < (j."createdAt",j."batchId",j."ordinal"))`;
 const positiveInteger = (value: string | undefined, fallback: number) => {
 	const parsed = Math.floor(Number(value));
 	return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
@@ -132,13 +137,13 @@ const positiveInteger = (value: string | undefined, fallback: number) => {
 export async function claimAvailableImportFiles(token: string, limit: number, seen: string[]) {
 	return withRawTransaction(async () => {
 		const [oldest] = await queryRaw<{ userId: string }>(
-			`SELECT j."userId" FROM "ImportFileJob" j WHERE j."id"<>ALL($1::text[]) AND ${claimableJob} ORDER BY j."createdAt",j."batchId",j."ordinal" LIMIT 1`,
-			[seen],
+			`SELECT j."userId" FROM "ImportFileJob" j WHERE j."id"<>ALL($1::text[]) AND ${claimableJob(2)} ORDER BY j."createdAt",j."batchId",j."ordinal" LIMIT 1`,
+			[seen, serviceNamespace()],
 		);
 		if (!oldest) return [];
 		const candidates = await queryRaw<{ id: string; kind: Kind; scopeId: string }>(
-			`SELECT j."id",j."kind",j."scopeId" FROM "ImportFileJob" j WHERE j."userId"=$3 AND j."id"<>ALL($2::text[]) AND ${claimableJob} ORDER BY j."createdAt",j."batchId",j."ordinal" LIMIT $1`,
-			[limit, seen, oldest.userId],
+			`SELECT j."id",j."kind",j."scopeId" FROM "ImportFileJob" j WHERE j."userId"=$3 AND j."id"<>ALL($2::text[]) AND ${claimableJob(4)} ORDER BY j."createdAt",j."batchId",j."ordinal" LIMIT $1`,
+			[limit, seen, oldest.userId, serviceNamespace()],
 		);
 		if (!candidates.length) return [];
 		// Same lock as enqueue; sorted so concurrent drains never wait on each other in a cycle.
@@ -146,8 +151,8 @@ export async function claimAvailableImportFiles(token: string, limit: number, se
 			await queryRaw("SELECT pg_advisory_xact_lock(hashtextextended($1,0))", [key]);
 		// Re-evaluated after the locks: another worker may have claimed or finished a file meanwhile.
 		return queryRaw<JobRow>(
-			`UPDATE "ImportFileJob" j SET "status"='RUNNING',"workerToken"=$2,"lockedUntil"=now()+interval '2 minutes' WHERE j."id"=ANY($1::text[]) AND ${claimableJob} RETURNING j.*`,
-			[candidates.map(c => c.id), token],
+			`UPDATE "ImportFileJob" j SET "status"='RUNNING',"workerToken"=$2,"lockedUntil"=now()+interval '2 minutes' WHERE j."id"=ANY($1::text[]) AND ${claimableJob(3)} RETURNING j.*`,
+			[candidates.map(c => c.id), token, serviceNamespace()],
 		);
 	});
 }
@@ -332,7 +337,8 @@ export async function handleImportFile() {
 export async function recoverImportFiles() {
 	await withRawTransaction(async () => {
 		const jobs = await queryRaw<{ id: string }>(
-			`SELECT j."id" FROM "ImportFileJob" j WHERE ((j."status"='QUEUED' AND (j."lockedUntil" IS NULL OR j."lockedUntil"<now())) OR (j."status"='RUNNING' AND j."lockedUntil"<now())) AND NOT EXISTS (SELECT 1 FROM "ImportFileJob" p WHERE p."kind"=j."kind" AND p."scopeId"=j."scopeId" AND p."status" IN ('QUEUED','RUNNING') AND (p."createdAt",p."batchId",p."ordinal") < (j."createdAt",j."batchId",j."ordinal")) FOR UPDATE OF j SKIP LOCKED`,
+			`SELECT j."id" FROM "ImportFileJob" j WHERE ${ownJob(1)} AND ((j."status"='QUEUED' AND (j."lockedUntil" IS NULL OR j."lockedUntil"<now())) OR (j."status"='RUNNING' AND j."lockedUntil"<now())) AND NOT EXISTS (SELECT 1 FROM "ImportFileJob" p WHERE p."kind"=j."kind" AND p."scopeId"=j."scopeId" AND p."status" IN ('QUEUED','RUNNING') AND (p."createdAt",p."batchId",p."ordinal") < (j."createdAt",j."batchId",j."ordinal")) FOR UPDATE OF j SKIP LOCKED`,
+			[serviceNamespace()],
 		);
 		for (const job of jobs) {
 			await executeRaw(

@@ -1,5 +1,5 @@
 import type { ConfirmChannel } from "amqplib";
-import { brokerExchange, brokerQueue } from "../service-namespace";
+import { brokerExchange, brokerQueue, sharedEventsExchange } from "../service-namespace";
 
 export const queueNames = [
 	"bank-sync-sync",
@@ -45,6 +45,9 @@ export async function declareBrokerTopology(channel: ConfirmChannel) {
 			routingKey === "cache-invalidation" ? "zaimu.events" : "zaimu.commands",
 		);
 		await channel.bindQueue(queue, exchange, routingKey);
-		if (routingKey === "cache-invalidation") await channel.bindQueue(queue, exchange, "domain.#");
+		if (routingKey === "cache-invalidation") {
+			await channel.bindQueue(queue, exchange, "domain.#");
+			await channel.bindQueue(queue, sharedEventsExchange(), "domain.#");
+		}
 	}
 }

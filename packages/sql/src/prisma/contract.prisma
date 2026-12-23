@@ -273,6 +273,7 @@ namespace public {
     lockedUntil TimestampJsDate(3)?
     createdAt TimestampJsDate(3) @default(now())
     finishedAt TimestampJsDate(3)?
+    environment Varchar(64)?
     @@index([userId, batchId, ordinal], map: "ImportFileJob_batch_idx")
     @@index([kind, scopeId, status, createdAt], map: "ImportFileJob_scope_idx")
     @@index([status, lockedUntil], map: "ImportFileJob_recovery_idx")
@@ -294,6 +295,7 @@ namespace public {
     scope Json?
     full Boolean @default(false)
     user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "BankSyncRun_userId_fkey", index: false)
+    environment Varchar(64)?
     @@index([userId, startedAt], map: "BankSyncRun_user_started_idx")
     @@map("BankSyncRun")
   }
@@ -1083,6 +1085,7 @@ namespace public {
     lastError     String?
     createdAt     TimestampJsDate(3) @default(now())
     updatedAt     TimestampJsDate(3) @default(now())
+    environment Varchar(64)?
     @@index([publishedAt, lockedUntil, occurredAt, id], map: "OutboxEvent_pending_idx")
     @@index([aggregateType, aggregateId, occurredAt], map: "OutboxEvent_aggregate_idx")
     @@map("OutboxEvent")

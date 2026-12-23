@@ -32,7 +32,8 @@ export interface EventBrokerPort {
 	close(): Promise<void>;
 	consume(queue: string, handler: (event: EventEnvelope) => Promise<void>): Promise<void>;
 	publish(
-		exchange: "zaimu.commands" | "zaimu.events",
+		/** `zaimu.shared` reaches every environment of the database; the others stay in this one. */
+		exchange: "zaimu.commands" | "zaimu.events" | "zaimu.shared",
 		routingKey: string,
 		event: EventEnvelope,
 	): Promise<void>;

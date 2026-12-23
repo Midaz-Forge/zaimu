@@ -1,6 +1,7 @@
 import { executeRaw, queryRaw } from "sql";
 import type { EventEnvelope } from "~/shared/application/events";
 import type { OutboxPort } from "~/shared/application/ports";
+import { serviceNamespace } from "../service-namespace";
 
 export interface PendingOutboxEvent extends EventEnvelope {
 	attempts: number;
@@ -15,8 +16,8 @@ export class PostgresOutbox implements OutboxPort {
 	}
 	async append(event: EventEnvelope) {
 		await executeRaw(
-			`INSERT INTO "public"."OutboxEvent" ("id", "eventType", "aggregateType", "aggregateId", "userIds", "occurredAt", "schemaVersion", "correlationId", "payload", "telemetryContext")
-			 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10::jsonb) ON CONFLICT ("id") DO NOTHING`,
+			`INSERT INTO "public"."OutboxEvent" ("id", "eventType", "aggregateType", "aggregateId", "userIds", "occurredAt", "schemaVersion", "correlationId", "payload", "telemetryContext", "environment")
+			 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10::jsonb, $11) ON CONFLICT ("id") DO NOTHING`,
 			[
 				event.eventId,
 				event.eventType,
@@ -28,17 +29,18 @@ export class PostgresOutbox implements OutboxPort {
 				event.correlationId,
 				JSON.stringify(event.payload),
 				JSON.stringify(event.telemetryContext ?? null),
+				serviceNamespace(),
 			],
 		);
 	}
 	async appendMany(events: EventEnvelope[]) {
 		if (!events.length) return;
 		await executeRaw(
-			`INSERT INTO "public"."OutboxEvent" ("id", "eventType", "aggregateType", "aggregateId", "userIds", "occurredAt", "schemaVersion", "correlationId", "payload", "telemetryContext")
-			 SELECT "eventId", "eventType", "aggregateType", "aggregateId", "userIds", "occurredAt", "schemaVersion", "correlationId", "payload", "telemetryContext"
+			`INSERT INTO "public"."OutboxEvent" ("id", "eventType", "aggregateType", "aggregateId", "userIds", "occurredAt", "schemaVersion", "correlationId", "payload", "telemetryContext", "environment")
+			 SELECT "eventId", "eventType", "aggregateType", "aggregateId", "userIds", "occurredAt", "schemaVersion", "correlationId", "payload", "telemetryContext", $2
 			 FROM jsonb_to_recordset($1::jsonb) AS events("eventId" varchar, "eventType" varchar, "aggregateType" varchar, "aggregateId" varchar, "userIds" varchar[], "occurredAt" timestamptz, "schemaVersion" integer, "correlationId" varchar, "payload" jsonb, "telemetryContext" jsonb)
 			 ON CONFLICT ("id") DO NOTHING`,
-			[JSON.stringify(events)],
+			[JSON.stringify(events), serviceNamespace()],
 		);
 	}
 	async markPublished(eventId: string) {
@@ -71,13 +73,14 @@ export class PostgresOutbox implements OutboxPort {
 			`WITH candidates AS (
 				SELECT "id" FROM "public"."OutboxEvent"
 				WHERE "publishedAt" IS NULL AND ("lockedUntil" IS NULL OR "lockedUntil" < now())
+					AND ("eventType" NOT LIKE 'command.%' OR "environment" IS NULL OR "environment" = $3)
 				ORDER BY "occurredAt", "id" LIMIT $1 FOR UPDATE SKIP LOCKED
 			) UPDATE "public"."OutboxEvent" event
 			SET "lockedUntil" = now() + ($2 * interval '1 millisecond'), "attempts" = "attempts" + 1, "updatedAt" = now()
 			FROM candidates WHERE event."id" = candidates."id"
 			RETURNING event."id" AS "eventId", event."eventType", event."aggregateType", event."aggregateId",
 				event."userIds", event."occurredAt", event."schemaVersion", event."correlationId", event."payload", event."attempts", event."telemetryContext"`,
-			[limit, leaseMs],
+			[limit, leaseMs, serviceNamespace()],
 		);
 		return rows.map(row => ({ ...row, occurredAt: row.occurredAt.toISOString() }));
 	}
