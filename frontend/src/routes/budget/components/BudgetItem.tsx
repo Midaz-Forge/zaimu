@@ -8,7 +8,7 @@ import { CatSpinner } from "@/components/ui/ZaimuLoader";
 import { getLocalDateKey } from "@/lib/date";
 import type { MonthlyBudget } from "@/lib/monthly-budget-service";
 import { cn } from "@/lib/utils";
-import { budgetCategoryLabel, budgetLabel, budgetSources } from "./budget-display";
+import { budgetLabel, budgetMatchLabel, budgetSources } from "./budget-display";
 import { budgetPeriodLabel } from "./budget-period";
 import { BudgetItemShell } from "./BudgetItemShell";
 import { BudgetRowButton, BudgetRowConfirmButton } from "./BudgetRowButton";
@@ -75,7 +75,7 @@ export function BudgetItem({
 						<div className="flex min-w-0 flex-wrap items-center gap-[5px]">
 							<Chip className="max-w-full font-medium">
 								<source.icon aria-hidden="true" />
-								<span className="truncate">{budgetCategoryLabel(item)}</span>
+								<span className="truncate">{budgetMatchLabel(item)}</span>
 							</Chip>
 							{period ? (
 								<Chip className="font-medium">

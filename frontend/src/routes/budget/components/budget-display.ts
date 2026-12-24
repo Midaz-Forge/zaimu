@@ -1,10 +1,6 @@
 import type { IconType } from "react-icons";
 import { LuCircleDashed, LuCreditCard, LuPiggyBank, LuStore, LuTag, LuType } from "react-icons/lu";
-import { createCurrencyFormatter } from "@/lib/format-currency";
 import type { MonthlyBudget } from "@/lib/monthly-budget-service";
-
-export const budgetMoney = (amount: number, currency: string) =>
-	createCurrencyFormatter(currency).format(amount);
 
 /** Name and icon of each planning category. */
 export const budgetSources: Record<MonthlyBudget["source"], { icon: IconType; label: string }> = {
@@ -25,10 +21,19 @@ export const budgetSourceOrder = [
 	"UNCATEGORIZED",
 ] as const;
 
-/** "Etiqueta · Casa", "Loja · Mercado" or "Título · Academia", or only the category for the others. */
-export const budgetCategoryLabel = (
-	item: Pick<MonthlyBudget, "source" | "tag" | "storeName" | "matchTitle">,
+/** What a plan matches, shown beside its category icon: the tag, the store or a title other than
+ * its name, falling back to the name of the category. */
+export const budgetMatchLabel = (
+	item: Pick<MonthlyBudget, "name" | "source" | "tag" | "storeName" | "matchTitle">,
 ) => {
+	const title = item.matchTitle?.trim();
+	const sameAsName = title?.toLocaleLowerCase("pt-BR") === item.name.trim().toLocaleLowerCase("pt-BR");
+	return item.tag || item.storeName || (!sameAsName && title) || budgetSources[item.source].label;
+};
+
+/** "Etiqueta · Casa", "Loja · Mercado" or "Título · Academia", or only the category for the others.
+ * For plain text, where no icon tells the category apart. */
+const budgetCategoryLabel = (item: Pick<MonthlyBudget, "source" | "tag" | "storeName" | "matchTitle">) => {
 	const detail = item.tag || item.storeName || item.matchTitle;
 	return budgetSources[item.source].label + (detail ? ` · ${detail}` : "");
 };

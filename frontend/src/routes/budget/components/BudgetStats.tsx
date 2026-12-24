@@ -4,7 +4,7 @@ import { AuroraTile } from "@/components/ui/GlassDialog";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { cn } from "@/lib/utils";
 import { accountsTileAurora } from "@/routes/accounts/components/tile-aurora";
-import { budgetMoney } from "./budget-display";
+import { budgetMoney } from "./budget-money";
 
 type BudgetStatsLayout = "dialog" | "page";
 

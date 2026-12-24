@@ -4,7 +4,7 @@ import { PreferredMoneyAmount } from "@/components/currency/PreferredMoneyAmount
 import { AuroraTile } from "@/components/ui/GlassDialog";
 import type { MonthlyBudget } from "@/lib/monthly-budget-service";
 import { cn } from "@/lib/utils";
-import { budgetCategoryLabel, budgetSources } from "./budget-display";
+import { budgetMatchLabel, budgetSources } from "./budget-display";
 import { BudgetItemShell } from "./BudgetItemShell";
 
 /** Plans of the same category shown as one budget: their total, followed by each of them. */
@@ -26,7 +26,7 @@ export function BudgetGroup({
 	const title =
 		total.name && ["CUSTOM", "RESERVE", "UNCATEGORIZED"].includes(total.source)
 			? total.name
-			: budgetCategoryLabel(total);
+			: budgetMatchLabel(total);
 	return (
 		<li
 			className={cn(
