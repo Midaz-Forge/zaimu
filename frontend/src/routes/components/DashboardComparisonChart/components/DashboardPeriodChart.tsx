@@ -265,7 +265,7 @@ export function DashboardPeriodChart({
 									whiteSpace: "nowrap",
 								}}
 							>
-								Hoje
+								Atual
 							</span>
 						</div>
 					)}
