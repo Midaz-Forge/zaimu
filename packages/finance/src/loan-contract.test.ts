@@ -291,3 +291,37 @@ test("ACTUAL_30 with working due dates reproduces the Mercado Pago CCB", () => {
 	for (const row of rows.slice(0, 17)) expect(row.principal + row.interest).toBeCloseTo(48.27, 1);
 	expect(rows.at(-1)!.balance).toBe(0);
 });
+
+test("discounts an advance over 30-day months when the contract accrues by elapsed days", () => {
+	const book = createLoanContract("loan", "bank", {
+		amortization: "PRICE",
+		charges: [{ amount: 16.03, financed: true, name: "IOF", recurring: false }],
+		currency: "BRL",
+		dayCount: "ACTUAL_30",
+		discount: "PRESENT_VALUE",
+		firstDueDate: "2027-01-06",
+		graceInterest: "PAY",
+		graceMonths: 0,
+		lateFinePercent: 0,
+		lateMonthlyPercent: 0,
+		principalAmount: 600,
+		rate: { fixedPeriod: "MONTHLY", fixedRate: 3.75 },
+		startDate: "2026-11-30",
+		totalInstallments: 18,
+		workingDueDate: true,
+	});
+	// Figures quoted by the lender's app.
+	const quotes = [1, 2, 3].map(count => {
+		const { amount, discount } = simulateLoanOperation(book, {
+			count,
+			date: "2026-12-24",
+			mode: "FRONT",
+		});
+		return [amount, discount];
+	});
+	expect(quotes).toEqual([
+		[47.51, 0.76],
+		[93.13, 3.41],
+		[137.21, 7.6],
+	]);
+});

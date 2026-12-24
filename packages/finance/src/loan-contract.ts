@@ -482,7 +482,9 @@ export function simulateLoanOperation(
 		for (const row of selected) {
 			const rate =
 				row.dueDate <= input.date ? 0 : monthlyLoanRate(terms, input.date, row.dueDate, reference);
-			const months = Math.max(0, civilDays(input.date, row.dueDate) / (365 / 12));
+			// Lenders that accrue by elapsed days discount over the same 30-day month.
+			const monthDays = terms.dayCount === "ACTUAL_30" ? 30 : 365 / 12;
+			const months = Math.max(0, civilDays(input.date, row.dueDate) / monthDays);
 			const nominal = row.principal + row.interest + row.charges;
 			// Charges are contractual: discounts apply to principal/interest only unless creditor quote overrides.
 			const present =
