@@ -172,26 +172,24 @@ test("excluding an anticipation candidate never removes its installments from th
 	expect(result.firstDeficit?.amount).toBe(-300);
 });
 
-test("automatic amortization converts the budget into contract currency", async () => {
+test("automatic search only proposes first, last or all installments within a converted budget", async () => {
 	const input = setup();
 	input.loans[0]!.book = createLoanContract("loan", "bank", {
 		...terms,
 		currency: "USD",
 		principalAmount: 400,
 		rate: { fixedRate: 2 },
-		totalInstallments: 2,
+		totalInstallments: 8,
 	});
 	const result = await searchLoanScenarios(input, {
 		accountId: "cash",
-		budget: 250,
+		budget: 300,
 		runtime: { rate: currency => (currency === "USD" ? 5 : 1) },
 	});
-	const amortizations = result.ranked
-		.flatMap(row => row.scenario.operations)
-		.filter(row => row.input.amount);
-	expect(amortizations.length).toBeGreaterThan(0);
-	expect(amortizations.every(row => row.input.amount! <= 50)).toBe(true);
-	expect(result.ranked.every(row => row.outlay + row.costs <= 250)).toBe(true);
+	const modes = result.ranked.flatMap(row => row.scenario.operations).map(row => row.input.mode);
+	expect(modes.length).toBeGreaterThan(0);
+	expect(modes.every(mode => ["FRONT", "BACK", "PAYOFF"].includes(mode))).toBe(true);
+	expect(result.ranked.every(row => row.outlay + row.costs <= 300)).toBe(true);
 });
 
 test("variable loans require current hypotheses and reprice disposable schedules", () => {

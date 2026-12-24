@@ -116,11 +116,13 @@ export function eligiblePlannerAccounts(accounts: PlannerAccount[], rule: Planne
 			.map(account => account.id),
 	);
 }
+/** ISO civil dates sort lexicographically; Math.max would coerce them to NaN. */
+const laterDate = (left: string, right: string) => [left, right].sort().at(-1)!;
 export function loanPlannerHorizon(input: PlannerInput): string {
 	return input.loans
 		.filter(loan => !input.eligibleLoanIds || input.eligibleLoanIds.includes(loan.book.loanId))
 		.flatMap(loan => outstandingLoanSchedule(loan.book).map(row => row.dueDate))
-		.reduce((latest, date) => (date > latest ? date : latest), civilDate(input.from));
+		.reduce((latest, date) => laterDate(date, latest), civilDate(input.from));
 }
 function nextDay(date: string): string {
 	const value = new Date(`${date}T12:00:00Z`);
@@ -305,7 +307,7 @@ export function evaluateLoanScenario(
 			const currency = activeLoanVersion(book).terms.currency;
 			// Regular installments before the proposed date remain in the cash flow and reduce the book first.
 			for (const row of outstandingLoanSchedule(book).filter(row => row.dueDate < date)) {
-				const paidDate = row.dueDate < input.from ? input.from : row.dueDate;
+				const paidDate = laterDate(row.dueDate, input.from);
 				const amount =
 					row.principal +
 					row.interest +
@@ -328,7 +330,7 @@ export function evaluateLoanScenario(
 				movements.push({
 					amount,
 					currency,
-					date: row.dueDate < input.from ? input.from : row.dueDate,
+					date: laterDate(row.dueDate, input.from),
 					originAccountId: loan.paymentAccountId,
 					type: "EXPENSE",
 				});
@@ -408,7 +410,7 @@ export function evaluateLoanScenario(
 			const book = books.get(loan.book.loanId)!;
 			account(loan.paymentAccountId);
 			for (const row of outstandingLoanSchedule(book)) {
-				const date = row.dueDate < input.from ? input.from : row.dueDate;
+				const date = laterDate(row.dueDate, input.from);
 				const amount =
 					row.principal + row.interest + row.charges + loanInstallmentLateCharges(book, row, date);
 				movements.push({
@@ -643,31 +645,6 @@ export async function searchLoanScenarios(
 				],
 				transfers: [],
 			});
-			for (const fraction of [0.25, 0.5, 1])
-				for (const mode of ["REDUCE_TERM", "REDUCE_PAYMENT"] as const)
-					scenarios.push({
-						id: `${date}:${loan.book.loanId}:${mode}:${fraction}`,
-						name: `${mode === "REDUCE_TERM" ? "Reduzir prazo" : "Reduzir prestação"} - ${date}`,
-						operations: [
-							{
-								accountId: options.accountId,
-								input: {
-									amount:
-										(options.budget * fraction) /
-										(activeLoanVersion(loan.book).terms.currency === input.currency
-											? 1
-											: (options.runtime?.rate?.(
-													activeLoanVersion(loan.book).terms.currency,
-													date,
-												) ?? Number.NaN)),
-									date,
-									mode,
-								},
-								loanId: loan.book.loanId,
-							},
-						],
-						transfers: [],
-					});
 		}
 	let done = 0;
 	const evaluated: { result: PlannerResult; scenario: PlannerScenario }[] = [];
