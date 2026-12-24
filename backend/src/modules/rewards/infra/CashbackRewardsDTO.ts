@@ -41,6 +41,8 @@ export const CashbackRewardReturn = t.Object({
 	purchaseDate: t.String(),
 	purchaseDescription: t.Nullable(t.String()),
 	rate: t.Number(),
+	/** What the confirmed credit holds after refunds; null for drafts. */
+	receivedAmount: t.Nullable(t.String()),
 	sourceAmount: t.String(),
 	sourceCurrency: t.String(),
 	status: t.Union([t.Literal("PENDING"), t.Literal("CONFIRMED"), t.Literal("CANCELLED")]),

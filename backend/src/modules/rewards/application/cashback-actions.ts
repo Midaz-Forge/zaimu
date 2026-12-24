@@ -227,6 +227,7 @@ export async function confirmCashbackFromImport(query: RawQuery, transactionId: 
 
 interface CashbackListRow extends CashbackRewardRow {
 	purchaseDescription: string | null;
+	receivedAmount: string | null;
 	refunds: { amount: string }[] | null;
 	storeName: string | null;
 }
@@ -240,6 +241,7 @@ export async function listCashback(
 ) {
 	const rows = await queryRaw<CashbackListRow>(
 		`SELECT reward.*,COALESCE(p."storeName",t."storeName") AS "storeName",COALESCE(p."description",t."description") AS "purchaseDescription",
+		 (SELECT (COALESCE(c."destinationAmount",c."amount")-COALESCE((SELECT sum(x."amount") FROM "CashbackRewardReversal" v JOIN "Transaction" x ON x."id"=v."transactionId" WHERE v."rewardId"=reward."id"),0))::text FROM "Transaction" c WHERE c."id"=reward."creditTransactionId") AS "receivedAmount",
 		 (SELECT json_agg(json_build_object('amount',r."amount"::text) ORDER BY r."creditDate",r."createdAt",r."id") FROM "CreditRefundRecord" r WHERE r."purchaseId"=reward."creditPurchaseId" AND r."deletedAt" IS NULL) AS "refunds"
 		 FROM (SELECT ${rewardColumns} FROM "CashbackReward" WHERE "userId"=$1
 		  AND ($2::text IS NULL OR "creditPurchaseId"=$2) AND ($3::text IS NULL OR "transactionId"=$3)
@@ -269,6 +271,7 @@ export async function listCashback(
 				purchaseDate: reward.purchaseDate,
 				purchaseDescription: reward.purchaseDescription,
 				rate: Number(reward.rate),
+				receivedAmount: reward.receivedAmount,
 				sourceAmount: reward.sourceAmount,
 				sourceCurrency: reward.baseCurrency,
 				status,

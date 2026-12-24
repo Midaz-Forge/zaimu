@@ -332,6 +332,7 @@ describe("programs and drafts", () => {
 		await actions.confirmCashback(OWNER, draft!.id, { amount: "1.87", date: "2026-05-12" });
 		expect(await entries("meliuz")).toEqual([{ amount: 1.87, date: "2026-05-12", type: "INCOME" }]);
 		await expect(actions.confirmCashback(OWNER, draft!.id, {})).rejects.toThrow("já foi confirmado");
+		expect(Number((await rewardsOf(id)).find(row => row.id === draft!.id)?.receivedAmount)).toBe(1.87);
 		// What was really received survives a correction of the purchase.
 		await resize(id, 50000);
 		expect(await balance("meliuz", "BRL")).toBe(1.87);
