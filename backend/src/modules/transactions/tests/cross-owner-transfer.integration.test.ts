@@ -6,6 +6,7 @@ import { requireFixtureUrl } from "../../../../../scripts/testing/fixture";
 import {
 	crossOwnerTransferOwners,
 	editableCounterpart,
+	linkedDebtSource,
 	mirrorTransferEdit,
 	splitTransferRows,
 } from "../application/cross-owner-transfer";
@@ -96,6 +97,11 @@ describe("transfers between people", () => {
 			`UPDATE "Transaction" SET "destinationFinancialAccountId"='cot-mine' WHERE "id"='cot-e'`,
 		);
 		expect((await editableCounterpart(editor, "cot-o"))?.ownerId).toBe(owner);
+		const receiving = { counterpartTransactionId: "cot-o", type: "TRANSFER" };
+		expect((await linkedDebtSource(editor, receiving))?.ownerId).toBe(owner);
+		expect(
+			await linkedDebtSource(editor, { ...receiving, originFinancialAccountId: "cot-mine" }),
+		).toBeNull();
 		await mirrorTransferEdit(editor, {
 			amount: "80",
 			bookingCurrency: "BRL",

@@ -54,6 +54,7 @@ import {
 	counterpartRowOf,
 	crossOwnerTransferOwners,
 	editableCounterpart,
+	linkedDebtSource,
 	mirrorTransferEdit,
 	splitTransferRows,
 } from "~/modules/transactions/application/cross-owner-transfer";
@@ -641,7 +642,7 @@ export const TransactionsController = new Elysia({
 			const cached = await distributedCache.remember(
 				userId,
 				`transactions:detail:${params.id}`,
-				viewCacheParameters(view, { format: 5 }),
+				viewCacheParameters(view, { format: 6 }),
 				async () => {
 					const [scoped] = await queryRaw<{ access: "EDIT" | "OWNER" | "VIEW"; ownerId: string }>(
 						`SELECT t."userId" AS "ownerId", ${accessSql("t", "Transaction", scopeParams)} AS "access" FROM "Transaction" t WHERE t."id"=$3 AND ${movementScopeSql(view, "t", scopeParams, "TRANSACTION")}`,
@@ -670,15 +671,15 @@ export const TransactionsController = new Elysia({
 									transaction.bookingCurrency,
 								),
 					);
-					const [tagsByTransaction, debtSplit] = await Promise.all([
+					const [tagsByTransaction, debt] = await Promise.all([
 						getTagsByEntity(tagEntityType.transaction, [transaction.id]),
-						getDebtSplitReturn({ transactionId: transaction.id }, Number(transaction.amount)),
+						transactionDebt(userId, transaction),
 					]);
 					const tags = tagsByTransaction.get(transaction.id) ?? [];
 					return {
 						...withDateInstants(transaction),
 						access: scoped.access,
-						debtSplit,
+						...debt,
 						ownerId: scoped.ownerId,
 						tags,
 					};
@@ -1410,6 +1411,7 @@ export const TransactionsController = new Elysia({
 						tags: [],
 						userId: previous.ownerId,
 					});
+					await deleteCreatorDebtEventForTransaction(previous.id, previous.ownerId);
 					await executeStatement(
 						db.sql.public.Transaction.delete()
 							.where((f, fn) => fn.eq(f.id, previous.id))
@@ -1486,12 +1488,13 @@ export const TransactionsController = new Elysia({
 				(foreignSide
 					? foreignSide.role === "destination"
 					: Boolean(transaction.counterpartTransactionId));
+			const debtSource = foreignSide ? null : await linkedDebtSource(actor, transaction);
 			if (!isCryptoAsset(transaction.bookingCurrency))
 				await syncTransactionDebtEvent({
 					amount: Number(transaction.amount),
 					date: transaction.date,
 					debtSplit: await convertFixedSplitAtDate(
-						body.debtSplit,
+						debtSource ? undefined : body.debtSplit,
 						new Date(transaction.date),
 						transaction.currency ?? "BRL",
 						transaction.bookingCurrency ?? "BRL",
@@ -1561,6 +1564,24 @@ export const TransactionsController = new Elysia({
 				])
 					if (accountId) linkedAccountIds.push(accountId);
 			}
+			// After mirroring, so the debt follows the sending row's new amount and date.
+			// Opt-in: clients unaware of the linked debt send `debtSplit: null` when saving a receiving row.
+			if (debtSource && body.editsLinkedDebt && !isCryptoAsset(debtSource.bookingCurrency))
+				await syncTransactionDebtEvent({
+					amount: Number(debtSource.amount),
+					date: transaction.date,
+					debtSplit: await convertFixedSplitAtDate(
+						body.debtSplit,
+						new Date(transaction.date),
+						debtSource.currency ?? "BRL",
+						debtSource.bookingCurrency,
+						ensureCurrencyRates,
+					),
+					description: transaction.description ?? undefined,
+					transactionId: debtSource.id,
+					type: "EXPENSE",
+					userId: debtSource.ownerId,
+				});
 			await withRawTransaction(query =>
 				refreshCashback(query, userId, [
 					{
@@ -1596,10 +1617,7 @@ export const TransactionsController = new Elysia({
 			return {
 				...withDateInstants(transaction),
 				amount: String(transaction.amount),
-				debtSplit: await getDebtSplitReturn(
-					{ transactionId: transaction.id },
-					Number(transaction.amount),
-				),
+				...(await transactionDebt(actor, transaction)),
 				destinationAmount:
 					transaction.destinationAmount == null ? null : String(transaction.destinationAmount),
 				paymentAmount: transaction.paymentAmount == null ? null : String(transaction.paymentAmount),
@@ -1620,6 +1638,8 @@ export const TransactionsController = new Elysia({
 					t.Nullable(t.String({ maxLength: 36, minLength: 1 })),
 				),
 				destinationNetworkId: t.Optional(t.Nullable(NetworkIdDTO)),
+				/** `debtSplit` then targets the sending row of a received transfer. */
+				editsLinkedDebt: t.Optional(t.Boolean()),
 				feeAmount: t.Optional(AssetAmountDTO),
 				feeDescription: t.Optional(t.String({ maxLength: 100 })),
 				fees: t.Optional(t.Array(AssetFeeDTO, { maxItems: 20 })),
@@ -1718,6 +1738,29 @@ export const TransactionsController = new Elysia({
 			}),
 		},
 	);
+
+/** The row's own debt split, or the sending side's when this is the receiving row of a transfer between people. */
+async function transactionDebt(
+	actor: string,
+	transaction: {
+		amount: unknown;
+		counterpartTransactionId?: string | null;
+		id: string;
+		originFinancialAccountId?: string | null;
+		type: string;
+	},
+) {
+	const source = await linkedDebtSource(actor, transaction);
+	const target = source ?? transaction;
+	return {
+		debtSplit: await getDebtSplitReturn({ transactionId: target.id }, Number(target.amount)),
+		linkedDebt: source && {
+			amount: String(source.amount),
+			currency: source.bookingCurrency,
+			ownerId: source.ownerId,
+		},
+	};
+}
 
 /** Inserts the two linked one-sided rows of a transfer between two owners and returns the origin side's row. */
 async function createSharedTransfer(input: {

@@ -64,6 +64,9 @@ interface TransactionSummaryRow {
 	counterpartOwnerId: null | string;
 	counterpartOwnerImage: null | string;
 	counterpartOwnerName: null | string;
+	/** The editable sending row holding the debt of this receiving row. */
+	debtSourceId: null | string;
+	debtSourceAmount: null | string;
 	hasRefund: boolean;
 	id: string;
 	installmentAmount: null | number;
@@ -202,6 +205,7 @@ WITH combined AS (
     counterpart_owner."name" AS "counterpartOwnerName",
     counterpart_owner."image" AS "counterpartOwnerImage",
     t."recurrenceId", t."paymentCreditCardId",
+    debt_source."id" AS "debtSourceId", debt_source."amount"::text AS "debtSourceAmount",
     NULL::date AS "creditCardStatementDate",
     payment_card."id" AS "creditCardId",
     ${paymentName} AS "creditCardName",
@@ -245,7 +249,10 @@ WITH combined AS (
   LEFT JOIN "CreditCard" payment_card ON payment_card."id" = t."paymentCreditCardId"
   LEFT JOIN "FinancialAccount" payment_account ON payment_account."id" = payment_card."financialAccountId"
   LEFT JOIN "FinancialInstitution" payment_institution ON payment_institution."id" = payment_account."institutionId"
-  LEFT JOIN "DebtSplit" debt_split ON debt_split."transactionId" = t."id" AND debt_split."userId" = t."userId"
+  LEFT JOIN "Transaction" debt_source ON debt_source."id" = t."counterpartTransactionId" AND t."type" = 'TRANSFER'
+    AND t."originFinancialAccountId" IS NULL AND ${accessSql("debt_source", "Transaction", scopeParams)} <> 'VIEW'
+  LEFT JOIN "DebtSplit" debt_split ON debt_split."transactionId" = COALESCE(debt_source."id", t."id")
+    AND debt_split."userId" = COALESCE(debt_source."userId", t."userId")
   WHERE ${movementScopeSql(view, "t", scopeParams, "TRANSACTION")}${linkedTwinHiddenSql(view, "t", scopeParams)}
 
   UNION ALL
@@ -264,6 +271,7 @@ WITH combined AS (
     NULL::text AS "counterpartFinancialAccountId", NULL::text AS "counterpartTransactionId", NULL::text AS "linkedByUserId", NULL::text AS "counterpartAccountType", NULL::text AS "counterpartAccountName", NULL::text AS "counterpartOwnerId",
     NULL::text AS "counterpartOwnerName", NULL::text AS "counterpartOwnerImage",
     purchase."recurrenceId", NULL::text AS "paymentCreditCardId",
+    NULL::text AS "debtSourceId", NULL::text AS "debtSourceAmount",
     statement."statementDate" AS "creditCardStatementDate", card."id" AS "creditCardId",
     ${purchaseAccountName} AS "creditCardName",
     'CREDIT_CARD' AS "source", ${purchaseAccountName} AS "sourceName",
@@ -446,7 +454,12 @@ export async function listTransactionsPage(
 		),
 		getDebtSplitReturns(
 			"transactionId",
-			page.filter(row => row.sourceRank === 0).map(row => ({ amount: Number(row.amount), id: row.id })),
+			page
+				.filter(row => row.sourceRank === 0)
+				.map(row => ({
+					amount: Number(row.debtSourceAmount ?? row.amount),
+					id: row.debtSourceId ?? row.id,
+				})),
 		),
 		getDebtSplitReturns(
 			"creditPurchaseId",
@@ -500,6 +513,8 @@ export async function listTransactionsPage(
 			cursorDate: _cursorDate,
 			search_text: _searchText,
 			targetCurrency: _targetCurrency,
+			debtSourceId,
+			debtSourceAmount: _debtSourceAmount,
 			...row
 		}) => {
 			const tags = (sourceRank === 0 ? transactionTags : purchaseTags).get(row.id) ?? [];
@@ -509,7 +524,9 @@ export async function listTransactionsPage(
 				...(detachedKinds.has(row.id) ? { detachedKind: detachedKinds.get(row.id) } : {}),
 				...(sourceRank === 1 ? purchaseSyncStatus.get(row.id) : {}),
 				debtSplitSummary: (() => {
-					const split = (sourceRank === 0 ? transactionDebtSplits : purchaseDebtSplits).get(row.id);
+					const split = (sourceRank === 0 ? transactionDebtSplits : purchaseDebtSplits).get(
+						debtSourceId ?? row.id,
+					);
 					return split
 						? {
 								ownerAmount: split.ownerAmount,

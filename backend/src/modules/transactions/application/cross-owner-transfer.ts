@@ -157,6 +157,7 @@ export async function editableCounterpart(actor: string, counterpartTransactionI
 			"amount",
 			"originalAmount",
 			"bookingCurrency",
+			"currency",
 			"originFinancialAccountId",
 			"destinationFinancialAccountId",
 		)
@@ -165,6 +166,23 @@ export async function editableCounterpart(actor: string, counterpartTransactionI
 			.build(),
 	);
 	return row ? { ...row, ownerId: access.ownerId } : null;
+}
+
+/**
+ * A debt belongs to the sending row. For the receiving row of a transfer between two people, returns that row when
+ * the actor may still change it, so the debt can be read and edited from either side.
+ */
+export async function linkedDebtSource(
+	actor: string,
+	row: {
+		counterpartTransactionId?: string | null;
+		originFinancialAccountId?: string | null;
+		type: string;
+	},
+) {
+	if (row.type !== "TRANSFER" || row.originFinancialAccountId) return null;
+	const source = await editableCounterpart(actor, row.counterpartTransactionId);
+	return source?.originFinancialAccountId ? source : null;
 }
 
 /** Mirrors what both people see of the same transfer (when, what and how much) onto the linked row. */

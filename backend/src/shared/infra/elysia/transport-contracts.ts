@@ -894,6 +894,10 @@ export const TransactionReturn = t.Object({
 	isRefund: t.Optional(t.Boolean()),
 	isSynced: t.Optional(t.Boolean()),
 	linkedByUserId: t.Optional(t.Union([t.Null(), t.String()])),
+	/** Set on the receiving row of a transfer between people: `debtSplit` is then the sending row's. */
+	linkedDebt: t.Optional(
+		t.Union([t.Null(), t.Object({ amount: t.String(), currency: t.String(), ownerId: t.String() })]),
+	),
 	originAccountRewardsKind: t.Optional(t.Union([t.Null(), t.Literal("CASHBACK"), t.Literal("POINTS")])),
 	originAccountType: t.Optional(
 		t.Union([
