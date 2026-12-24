@@ -144,7 +144,7 @@ const logUnexpected = (context: string, error: unknown) => {
 
 /**
  * Records the bank's balance as a checkpoint at the end of the previous day: the provider only reports the current
- * balance, so the movements already imported for the reading day are taken out of it.
+ * balance, so the movements and bank or manual yields already recorded after that day are taken out of it.
  */
 async function syncPosition(input: {
 	userId: string;
@@ -174,8 +174,9 @@ async function syncPosition(input: {
 		);
 		const date = last?.date ?? previousDay(position.date);
 		const [today] = await queryRaw<{ net: string }>(
-			`SELECT COALESCE(SUM(CASE WHEN "destinationFinancialAccountId"=$2 AND COALESCE("destinationCurrency","bookingCurrency")=$3 THEN COALESCE("destinationAmount","amount") ELSE 0 END)
-			 - SUM(CASE WHEN "originFinancialAccountId"=$2 AND "bookingCurrency"=$3 THEN "amount" ELSE 0 END),0)::text AS "net"
+			`SELECT ((SELECT COALESCE(SUM("amount"),0) FROM "FinancialAccountYield" WHERE "financialAccountId"=$2 AND "assetCode"=$3 AND "date">$4::date AND "origin"='USER' AND NOT "isExcluded")
+			 + COALESCE(SUM(CASE WHEN "destinationFinancialAccountId"=$2 AND COALESCE("destinationCurrency","bookingCurrency")=$3 THEN COALESCE("destinationAmount","amount") ELSE 0 END)
+			 - SUM(CASE WHEN "originFinancialAccountId"=$2 AND "bookingCurrency"=$3 THEN "amount" ELSE 0 END),0))::text AS "net"
 			 FROM "Transaction" WHERE "userId"=$1 AND "date">$4::date AND ("originFinancialAccountId"=$2 OR "destinationFinancialAccountId"=$2)`,
 			[userId, accountId, position.currencyCode, date],
 		);

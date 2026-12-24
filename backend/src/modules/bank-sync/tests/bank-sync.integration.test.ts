@@ -2308,4 +2308,35 @@ describe("bank sync local integration", () => {
 			),
 		).toEqual([{ amount: 90 }]);
 	});
+	test("the balance checkpoint takes the reading day's yield out of the bank's balance", async () => {
+		await sql.executeRaw(
+			`INSERT INTO "FinancialAccountYield" ("id","financialAccountId","date","amount","kind","origin","assetCode") VALUES ('position-yield','position-account','2026-06-10',0.31,'MANUAL','USER','BRL')`,
+		);
+		const previousFetch = globalThis.fetch;
+		globalThis.fetch = polpMock(request => {
+			if (/^\/accounts\/[^/]+\/transactions$/.test(request.path))
+				return Response.json({ data: [], meta: {} });
+			if (request.path !== "/accounts/position-item-account") return null;
+			return Response.json({
+				data: {
+					balance: {
+						available_amount: { amount: "141.23", currency: "BRL" },
+						update_date_time: "2026-06-10T15:00:00Z",
+					},
+				},
+			});
+		});
+		try {
+			const { handleBankSyncSync } = await import("../application/sync");
+			const { runId } = await startSync("owner", true);
+			await handleBankSyncSync(syncEvent(runId!));
+		} finally {
+			globalThis.fetch = previousFetch;
+		}
+		expect(
+			await sql.queryRaw(
+				`SELECT "date"::text AS "date", "balance"::float AS "balance" FROM "BalanceAdjustment" WHERE "financialAccountId"='position-account'`,
+			),
+		).toEqual([{ balance: 140.92, date: "2026-06-09" }]);
+	}, 120000);
 });
