@@ -1,5 +1,5 @@
 import { DebtSplitEditor } from "@/components/debts";
-import { StorePicker } from "@/components/stores";
+import { StorePicker, useStoreTags } from "@/components/stores";
 import { TagPicker } from "@/components/tags";
 import { CheckboxField } from "@/components/ui/CheckboxField";
 import type { DebtSplitInput } from "@/lib/api";
@@ -12,6 +12,7 @@ export function RecurrenceOptionalFields({
 	debtSplit,
 	setDebtSplit,
 	disabled,
+	isNew,
 }: {
 	draft: UnifiedRecurringDraft;
 	set: <K extends keyof UnifiedRecurringDraft>(key: K, value: UnifiedRecurringDraft[K]) => void;
@@ -20,7 +21,10 @@ export function RecurrenceOptionalFields({
 	debtSplit: DebtSplitInput;
 	setDebtSplit: (value: DebtSplitInput) => void;
 	disabled: boolean;
+	/** A new recurrence also takes the tags of its store. */
+	isNew: boolean;
 }) {
+	const withStoreTags = useStoreTags();
 	const debtAllowed = !["TRANSFER", "CARD_PAYMENT"].includes(draft.movement);
 	return (
 		<div className="space-y-4">
@@ -29,7 +33,10 @@ export function RecurrenceOptionalFields({
 					<StorePicker
 						appearance="flow"
 						disabled={disabled}
-						onValueChange={value => set("storeName", value)}
+						onValueChange={(value, storeTags) => {
+							set("storeName", value);
+							if (isNew) set("tags", withStoreTags(draft.tags, storeTags));
+						}}
 						value={draft.storeName}
 					/>
 				</div>

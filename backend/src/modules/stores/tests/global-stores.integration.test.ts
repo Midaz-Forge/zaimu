@@ -6,6 +6,7 @@ import { installContractFixture } from "../../../../../packages/sql/tests/contra
 import { requireFixtureUrl } from "../../../../../scripts/testing/fixture";
 import { resolveStore } from "../application/resolve-store";
 import { editStore, proposeStoreEdit, reviewStoreProposal } from "../application/store-proposals";
+import { withStoreTags } from "../application/store-tags";
 
 const url = requireFixtureUrl("DATABASE_TEST_URL");
 const publishSql = new URL(
@@ -122,6 +123,25 @@ describe("global store catalog", () => {
 		await expect(reviewStoreProposal("admin", proposal.id, "APPROVE")).rejects.toThrow("Versão alterada");
 		await reviewStoreProposal("admin", proposal.id, "APPROVE", undefined, 2);
 		expect((await add("versionada")).name).toBe("Versão nova");
+	});
+
+	test("store tags wait for review, add to new entries and follow merges", async () => {
+		const store = await add("iFud");
+		const proposal = await proposeStoreEdit("owner", store.id, "TAGS", { tags: [" Alimentação "] });
+		expect(await withStoreTags("ifud", [])).toEqual([]);
+		await reviewStoreProposal("admin", proposal.id, "APPROVE");
+		expect(await withStoreTags(" IFUD ", [])).toEqual(["Alimentação"]);
+		expect(await withStoreTags("iFud", ["alimentação", "Lazer"])).toEqual(["alimentação", "Lazer"]);
+		expect(await withStoreTags("iFud", ["Lazer"])).toEqual(["Lazer", "Alimentação"]);
+		await expect(proposeStoreEdit("owner", store.id, "TAGS", { tags: ["Alimentação"] })).rejects.toThrow(
+			"diferentes",
+		);
+		const target = await add("iFud Oficial");
+		await editStore("admin", target.id, "TAGS", { tags: ["ALIMENTAÇÃO", "Delivery"] });
+		await editStore("admin", store.id, "MERGE", { targetId: target.id });
+		expect(await withStoreTags("iFud", [])).toEqual(["ALIMENTAÇÃO", "Delivery"]);
+		await editStore("admin", target.id, "TAGS", { tags: [] });
+		expect(await withStoreTags("iFud", [])).toEqual([]);
 	});
 
 	test("publishing keeps the oldest of the stores with one name and repoints the cards", async () => {

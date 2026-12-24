@@ -6,6 +6,7 @@ import {
 	proposeStoreEdit,
 	reviewStoreProposal,
 } from "~/modules/stores/application/store-proposals";
+import { withTags } from "~/modules/stores/application/store-tags";
 import { storesForBankEntry } from "~/modules/stores/application/store-tax-ids";
 import { normalizeStoreName } from "~/modules/stores/domain/normalize-store-name";
 import { requireAdmin } from "~/modules/taxes/admin-access";
@@ -93,10 +94,11 @@ export const StoresController = new Elysia({ prefix: "/stores" })
 			const cached = await distributedCache.remember(
 				userId,
 				"stores:list",
-				{ cursor: query.cursor, limit, search, version: 4 },
+				{ cursor: query.cursor, limit, search, version: 5 },
 				async () => {
 					const rows = await listStoreRows(search, cursor ?? undefined, limit + 1);
-					return catalogPage(rows, limit, hash);
+					const page = catalogPage(rows, limit, hash);
+					return { ...page, items: await withTags(page.items) };
 				},
 			);
 			set.headers.etag = cached.etag;
@@ -116,7 +118,7 @@ export const StoresController = new Elysia({ prefix: "/stores" })
 			}),
 			response: t.Object({
 				hasMore: t.Boolean(),
-				items: t.Array(t.Object({ id: t.String(), name: t.String() })),
+				items: t.Array(StoreItemReturn),
 				nextCursor: t.Union([t.String(), t.Null()]),
 			}),
 		},
@@ -129,7 +131,8 @@ export const StoresController = new Elysia({ prefix: "/stores" })
 			const store = await resolveStore(userId, body.name);
 			if (!store) throw new HttpException("Loja não criada", 500);
 			// Who added a store other people see is not disclosed.
-			return { ...store, userId: store.userId === userId ? userId : null };
+			const [tagged] = await withTags([store]);
+			return { ...tagged, userId: store.userId === userId ? userId : null };
 		},
 		{
 			body: StoreNameBody,
@@ -138,7 +141,8 @@ export const StoresController = new Elysia({ prefix: "/stores" })
 	)
 	.get(
 		"/suggested",
-		async ({ query, request }) => storesForBankEntry(await requireUserId(request), query.entryId),
+		async ({ query, request }) =>
+			withTags(await storesForBankEntry(await requireUserId(request), query.entryId)),
 		{
 			detail: { operationId: "getStoresSuggested", tags: ["Stores"] },
 			query: t.Object({ entryId: StoreId }),
@@ -172,7 +176,7 @@ export const StoresController = new Elysia({ prefix: "/stores" })
 		async ({ request }) => {
 			await requireAdmin(request);
 			return queryRaw<typeof StoreReviewProposalReturn.static>(
-				`SELECT p."id",p."storeId",p."authorId",u."name" AS "authorName",p."kind",p."status",p."baseVersion",p."payload",p."reason",p."reviewedAt",p."createdAt",s."name",s."version",target."name" AS "targetName"
+				`SELECT p."id",p."storeId",p."authorId",u."name" AS "authorName",p."kind",p."status",p."baseVersion",p."payload",p."reason",p."reviewedAt",p."createdAt",s."name",s."version",target."name" AS "targetName",ARRAY(SELECT st."tag" FROM "StoreTag" st WHERE st."storeId"=p."storeId" ORDER BY st."tag" COLLATE "C") AS "currentTags"
 				 FROM "StoreProposal" p JOIN "Store" s ON s."id"=p."storeId" LEFT JOIN "user" u ON u."id"=p."authorId" LEFT JOIN "Store" target ON target."id"=p."payload"->>'targetId'
 				 WHERE p."status"='PENDING' ORDER BY p."createdAt",p."id"`,
 			);

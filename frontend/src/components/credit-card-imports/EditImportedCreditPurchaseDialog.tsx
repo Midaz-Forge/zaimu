@@ -6,7 +6,7 @@ import { CurrencySelect, FinancialFeeFields } from "@/components/currency";
 import { DebtSplitEditor } from "@/components/debts";
 import { ImportDialog, ImportDialogContent } from "@/components/imports";
 import type { PendingImportRecurrence } from "@/components/recurrences/AssociateImportedRecurrenceDialog";
-import { StorePicker } from "@/components/stores";
+import { StorePicker, useStoreTags } from "@/components/stores";
 import { TagPicker } from "@/components/tags";
 import { Button } from "@/components/ui/Button";
 import { CheckboxField } from "@/components/ui/CheckboxField";
@@ -71,6 +71,7 @@ export function EditImportedCreditPurchaseDialog({
 	const [purchaseDate, setPurchaseDate] = useState("");
 	const [storeName, setStoreName] = useState("");
 	const [tags, setTags] = useState<string[]>([]);
+	const withStoreTags = useStoreTags();
 	const [totalAmount, setTotalAmount] = useState("");
 	const [time, setTime] = useState("");
 	const [statementDate, setStatementDate] = useState("");
@@ -332,7 +333,12 @@ export function EditImportedCreditPurchaseDialog({
 							store={
 								<StorePicker
 									entryId={item.id}
-									onValueChange={setStoreName}
+									onValueChange={(name, storeTags) => {
+										setStoreName(name);
+										// A draft matched to an existing purchase keeps that purchase's tags.
+										if (!item.reconciledCreditPurchaseId)
+											setTags(withStoreTags(tags, storeTags));
+									}}
 									value={storeName}
 								/>
 							}

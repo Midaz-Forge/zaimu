@@ -17,7 +17,7 @@ import { FinancialFeeFields } from "@/components/currency";
 import { DebtSplitEditor } from "@/components/debts";
 import { RecurrenceLinkField } from "@/components/recurrences";
 import { ownerKey, useOwnerLabel } from "@/components/sharing";
-import { StorePicker } from "@/components/stores";
+import { StorePicker, useStoreTags } from "@/components/stores";
 import { TagPicker } from "@/components/tags";
 import { FormField } from "@/components/ui/FormField";
 import { TimeField } from "@/components/ui/TimeField";
@@ -92,6 +92,7 @@ export function PurchaseFlow({
 	const [description, setDescription] = useDebouncedInput("", () => undefined);
 	const [storeName, setStoreName] = useState("");
 	const [tags, setTags] = useState<string[]>([]);
+	const withStoreTags = useStoreTags();
 	const [isStatementCharge, setIsStatementCharge] = useState(false);
 	const [feesOn, setFeesOn] = useState(false);
 	const [fees, setFees] = useState<FinancialFee[]>([]);
@@ -385,7 +386,14 @@ export function PurchaseFlow({
 				value={description}
 			/>
 			<div className="grid min-w-0 gap-2.5 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-				<StorePicker appearance="flow" onValueChange={setStoreName} value={storeName} />
+				<StorePicker
+					appearance="flow"
+					onValueChange={(name, storeTags) => {
+						setStoreName(name);
+						setTags(withStoreTags(tags, storeTags));
+					}}
+					value={storeName}
+				/>
 				<TimeField
 					id="purchase-time"
 					label="Horário"

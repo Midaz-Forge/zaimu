@@ -11,7 +11,7 @@ import {
 import { useState } from "react";
 import { DebtPersonPicker } from "@/components/debts";
 import { CreateForField, ownerKey, rowsOwnedBy, useOwnerLabel } from "@/components/sharing";
-import { StorePicker } from "@/components/stores";
+import { StorePicker, useStoreTags } from "@/components/stores";
 import { TagPicker } from "@/components/tags";
 import { Button } from "@/components/ui/Button";
 import { CheckboxField } from "@/components/ui/CheckboxField";
@@ -110,6 +110,7 @@ export function LoanContractEditor({
 	const [storeName, setStoreName] = useState("");
 	const [purchaseTime, setPurchaseTime] = useState("");
 	const [tags, setTags] = useState<string[]>([]);
+	const withStoreTags = useStoreTags();
 	const [cashbackAccountId, setCashbackAccountId] = useState("");
 	const [cashbackRate, setCashbackRate] = useState("");
 	// Payroll deduction (consignado): undefined = untouched, "" = none.
@@ -460,7 +461,11 @@ export function LoanContractEditor({
 									title="Compra financiada (opcional)"
 								>
 									<StorePicker
-										onValueChange={book ? setStoreChoice : setStoreName}
+										onValueChange={(name, storeTags) => {
+											if (book) return setStoreChoice(name);
+											setStoreName(name);
+											setTags(withStoreTags(tags, storeTags));
+										}}
 										value={shownStore}
 									/>
 									<FormFieldRow>

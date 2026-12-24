@@ -4,7 +4,7 @@ import { type LoanContractTerms, validateLoanTerms } from "@zaimu/finance/loan-c
 import { roundMoney } from "@zaimu/finance/money";
 import { useState } from "react";
 import { useOwnerLabel } from "@/components/sharing";
-import { StorePicker } from "@/components/stores";
+import { StorePicker, useStoreTags } from "@/components/stores";
 import { TagPicker } from "@/components/tags";
 import { FormField } from "@/components/ui/FormField";
 import { PercentageField } from "@/components/ui/PercentageField";
@@ -59,6 +59,7 @@ export function LoanPurchaseFlow({
 	const [description, setDescription] = useDebouncedInput("", () => undefined);
 	const [storeName, setStoreName] = useState("");
 	const [tags, setTags] = useState<string[]>([]);
+	const withStoreTags = useStoreTags();
 	const [cashbackAccountId, setCashbackAccountId] = useState("");
 	const [cashbackRate, setCashbackRate] = useState("");
 	const [tried, setTried] = useState(false);
@@ -157,7 +158,10 @@ export function LoanPurchaseFlow({
 			<StorePicker
 				appearance="flow"
 				error={required(storeName.trim() !== "", "Informe a loja")}
-				onValueChange={setStoreName}
+				onValueChange={(name, storeTags) => {
+					setStoreName(name);
+					setTags(withStoreTags(tags, storeTags));
+				}}
 				required
 				value={storeName}
 			/>

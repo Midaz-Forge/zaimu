@@ -14,7 +14,7 @@ export function StoreReviewQueue() {
 	const total = query.data?.length ?? 0;
 	return (
 		<CollapsibleListingSection
-			description="Correções de nome e junções sugeridas pelos usuários."
+			description="Nomes, junções e tags sugeridos pelos usuários."
 			summary={
 				query.isPending
 					? "Carregando quantidade..."

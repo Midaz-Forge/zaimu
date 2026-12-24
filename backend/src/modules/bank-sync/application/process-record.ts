@@ -8,6 +8,7 @@ import { getDebtSplitInput, replaceDebtSplit } from "~/modules/debts/application
 import { enqueueAccountYieldRecalculation } from "~/modules/reference-rates/application/reference-rate-jobs";
 import { refreshCashback } from "~/modules/rewards/application/reconcile-cashback";
 import { resolveStore } from "~/modules/stores/application/resolve-store";
+import { withStoreTags } from "~/modules/stores/application/store-tags";
 import { storeNameForTaxId } from "~/modules/stores/application/store-tax-ids";
 import { getTagsByEntity, replaceEntityTags } from "~/modules/tags/application/tag-assignments";
 import {
@@ -239,7 +240,10 @@ async function createReview(
 	await replaceEntityTags({
 		entityIds: [itemId],
 		entityType: binding.creditCardId ? "CREDIT_CARD_IMPORT_ITEM" : "TRANSACTION_IMPORT_ITEM",
-		tags: remote.tags,
+		tags: await withStoreTags(
+			binding.creditCardId || remote.amount < 0 ? remote.storeName : null,
+			remote.tags,
+		),
 		userId,
 	});
 	await executeRaw(
@@ -348,14 +352,9 @@ async function applyRemote(
 		if (input.storeName && input.type === "EXPENSE")
 			await publishStore(userId, binding, remote, input.storeName);
 		else input.storeName = null;
+		const tags = input.type === "YIELD" ? [] : await withStoreTags(input.storeName, remote.tags);
 		const id = await withTransaction(tx =>
-			persistImportItem(
-				tx,
-				input,
-				input.type === "YIELD" ? [] : remote.tags,
-				binding.financialAccountId!,
-				userId,
-			),
+			persistImportItem(tx, input, tags, binding.financialAccountId!, userId),
 		);
 		if (input.type !== "YIELD")
 			await requestYieldRecalculation(new Date(`${remote.date}T00:00:00`), `bank-sync:${id}`);
@@ -402,6 +401,7 @@ async function applyRemote(
 		(previous?.entity as { storeName?: string } | undefined)?.storeName ??
 		(remote.amount > 0 ? remote.storeName : null);
 	if (keptStore) await publishStore(userId, binding, remote, keptStore);
+	const newTags = localId ? remote.tags : await withStoreTags(keptStore, remote.tags);
 	const id = await materializeImportedPurchase(card, {
 		...remote,
 		allowBankCorrection: correcting,
@@ -414,7 +414,7 @@ async function applyRemote(
 		purchaseDate: dateObject(remote.date),
 		statementDate: dateObject(remote.statementDate!),
 		storeName: keptStore,
-		tags: tags.get(localId ?? "")?.length ? tags.get(localId ?? "")! : remote.tags,
+		tags: tags.get(localId ?? "")?.length ? tags.get(localId ?? "")! : newTags,
 		totalAmount: remote.totalAmount!,
 	});
 	return { id, kind: remote.operation === "CHARGE" ? ("CHARGE" as const) : ("PURCHASE" as const) };
@@ -564,9 +564,12 @@ async function dissolveResolvableReview(
 	if ((applied.review as Record<string, unknown>).type === "TRANSFER") return false;
 	const untouched =
 		!("creditCardImportId" in (applied.review as Record<string, unknown>)) &&
-		sameSnapshot(
-			((applied.tags as Array<{ tag: string }> | undefined) ?? []).map(row => row.tag).sort(),
-			[...remote.tags].sort(),
+		// The draft holds the bank's tags, with or without the ones its store had when it was written.
+		[remote.tags, await withStoreTags(remote.storeName, remote.tags)].some(tags =>
+			sameSnapshot(
+				((applied.tags as Array<{ tag: string }> | undefined) ?? []).map(row => row.tag).sort(),
+				[...tags].sort(),
+			),
 		) &&
 		(applied.debt as unknown[] | undefined)?.length === 0 &&
 		sameSnapshot(await reviewSnapshot(fresh.reviewItemId, false), applied);
@@ -618,7 +621,7 @@ async function dissolveResolvableCardReview(
 	if (remote.pending || remote.operation !== "PURCHASE" || remote.currency !== nativeCurrency) return false;
 	const [draft] = await queryRaw<{ batchId: string; id: string; localId: string | null }>(
 		`SELECT i."id", i."creditCardImportId" AS "batchId", r."localId" FROM "BankSyncRecord" r JOIN "CreditCardImportItem" i ON i."id"=r."reviewItemId" JOIN "CreditCardImport" b ON b."id"=i."creditCardImportId" WHERE r."id"=$1 AND b."provider"='BANK_SYNC' AND b."status"='PENDING' AND i."description" NOT LIKE '%[[anticipated:%' AND COALESCE(jsonb_array_length(to_jsonb(i."editedFields")), 0)=0 AND NOT i."isStatementCharge" AND NOT EXISTS (SELECT 1 FROM "DebtSplit" d WHERE d."creditCardImportItemId"=i."id") AND NOT EXISTS (SELECT 1 FROM "TagAssignment" t WHERE t."entityType"='CREDIT_CARD_IMPORT_ITEM' AND t."entityId"=i."id" AND t."tag" <> ALL($2::text[]))`,
-		[recordId, remote.tags],
+		[recordId, await withStoreTags(remote.storeName, remote.tags)],
 	);
 	if (!draft) return false;
 	const candidates = (await findCandidates(userId, binding, remote, { context, recordId })).filter(

@@ -48,7 +48,8 @@ export function StoreSelect({
 	/** Offers to change the selected store for everybody. */
 	onEdit?: () => void;
 	onOpenChange?: (open: boolean) => void;
-	onValueChange: (storeName: string) => void;
+	/** `storeTags` are the global tags of the picked store. */
+	onValueChange: (storeName: string, storeTags: string[]) => void;
 	required?: boolean;
 	/** Stores sharing the CNPJ the bank gave for this entry, shown before the others. */
 	suggested?: StorePageItem[];
@@ -88,8 +89,12 @@ export function StoreSelect({
 	const exactMatch = [...sameTaxId, ...stores].find(
 		storeName => storeName.toLocaleLowerCase("pt-BR") === normalizedSearch,
 	);
-	const selectStore = (storeName: string) => {
-		onValueChange(storeName);
+	const tagsOf = (storeName: string) =>
+		[...suggested, ...(storesQuery.data?.pages.flatMap(page => page.items) ?? [])].find(
+			store => store.name === storeName,
+		)?.tags ?? [];
+	const selectStore = (storeName: string, storeTags = tagsOf(storeName)) => {
+		onValueChange(storeName, storeTags);
 		setSearchInput("");
 		setSearch("");
 		setOpen(false);
@@ -100,7 +105,7 @@ export function StoreSelect({
 		onError: error =>
 			showToast(error instanceof Error ? error.message : "Não foi possível criar a loja.", "negative"),
 		onSuccess: async store => {
-			selectStore(store.name);
+			selectStore(store.name, store.tags ?? []);
 
 			showToast(`Loja “${store.name}” criada.`, "positive");
 		},

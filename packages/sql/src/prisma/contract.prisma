@@ -776,6 +776,7 @@ namespace public {
     mergedStores   Store[]      @relation("StoreMergedInto")
     restrictedCards CreditCard[]
     taxIds         StoreTaxId[]
+    tags           StoreTag[]
     proposals      StoreProposal[]
 
     @@index([normalizedName], map: "Store_normalizedName_key", unique: true)
@@ -795,6 +796,16 @@ namespace public {
     @@id([storeId, taxId], map: "StoreTaxId_pkey")
     @@index([taxId], map: "StoreTaxId_taxId_idx")
     @@map("StoreTaxId")
+  }
+
+  model StoreTag {
+    storeId   Varchar(36)
+    tag       Varchar(50)
+    createdAt TimestampJsDate(3) @default(now())
+    store     Store @relation(fields: [storeId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "StoreTag_storeId_fkey", index: false)
+
+    @@id([storeId, tag], map: "StoreTag_pkey")
+    @@map("StoreTag")
   }
 
   model StoreProposal {

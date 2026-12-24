@@ -9,6 +9,7 @@ export function StoreCatalogRow({ store }: { store: StorePageItem }) {
 	return (
 		<article className="flex min-w-0 items-center gap-3 rounded-xl border p-4">
 			<h3 className="min-w-0 flex-1 font-semibold break-words">{store.name}</h3>
+			<span className="text-muted-foreground min-w-0 truncate text-sm">{store.tags?.join(", ")}</span>
 			<Button
 				aria-label={`Editar ${store.name}`}
 				onClick={() => setEditing(true)}

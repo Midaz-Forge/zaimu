@@ -94,6 +94,7 @@ import {
 	viewCacheParameters,
 } from "~/modules/sharing/application/shared-scope";
 import { resolveRestrictedStoreName } from "~/modules/stores/application/restricted-store";
+import { withStoreTags } from "~/modules/stores/application/store-tags";
 import { TagList } from "~/modules/tags/infra/elysia/TagsDTO";
 import { HttpException } from "~/shared/errors";
 import { distributedCache } from "~/shared/infra/cache";
@@ -868,6 +869,7 @@ p."id", p."bookingCurrency", p."totalAmount", p."purchaseDate", p."time", p."ext
 
 					isNewPurchase = true;
 					const { cashback: _programs, statementDate, ...purchaseBody } = body;
+					const storeName = await resolveRestrictedStoreName(book.card.id, body.storeName);
 					const created = newBookPurchase(book, {
 						...purchaseBody,
 						currency: money.currency,
@@ -884,8 +886,11 @@ p."id", p."bookingCurrency", p."totalAmount", p."purchaseDate", p."time", p."ext
 						fees: money.fees,
 						installments: body.installments ?? 1,
 						originalAmount: money.originalAmount,
-						storeName: await resolveRestrictedStoreName(book.card.id, body.storeName),
-						tags: body.tags ?? [],
+						storeName,
+						// A form could not show the tags of a store it did not fill itself.
+						tags: body.storeName
+							? (body.tags ?? [])
+							: await withStoreTags(storeName, body.tags ?? []),
 						time: resolvePurchaseTime(body.time),
 						totalAmount: money.amount,
 						...(await rewardSnapshot(

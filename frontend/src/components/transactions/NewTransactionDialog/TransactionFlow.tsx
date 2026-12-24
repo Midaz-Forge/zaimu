@@ -16,7 +16,7 @@ import { DebtSplitEditor } from "@/components/debts";
 import { NetworkPicker } from "@/components/network-suggestions";
 import { RecurrenceLinkField } from "@/components/recurrences";
 import { ownerKey, sameOwnerRows, useOwnerLabel, writableRows } from "@/components/sharing";
-import { StorePicker } from "@/components/stores";
+import { StorePicker, useStoreTags } from "@/components/stores";
 import { TagPicker } from "@/components/tags";
 import { Button } from "@/components/ui/Button";
 import { FormField } from "@/components/ui/FormField";
@@ -161,6 +161,7 @@ export function TransactionFlow({
 	const flow = useFlowSteps();
 	const info = transactionKindInfo(kind);
 	const [rawDraft, setDraft] = useState(() => initialDraft(kind, account, carry));
+	const withStoreTags = useStoreTags();
 	useEffect(() => {
 		onCarryChange?.({
 			amount: rawDraft.amount,
@@ -816,7 +817,13 @@ export function TransactionFlow({
 				{kind === "EXPENSE" ? (
 					<StorePicker
 						appearance="flow"
-						onValueChange={storeName => setDraft(current => ({ ...current, storeName }))}
+						onValueChange={(storeName, storeTags) =>
+							setDraft(current => ({
+								...current,
+								storeName,
+								tags: withStoreTags(draft.tags, storeTags),
+							}))
+						}
 						value={draft.storeName}
 					/>
 				) : null}

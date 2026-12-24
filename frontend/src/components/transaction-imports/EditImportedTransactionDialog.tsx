@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { DebtSplitEditor } from "@/components/debts";
 import { ImportDialog, ImportDialogContent } from "@/components/imports";
 import { useAccountOptionLabel, useOwnerLabel } from "@/components/sharing";
+import { useStoreTags } from "@/components/stores";
 import { TransactionDetailsFields } from "@/components/transactions/TransactionDetailsFields";
 import { Button } from "@/components/ui/Button";
 import { CheckboxField } from "@/components/ui/CheckboxField";
@@ -84,6 +85,7 @@ export function EditImportedTransactionDialog({
 	const accountLabel = useAccountOptionLabel();
 	const ownerLabel = useOwnerLabel();
 	const identity = useCacheIdentity();
+	const withStoreTags = useStoreTags();
 	const [draft, setDraft] = useState<EditableItem | null>(() => (item ? toDraft(item) : null));
 	const [isDebt, setIsDebt] = useState(Boolean(item?.debtSplit));
 	const [debtSplit, setDebtSplit] = useState<DebtSplitInput>(() => debtSplitToInput(item?.debtSplit));
@@ -202,9 +204,15 @@ export function EditImportedTransactionDialog({
 								onIsHiddenChange={isHidden =>
 									setDraft(current => (current ? { ...current, isHidden } : current))
 								}
-								onStoreNameChange={storeName =>
-									setDraft(current => (current ? { ...current, storeName } : current))
-								}
+								onStoreNameChange={(storeName, storeTags) => {
+									// A draft matched to an existing entry keeps that entry's tags.
+									const tags = item?.isReconciled
+										? draft.tags
+										: withStoreTags(draft.tags, storeTags);
+									setDraft(current =>
+										current ? { ...current, storeName, tags } : current,
+									);
+								}}
 								onTagsChange={tags =>
 									setDraft(current => (current ? { ...current, tags } : current))
 								}

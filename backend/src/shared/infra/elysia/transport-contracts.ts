@@ -1274,6 +1274,7 @@ export type LoanPaymentPageReturn = typeof LoanPaymentPageReturn.static;
 export const StoreReturn = t.Object({
 	id: t.String(),
 	name: t.String(),
+	tags: t.Optional(t.Array(t.String())),
 	userId: t.Nullable(t.String()),
 });
 export type StoreReturn = typeof StoreReturn.static;
@@ -1281,6 +1282,7 @@ export type StoreReturn = typeof StoreReturn.static;
 export const StorePageItemReturn = t.Object({
 	id: t.String(),
 	name: t.String(),
+	tags: t.Optional(t.Array(t.String())),
 });
 export type StorePageItemReturn = typeof StorePageItemReturn.static;
 

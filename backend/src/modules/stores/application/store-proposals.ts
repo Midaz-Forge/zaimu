@@ -1,11 +1,12 @@
 import { assertInstitutionReview } from "~/modules/accounts/domain/assert-institution-review";
 import { normalizeStoreName } from "~/modules/stores/domain/normalize-store-name";
+import { normalizeTags } from "~/modules/tags/application/tag-text";
 import { HttpException } from "~/shared/errors";
 import { withRawTransaction } from "~/shared/infra/sql";
 import { applyStoreNames } from "./apply-store-names";
 
 type Query = Parameters<Parameters<typeof withRawTransaction>[0]>[0];
-export type StoreProposalKind = "UPDATE" | "MERGE";
+export type StoreProposalKind = "UPDATE" | "MERGE" | "TAGS";
 interface StoreRow extends Record<string, unknown> {
 	id: string;
 	mergedIntoId: string | null;
@@ -15,6 +16,7 @@ interface StoreRow extends Record<string, unknown> {
 }
 interface StoreProposalPayload {
 	name?: string;
+	tags?: string[];
 	targetId?: string;
 }
 const MAX_PENDING_PROPOSALS_PER_USER = 20;
@@ -63,7 +65,25 @@ async function renameStore(query: Query, store: StoreRow, input: string | undefi
 		);
 }
 
-/** Everything that pointed at `source` (cards, CNPJs, older names) follows it into `target`. */
+async function storeTags(query: Query, storeId: string) {
+	const rows = await query<{ tag: string }>(
+		`SELECT "tag" FROM "StoreTag" WHERE "storeId"=$1 ORDER BY "tag" COLLATE "C"`,
+		[storeId],
+	);
+	return rows.map(row => row.tag);
+}
+
+/** Only entries created from now on receive the tags; nothing already recorded changes. */
+async function replaceStoreTags(query: Query, store: StoreRow, tags: string[] | undefined) {
+	await query(`DELETE FROM "StoreTag" WHERE "storeId"=$1`, [store.id]);
+	await query(`INSERT INTO "StoreTag" ("storeId","tag") SELECT $1,unnest($2::varchar[])`, [
+		store.id,
+		normalizeTags(tags),
+	]);
+	await query(`UPDATE "Store" SET "version"="version"+1,"updatedAt"=NOW() WHERE "id"=$1`, [store.id]);
+}
+
+/** Everything that pointed at `source` (cards, CNPJs, tags, older names) follows it into `target`. */
 async function mergeStore(query: Query, source: StoreRow, targetId: string | undefined) {
 	if (!targetId || targetId === source.id) throw new HttpException("Informe a loja de destino", 400);
 	const target = await lockStore(query, targetId);
@@ -78,6 +98,12 @@ async function mergeStore(query: Query, source: StoreRow, targetId: string | und
 	);
 	await query(`DELETE FROM "StoreTaxId" WHERE "storeId"=$1`, [source.id]);
 	await query(
+		`INSERT INTO "StoreTag" ("storeId","tag") SELECT $2::varchar,s."tag" FROM "StoreTag" s WHERE s."storeId"=$1
+		 AND NOT EXISTS (SELECT 1 FROM "StoreTag" t WHERE t."storeId"=$2::varchar AND lower(t."tag")=lower(s."tag"))`,
+		[source.id, target.id],
+	);
+	await query(`DELETE FROM "StoreTag" WHERE "storeId"=$1`, [source.id]);
+	await query(
 		`UPDATE "Store" SET "mergedIntoId"=$2,"version"="version"+1,"updatedAt"=NOW() WHERE "id"=$1 OR "mergedIntoId"=$1`,
 		[source.id, target.id],
 	);
@@ -89,6 +115,7 @@ async function applyProposal(
 	store: StoreRow,
 	payload: StoreProposalPayload,
 ) {
+	if (kind === "TAGS") return replaceStoreTags(query, store, payload.tags);
 	if (kind === "MERGE") await mergeStore(query, store, payload.targetId);
 	else await renameStore(query, store, payload.name);
 	await applyStoreNames(query, kind === "MERGE" ? payload.targetId : store.id);
@@ -103,6 +130,7 @@ export async function editStore(
 ) {
 	return withRawTransaction(async query => {
 		const store = await lockStore(query, storeId);
+		const previousTags = kind === "TAGS" ? await storeTags(query, storeId) : undefined;
 		await applyProposal(query, kind, store, payload);
 		const id = crypto.randomUUID();
 		await query(
@@ -113,7 +141,7 @@ export async function editStore(
 				adminId,
 				kind,
 				store.version,
-				JSON.stringify({ ...payload, previousName: store.name }),
+				JSON.stringify({ ...payload, previousName: store.name, previousTags }),
 			],
 		);
 		return { id, status: "APPROVED" };
@@ -142,6 +170,12 @@ export async function proposeStoreEdit(
 			if (next.name === store.name) throw new HttpException("Informe um nome diferente do atual", 400);
 			await assertNameAvailable(query, next.normalizedName, storeId);
 			stored.name = next.name;
+		} else if (kind === "TAGS") {
+			const tags = normalizeTags(payload.tags);
+			const current = await storeTags(query, storeId);
+			if (tags.length === current.length && tags.every(tag => current.includes(tag)))
+				throw new HttpException("Informe tags diferentes das atuais", 400);
+			stored.tags = tags;
 		} else {
 			if (!payload.targetId || payload.targetId === storeId)
 				throw new HttpException("Informe a loja de destino", 400);

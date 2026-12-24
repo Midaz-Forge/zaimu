@@ -27,8 +27,15 @@ export function StoreProposalRow({ proposal }: { proposal: GetStoresReviewPropos
 				<h3 className="font-semibold break-words">
 					{proposal.kind === "MERGE"
 						? `Juntar ${proposal.name} a ${proposal.targetName ?? "outra loja"}`
-						: `Mudar ${proposal.name} para ${proposal.payload.name ?? ""}`}
+						: proposal.kind === "TAGS"
+							? `Tags de ${proposal.name}: ${proposal.payload.tags?.join(", ") || "nenhuma"}`
+							: `Mudar ${proposal.name} para ${proposal.payload.name ?? ""}`}
 				</h3>
+				{proposal.kind === "TAGS" && (
+					<p className="text-muted-foreground text-sm break-words">
+						Hoje: {proposal.currentTags.join(", ") || "nenhuma"}
+					</p>
+				)}
 				<p className="text-muted-foreground text-sm break-words">
 					Sugerido por {proposal.authorName ?? "usuário removido"}
 				</p>

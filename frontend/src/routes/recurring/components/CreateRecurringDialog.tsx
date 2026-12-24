@@ -572,6 +572,7 @@ export function CreateRecurringDialog({
 										debtSplit={debtSplit}
 										disabled={completedWrite}
 										draft={draft}
+										isNew={!recurrence}
 										set={set}
 										setDebtEnabled={setDebtEnabled}
 										setDebtSplit={setDebtSplit}

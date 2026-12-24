@@ -134,7 +134,7 @@ export function TransactionDetailsFields({
 	onIsHiddenChange?: (isHidden: boolean) => void;
 	onTimeChange: (time: string) => void;
 	onDescriptionChange: (description: string) => void;
-	onStoreNameChange: (storeName: string) => void;
+	onStoreNameChange: (storeName: string, storeTags: string[]) => void;
 	onTagsChange: (tags: string[]) => void;
 	onTypeChange: (type: TransactionFormType) => void;
 	showDescription?: boolean;
