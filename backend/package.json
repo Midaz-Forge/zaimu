@@ -30,8 +30,7 @@
 		"test:e2e": "bun run ../scripts/test-runner.ts backend e2e",
 		"test:integration": "bun run ../scripts/test-runner.ts backend integration",
 		"test:unit": "bun run ../scripts/test-runner.ts backend unit",
-		"tmp:convert-pocket-transfers": "bun run src/scripts/temporary/convert-pocket-transfers.ts",
-		"tmp:repair-card-calendar": "bun src/scripts/temporary/repair-card-calendar.ts"
+		"tmp:convert-pocket-transfers": "bun run src/scripts/temporary/convert-pocket-transfers.ts"
 	},
 	"dependencies": {
 		"@aws-sdk/client-sqs": "^3.1192.0",
