@@ -18,8 +18,7 @@ export function validateMonthlyBudget(input: MonthlyBudgetInput): MonthlyBudgetI
 	if (!["TAG", "STORE", "STATEMENTS", "CUSTOM", "RESERVE", "UNCATEGORIZED"].includes(input.source))
 		throw new Error("Selecione uma origem válida.");
 	const amount = input.amount ?? 0;
-	if (!Number.isFinite(amount) || amount < 0 || (input.source !== "UNCATEGORIZED" && amount === 0))
-		throw new Error("Informe um valor planejado maior que zero.");
+	if (!Number.isFinite(amount) || amount < 0) throw new Error("Informe um valor planejado válido.");
 	if (!/^[A-Z]{3}$/.test(input.currency)) throw new Error("Selecione uma moeda válida.");
 	if (!month.test(input.startMonth) || (input.endMonth !== null && !month.test(input.endMonth)))
 		throw new Error("Informe meses válidos.");

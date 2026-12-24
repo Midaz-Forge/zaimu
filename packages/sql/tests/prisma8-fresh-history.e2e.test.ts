@@ -19,6 +19,11 @@ test("empty database is built by the native baseline including all data invarian
 			"SELECT viewname AS name FROM pg_views WHERE schemaname='public'",
 		);
 		expect(views.rows.length).toBeGreaterThan(0);
+		// A constraint-only migration keeps the contract hash, so check that it really ran.
+		const budgetCheck = await client.query<{ definition: string }>(
+			"SELECT pg_get_constraintdef(oid) AS definition FROM pg_constraint WHERE conname='MonthlyBudget_values_check'",
+		);
+		expect(budgetCheck.rows[0].definition).not.toContain("amount > ");
 		const before = await client.query("SELECT * FROM prisma.signatures");
 		const migration = join(import.meta.dir, "../scripts/migrate.ts");
 		const run = async () => {

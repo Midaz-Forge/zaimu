@@ -21,12 +21,20 @@ describe("monthly budget validation", () => {
 	});
 	test("blank names supported for every planning source", () => {
 		for (const name of ["", "  "]) {
-			for (const source of ["STATEMENTS", "CUSTOM", "RESERVE", "UNCATEGORIZED", "TAG"] as const)
+			for (const source of [
+				"STATEMENTS",
+				"CUSTOM",
+				"RESERVE",
+				"UNCATEGORIZED",
+				"TAG",
+				"STORE",
+			] as const)
 				expect(() =>
 					validateMonthlyBudgetFields({
 						...budget,
 						name,
 						source,
+						storeName: source === "STORE" ? "Loja" : null,
 						tag: source === "TAG" ? "tag" : null,
 					}),
 				).not.toThrow();
@@ -45,11 +53,16 @@ test("savings plans need no tag and reject tagged savings", () => {
 	expect(() => validateMonthlyBudgetFields({ ...budget, source: "RESERVE", tag: "tag" })).toThrow();
 });
 
-test("only uncategorized budgets allow no planned amount", () => {
-	for (const amount of [undefined, null, 0]) {
-		expect(() =>
-			validateMonthlyBudgetFields({ ...budget, amount, source: "UNCATEGORIZED" }),
-		).not.toThrow();
-		expect(() => validateMonthlyBudgetFields({ ...budget, amount, source: "CUSTOM" })).toThrow();
-	}
+test("every source accepts no planned amount for plans that only group others", () => {
+	for (const source of ["STATEMENTS", "CUSTOM", "RESERVE", "UNCATEGORIZED", "TAG", "STORE"] as const)
+		for (const amount of [undefined, null, 0])
+			expect(() =>
+				validateMonthlyBudgetFields({
+					...budget,
+					amount,
+					source,
+					storeName: source === "STORE" ? "Loja" : null,
+					tag: source === "TAG" ? "tag" : null,
+				}),
+			).not.toThrow();
 });

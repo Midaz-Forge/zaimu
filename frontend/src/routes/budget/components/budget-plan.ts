@@ -68,8 +68,7 @@ export function budgetHierarchyError(
 /** First reason the form cannot be saved, or nothing when it can. */
 export function budgetDraftError(draft: MonthlyBudgetInput): string | undefined {
 	const amount = draft.amount ?? 0;
-	if (!Number.isFinite(amount) || amount < 0 || (amount === 0 && draft.source !== "UNCATEGORIZED"))
-		return "Informe a previsão mensal.";
+	if (!Number.isFinite(amount) || amount < 0) return "Informe a previsão mensal.";
 	if (!draft.startMonth) return "Informe o início.";
 	if (draft.endMonth && draft.endMonth < draft.startMonth)
 		return "Fim deve ser igual ou posterior ao início.";

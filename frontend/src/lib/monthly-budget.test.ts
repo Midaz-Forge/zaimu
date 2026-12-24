@@ -14,16 +14,17 @@ const input: MonthlyBudgetInput & { amount: number } = {
 };
 
 test("clearing a name preserves an empty value for every planning source", () => {
-	for (const source of ["STATEMENTS", "CUSTOM", "RESERVE", "UNCATEGORIZED", "TAG"] as const) {
+	for (const source of ["STATEMENTS", "CUSTOM", "RESERVE", "UNCATEGORIZED", "TAG", "STORE"] as const) {
 		for (const name of ["", "   "]) {
-			const data = { ...input, name, source, tag: source === "TAG" ? "tag" : null };
+			const storeName = source === "STORE" ? "Loja" : null;
+			const data = { ...input, name, source, storeName, tag: source === "TAG" ? "tag" : null };
 			expect(validateMonthlyBudget(data)).toEqual({ ...data, name: "" });
 		}
 	}
 });
 
-test("monthly plans require valid positive amounts and calendar months", () => {
-	for (const amount of [0, -1, Number.NaN, Number.POSITIVE_INFINITY])
+test("monthly plans require non-negative amounts and calendar months", () => {
+	for (const amount of [-1, Number.NaN, Number.POSITIVE_INFINITY])
 		expect(() => validateMonthlyBudget({ ...input, amount })).toThrow();
 	for (const startMonth of ["2026-00", "2026-13", "26-10", "2026-10-01"])
 		expect(() => validateMonthlyBudget({ ...input, startMonth })).toThrow();
@@ -56,9 +57,10 @@ test("uncategorized expenses remain distinct from savings without requiring tags
 	expect(savings).toMatchObject({ source: "RESERVE", tag: null });
 });
 
-test("uncategorized budgets accept absent and null amounts without weakening other sources", () => {
-	for (const amount of [undefined, null, 0]) {
-		expect(validateMonthlyBudget({ ...input, amount, source: "UNCATEGORIZED" }).amount).toBe(0);
-		expect(() => validateMonthlyBudget({ ...input, amount, source: "CUSTOM" })).toThrow();
-	}
+test("every source accepts absent, null and zero amounts for plans that only group others", () => {
+	for (const source of ["STATEMENTS", "CUSTOM", "RESERVE", "UNCATEGORIZED", "TAG", "STORE"] as const)
+		for (const amount of [undefined, null, 0])
+			expect(
+				validateMonthlyBudget({ ...input, amount, source, storeName: "Loja", tag: "tag" }).amount,
+			).toBe(0);
 });

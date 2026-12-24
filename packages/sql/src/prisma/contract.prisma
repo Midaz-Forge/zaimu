@@ -746,7 +746,7 @@ namespace public {
     matchTitle Varchar(100)?
     storeName Varchar(200)?
     parentBudgetId Varchar(36)?
-    amount Numeric(20, 6)
+    amount Numeric(20, 6) @default(0)
     currency Varchar(3)
     startMonth Varchar(7)
     endMonth Varchar(7)?

@@ -289,7 +289,6 @@ export function BudgetDialog({
 									currency={draft.currency}
 									disabled={pending}
 									onChange={amount => change({ amount })}
-									required={draft.source !== "UNCATEGORIZED"}
 									value={draft.amount}
 								/>
 							</div>

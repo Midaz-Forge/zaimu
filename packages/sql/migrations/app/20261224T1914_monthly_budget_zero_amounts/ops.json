@@ -1,0 +1,59 @@
+[
+  {
+    "id": "setDefault.MonthlyBudget.amount",
+    "label": "Set default on \"MonthlyBudget\".\"amount\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "amount",
+        "table": "MonthlyBudget"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"amount\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "MonthlyBudget",
+          "amount"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"amount\" on \"MonthlyBudget\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "set default on \"amount\"",
+        "sql": "ALTER TABLE \"public\".\"MonthlyBudget\" ALTER COLUMN \"amount\" SET DEFAULT '0.000000'::numeric(20,6)"
+      }
+    ],
+    "postcheck": []
+  },
+  {
+    "id": "monthlyBudget.zeroAmounts",
+    "label": "Allow zero planned amounts on every monthly budget",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres"
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "Replace the MonthlyBudget values check",
+        "sql": "ALTER TABLE public.\"MonthlyBudget\" DROP CONSTRAINT IF EXISTS \"MonthlyBudget_values_check\", ADD CONSTRAINT \"MonthlyBudget_values_check\" CHECK (((amount >= (0)::numeric) AND ((currency)::text ~ '^[A-Z]{3}$'::text) AND ((source)::text = ANY ((ARRAY['TAG'::character varying, 'STORE'::character varying, 'STATEMENTS'::character varying, 'CUSTOM'::character varying, 'RESERVE'::character varying, 'UNCATEGORIZED'::character varying])::text[])) AND (((source)::text = 'TAG'::text) = (\"tag\" IS NOT NULL)) AND (((source)::text = 'STORE'::text) = (\"storeName\" IS NOT NULL)) AND ((\"startMonth\")::text ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'::text) AND ((\"endMonth\" IS NULL) OR (((\"endMonth\")::text ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'::text) AND ((\"endMonth\")::text >= (\"startMonth\")::text)))));\n"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "The values check accepts zero",
+        "sql": "SELECT pg_get_constraintdef(oid) NOT LIKE '%amount > %' AS result FROM pg_constraint WHERE conname = 'MonthlyBudget_values_check'"
+      }
+    ]
+  }
+]

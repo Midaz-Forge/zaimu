@@ -49,7 +49,7 @@ export function BudgetAdjustmentForm({
 				event.preventDefault();
 				if (pending) return;
 				const raw = Number(new FormData(event.currentTarget).get("budget-amount-raw"));
-				if (!Number.isFinite(raw) || raw <= 0) {
+				if (!Number.isFinite(raw) || raw < 0) {
 					setError("Informe a previsão mensal.");
 					return;
 				}

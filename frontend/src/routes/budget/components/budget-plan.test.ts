@@ -34,9 +34,9 @@ describe("isBudgetTaken", () => {
 });
 
 describe("budgetDraftError", () => {
-	test("requires an amount except for plans without category", () => {
-		expect(budgetDraftError(plan({ amount: 0 }))).toBe("Informe a previsão mensal.");
-		expect(budgetDraftError(plan({ amount: 0, source: "UNCATEGORIZED" }))).toBeUndefined();
+	test("accepts plans without an amount and rejects negative ones", () => {
+		expect(budgetDraftError(plan({ amount: 0 }))).toBeUndefined();
+		expect(budgetDraftError(plan({ amount: -1 }))).toBe("Informe a previsão mensal.");
 	});
 	test("rejects an end before the start and a tag plan without a tag", () => {
 		expect(budgetDraftError(plan({ endMonth: "2025-12" }))).toBe(
