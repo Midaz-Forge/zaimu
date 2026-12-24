@@ -1,45 +1,41 @@
 # iOS builds on Linux (xtool)
 
-Status: the toolchain is ready; **no IPA can be built yet**. It needs the Apple SDK, an Apple login and the SwiftPM
-package that wraps the app (see "What is missing").
+`bun ios build` produces an **unsigned IPA** against staging, meant to be signed by a sideloading tool. It needs no
+Apple Developer Program membership. Status: the frontend step and the SwiftPM package are verified; compiling for iOS
+and the IPA itself have not run yet, because that needs the Apple SDK.
 
 macOS runners remain the CI path ([continuous delivery](cd.md#ios)). This local path exists so iOS builds do not depend
-on paid macOS minutes if the repository becomes private. Scope for now: development-signed IPAs against staging.
+on paid macOS minutes if the repository becomes private.
 
-## Setup
+## Build
 
-Docker (or Podman) is the only requirement. The image holds Swift 6.4, Rust with `aarch64-apple-ios` and
-xtool 2.0.0-beta.5 (pinned by checksum).
+Docker (or Podman) is the only requirement besides the repository's own.
 
 ```sh
 bun ios setup
-bun ios auth                        # API key mode, see below
-bun ios sdk ~/Downloads/Xcode.xip   # Xcode 27.1, from developer.apple.com/download/all
-bun ios doctor
+bun ios sdk ~/Downloads/Xcode.xip   # once; Xcode 27.1, from developer.apple.com/download/all (free Apple ID)
+bun ios build                       # frontend/src-tauri/out/ios/xtool/Zaimu.ipa
 ```
 
-The SDK and the Apple credentials live only in the local `zaimu-ios-state` volume. Never bake them into the image,
+`bun ios package` stops after generating the SwiftPM package, which works without the SDK.
+
+The image holds Swift 6.4, Rust with `aarch64-apple-ios`, xtool 2.0.0-beta.5 and, from
+[to-be-continuous/tauri](https://gitlab.ard.de/to-be-continuous/tauri) (LGPL-3.0, pinned commit, not vendored), the
+`tauri-xtool` generator: Tauri has no `ios` subcommand on Linux, so it wraps the Rust static library, Tauri's Swift
+API and the plugins' Swift packages in a SwiftPM package that xtool builds.
+
+The SDK and any Apple credentials live only in the local `zaimu-ios-state` volume. Never bake them into the image,
 upload them to a shared cache or commit them: Xcode's license forbids redistributing the SDK.
 
-## Apple account
+## Installing (sideload)
 
-Push notifications require the paid Apple Developer Program. Log in with an App Store Connect **Team Key** with the
-App Manager role (Key ID, Issuer ID and the `.p8` file, placed somewhere under the repository only while logging in,
-never committed). A development profile only installs on registered devices: add each iPhone's UDID in the developer
-portal. Free Apple IDs cannot sign the push entitlement.
+Sign and install the IPA with a sideloading tool such as Sideloadly (runs on Windows), AltStore or SideStore. With a
+free Apple ID the app expires after 7 days, at most 3 sideloaded apps stay installed and **push notifications do not
+work**: the build carries no `aps-environment` entitlement, which free accounts cannot sign.
 
-Development-signed builds use the APNs **sandbox**, so the backend they talk to must not set
-`APNS_ENVIRONMENT=production`.
+## With the paid Developer Program
 
-## What is missing
-
-Tauri has no `ios` subcommand on Linux, so `tauri ios init`/`build` cannot run here. xtool builds SwiftPM packages and
-Xcode projects, and only those can be signed into an IPA without a connected device (`xtool dev build --sign --ipa`).
-The planned wrapper is a SwiftPM package that:
-
-1. links the Rust static library built for `aarch64-apple-ios` (needs the SDK: `cc` build scripts call for it);
-2. depends on Tauri's Swift API and the Swift packages of the plugins, which `tauri-build` only compiles on macOS;
-3. supplies the `Info.plist` keys, URL scheme, icons and `aps-environment` entitlement that
-   `frontend/src-tauri/ios-project.yml.hbs` supplies on macOS.
-
-Nothing of it can be compiled or verified without the SDK.
+It adds year-long profiles, TestFlight and push. `bun ios auth` logs xtool in with an App Store Connect API key. Push
+also needs the entitlement in the generated package (`appEntitlements` in `frontend/.tbc/ios-xtool.json`), the
+`APNS_*` values in the staging secret and, for development-signed builds, an APNs sandbox backend. None of that is set
+up yet.

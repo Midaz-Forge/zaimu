@@ -6,11 +6,14 @@
  *   bun ios auth                  log in to Apple (App Store Connect API key or Apple ID)
  *   bun ios sdk <Xcode.xip>       install the Apple SDK from a downloaded Xcode.xip
  *   bun ios doctor                report what is installed
+ *   bun ios build                 unsigned IPA against staging, for sideloading
+ *   bun ios package               generate the SwiftPM package only (no SDK needed, for validation)
  *   bun ios xtool <args...>       run any other xtool command
  *
  * Credentials and the SDK stay in the local Docker volume, never in the image or the repository.
  */
 import { dirname, resolve } from "node:path";
+import { parseEnv } from "node:util";
 
 const IMAGE = "zaimu-ios-toolchain";
 const VOLUME = "zaimu-ios-state";
@@ -24,6 +27,21 @@ async function docker(args: string[]) {
 	});
 	const code = await process.exited;
 	if (code !== 0) globalThis.process.exit(code);
+}
+
+// The web bundle is embedded by the Rust build, so it is built first, on the host, with the staging variables.
+async function buildFrontend() {
+	const staging = parseEnv(await Bun.file(resolve(root, ".github/vars/staging.env")).text());
+	const variables = Object.fromEntries(
+		Object.entries(staging).filter(([name]) => name.startsWith("VITE_")),
+	);
+	const build = Bun.spawn(["bunx", "turbo", "-F", "frontend", "build"], {
+		cwd: root,
+		env: { ...process.env, ...variables },
+		stderr: "inherit",
+		stdout: "inherit",
+	});
+	if ((await build.exited) !== 0) process.exit(1);
 }
 
 function container(command: string[], mounts: string[] = []) {
@@ -68,10 +86,19 @@ switch (command) {
 			"swift --version; rustc --version; xtool --version; xtool auth status; xtool xcode status",
 		]);
 		break;
+	case "build":
+		await buildFrontend();
+		await container(["bash", "/work/scripts/ios/build.sh", "build"]);
+		break;
+	case "package":
+		await container(["bash", "/work/scripts/ios/build.sh", "package"]);
+		break;
 	case "xtool":
 		await container(["xtool", ...args]);
 		break;
 	default:
-		console.error("Usage: bun ios <setup|auth|sdk|doctor|xtool> (see the header of scripts/ios.ts)");
+		console.error(
+			"Usage: bun ios <setup|auth|sdk|doctor|build|package|xtool> (see the header of scripts/ios.ts)",
+		);
 		process.exit(1);
 }
