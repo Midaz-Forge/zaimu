@@ -37,6 +37,7 @@ interface ReviewItem {
 	date: string;
 	duplicates: unknown[];
 	id: string;
+	syncPendencies?: string[];
 }
 /** Union of the fields the review responses under test carry. */
 interface ReviewResponse {
@@ -85,6 +86,23 @@ afterAll(async () => {
 });
 
 describe("transaction import review item responses", () => {
+	test("only rows from bank sync tell why they were not approved on their own", async () => {
+		const client = new Client({ connectionString: url });
+		await client.connect();
+		try {
+			await client.query(
+				`INSERT INTO "BankSyncRecord" ("id","userId","remoteAccountId","identity","snapshot","state","reviewItemId") VALUES ('tir-record',$1,'remote','polp:tir','{"amount":-30,"currency":"BRL","incomplete":[],"operation":"PAYMENT"}','REVIEW','tir-d')`,
+				[user],
+			);
+			const { items } = await call("GET", review);
+			expect(items.find(item => item.id === "tir-d")!.syncPendencies).toEqual(["INVOICE_PAYMENT"]);
+			expect(items.find(item => item.id === "tir-c")!.syncPendencies).toBeUndefined();
+		} finally {
+			await client.query(`DELETE FROM "BankSyncRecord" WHERE "id"='tir-record'`);
+			await client.end();
+		}
+	});
+
 	test("an edit returns only the rows it can change, with their duplicates recomputed", async () => {
 		const before = await call("GET", review);
 		expect(before.items.find(item => item.id === "tir-b")!.duplicates).toHaveLength(1);

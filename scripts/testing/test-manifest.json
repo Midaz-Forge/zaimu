@@ -188,6 +188,7 @@
 		"backend/src/modules/bank-sync/domain/normalize.test.ts",
 		"backend/src/modules/bank-sync/domain/pocket-transfer.test.ts",
 		"backend/src/modules/bank-sync/domain/previous-day.test.ts",
+		"backend/src/modules/bank-sync/domain/review-pendencies.test.ts",
 		"backend/src/modules/bank-sync/infra/providers/polp/mapping.test.ts",
 		"backend/src/modules/bank-sync/infra/providers/polp/polp-client.test.ts",
 		"backend/src/modules/webhooks/infra/webhooks.test.ts",

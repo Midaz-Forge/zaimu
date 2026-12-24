@@ -13,6 +13,7 @@ import {
 	LuPencil,
 	LuShieldOff,
 } from "react-icons/lu";
+import { SyncPendenciesNotice } from "@/components/import-review/SyncPendenciesNotice";
 import {
 	AssociateImportedRecurrenceDialog,
 	type PendingImportRecurrence,
@@ -249,6 +250,7 @@ export function ImportReviewTransactionItem({
 							storeName={transaction.storeName}
 							tags={badges.tags}
 						/>
+						<SyncPendenciesNotice pendencies={item.syncPendencies} />
 					</div>
 				</div>
 				<p

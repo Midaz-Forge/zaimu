@@ -10,17 +10,20 @@ import {
 import { isInvoicePayment } from "@zaimu/finance/statement-parsing/invoice-payment";
 import { requireEditableOwner } from "~/modules/auth/ownership";
 import { linkReconciledBankSyncDrafts } from "~/modules/bank-sync/application/link-reconciled-drafts";
+import { isForeignRecord, reviewRecords } from "~/modules/bank-sync/application/review-records";
 import {
 	refreshAppliedSnapshotsForIds,
 	settleExternalReview,
 	settleExternalReviews,
 } from "~/modules/bank-sync/application/review-tracking";
+import { reviewPendencies } from "~/modules/bank-sync/domain/review-pendencies";
 import { type CreditReadRow, readCreditEntries } from "~/modules/creditCards/application/credit-entry-reader";
 import { mutateCreditBook, readCreditBook } from "~/modules/creditCards/application/normalized-credit-book";
 import {
 	recalculateStatementPayments,
 	withStatementPayments,
 } from "~/modules/creditCards/application/statement-payments";
+import { creditCardCurrency } from "~/modules/currencies/application/financial-money";
 import { linkPurchaseToDebt, syncPurchaseDebtEvent } from "~/modules/debts/application/debt-ledger";
 import {
 	copySplitToImportItem,
@@ -620,6 +623,8 @@ async function importItemsReturn(creditCardId: string, importId: string, itemIds
 		items.map(item => item.id),
 	);
 	const duplicates = await getPotentialDuplicates(creditCardId, items, importId);
+	const bankRecords = await reviewRecords(items.map(item => item.id));
+	const nativeCurrency = bankRecords.size ? await creditCardCurrency(creditCardId) : "";
 
 	for (const item of items)
 		if (
@@ -645,10 +650,30 @@ async function importItemsReturn(creditCardId: string, importId: string, itemIds
 			items.map(item => ({ amount: Number(item.totalAmount), id: item.id })),
 		),
 	]);
+	const pendenciesOf = (item: Omit<(typeof items)[number], "externalId" | "taxSourceExternalIds">) => {
+		const bankRecord = bankRecords.get(item.id);
+		if (!bankRecord) return;
+		const refund = Number(item.installmentAmount) < 0;
+		return reviewPendencies({
+			anticipationWithoutOriginal:
+				!refund &&
+				!!importedAnticipation(item.description) &&
+				!item.reconciledCreditPurchaseId &&
+				!pendingPurchaseId(item.description),
+			bankChangedEntry: !!bankRecord.localId,
+			duplicated: !!duplicates.get(item.id)?.length,
+			edited: !!(item.editedFields as string[] | null)?.length,
+			foreignCurrency: isForeignRecord(bankRecord, nativeCurrency),
+			invoicePayment: false,
+			missing: item.metadataMissing as string[],
+			refund,
+		});
+	};
 	return items.map(({ externalId: _externalId, taxSourceExternalIds: _taxSources, ...item }) =>
 		omitNullKeys(
 			{
 				...item,
+				...(bankRecords.has(item.id) && { syncPendencies: pendenciesOf(item) }),
 				currentInstallment: item.currentInstallment,
 				debtSplit: itemDebtSplits.get(item.id) ?? null,
 				description: withoutPendingPurchase(item.description),

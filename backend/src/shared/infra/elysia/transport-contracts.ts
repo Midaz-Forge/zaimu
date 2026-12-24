@@ -501,6 +501,29 @@ export const CreditCardImportPurchaseDuplicateReturn = t.Object({
 });
 export type CreditCardImportPurchaseDuplicateReturn = typeof CreditCardImportPurchaseDuplicateReturn.static;
 
+/** Why bank sync left the item in review; absent on items that did not come from it. */
+const SyncPendencies = t.Optional(
+	t.Array(
+		t.Union([
+			t.Literal("ANTICIPATION_WITHOUT_ORIGINAL"),
+			t.Literal("BANK_CHANGED_ENTRY"),
+			t.Literal("CONFIRMATION"),
+			t.Literal("EDITED"),
+			t.Literal("FOREIGN_CURRENCY"),
+			t.Literal("INVOICE_PAYMENT"),
+			t.Literal("MISSING_CALENDAR"),
+			t.Literal("MISSING_CURRENCY"),
+			t.Literal("MISSING_INSTALLMENTS"),
+			t.Literal("MISSING_PURCHASE_DATE"),
+			t.Literal("MISSING_TOTAL"),
+			t.Literal("POCKET_TRANSFER"),
+			t.Literal("POSSIBLE_DUPLICATE"),
+			t.Literal("REFUND"),
+			t.Literal("TRANSFER_COUNTERPART"),
+		]),
+	),
+);
+
 export const CreditCardImportItemReturn = t.Object({
 	createdAt: t.String(),
 	currency: t.Optional(t.String()),
@@ -572,6 +595,7 @@ export const CreditCardImportItemReturn = t.Object({
 	reconciledCreditPurchaseId: t.Optional(t.Union([t.Null(), t.String()])),
 	refundReview: t.Optional(t.Nullable(RefundImportReviewDTO)),
 	storeName: t.Optional(t.Union([t.Null(), t.String()])),
+	syncPendencies: SyncPendencies,
 	tags: t.Array(t.String()),
 	taxes: t.Array(t.Object({ amount: t.Number(), name: t.String() })),
 	time: t.Optional(t.Union([t.Null(), t.String()])),
@@ -1550,6 +1574,7 @@ export const TransactionImportItemReturn = t.Object({
 	paymentCreditCardId: t.Optional(t.Union([t.Null(), t.String()])),
 	requiresPaymentCard: t.Optional(t.Boolean()),
 	storeName: t.Optional(t.Union([t.Null(), t.String()])),
+	syncPendencies: SyncPendencies,
 	tags: t.Array(t.String()),
 	time: t.Optional(t.Union([t.Null(), t.String()])),
 	transferSuggestions: t.Array(TransactionImportTransferSuggestionReturn),

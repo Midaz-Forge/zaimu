@@ -1,9 +1,12 @@
 import Elysia, { t } from "elysia";
+import { resolveImportFiatCode } from "~/modules/accounts/application/account-assets";
 import { assertBalanceAccountOwnership, requireUserId } from "~/modules/auth";
+import { isForeignRecord, reviewRecords } from "~/modules/bank-sync/application/review-records";
 import {
 	discardExternalReviews,
 	refreshAppliedSnapshots,
 } from "~/modules/bank-sync/application/review-tracking";
+import { reviewPendencies } from "~/modules/bank-sync/domain/review-pendencies";
 import { recalculateStatementPayments } from "~/modules/creditCards/application/statement-payments";
 import { calculateFinancialFees } from "~/modules/currencies/application/financial-fees";
 import {
@@ -434,13 +437,18 @@ async function getImportItemReturns(userId: string, financialAccountId: string, 
 					.build(),
 			)
 		: [];
-	const requiredPaymentItems = new Set(
-		(
-			await queryRaw<{ reviewItemId: string }>(
-				`SELECT "reviewItemId" FROM "BankSyncRecord" WHERE "userId"=$1 AND "reviewItemId"=ANY($2::text[]) AND "state"='REVIEW' AND "snapshot"->>'operation'='PAYMENT'`,
-				[userId, itemIds],
-			)
-		).map(record => record.reviewItemId),
+	const bankRecords = await reviewRecords(itemIds);
+	// An account that cannot hold the bank's currency has no native one to compare with.
+	const nativeCurrencies = new Map(
+		await Promise.all(
+			[...new Set([...bankRecords.values()].map(record => record.snapshot.currency))].map(
+				async currency =>
+					[
+						currency,
+						await resolveImportFiatCode(financialAccountId, currency, userId).catch(() => null),
+					] as const,
+			),
+		),
 	);
 	const itemOrder = new Map(itemIds.map((id, index) => [id, index]));
 	items.sort((left, right) => (itemOrder.get(left.id) ?? 0) - (itemOrder.get(right.id) ?? 0));
@@ -500,6 +508,9 @@ async function getImportItemReturns(userId: string, financialAccountId: string, 
 		const creditCardStatement = item.paymentCreditCardId
 			? creditCardStatementsById.get(item.paymentCreditCardId)
 			: undefined;
+		const bankRecord = bankRecords.get(item.id);
+		const transfers = duplicateCandidates.length ? [] : (transferSuggestions.get(item.id) ?? []);
+		const invoicePayment = bankRecord?.snapshot.operation === "PAYMENT";
 		return omitNullKeys(
 			{
 				...visibleItem,
@@ -513,12 +524,23 @@ async function getImportItemReturns(userId: string, financialAccountId: string, 
 				duplicateReason: duplicates.get(item.id)?.reason ?? null,
 				duplicates: duplicateCandidates.map(duplicateReturn),
 				fees: item.fees as FinancialFee[],
-				requiresPaymentCard: requiredPaymentItems.has(item.id),
+				requiresPaymentCard: invoicePayment,
+				...(bankRecord && {
+					syncPendencies: reviewPendencies({
+						bankChangedEntry: !!bankRecord.localId,
+						duplicated: duplicateCandidates.length > 0 || !!duplicates.get(item.id)?.reason,
+						foreignCurrency:
+							!nativeCurrencies.get(bankRecord.snapshot.currency) ||
+							isForeignRecord(bankRecord, nativeCurrencies.get(bankRecord.snapshot.currency)!),
+						invoicePayment,
+						missing: bankRecord.snapshot.incomplete,
+						pocketTransfer: item.type === "TRANSFER",
+						refund: bankRecord.snapshot.operation === "REFUND",
+						transferCounterpart: transfers.length > 0,
+					}),
+				}),
 				tags,
-				transferSuggestions: (duplicateCandidates.length
-					? []
-					: (transferSuggestions.get(item.id) ?? [])
-				).map(pair => {
+				transferSuggestions: transfers.map(pair => {
 					const counterpart = pair.outgoing.id === item.id ? pair.incoming : pair.outgoing;
 					return {
 						amount: Number(counterpart.amount),
@@ -892,7 +914,7 @@ export const TransactionImportsController = new Elysia({ prefix: "/transaction-i
 			const cached = await distributedCache.remember(
 				userId,
 				`imports:detail:${params.id}`,
-				{ domain: "transaction-imports", format: 2, ...query },
+				{ domain: "transaction-imports", format: 3, ...query },
 				() => getImportReturn(userId, params.id, query),
 			);
 			set.headers.etag = cached.etag;

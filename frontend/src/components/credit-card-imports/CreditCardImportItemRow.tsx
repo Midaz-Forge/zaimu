@@ -2,6 +2,7 @@ import { importedAnticipation, withoutImportedAnticipation } from "@zaimu/financ
 import { type ReactNode, useState } from "react";
 import { LuCheck, LuCircleAlert, LuLink, LuPencil, LuTrash2, LuUndo2 } from "react-icons/lu";
 import { CreditPurchaseListItem } from "@/components/credit-purchases";
+import { SyncPendenciesNotice } from "@/components/import-review/SyncPendenciesNotice";
 import {
 	AssociateImportedRecurrenceDialog,
 	type PendingImportRecurrence,
@@ -252,6 +253,7 @@ export function CreditCardImportItemRow({
 							storeName={transaction.storeName}
 							tags={transaction.tags}
 						/>
+						<SyncPendenciesNotice pendencies={item.syncPendencies} />
 					</div>
 				}
 				icon={

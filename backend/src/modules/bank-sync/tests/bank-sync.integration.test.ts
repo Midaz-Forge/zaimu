@@ -920,6 +920,20 @@ describe("bank sync local integration", () => {
 				`SELECT * FROM "CreditCardImportItem" WHERE "description"='Invalid chronology'`,
 			),
 		).toHaveLength(1);
+		const [draft] = await sql.queryRaw<{ id: string; importId: string }>(
+			`SELECT "id","creditCardImportId" AS "importId" FROM "CreditCardImportItem" WHERE "description"='Invalid chronology'`,
+		);
+		const { getImportReturn } = await import("~/modules/credit-card-imports/application/import-service");
+		const pendencies = async () =>
+			(await getImportReturn("owner", draft.importId)).items.find(item => item.id === draft.id)
+				?.syncPendencies;
+		// Nothing the draft shows explains a financial rule refusing it: it only asks to be checked.
+		expect(await pendencies()).toEqual(["CONFIRMATION"]);
+		await sql.executeRaw(
+			`UPDATE "CreditCardImportItem" SET "metadataMissing"='["calendar"]'::jsonb WHERE "id"=$1`,
+			[draft.id],
+		);
+		expect(await pendencies()).toEqual(["MISSING_CALENDAR"]);
 	});
 	test("a card purchase matching one unclaimed purchase links to it, whatever the bank calls it", async () => {
 		const target = {
