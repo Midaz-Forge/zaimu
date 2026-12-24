@@ -1,4 +1,6 @@
+import type { CashbackRule } from "./cashback-rules";
 import { businessNow } from "./time-zone";
+
 /** How this lender computes loan schedules. Present only when the lender is known; contracts then skip asking for it. */
 export interface InstitutionLoanRules {
 	dayCount: "MONTHLY" | "ACTUAL_30";
@@ -7,6 +9,8 @@ export interface InstitutionLoanRules {
 export interface InstitutionCardRules {
 	/** Loan conventions of the lender; null/absent while unknown. */
 	loan?: InstitutionLoanRules | null;
+	/** Cashback by store and payment method, on top of the card's own reward. */
+	cashbackRules?: CashbackRule[];
 	workingDueDate: boolean;
 	transitionMode?: "EXTRA_CYCLE" | "NEXT_CYCLE";
 	installmentMode?: "PER_CYCLE" | "PER_MONTH";
