@@ -1,10 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { LuPlus, LuReceiptText } from "react-icons/lu";
-import { ActionGroup } from "@/components/ui/ActionGroup";
+import { LuReceiptText } from "react-icons/lu";
 import { DialogBody, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/Dialog";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { FloatingActionMenu } from "@/components/ui/FloatingActionMenu";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Tabs } from "@/components/ui/Tabs";
 import { useMediaQuery } from "@/hooks/use-media-query";
@@ -20,7 +18,7 @@ import {
 	getFirstActiveStatementMonth,
 	getSelectedStatement,
 	getStatementWindow,
-	hasStatementActivity,
+	listStatements,
 } from "./credit-card-statement-window";
 import { CreditCardStatementDetails } from "./CreditCardStatementDetails";
 import { CreditCardStatementSkeleton } from "./CreditCardStatementSkeleton";
@@ -74,25 +72,19 @@ export function CreditCardStatementBrowser({
 		queryFn: () => dataService.creditCards.getStatements(card.id),
 		queryKey: [...queryKeys.creditCardStatements.list(identity!, card.id), "browser"],
 	});
-	const selectedStatement = getSelectedStatement(
-		(statements.data ?? []).filter(hasStatementActivity),
-		selectedStatementId,
-		currentMonth,
+	// Nothing is listed before the request settles, so no placeholder cycle gets selected early.
+	const listed = useMemo(
+		() => (statements.data ? listStatements(card, statements.data, currentMonth) : []),
+		[card, statements.data, currentMonth],
 	);
+	const selectedStatement = getSelectedStatement(listed, selectedStatementId, currentMonth);
 	useEffect(() => {
 		if (!selectedStatementId && selectedStatement) setSelectedStatementId(selectedStatement.id);
 	}, [selectedStatementId, selectedStatement?.id, setSelectedStatementId]);
 	const selectedMonth = selectedStatement ? getLocalMonthKey(selectedStatement.dueDate) : currentMonth;
 	const visibleStatements = useMemo(
-		() =>
-			getStatementWindow(
-				card,
-				statements.data ?? [],
-				selectedMonth,
-				radius + extra.previous,
-				radius + extra.next,
-			),
-		[card, statements.data, selectedMonth, radius, extra],
+		() => getStatementWindow(card, listed, selectedMonth, radius + extra.previous, radius + extra.next),
+		[card, listed, selectedMonth, radius, extra],
 	);
 	const firstMonth = getFirstActiveStatementMonth(statements.data ?? []) ?? currentMonth;
 	const selectedDetail = useQuery({
@@ -179,22 +171,7 @@ export function CreditCardStatementBrowser({
 					onAddPurchase={onAddPurchase}
 					statement={selectedStatement}
 				/>
-			) : (
-				<div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-					<DialogBody className="flex-1">
-						<EmptyState
-							description="Faturas com total zero não são exibidas."
-							icon={<LuReceiptText className="size-7" />}
-							title="Nenhuma fatura disponível"
-						/>
-					</DialogBody>
-					<ActionGroup className="absolute right-3 bottom-3 z-10">
-						<FloatingActionMenu
-							actions={[{ icon: LuPlus, label: "Nova compra", onClick: onAddPurchase }]}
-						/>
-					</ActionGroup>
-				</div>
-			)}
+			) : null}
 		</Tabs>
 	);
 }

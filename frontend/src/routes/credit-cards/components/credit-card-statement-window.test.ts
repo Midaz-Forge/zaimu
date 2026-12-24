@@ -4,6 +4,7 @@ import {
 	getSelectedStatement,
 	getStatementWindow,
 	getStatementWindowRadius,
+	listStatements,
 } from "./credit-card-statement-window";
 
 const card = { dueDay: 15, id: "card-1", statementDay: 5 };
@@ -170,4 +171,32 @@ test("auto-selection skips an invoice whose full payment is already scheduled", 
 	expect(getSelectedStatement([october, november], null, "2026-10", "2026-10-10")).toBe(november);
 	const partial = { ...october, scheduledPaymentAmount: 40 };
 	expect(getSelectedStatement([partial, november], null, "2026-10", "2026-10-10")).toBe(partial);
+});
+
+describe("credit card statement listing", () => {
+	test("builds the current month's zero invoice from the card calendar", () => {
+		const [current, ...rest] = listStatements(card, [], "2026-09", "2026-09-01");
+		expect(rest).toEqual([]);
+		expect(current).toMatchObject({
+			dueDate: "2026-09-15",
+			isEmptyCycle: true,
+			isPaid: false,
+			statementDate: "2026-09-05",
+			totalAmount: 0,
+		});
+		expect(getStatementWindow(card, [current!], "2026-09", 3, 3)).toEqual([current!]);
+		expect(getSelectedStatement([current!], null, "2026-09", "2026-09-01")).toBe(current!);
+	});
+
+	test("keeps the recorded zero invoice of the current month only", () => {
+		const zero = { ...actual, dueDate: "2026-09-15", id: "zero", totalAmount: 0 };
+		const old = { ...zero, dueDate: "2026-07-15", id: "old" };
+		const listed = listStatements(card, [old, actual, zero], "2026-09", "2026-09-01");
+		expect(listed.map(item => item.id)).toEqual([actual.id, "zero"]);
+		expect(listed[1]?.isEmptyCycle).toBeUndefined();
+	});
+
+	test("adds nothing when the current month already has an active invoice", () => {
+		expect(listStatements(card, [actual], "2026-08", "2026-08-01")).toEqual([actual]);
+	});
 });
