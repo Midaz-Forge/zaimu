@@ -520,7 +520,6 @@ export function CreditCardStatementDetails({
 							<Button
 								disabled={
 									readOnly ||
-									isEmptyCycle ||
 									detail.isPending ||
 									Boolean(backgroundPending[`${identity}:credit-statement:${statement.id}`])
 								}
@@ -642,7 +641,6 @@ export function CreditCardStatementDetails({
 									},
 									{
 										disabled:
-											isEmptyCycle ||
 											detail.isPending ||
 											Boolean(
 												backgroundPending[

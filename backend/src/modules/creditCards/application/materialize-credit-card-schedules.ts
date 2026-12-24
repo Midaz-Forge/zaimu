@@ -18,6 +18,7 @@ const statementColumns = [
 	"paidAmount",
 	"isPaid",
 	"isFullySynced",
+	"hasCustomDates",
 	"createdAt",
 	"updatedAt",
 ] as const;

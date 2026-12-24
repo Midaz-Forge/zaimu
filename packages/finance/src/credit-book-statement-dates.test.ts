@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import {
 	type CreditBook,
+	editBookStatementDates,
 	ensureBookStatement,
 	materializeBookInstallments,
 	newBookPurchase,
@@ -11,6 +12,7 @@ import {
 	updateBookPurchaseDate,
 	updateBookStatementDates,
 } from "./credit-book";
+import { listedRecurrenceStatements } from "./recurrence-projection";
 
 function fixture(): CreditBook {
 	const book: CreditBook = {
@@ -351,4 +353,14 @@ test("editing a statement keeps purchases the user manually placed on it", () =>
 		dueDate: "2027-01-17",
 		statementDate: "2027-01-10",
 	});
+});
+
+test("dates set on a cycle with nothing on it record the statement and keep it listed", () => {
+	const book = fixture();
+	const cycle = { dueDate: "2027-01-28", statementDate: "2027-01-20" };
+	editBookStatementDates(book, "empty-card", { dueDate: "2027-01-29", statementDate: "2027-01-21" }, cycle);
+
+	const recorded = book.statements.find(item => item.statementDate === "2027-01-21")!;
+	expect(recorded).toMatchObject({ dueDate: "2027-01-29", hasCustomDates: true });
+	expect(listedRecurrenceStatements(book, book).map(item => item.id)).toContain(recorded.id);
 });

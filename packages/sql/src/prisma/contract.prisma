@@ -1276,6 +1276,7 @@ namespace public {
     paidAmount      Numeric(20, 6)   @default(sql`0`)
     isPaid          Boolean          @default(false)
     isFullySynced   Boolean          @default(false)
+    hasCustomDates  Boolean          @default(false)
     createdAt       TimestampJsDate(3)     @default(now())
     updatedAt       TimestampJsDate(3)     @default(now())
     normalizedInstallments CreditInstallmentRecord[]

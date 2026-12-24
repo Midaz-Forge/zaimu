@@ -19,6 +19,7 @@ import type { CreditCardStatement } from "@/lib/api";
 import { runBackgroundModalAction } from "@/lib/background-modal-actions";
 import { dataService } from "@/lib/dataService";
 import { showToast } from "@/stores";
+import { saveStatementEdit } from "./save-statement-edit";
 
 export function EditCreditCardStatementDialog({
 	statement,
@@ -58,30 +59,12 @@ export function EditCreditCardStatementDialog({
 					statement,
 				},
 			},
-			run: async () => {
-				if (
-					!statement.isForecast &&
-					(statementDate !== statement.statementDate.slice(0, 10) ||
-						dueDate !== statement.dueDate.slice(0, 10))
-				) {
-					await dataService.creditCards.updateStatementDates(statement.creditCardId, statement.id, {
-						dueDate,
-						statementDate,
-					});
-				}
-				const value = manualTotalAmount === "" ? null : Number(manualTotalAmount);
-				if (value !== (statement.manualTotalAmount ?? null)) {
-					await dataService.creditCards.setStatementAmount(
-						statement.creditCardId,
-						statement.id,
-						value,
-						{
-							dueDate,
-							statementDate,
-						},
-					);
-				}
-			},
+			run: () =>
+				saveStatementEdit(dataService.creditCards, statement, {
+					dueDate,
+					manualTotalAmount: manualTotalAmount === "" ? null : Number(manualTotalAmount),
+					statementDate,
+				}),
 			successMessage: "Fatura atualizada.",
 		});
 	const invalidDates = Boolean(statementDate && dueDate && dueDate < statementDate);

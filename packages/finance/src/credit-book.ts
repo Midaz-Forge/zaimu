@@ -121,6 +121,8 @@ export interface BookStatement {
 	paidAmount: number;
 	isPaid: boolean;
 	isFullySynced: boolean;
+	/** The user set this cycle's dates, so it is kept even while it has nothing on it. */
+	hasCustomDates?: boolean;
 	isForecast?: boolean;
 }
 
@@ -1482,6 +1484,24 @@ export function setBookStatementAmount(
 		(dates ? ensureBookStatement(book, dates.statementDate, dates) : undefined);
 	if (!statement) throw new RangeError("Fatura não encontrada");
 	statement.manualTotalAmount = amount === null ? null : roundMoney(amount, book.card.currency);
+}
+
+/**
+ * A date correction made by the user. `cycle` is the calendar cycle being edited when no statement
+ * is recorded for it yet.
+ */
+export function editBookStatementDates(
+	book: CreditBook,
+	statementId: string,
+	dates: { statementDate: string; dueDate: string },
+	cycle?: { statementDate: string; dueDate: string },
+) {
+	const statement =
+		book.statements.find(item => item.id === statementId && !item.isForecast) ??
+		(cycle ? ensureBookStatement(book, cycle.statementDate, cycle) : undefined);
+	if (!statement) throw new RangeError("Fatura não encontrada");
+	updateBookStatementDates(book, statement.id, dates);
+	statement.hasCustomDates = true;
 }
 
 /** Recompose purchases against the corrected invoice calendar, preserving occurrence IDs. */

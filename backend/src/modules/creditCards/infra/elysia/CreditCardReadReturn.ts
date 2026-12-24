@@ -15,6 +15,7 @@ export const CreditStatementReturn = t.Object(
 		creditCardId: t.String(),
 		creditInAmount: t.Number(),
 		dueDate: t.String(),
+		hasCustomDates: t.Optional(t.Boolean()),
 		id: t.String(),
 		invoiceAmount: t.Number(),
 		isForecast: t.Optional(t.Boolean()),

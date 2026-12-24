@@ -168,6 +168,7 @@ const statementColumns = [
 	"paidAmount",
 	"isPaid",
 	"isFullySynced",
+	"hasCustomDates",
 	"createdAt",
 	"updatedAt",
 ] as const;
@@ -802,7 +803,7 @@ export const SyncController = new Elysia({ prefix: "/sync" })
 						if (!cardIds.has(creditCardId))
 							throw new Error(`Cartão ${creditCardId} indisponível`);
 						const existing = await queryFirst(
-							db.sql.public.CreditCardStatement.select("id", "isFullySynced")
+							db.sql.public.CreditCardStatement.select("id", "isFullySynced", "hasCustomDates")
 								.where((f, fn) => fn.eq(f.id, id))
 								.limit(1)
 								.build(),
@@ -810,6 +811,8 @@ export const SyncController = new Elysia({ prefix: "/sync" })
 						const values = {
 							creditCardId,
 							dueDate: value<string>(entity, "dueDate").slice(0, 10),
+							hasCustomDates:
+								value<boolean>(entity, "hasCustomDates") ?? existing?.hasCustomDates ?? false,
 							isFullySynced:
 								value<boolean>(entity, "isFullySynced") ?? existing?.isFullySynced ?? false,
 							isPaid: value<boolean>(entity, "isPaid") ?? false,

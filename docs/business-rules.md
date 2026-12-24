@@ -62,6 +62,8 @@ Cada fatura pode ter um valor manual que substitui o total final calculado, incl
 
 Faturas sem compras (total zero) permanecem listadas, pelo backend e pelo navegador de faturas, quando receberam pagamentos, inclusive agendados, pois pagamentos fazem parte da fatura e explicam créditos transportados para as seguintes.
 
+A fatura aberta pode ser editada mesmo sem lançamentos. Alterar manualmente fechamento ou vencimento grava a fatura com as datas informadas, que permanece registrada e listada ainda que vazia e passa a valer para a distribuição das compras. Contas conectadas e modo visitante seguem a mesma regra.
+
 Ajustes de saldo e valores manuais de fatura são removidos automaticamente quando o cálculo sem aquele ajuste coincide com o valor informado na precisão monetária da moeda. A comparação de saldo mantém referências anteriores e ocorre após rendimentos reais concluídos. A de fatura inclui transporte e créditos, antes dos pagamentos. Consultas e projeções não removem registros. A remoção é permanente e não recria ajustes após mudanças futuras. Modos conectado e visitante seguem a mesma regra.
 
 ## Importação de transações

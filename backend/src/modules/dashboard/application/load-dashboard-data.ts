@@ -205,7 +205,7 @@ UNION ALL
 SELECT 'statement', jsonb_build_object(
   'creditCardId', statement."creditCardId", 'dueDate', statement."dueDate", 'id', statement."id",
   'paidAmount', statement."paidAmount", 'statementDate', statement."statementDate",
-  'totalAmount', statement."totalAmount", 'isPaid', statement."isPaid", 'isFullySynced', statement."isFullySynced"
+  'totalAmount', statement."totalAmount", 'isPaid', statement."isPaid", 'isFullySynced', statement."isFullySynced", 'hasCustomDates', statement."hasCustomDates"
 )
 FROM "CreditCardStatement" statement
 JOIN visible_cards card ON card."id" = statement."creditCardId"

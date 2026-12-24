@@ -131,7 +131,9 @@ export function listedRecurrenceStatements(book: CreditBook, projected: CreditBo
 	// the replay and a second identical pass would only repeat the same work.
 	const replayed = hasSameEntries(book, projected) ? actual : replayCreditBook(projected, asOf);
 	return replayed.statements
-		.filter(row => purchaseStatements.has(row.id) || outstandingStatements.has(row.id))
+		.filter(
+			row => row.hasCustomDates || purchaseStatements.has(row.id) || outstandingStatements.has(row.id),
+		)
 		.map(row => ({
 			...row,
 			actualInvoiceAmount: actualStatements.get(row.id)?.invoiceAmount ?? 0,

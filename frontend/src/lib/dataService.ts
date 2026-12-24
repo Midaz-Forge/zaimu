@@ -13,6 +13,7 @@ import {
 	creditBookEntries,
 	creditBookRewards,
 	type CreditBookView,
+	editBookStatementDates,
 	ensureBookStatement,
 	moneyCents,
 	newBookPurchase,
@@ -31,7 +32,6 @@ import {
 	updateBookChargeRefund,
 	updateBookPurchaseDate,
 	updateBookRefund,
-	updateBookStatementDates,
 } from "@zaimu/finance/credit-book";
 import {
 	normalizeCardCalendar,
@@ -2664,15 +2664,16 @@ export const dataService = {
 			cardId: string,
 			statementId: string,
 			dates: { statementDate: string; dueDate: string },
+			cycle?: { statementDate: string; dueDate: string },
 		): Promise<void> {
 			if (isGuestMode()) {
 				await mutateLocalCreditBook(cardId, book =>
-					updateBookStatementDates(book, statementId, dates),
+					editBookStatementDates(book, statementId, dates, cycle),
 				);
 				return;
 			}
 			await patchCreditCardsByIdStatementsByStatementId({
-				body: dates,
+				body: { ...dates, cycle },
 				path: { id: cardId, statementId },
 			}).then(result => result.data);
 		},

@@ -1,0 +1,72 @@
+[
+  {
+    "id": "column.public.CreditCardStatement.hasCustomDates",
+    "label": "Add column \"hasCustomDates\" to \"CreditCardStatement\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "hasCustomDates",
+        "table": "CreditCardStatement"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"hasCustomDates\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "CreditCardStatement",
+          "hasCustomDates"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"hasCustomDates\" on \"CreditCardStatement\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"hasCustomDates\"",
+        "sql": "ALTER TABLE \"public\".\"CreditCardStatement\" ADD COLUMN \"hasCustomDates\" bool DEFAULT false NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"hasCustomDates\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "CreditCardStatement",
+          "hasCustomDates"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"hasCustomDates\" on \"CreditCardStatement\""
+        }
+      },
+      {
+        "description": "verify column \"hasCustomDates\" has type \"boolean\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "CreditCardStatement",
+          "hasCustomDates",
+          "boolean"
+        ]
+      },
+      {
+        "description": "verify column \"hasCustomDates\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "CreditCardStatement",
+          "hasCustomDates",
+          "NO"
+        ]
+      }
+    ]
+  }
+]

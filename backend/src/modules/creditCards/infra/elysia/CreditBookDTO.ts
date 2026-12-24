@@ -119,6 +119,7 @@ export const CreditBookDTO = t.Object({
 		t.Object({
 			creditCardId: Id,
 			dueDate: DateKey,
+			hasCustomDates: t.Optional(t.Boolean()),
 			id: Id,
 			isForecast: t.Optional(t.Boolean()),
 			isFullySynced: t.Boolean(),

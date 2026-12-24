@@ -23,6 +23,7 @@ function consolidate(book: CreditBook) {
 		if (!target) continue;
 		for (const source of duplicates) {
 			target.isFullySynced ||= source.isFullySynced;
+			target.hasCustomDates ||= source.hasCustomDates;
 			for (const installment of book.installments)
 				if (installment.statementId === source.id) installment.statementId = target.id;
 			for (const refund of book.refunds)

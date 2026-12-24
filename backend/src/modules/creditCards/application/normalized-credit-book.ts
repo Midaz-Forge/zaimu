@@ -290,6 +290,7 @@ export function normalizeBookStatements(book: CreditBook) {
 	book.statements = book.statements.filter(
 		item =>
 			item.isFullySynced ||
+			item.hasCustomDates ||
 			item.isPaid ||
 			item.paidAmount > 0 ||
 			item.manualTotalAmount != null ||
@@ -517,6 +518,7 @@ export async function saveCreditBook(
 				"paidAmount",
 				"isPaid",
 				"isFullySynced",
+				"hasCustomDates",
 			],
 			[
 				s.id,
@@ -528,6 +530,7 @@ export async function saveCreditBook(
 				s.paidAmount,
 				s.isPaid,
 				s.isFullySynced,
+				s.hasCustomDates ?? false,
 			],
 		);
 	const purchaseRows: unknown[][] = [];

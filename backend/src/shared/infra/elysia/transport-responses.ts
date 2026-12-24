@@ -264,6 +264,7 @@ export const transportResponses = {
 			t.Object({
 				creditCardId: t.String(),
 				dueDate: t.String(),
+				hasCustomDates: t.Optional(t.Boolean()),
 				id: t.String(),
 				isForecast: t.Optional(t.Boolean()),
 				isFullySynced: t.Boolean(),

@@ -226,6 +226,7 @@ export async function migrateCreditBooks(db: IDBDatabase, borrowed?: IDBTransact
 					statements: cardStatements.map(row => ({
 						...row.data,
 						dueDate: row.data.dueDate.slice(0, 10),
+						hasCustomDates: row.data.hasCustomDates ?? false,
 						isFullySynced: row.data.isFullySynced ?? false,
 						statementDate: row.data.statementDate.slice(0, 10),
 					})),

@@ -161,7 +161,7 @@ UNION ALL
 SELECT 'statement', jsonb_build_object(
   'creditCardId', statement."creditCardId", 'dueDate', statement."dueDate", 'id', statement."id",
   'paidAmount', statement."paidAmount", 'statementDate', statement."statementDate",
-  'manualTotalAmount', statement."manualTotalAmount", 'totalAmount', statement."totalAmount", 'isPaid', statement."isPaid", 'isFullySynced', statement."isFullySynced"
+  'manualTotalAmount', statement."manualTotalAmount", 'totalAmount', statement."totalAmount", 'isPaid', statement."isPaid", 'isFullySynced', statement."isFullySynced", 'hasCustomDates', statement."hasCustomDates"
 )
 FROM "CreditCardStatement" statement
 JOIN visible_cards card ON card."id" = statement."creditCardId"
@@ -329,6 +329,7 @@ export function replayOverviewStatements(
 			statements: (statementsByCard.get(card.id) ?? []).map(row => ({
 				creditCardId: card.id,
 				dueDate: asDateKey(row.dueDate),
+				hasCustomDates: Boolean(row.hasCustomDates),
 				id: String(row.id),
 				isFullySynced: Boolean(row.isFullySynced),
 				isPaid: Boolean(row.isPaid),

@@ -2,6 +2,7 @@ import {
 	addBookRefund,
 	anticipateBookInstallments,
 	type CreditBook,
+	editBookStatementDates,
 	ensureBookStatement,
 	moneyCents,
 	refinanceBookPurchase,
@@ -14,7 +15,6 @@ import {
 	setBookStatementAmount,
 	updateBookCharge,
 	updateBookPurchaseDate,
-	updateBookStatementDates,
 } from "@zaimu/finance/credit-book";
 import {
 	currentDateKey,
@@ -137,6 +137,7 @@ const statementColumns = [
 	"paidAmount",
 	"isPaid",
 	"isFullySynced",
+	"hasCustomDates",
 	"createdAt",
 	"updatedAt",
 ] as const;
@@ -762,15 +763,25 @@ p."id", p."bookingCurrency", p."totalAmount", p."purchaseDate", p."time", p."ext
 		"/:id/statements/:statementId",
 		async ({ params, body, request }) => {
 			const userId = await editableCardOwner(params.id, await requireUserId(request));
+			const { cycle, ...dates } = body;
 			await mutateCreditBook(userId, params.id, book => {
-				if (!book.statements.some(statement => statement.id === params.statementId))
+				if (!cycle && !book.statements.some(statement => statement.id === params.statementId))
 					throw new HttpException("Fatura não encontrada", 404);
-				updateBookStatementDates(book, params.statementId, body);
+				editBookStatementDates(book, params.statementId, dates, cycle);
 			});
 			return { success: true };
 		},
 		{
-			body: t.Object({ dueDate: t.String(), statementDate: t.String() }),
+			body: t.Object({
+				cycle: t.Optional(
+					t.Object({
+						dueDate: t.String({ format: "date" }),
+						statementDate: t.String({ format: "date" }),
+					}),
+				),
+				dueDate: t.String(),
+				statementDate: t.String(),
+			}),
 			detail: { operationId: "patchCreditCardsByIdStatementsByStatementId" },
 			response: t.Object({ success: t.Boolean() }),
 		},
