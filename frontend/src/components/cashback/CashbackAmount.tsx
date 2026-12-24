@@ -1,13 +1,14 @@
 import { formatAssetAmount } from "@/lib/format-currency";
 import type { CashbackReward } from "./use-cashback";
 
-/** Expected amount in the asset it falls in; in the purchase currency while there is no quote for the asset. */
+/** Amount received, or the expected one in the asset it falls in; in the purchase currency while there is no quote for the asset. */
 export function CashbackAmount({ reward }: { reward: CashbackReward }) {
+	const amount = reward.receivedAmount ?? reward.expectedAmount;
 	return (
 		<span className="font-semibold tabular-nums">
-			{reward.expectedAmount === null
+			{amount === null
 				? `${formatAssetAmount(Number(reward.sourceAmount), reward.sourceCurrency)} em ${reward.assetCode}`
-				: formatAssetAmount(reward.expectedAmount, reward.assetCode)}
+				: formatAssetAmount(amount, reward.assetCode)}
 		</span>
 	);
 }
