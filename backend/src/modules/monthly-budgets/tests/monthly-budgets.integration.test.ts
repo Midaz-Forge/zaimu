@@ -46,74 +46,31 @@ const statusOf = async (promise: Promise<unknown>) => {
 	return error?.statusCode;
 };
 
-test("overlap honours source, currency, category nulls, month ranges and single-month separation", async () => {
+test("recurring plans of a category coexist; only one value per single month", async () => {
 	const owner = "mb-owner";
-	await saveMonthlyBudget(
-		owner,
-		body({ endMonth: "2026-06", source: "STATEMENTS", startMonth: "2026-03" }),
-	);
-	expect(
-		await statusOf(
-			saveMonthlyBudget(owner, body({ endMonth: "2026-04", name: "x", startMonth: "2026-01" })),
-		),
-	).toBe(409);
-	expect(await statusOf(saveMonthlyBudget(owner, body({ startMonth: "2026-06" })))).toBe(409);
-	expect(await statusOf(saveMonthlyBudget(owner, body({ startMonth: "2026-01" })))).toBe(409);
-	await saveMonthlyBudget(owner, body({ endMonth: "2026-02", startMonth: "2026-01" }));
-	await saveMonthlyBudget(owner, body({ startMonth: "2026-07" }));
-	// other currency never collides; single-month adjustment inside a range is a different kind
-	await saveMonthlyBudget(owner, body({ currency: "USD", startMonth: "2026-03" }));
+	await saveMonthlyBudget(owner, body({ endMonth: "2026-06", startMonth: "2026-03" }));
+	await saveMonthlyBudget(owner, body({ startMonth: "2026-03" }));
 	await saveMonthlyBudget(owner, body({ endMonth: "2026-04", startMonth: "2026-04" }));
 	expect(
 		await statusOf(saveMonthlyBudget(owner, body({ endMonth: "2026-04", startMonth: "2026-04" }))),
 	).toBe(409);
-	// tags: null and distinct tags are independent
-	await saveMonthlyBudget(owner, body({ name: "t", source: "TAG", startMonth: "2026-03", tag: "A" }));
-	await saveMonthlyBudget(owner, body({ name: "t", source: "TAG", startMonth: "2026-03", tag: "B" }));
-	expect(
-		await statusOf(
-			saveMonthlyBudget(owner, body({ name: "u", source: "TAG", startMonth: "2026-05", tag: "A" })),
-		),
-	).toBe(409);
-	// another user's identical budget does not collide
-	await saveMonthlyBudget("mb-other", body({ endMonth: "2026-06", startMonth: "2026-03" }));
+	// another month, currency or user never collides
+	await saveMonthlyBudget(owner, body({ endMonth: "2026-05", startMonth: "2026-05" }));
+	await saveMonthlyBudget(owner, body({ currency: "USD", endMonth: "2026-04", startMonth: "2026-04" }));
+	await saveMonthlyBudget("mb-other", body({ endMonth: "2026-04", startMonth: "2026-04" }));
 });
 
-test("RESERVE and UNCATEGORIZED collide only on same name; TAG and STATEMENTS ignore it", async () => {
-	// Own user: the first test leaves open-ended STATEMENTS/TAG budgets that would overlap these.
+test("single-month values collide by identity: name only for RESERVE and UNCATEGORIZED", async () => {
 	const owner = "mb-owner-2";
-	await saveMonthlyBudget(owner, body({ name: "Res A", source: "RESERVE", startMonth: "2030-01" }));
-	await saveMonthlyBudget(owner, body({ name: "Res B", source: "RESERVE", startMonth: "2030-01" }));
+	const month = { endMonth: "2030-01", startMonth: "2030-01" };
+	await saveMonthlyBudget(owner, body({ ...month, name: "Res A", source: "RESERVE" }));
+	await saveMonthlyBudget(owner, body({ ...month, name: "Res B", source: "RESERVE" }));
 	expect(
-		await statusOf(
-			saveMonthlyBudget(owner, body({ name: "Res A", source: "RESERVE", startMonth: "2030-01" })),
-		),
+		await statusOf(saveMonthlyBudget(owner, body({ ...month, name: "Res A", source: "RESERVE" }))),
 	).toBe(409);
-	await saveMonthlyBudget(
-		owner,
-		body({ amount: null, name: "Un A", source: "UNCATEGORIZED", startMonth: "2030-01" }),
-	);
-	await saveMonthlyBudget(
-		owner,
-		body({ amount: null, name: "Un B", source: "UNCATEGORIZED", startMonth: "2030-01" }),
-	);
+	await saveMonthlyBudget(owner, body({ ...month, name: "Tag 1", source: "TAG", tag: "C" }));
 	expect(
-		await statusOf(
-			saveMonthlyBudget(
-				owner,
-				body({ amount: null, name: "Un A", source: "UNCATEGORIZED", startMonth: "2030-01" }),
-			),
-		),
-	).toBe(409);
-	await saveMonthlyBudget(owner, body({ name: "Stm 1", startMonth: "2031-01" }));
-	expect(await statusOf(saveMonthlyBudget(owner, body({ name: "Stm 2", startMonth: "2031-01" })))).toBe(
-		409,
-	);
-	await saveMonthlyBudget(owner, body({ name: "Tag 1", source: "TAG", startMonth: "2031-01", tag: "C" }));
-	expect(
-		await statusOf(
-			saveMonthlyBudget(owner, body({ name: "Tag 2", source: "TAG", startMonth: "2031-01", tag: "C" })),
-		),
+		await statusOf(saveMonthlyBudget(owner, body({ ...month, name: "Tag 2", source: "TAG", tag: "C" }))),
 	).toBe(409);
 });
 

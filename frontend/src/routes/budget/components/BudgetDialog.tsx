@@ -1,4 +1,4 @@
-import { isMonthlyAdjustment } from "@zaimu/finance/monthly-budget";
+import { budgetGroupKey, groupBudgets, isMonthlyAdjustment } from "@zaimu/finance/monthly-budget";
 import { useState } from "react";
 import { LuLayers, LuPencil, LuTriangleAlert, LuWallet } from "react-icons/lu";
 import {
@@ -98,6 +98,22 @@ export function BudgetDialog({
 	const incomplete =
 		(draft.source === "TAG" && !draft.tag) || (draft.source === "STORE" && !draft.storeName);
 	const unavailable = !incomplete && isTaken(draft);
+	const draftGroup = budgetGroupKey({
+		...draft,
+		amount: 0,
+		name: draft.name.trim(),
+		...(item ? { ownerId: item.ownerId, userId: item.userId } : {}),
+	});
+	// A new plan takes the owner of the rows it is compared with.
+	const joinsGroup =
+		!incomplete &&
+		(item ? sameOwnerRows(budgets, item) : rowsOwnedBy(budgets, ownerId)).some(
+			candidate =>
+				candidate.id !== item?.id &&
+				!isMonthlyAdjustment(candidate) &&
+				budgetGroupKey(item ? candidate : { ...candidate, ownerId: undefined, userId: undefined }) ===
+					draftGroup,
+		);
 	const sources = budgetSourceOrder.filter(
 		source =>
 			source !== "STATEMENTS" ||
@@ -111,6 +127,10 @@ export function BudgetDialog({
 		candidate =>
 			!isMonthlyAdjustment(candidate) &&
 			!budgetHierarchyError(budgets, { ...draft, parentBudgetId: candidate.id }, item?.id),
+	);
+	// Grouped plans are one choice; the member already chosen stands for its group.
+	const parentChoices = groupBudgets(parentOptions).map(
+		group => group.find(candidate => candidate.id === draft.parentBudgetId) ?? group[0]!,
 	);
 	return (
 		<Dialog
@@ -142,7 +162,7 @@ export function BudgetDialog({
 						const problem =
 							budgetDraftError(value) ??
 							(isTaken(value)
-								? "Já existe um planejamento desta categoria no período."
+								? "Já existe um ajuste desta categoria neste mês."
 								: budgetHierarchyError(budgets, value, item?.id));
 						setError(problem);
 						if (!problem) onSave({ ...value, ...(creating && ownerId ? { ownerId } : {}) });
@@ -228,6 +248,11 @@ export function BudgetDialog({
 									value={draft.storeName ?? ""}
 								/>
 							)}
+							{joinsGroup ? (
+								<p className={cn(budgetHint, "-mt-1.5")}>
+									Será agrupado com os planejamentos desta categoria; os valores se somam.
+								</p>
+							) : null}
 							<BudgetChipPicker
 								disabled={pending}
 								emptyMessage="Nenhum orçamento disponível."
@@ -237,7 +262,7 @@ export function BudgetDialog({
 								}
 								options={[
 									{ icon: LuLayers, label: "Independente", value: INDEPENDENT },
-									...parentOptions
+									...parentChoices
 										.map(parent => ({
 											label: ownerLabel(budgetLabel(parent), parent),
 											value: parent.id,
@@ -298,7 +323,7 @@ export function BudgetDialog({
 									role="alert"
 								>
 									<LuTriangleAlert aria-hidden="true" className="size-3.5 shrink-0" />
-									Já existe um planejamento desta categoria no período.
+									Já existe um ajuste desta categoria neste mês.
 								</p>
 							) : null}
 						</div>

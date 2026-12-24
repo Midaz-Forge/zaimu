@@ -1,5 +1,7 @@
+import { groupBudgets } from "@zaimu/finance/monthly-budget";
 import type { MonthlyBudget } from "@/lib/monthly-budget-service";
 import { budgetLabel } from "./budget-display";
+import { BudgetGroup } from "./BudgetGroup";
 import { BudgetItem } from "./BudgetItem";
 
 /** The general plan, or the plans included in `parent`, each followed by the ones inside it. */
@@ -24,13 +26,13 @@ export function BudgetList({
 	);
 	if (!items.length) return null;
 	const label = parent ? `Incluídos em ${budgetLabel(parent)}` : "Plano geral";
-	const rows = items.map((item, index) => (
+	const renderItem = (item: MonthlyBudget, index: number, nested: boolean) => (
 		<BudgetItem
 			busyLabel={busyLabels.get(item.id)}
 			index={index}
 			item={item}
 			key={item.id}
-			nested={Boolean(parent)}
+			nested={nested}
 			onDelete={() => onDelete(item.id)}
 			onEdit={() => onEdit(item)}
 		>
@@ -42,7 +44,16 @@ export function BudgetList({
 				parent={item}
 			/>
 		</BudgetItem>
-	));
+	);
+	const rows = groupBudgets(items).map((group, index) =>
+		group.length === 1 ? (
+			renderItem(group[0]!, index, Boolean(parent))
+		) : (
+			<BudgetGroup index={index} items={group} key={group[0]!.id} nested={Boolean(parent)}>
+				{group.map((item, position) => renderItem(item, position, true))}
+			</BudgetGroup>
+		),
+	);
 	if (!parent)
 		return (
 			<ul aria-label={label} className="m-0 flex min-w-0 list-none flex-col gap-3 p-0">

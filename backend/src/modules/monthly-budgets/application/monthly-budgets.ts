@@ -83,9 +83,9 @@ export async function validateMonthlyBudget(body: MonthlyBudgetBody, userId: str
 	validateMonthlyBudgetFields(body);
 	await lockUserBudgets(userId);
 	const storeName = await budgetStore(userId, body);
-	if (body.source !== "CUSTOM") {
+	// Recurring plans of a category add up; only a month takes a single value of its own.
+	if (body.source !== "CUSTOM" && body.endMonth === body.startMonth) {
 		const name = body.name.trim();
-		const newEnd = body.endMonth ?? null;
 		const overlap = await queryFirst(
 			db.sql.public.MonthlyBudget.select("id")
 				.where((f, fn) =>
@@ -101,16 +101,13 @@ export async function validateMonthlyBudget(body: MonthlyBudgetBody, userId: str
 						...(body.source === "RESERVE" || body.source === "UNCATEGORIZED"
 							? [fn.eq(f.name, name)]
 							: []),
-						newEnd === body.startMonth
-							? fn.eq(f.endMonth, f.startMonth)
-							: fn.or(fn.eq(f.endMonth, null), fn.ne(f.endMonth, f.startMonth)),
-						fn.lte(f.startMonth, newEnd ?? "9999-12"),
-						fn.or(fn.eq(f.endMonth, null), fn.gte(f.endMonth, body.startMonth)),
+						fn.eq(f.startMonth, body.startMonth),
+						fn.eq(f.endMonth, body.startMonth),
 					),
 				)
 				.build(),
 		);
-		if (overlap) throw new HttpException("Já existe planejamento desta origem no período", 409);
+		if (overlap) throw new HttpException("Já existe um ajuste desta origem neste mês", 409);
 	}
 	try {
 		validateBudgetHierarchy(

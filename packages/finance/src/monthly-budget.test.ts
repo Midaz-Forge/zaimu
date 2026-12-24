@@ -275,7 +275,7 @@ test("shared tags across ancestor and child consume the commitment once", () => 
 test("duplicate categories preserve adjustments and unrestricted reserves", () => {
 	for (const source of ["TAG", "STATEMENTS"] as const) {
 		const plan = { ...invoice, source, tag: source === "TAG" ? "food" : null };
-		expect(hasBudgetConflict([plan], { ...plan, name: "Other" })).toBe(true);
+		expect(hasBudgetConflict([plan], { ...plan, name: "Other" })).toBe(false);
 		expect(hasBudgetConflict([plan], plan, plan.id)).toBe(false);
 		expect(hasBudgetConflict([plan], { ...plan, endMonth: "2026-10", startMonth: "2026-10" })).toBe(
 			false,
@@ -366,7 +366,7 @@ test("uncategorized plans stay independent of commitments and override only thei
 	expect(items.every(row => row.knownAmount === 0)).toBe(true);
 	expect(items.find(row => row.id === "adjustment")?.projectedAmount).toBe(100);
 	expect(hasBudgetConflict([budget], other)).toBe(false);
-	expect(hasBudgetConflict([budget], budget)).toBe(true);
+	expect(hasBudgetConflict([adjustment], adjustment)).toBe(true);
 });
 
 test("a match title reconciles every description containing it, also in adjusted months", () => {
@@ -425,4 +425,35 @@ test("store plans match cash expenses of their store, never card payments", () =
 	});
 	expect(summary.items[0]?.knownAmount).toBe(40);
 	expect(sameBudgetPlan(market, { ...market, storeName: "Outra loja" })).toBe(false);
+});
+
+test("recurring plans of a category count as one budget and each entry once", () => {
+	const first: MonthlyBudget = { ...invoice, amount: 200, id: "a", source: "TAG", tag: "cards" };
+	const second = { ...first, amount: 300, id: "b", name: "Other" };
+	const summary = (budgets: MonthlyBudget[]) =>
+		monthlyBudgetSummary({
+			budgets,
+			commitments: [{ ...expense("x", 250), cardPayment: false, tags: ["cards"] }],
+			month: "2026-10",
+		}).items;
+	expect(summary([first, second])).toMatchObject([
+		{ id: "a", knownAmount: 250, plannedAmount: 500, projectedAmount: 500 },
+	]);
+	const adjustment = { ...first, amount: 100, endMonth: "2026-10", id: "c", startMonth: "2026-10" };
+	expect(summary([first, second, adjustment])).toMatchObject([{ id: "c", plannedAmount: 100 }]);
+	expect(summary([first, { ...second, userId: "other" }])).toHaveLength(2);
+	const root: MonthlyBudget = { ...invoice, amount: 1000, id: "root" };
+	const grouped = summary([root, first, { ...second, parentBudgetId: "root" }]);
+	expect(grouped.find(row => row.id === "a")?.parentBudgetId).toBe("root");
+	expect(grouped.find(row => row.id === "root")?.projectedAmount).toBe(1000);
+});
+
+test("a group cannot contain itself, directly or through another group", () => {
+	const first: MonthlyBudget = { ...invoice, id: "a", source: "TAG", tag: "cards" };
+	const second = { ...first, id: "b" };
+	expect(() => validateBudgetHierarchy([first], { ...second, parentBudgetId: "a" })).toThrow("agrupamento");
+	const other: MonthlyBudget = { ...invoice, id: "o", parentBudgetId: "a" };
+	expect(() => validateBudgetHierarchy([first, other], { ...second, parentBudgetId: "o" })).toThrow(
+		"ciclo",
+	);
 });

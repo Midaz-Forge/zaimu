@@ -1,6 +1,8 @@
 import {
+	groupBudgets,
 	hasBudgetConflict,
 	isMonthlyAdjustment,
+	mergeBudgetGroup,
 	sameBudgetPlan,
 	validateBudgetHierarchy,
 } from "@zaimu/finance/monthly-budget";
@@ -9,7 +11,7 @@ import type { MonthlyBudget, MonthlyBudgetInput } from "@/lib/monthly-budget-ser
 
 const withAmount = (draft: MonthlyBudgetInput) => ({ ...draft, amount: draft.amount ?? 0 });
 
-/** Whether the owner already has a plan of the same category and currency in the period, as the API checks it. */
+/** Whether the owner already has a value of this category for the single month of the draft, as the API checks it. */
 export const isBudgetTaken = (
 	budgets: readonly MonthlyBudget[],
 	draft: MonthlyBudgetInput,
@@ -76,16 +78,18 @@ export function budgetDraftError(draft: MonthlyBudgetInput): string | undefined 
 	return undefined;
 }
 
-/** Plans in force in a month and the single-month records that override them. */
+/** Plans in force in a month, grouped plans as one, and the single-month records that override them. */
 export function monthlyPlans(budgets: readonly MonthlyBudget[], month: string) {
 	const samePlan = (a: MonthlyBudget, b: MonthlyBudget) =>
 		ownerKey(a) === ownerKey(b) && sameBudgetPlan(a, b);
-	const defaults = budgets.filter(
-		item =>
-			!isMonthlyAdjustment(item) &&
-			item.startMonth <= month &&
-			(!item.endMonth || item.endMonth >= month),
-	);
+	const defaults = groupBudgets(
+		budgets.filter(
+			item =>
+				!isMonthlyAdjustment(item) &&
+				item.startMonth <= month &&
+				(!item.endMonth || item.endMonth >= month),
+		),
+	).map(mergeBudgetGroup);
 	const adjustments = budgets.filter(item => isMonthlyAdjustment(item) && item.startMonth === month);
 	return [...defaults, ...adjustments.filter(item => !defaults.some(base => samePlan(base, item)))].map(
 		item => ({ adjustment: adjustments.find(row => samePlan(row, item)), item }),

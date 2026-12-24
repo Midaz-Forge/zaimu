@@ -20,8 +20,11 @@ const plan = (overrides: Partial<MonthlyBudget> & Record<string, unknown> = {}) 
 describe("isBudgetTaken", () => {
 	test("only compares plans of the same owner", () => {
 		const shared = plan({ access: "EDIT", id: "shared", ownerId: "marina" });
-		expect(isBudgetTaken([shared], plan({ id: "new" }), "")).toBe(false);
-		expect(isBudgetTaken([shared], plan({ id: "new" }), "marina")).toBe(true);
+		const month = { endMonth: "2026-01", startMonth: "2026-01" };
+		const sharedMonth = { ...shared, ...month };
+		expect(isBudgetTaken([sharedMonth], plan({ ...month, id: "new" }), "")).toBe(false);
+		expect(isBudgetTaken([sharedMonth], plan({ ...month, id: "new" }), "marina")).toBe(true);
+		expect(isBudgetTaken([shared], plan({ id: "new" }), "marina")).toBe(false);
 	});
 	test("ignores the plan being edited and periods that do not overlap", () => {
 		const current = plan({ endMonth: "2026-06" });
@@ -44,14 +47,14 @@ describe("budgetDraftError", () => {
 });
 
 test("budgetHierarchyError ignores unrelated plans and parents that are not visible", () => {
-	const orphan = plan({ id: "orphan", parentBudgetId: "hidden" });
+	const orphan = plan({ id: "orphan", parentBudgetId: "hidden", source: "RESERVE" });
 	expect(budgetHierarchyError([orphan], plan({ id: "new" }))).toBeUndefined();
 	expect(budgetHierarchyError([orphan], plan({ parentBudgetId: "orphan" }), "new")).toBeUndefined();
 	expect(budgetHierarchyError([orphan], orphan, "orphan")).toBeUndefined();
 });
 
 test("budgetHierarchyError rejects cycles and plans that no longer cover the ones inside them", () => {
-	const child = plan({ id: "child", parentBudgetId: "base" });
+	const child = plan({ id: "child", parentBudgetId: "base", source: "RESERVE" });
 	expect(budgetHierarchyError([plan(), child], plan({ parentBudgetId: "child" }), "base")).toBe(
 		"Categorias de orçamento não podem formar um ciclo.",
 	);
@@ -71,6 +74,12 @@ test("budgetHierarchyError explains a parent in another currency", () => {
 describe("monthlyPlans", () => {
 	const month = "2026-03";
 	const adjustment = plan({ amount: 250, endMonth: month, id: "adjustment", startMonth: month });
+	test("shows grouped plans as one with the summed value", () => {
+		const rows = monthlyPlans([plan(), plan({ amount: 50, id: "second" }), adjustment], month);
+		expect(rows.map(row => [row.item.id, row.item.amount, row.adjustment?.id])).toEqual([
+			["base", 150, "adjustment"],
+		]);
+	});
 	test("pairs each plan in force with its adjustment of the month", () => {
 		const ended = plan({ endMonth: "2026-02", id: "ended", source: "RESERVE" });
 		const rows = monthlyPlans([plan(), ended, adjustment], month);

@@ -13,6 +13,8 @@ export interface MonthlyBudget {
 	currency: string;
 	startMonth: string;
 	endMonth: string | null;
+	ownerId?: string | null;
+	userId?: string | null;
 }
 /** Single-month records override the recurring plan with the same origin and currency.
  * Title expenses and savings reserves use their name as their planning identity; unnamed title
@@ -29,6 +31,42 @@ export function sameBudgetPlan(
 		(!["CUSTOM", "RESERVE", "UNCATEGORIZED"].includes(a.source) || a.name === b.name) &&
 		(a.source !== "CUSTOM" || Boolean(a.name) || (a.matchTitle ?? null) === (b.matchTitle ?? null))
 	);
+}
+/** Plans of the same owner with the same key are one logical budget: their amounts add up and each entry
+ * counts once. The records stay separate. */
+export function budgetGroupKey(row: Omit<MonthlyBudget, "id">) {
+	return JSON.stringify([row.ownerId ?? row.userId ?? null, planKey(row)]);
+}
+function planKey(row: Omit<MonthlyBudget, "id">) {
+	return JSON.stringify([
+		row.source,
+		row.tag,
+		row.storeName ?? null,
+		row.currency,
+		["CUSTOM", "RESERVE", "UNCATEGORIZED"].includes(row.source) ? row.name : null,
+		row.source === "CUSTOM" ? (row.matchTitle ?? null) : null,
+	]);
+}
+/** Groups in the order of their first member. */
+export function groupBudgets<T extends MonthlyBudget>(rows: readonly T[]): T[][] {
+	const groups = new Map<string, T[]>();
+	for (const row of rows) {
+		const key = budgetGroupKey(row);
+		const group = groups.get(key);
+		if (group) group.push(row);
+		else groups.set(key, [row]);
+	}
+	return [...groups.values()];
+}
+/** One budget out of a group: the first member with the summed amount, inside the first parent a member has. */
+export function mergeBudgetGroup<T extends MonthlyBudget>(group: readonly T[]): T {
+	return group.length === 1
+		? group[0]!
+		: {
+				...group[0]!,
+				amount: group.reduce((sum, row) => sum + row.amount, 0),
+				parentBudgetId: group.find(row => row.parentBudgetId)?.parentBudgetId ?? null,
+			};
 }
 export function isMonthlyAdjustment(a: Pick<MonthlyBudget, "startMonth" | "endMonth">) {
 	return a.startMonth === a.endMonth;
@@ -103,7 +141,8 @@ export function monthlyBudgetSummary(input: {
 				: undefined;
 			return base ? { ...row, matchTitle: base.matchTitle } : row;
 		});
-	const items = budgets.map(budget => {
+	const merged = groupBudgets(budgets).map(mergeBudgetGroup);
+	const items = merged.map(budget => {
 		const seen = new Set<string>();
 		let knownAmount = 0;
 		for (const row of commitments) {
@@ -112,7 +151,7 @@ export function monthlyBudgetSummary(input: {
 			if (row.id) seen.add(row.id);
 			if (row.currency !== budget.currency && !input.convert)
 				throw new Error("Budget consolidation requires currency conversion");
-			const matching = budgets
+			const matching = merged
 				.filter(other => matchesBudgetCommitment(other, row))
 				.sort((a, b) => a.id.localeCompare(b.id));
 			const cents = toMinorUnits(row.amount, row.currency);
@@ -220,9 +259,18 @@ export function validateBudgetHierarchy(
 	id?: string,
 ) {
 	const next = [...budgets.filter(row => row.id !== id), { ...input, id: id ?? "new-budget" }];
+	const byId = new Map(next.map(row => [row.id, row]));
+	// A group is contained as a whole, so cycles are looked for between groups, not single records.
+	const parentsByPlan = new Map<string, MonthlyBudget[]>();
+	for (const row of next) {
+		const parent = byId.get(row.parentBudgetId ?? "");
+		if (!parent) continue;
+		const key = planKey(row);
+		parentsByPlan.set(key, [...(parentsByPlan.get(key) ?? []), parent]);
+	}
 	for (const row of next) {
 		if (!row.parentBudgetId) continue;
-		const parent = next.find(candidate => candidate.id === row.parentBudgetId);
+		const parent = byId.get(row.parentBudgetId);
 		if (!parent) throw new Error("Orçamento principal não encontrado.");
 		if (isMonthlyAdjustment(parent)) throw new Error("Selecione um orçamento padrão como principal.");
 		if (parent.currency !== row.currency)
@@ -232,16 +280,22 @@ export function validateBudgetHierarchy(
 			(parent.endMonth && (!row.endMonth || parent.endMonth < row.endMonth))
 		)
 			throw new Error("Vigência da subcategoria deve estar dentro da vigência do orçamento principal.");
-		const seen = new Set([row.id]);
-		let ancestor: MonthlyBudget | undefined = parent;
-		while (ancestor) {
-			if (seen.has(ancestor.id)) throw new Error("Categorias de orçamento não podem formar um ciclo.");
-			seen.add(ancestor.id);
-			ancestor = next.find(candidate => candidate.id === ancestor?.parentBudgetId);
+		const own = planKey(row);
+		if (parent.id !== row.id && planKey(parent) === own)
+			throw new Error("Um orçamento não pode ficar dentro de outro do mesmo agrupamento.");
+		const seen = new Set<string>();
+		const pending = [parent];
+		while (pending.length) {
+			const key = planKey(pending.pop()!);
+			if (key === own) throw new Error("Categorias de orçamento não podem formar um ciclo.");
+			if (seen.has(key)) continue;
+			seen.add(key);
+			pending.push(...(parentsByPlan.get(key) ?? []));
 		}
 	}
 }
 
+/** Recurring plans of a category add up; only a month takes a single value of its own. Title plans are exempt. */
 export function hasBudgetConflict(
 	budgets: readonly MonthlyBudget[],
 	input: Omit<MonthlyBudget, "id">,
@@ -249,13 +303,13 @@ export function hasBudgetConflict(
 ) {
 	return (
 		input.source !== "CUSTOM" &&
+		isMonthlyAdjustment(input) &&
 		budgets.some(
 			budget =>
 				budget.id !== id &&
 				sameBudgetPlan(budget, input) &&
-				isMonthlyAdjustment(budget) === isMonthlyAdjustment(input) &&
-				budget.startMonth <= (input.endMonth ?? "9999-12") &&
-				input.startMonth <= (budget.endMonth ?? "9999-12"),
+				isMonthlyAdjustment(budget) &&
+				budget.startMonth === input.startMonth,
 		)
 	);
 }
