@@ -400,6 +400,10 @@ export function dashboardFinancialContext(
 							amount:
 								money?.convert(row.amount, row.currency ?? "BRL", dateKey(row.date)) ??
 								row.amount,
+							budgetId:
+								"budgetId" in row && typeof row.budgetId === "string"
+									? row.budgetId
+									: undefined,
 							date: dateKey(row.date),
 							destinationAccountId: row.destinationAccountId,
 							id: row.id,

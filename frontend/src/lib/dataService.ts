@@ -2934,6 +2934,10 @@ export const dataService = {
 								)?.id,
 								movements: financialContext.movements.map(item => ({
 									amount: item.amount,
+									budgetId:
+										"budgetId" in item && typeof item.budgetId === "string"
+											? item.budgetId
+											: undefined,
 									date: dateKey(item.date),
 									destinationAccountId: item.destinationAccountId,
 									id: item.id,

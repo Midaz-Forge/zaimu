@@ -457,3 +457,31 @@ test("a group cannot contain itself, directly or through another group", () => {
 		"ciclo",
 	);
 });
+test("a zero adjustment dismisses the rest of the month, also in the plans around it", () => {
+	const tagged = (id: string, tag: string, amount: number, parentBudgetId?: string): MonthlyBudget => ({
+		...invoice,
+		amount,
+		id,
+		parentBudgetId,
+		source: "TAG",
+		tag,
+	});
+	const parent = tagged("home", "home", 3000);
+	const child = tagged("market", "market", 500, "home");
+	const dismissal = (row: MonthlyBudget): MonthlyBudget => ({
+		...row,
+		amount: 0,
+		endMonth: "2026-10",
+		id: `${row.id}-dismissed`,
+		startMonth: "2026-10",
+	});
+	const commitments = [{ ...expense("market-run", 300), cardPayment: false, tags: ["market"] }];
+	const reserved = (budgets: MonthlyBudget[], month = "2026-10") =>
+		monthlyBudgetMovements({ budgets, commitments, from: `${month}-01`, through: `${month}-31` }).map(
+			row => row.amount,
+		);
+
+	expect(reserved([parent, child, dismissal(child)])).toEqual([2500]);
+	expect(reserved([parent, child, dismissal(parent)])).toEqual([]);
+	expect(reserved([parent, child, dismissal(child)], "2026-12")).toEqual([3000]);
+});

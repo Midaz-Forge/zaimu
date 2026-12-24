@@ -8,6 +8,8 @@ export interface ShortfallAccount {
 export interface ShortfallMovement {
 	/** Amount in the consolidation currency. */
 	amount: number;
+	/** Set on the reserve a budget projects. */
+	budgetId?: string;
 	date: string;
 	destinationAccountId?: null | string;
 	id?: string;
@@ -21,6 +23,7 @@ export interface ShortfallMovement {
 export interface ShortfallEntry {
 	amount: number;
 	balance: number;
+	budgetId?: string;
 	date: string;
 	name?: string;
 	type: ShortfallMovement["type"];
@@ -58,12 +61,16 @@ export function accountShortfalls(input: {
 	const lowest = new Map(input.accounts.map(account => [account.id, account.balance]));
 	const firstNegative = new Map<string, string>();
 	const entries = new Map<string, ShortfallEntry[]>(input.accounts.map(account => [account.id, []]));
-	const apply = (id: null | string | undefined, delta: number, { date, name, type }: ShortfallMovement) => {
+	const apply = (
+		id: null | string | undefined,
+		delta: number,
+		{ budgetId, date, name, type }: ShortfallMovement,
+	) => {
 		const target = id && balances.has(id) ? id : input.fallbackAccountId;
 		if (!target || !balances.has(target) || !delta) return;
 		const next = (balances.get(target) ?? 0) + delta;
 		balances.set(target, next);
-		entries.get(target)?.push({ amount: delta, balance: next, date, name, type });
+		entries.get(target)?.push({ amount: delta, balance: next, budgetId, date, name, type });
 		if (next < (lowest.get(target) ?? 0)) lowest.set(target, next);
 		if (next < 0 && !firstNegative.has(target)) firstNegative.set(target, date);
 	};

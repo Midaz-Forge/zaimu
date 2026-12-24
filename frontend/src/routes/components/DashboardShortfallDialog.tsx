@@ -5,6 +5,7 @@ import type { Dashboard } from "@/lib/api";
 import { formatLocalDate } from "@/lib/date";
 import { createCurrencyFormatter } from "@/lib/format-currency";
 import { dashboardColors } from "./dashboard-motion";
+import { ShortfallDismissButton } from "./ShortfallDismissButton";
 
 interface DashboardShortfallDialogProps {
 	accountName: string;
@@ -39,11 +40,11 @@ export function DashboardShortfallDialog({
 							const exceeds = movement.amount < 0 && movement.balance < 0;
 							return (
 								<li
-									className={`flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 ${exceeds ? "border-[#ff4d6d]/40 bg-[#ff4d6d]/10" : "border-white/10"}`}
+									className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 ${exceeds ? "border-[#ff4d6d]/40 bg-[#ff4d6d]/10" : "border-white/10"}`}
 									// Read-only snapshot without ids for projected rows: the position is the identity.
 									key={`${movement.date}-${index}`}
 								>
-									<div className="min-w-0">
+									<div className="min-w-0 flex-1">
 										<p
 											className="m-0 truncate text-sm font-semibold"
 											style={{ color: dashboardColors.text }}
@@ -77,6 +78,14 @@ export function DashboardShortfallDialog({
 											Saldo {currency.format(movement.balance)}
 										</p>
 									</div>
+									{movement.budgetId ? (
+										<div className="flex w-full justify-end">
+											<ShortfallDismissButton
+												budgetId={movement.budgetId}
+												month={movement.date.slice(0, 7)}
+											/>
+										</div>
+									) : null}
 								</li>
 							);
 						})}

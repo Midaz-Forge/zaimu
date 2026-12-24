@@ -1,4 +1,4 @@
-import { LuPencil, LuUndo2 } from "react-icons/lu";
+import { LuCircleOff, LuPencil, LuUndo2 } from "react-icons/lu";
 import { PreferredMoneyAmount } from "@/components/currency/PreferredMoneyAmount";
 import { ForeignOwner, isForeign, isReadOnly } from "@/components/sharing";
 import { Chip } from "@/components/ui/Chip";
@@ -13,6 +13,8 @@ export function BudgetAdjustmentRow({
 	item,
 	adjustment,
 	busyLabel,
+	dismissed,
+	onDismiss,
 	onEdit,
 	onRestore,
 }: {
@@ -20,6 +22,9 @@ export function BudgetAdjustmentRow({
 	adjustment?: MonthlyBudget;
 	/** Announced beside the spinner that replaces the actions while the row is busy. */
 	busyLabel?: string;
+	/** Nothing else is expected this month, by its own dismissal or that of the plan it belongs to. */
+	dismissed: boolean;
+	onDismiss: () => void;
 	onEdit: () => void;
 	onRestore: () => void;
 }) {
@@ -38,7 +43,11 @@ export function BudgetAdjustmentRow({
 					{isForeign(item) ? (
 						<ForeignOwner access={item.access ?? "OWNER"} ownerId={item.ownerId ?? ""} />
 					) : null}
-					{adjustment ? <Chip tone="warning">Ajustado</Chip> : null}
+					{dismissed ? (
+						<Chip tone="warning">Desconsiderado</Chip>
+					) : adjustment ? (
+						<Chip tone="warning">Ajustado</Chip>
+					) : null}
 				</div>
 				<p className="m-0 text-[12.5px] text-[#8b8b9e]">
 					{adjustment ? (
@@ -77,6 +86,15 @@ export function BudgetAdjustmentRow({
 					>
 						<LuPencil aria-hidden="true" />
 					</BudgetRowButton>
+					{dismissed ? null : (
+						<BudgetRowButton
+							label={`Desconsiderar o restante de ${budgetLabel(item)}`}
+							onClick={onDismiss}
+							tooltip="Desconsiderar o restante do mês"
+						>
+							<LuCircleOff aria-hidden="true" />
+						</BudgetRowButton>
+					)}
 					{adjustment && (
 						<BudgetRowConfirmButton
 							confirmation="Descartar ajuste e restaurar valor padrão?"

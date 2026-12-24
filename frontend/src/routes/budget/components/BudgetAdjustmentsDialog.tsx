@@ -1,3 +1,4 @@
+import { budgetParent, isBudgetDismissal } from "@zaimu/finance/monthly-budget";
 import { useState } from "react";
 import { LuCalendarCog, LuCalendarDays } from "react-icons/lu";
 import { Button } from "@/components/ui/Button";
@@ -9,6 +10,7 @@ import {
 	GlassDialogFooter,
 	GlassDialogHeader,
 } from "@/components/ui/GlassDialog";
+import { budgetDismissal } from "@/lib/monthly-budget-dismissal";
 import type { MonthlyBudget, MonthlyBudgetInput } from "@/lib/monthly-budget-service";
 import { cn } from "@/lib/utils";
 import { monthlyPlans } from "./budget-plan";
@@ -40,6 +42,22 @@ export function BudgetAdjustmentsDialog({
 }) {
 	const [editing, setEditing] = useState<{ item: MonthlyBudget; adjustment?: MonthlyBudget } | null>(null);
 	const rows = monthlyPlans(budgets, month);
+	const plans = rows.map(row => row.item);
+	const dismissedIds = new Set(
+		rows.filter(row => row.adjustment && isBudgetDismissal(row.adjustment)).map(row => row.item.id),
+	);
+	const isDismissed = (item: MonthlyBudget) => {
+		const seen = new Set<string>();
+		for (
+			let current: MonthlyBudget | undefined = item;
+			current && !seen.has(current.id);
+			current = budgetParent(current, plans, budgets)
+		) {
+			if (dismissedIds.has(current.id)) return true;
+			seen.add(current.id);
+		}
+		return false;
+	};
 	return (
 		<Dialog
 			onOpenChange={open => {
@@ -87,8 +105,16 @@ export function BudgetAdjustmentsDialog({
 														busyLabels.get(item.id) ??
 														(adjustment && busyLabels.get(adjustment.id))
 													}
+													dismissed={isDismissed(item)}
 													item={item}
 													key={item.id}
+													onDismiss={() => {
+														// The page reports the failure.
+														void onSave(
+															budgetDismissal(item, month, adjustment?.id),
+															adjustment?.id,
+														).catch(() => undefined);
+													}}
 													onEdit={() => setEditing({ adjustment, item })}
 													onRestore={() => {
 														if (adjustment) onRemove(adjustment.id);

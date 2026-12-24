@@ -1002,6 +1002,7 @@ export const DashboardReturn = t.Object({
 					t.Object({
 						amount: t.Number(),
 						balance: t.Number(),
+						budgetId: t.Optional(t.String()),
 						date: t.String(),
 						name: t.Optional(t.String()),
 						type: t.Union([t.Literal("EXPENSE"), t.Literal("INCOME"), t.Literal("TRANSFER")]),

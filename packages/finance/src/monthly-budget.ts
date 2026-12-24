@@ -71,6 +71,10 @@ export function mergeBudgetGroup<T extends MonthlyBudget>(group: readonly T[]): 
 export function isMonthlyAdjustment(a: Pick<MonthlyBudget, "startMonth" | "endMonth">) {
 	return a.startMonth === a.endMonth;
 }
+/** A zero value for one month dismisses what is left of the plan: only what was actually spent counts. */
+export function isBudgetDismissal(row: Pick<MonthlyBudget, "amount" | "startMonth" | "endMonth">) {
+	return row.amount === 0 && isMonthlyAdjustment(row);
+}
 export interface BudgetCommitment {
 	description?: string;
 	id?: string;
@@ -142,6 +146,17 @@ export function monthlyBudgetSummary(input: {
 			return base ? { ...row, matchTitle: base.matchTitle } : row;
 		});
 	const merged = groupBudgets(budgets).map(mergeBudgetGroup);
+	// Planned value of each dismissed plan, which its parent stops reserving.
+	const dismissed = new Map<string, number>();
+	for (const row of budgets) {
+		if (!isBudgetDismissal(row)) continue;
+		const defaults = active.filter(other => !isMonthlyAdjustment(other) && sameBudgetPlan(row, other));
+		if (defaults.length)
+			dismissed.set(
+				row.id,
+				defaults.reduce((sum, other) => sum + other.amount, 0),
+			);
+	}
 	const items = merged.map(budget => {
 		const seen = new Set<string>();
 		let knownAmount = 0;
@@ -176,7 +191,7 @@ export function monthlyBudgetSummary(input: {
 			projectedAmount: roundMoney(knownAmount + additionalAmount, budget.currency),
 		};
 	});
-	return { items: consolidateBudgetHierarchy(items, input.budgets), month: input.month };
+	return { items: consolidateBudgetHierarchy(items, input.budgets, dismissed), month: input.month };
 }
 export function monthlyBudgetMovements(input: {
 	budgets: readonly MonthlyBudget[];
@@ -230,7 +245,23 @@ export function budgetParent<T extends MonthlyBudget>(
 export function consolidateBudgetHierarchy(
 	items: MonthlyBudgetItem[],
 	all: readonly MonthlyBudget[] = items,
+	dismissed: ReadonlyMap<string, number> = new Map(),
 ) {
+	/** A dismissed plan takes the ones inside it along. */
+	const isDismissed = (row: MonthlyBudgetItem) => {
+		const seen = new Set<string>();
+		for (
+			let current: MonthlyBudgetItem | undefined = row;
+			current && !seen.has(current.id);
+			current = budgetParent(current, items, all)
+		) {
+			if (dismissed.has(current.id)) return true;
+			seen.add(current.id);
+		}
+		return false;
+	};
+	/** What each plan no longer reserves because of dismissals in or inside it. */
+	const released = new Map<string, number>();
 	const visiting = new Set<string>();
 	const done = new Set<string>();
 	const visit = (row: MonthlyBudgetItem) => {
@@ -242,10 +273,14 @@ export function consolidateBudgetHierarchy(
 		const known = children.reduce((sum, child) => sum + child.knownAmount, 0);
 		const projected = children.reduce((sum, child) => sum + child.projectedAmount, 0);
 		row.knownAmount = roundMoney(row.knownAmount + known, row.currency);
+		const closed = isDismissed(row);
+		const inside = children.reduce((sum, child) => sum + (released.get(child.id) ?? 0), 0);
 		row.projectedAmount = roundMoney(
-			Math.max(row.plannedAmount, row.knownAmount, projected),
+			Math.max(closed ? 0 : row.plannedAmount - inside, row.knownAmount, projected),
 			row.currency,
 		);
+		const reserved = closed ? (dismissed.get(row.id) ?? row.plannedAmount) : row.plannedAmount;
+		if (closed || inside) released.set(row.id, Math.max(0, reserved - row.projectedAmount));
 		row.additionalAmount = roundMoney(Math.max(0, row.projectedAmount - row.knownAmount), row.currency);
 		visiting.delete(row.id);
 		done.add(row.id);
