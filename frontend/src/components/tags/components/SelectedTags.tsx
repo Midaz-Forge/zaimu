@@ -1,11 +1,17 @@
 import { LuTags } from "react-icons/lu";
 import { AppBadge } from "@/components/ui/AppBadge";
 
-export function SelectedTags({ tags }: { tags: string[] }) {
+export function SelectedTags({
+	placeholder = "Selecione ou crie tags",
+	tags,
+}: {
+	placeholder?: string;
+	tags: string[];
+}) {
 	if (!tags.length)
 		return (
 			<span className="text-muted-foreground flex items-center gap-2">
-				<LuTags /> Selecione ou crie tags
+				<LuTags /> {placeholder}
 			</span>
 		);
 	const selected = tags.toSorted((a, b) => a.localeCompare(b, "pt-BR", { sensitivity: "base" }));

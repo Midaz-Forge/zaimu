@@ -14,6 +14,7 @@ import { CheckboxField } from "@/components/ui/CheckboxField";
 import { Input } from "@/components/ui/Input";
 import { inputControlClassName } from "@/components/ui/input-styles";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/Popover";
+import { RequiredMark } from "@/components/ui/RequiredMark";
 import { ScrollArea } from "@/components/ui/ScrollArea";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useDebouncedInput } from "@/hooks/use-debounced-input";
@@ -28,7 +29,11 @@ export function TagPicker({
 	aiContext,
 	appearance = "default",
 	disabled,
+	isUnavailable,
+	label = "Tags",
 	onValueChange,
+	required = false,
+	single = false,
 	value,
 }: {
 	/** Description/merchant of the record; enables the opt-in "Sugerir tags com IA" action. */
@@ -36,7 +41,13 @@ export function TagPicker({
 	/** `flow` matches the dark step dialogs (new purchase and new transaction). */
 	appearance?: "default" | "flow";
 	disabled?: boolean;
+	/** Existing tags that cannot be picked here; they are left out of the list. */
+	isUnavailable?: (tag: string) => boolean;
+	label?: string;
 	onValueChange: (tags: string[]) => void;
+	required?: boolean;
+	/** One tag only: picking or creating replaces the current one and closes the list. */
+	single?: boolean;
 	value: string[];
 }) {
 	const flow = appearance === "flow";
@@ -60,38 +71,64 @@ export function TagPicker({
 	const selectedKeys = new Set(value.map(tag => tag.toLocaleLowerCase("pt-BR")));
 	const suggestions = [
 		...new Set((tagsQuery.data?.pages.flatMap(page => page.items) ?? []).map(tag => tag.name)),
-	].filter(name => !selectedKeys.has(name.toLocaleLowerCase("pt-BR")));
+	].filter(name => !selectedKeys.has(name.toLocaleLowerCase("pt-BR")) && !isUnavailable?.(name));
 	const normalizedSearch = searchInput.toLocaleLowerCase("pt-BR").trim();
 	const visibleSelected = value.filter(tag => tag.toLocaleLowerCase("pt-BR").includes(normalizedSearch));
 	const rows = [...visibleSelected, ...suggestions];
 
+	const clearSearch = () => {
+		setSearchInput("");
+		setSearch("");
+	};
+	const pickOnly = (tags: string[]) => {
+		onValueChange(tags);
+		clearSearch();
+		setOpen(false);
+	};
+
 	const toggleTag = (tag: string) => {
+		if (single) {
+			pickOnly(value.includes(tag) ? [] : [tag]);
+			return;
+		}
 		onValueChange(
 			value.includes(tag) ? value.filter(current => current !== tag) : addTagText(value, tag),
 		);
 	};
 
 	const addTyped = () => {
-		if (!normalizeTagText(searchInput)) return;
+		const typed = normalizeTagText(searchInput);
+		if (!typed) return;
+		if (single) {
+			// Reuses the existing spelling instead of creating a case variant.
+			const key = typed.toLocaleLowerCase("pt-BR");
+			pickOnly([rows.find(tag => tag.toLocaleLowerCase("pt-BR") === key) ?? typed]);
+			return;
+		}
 		onValueChange(addTagText(value, searchInput));
-		setSearchInput("");
-		setSearch("");
+		clearSearch();
 	};
-	const canAdd = Boolean(normalizeTagText(searchInput)) && value.length < maxTagsPerRecord;
+	const canAdd = Boolean(normalizeTagText(searchInput)) && (single || value.length < maxTagsPerRecord);
+	const placeholder = single ? "Selecione ou crie uma etiqueta" : "Selecione ou crie tags";
+	const triggerLabel = single ? "Selecionar etiqueta" : "Selecionar tags";
 	const sortedTags = value.toSorted((a, b) => a.localeCompare(b, "pt-BR", { sensitivity: "base" }));
 
 	return (
 		<div className="grid min-w-0 content-start gap-2">
 			{flow ? (
-				<FieldLabel id="tag-picker-label">Tags</FieldLabel>
+				<FieldLabel id="tag-picker-label" required={required}>
+					{label}
+				</FieldLabel>
 			) : (
-				<p className="text-sm leading-none font-medium">Tags</p>
+				<p className="text-sm leading-none font-medium">
+					{label} {required ? <RequiredMark /> : null}
+				</p>
 			)}
 			<Popover onOpenChange={setOpen} open={open}>
 				<PopoverTrigger asChild>
 					{flow ? (
 						<button
-							aria-label="Selecionar tags"
+							aria-label={triggerLabel}
 							className={flowFieldTrigger}
 							disabled={disabled}
 							type="button"
@@ -108,21 +145,21 @@ export function TagPicker({
 										</span>
 									))
 								) : (
-									<span className="truncate text-[#a3a3b4]">Selecione ou crie tags</span>
+									<span className="truncate text-[#a3a3b4]">{placeholder}</span>
 								)}
 							</span>
 							<LuChevronDown aria-hidden="true" className="size-4 shrink-0 text-[#8b8b9e]" />
 						</button>
 					) : (
 						<Button
-							aria-label="Selecionar tags"
+							aria-label={triggerLabel}
 							className={`${inputControlClassName} cursor-pointer justify-between gap-1.5 disabled:cursor-not-allowed`}
 							disabled={disabled}
 							type="button"
 							variant="outline"
 						>
 							<span className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden text-left">
-								<SelectedTags tags={value} />
+								<SelectedTags placeholder={placeholder} tags={value} />
 							</span>
 							<LuChevronDown className="text-muted-foreground shrink-0" />
 						</Button>

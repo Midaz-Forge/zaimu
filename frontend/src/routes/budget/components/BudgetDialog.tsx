@@ -9,6 +9,7 @@ import {
 	useOwnerLabel,
 	writableRows,
 } from "@/components/sharing";
+import { TagPicker } from "@/components/tags";
 import { ChoiceGroup } from "@/components/ui/ChoiceGroup";
 import { DateField } from "@/components/ui/DateField";
 import { Dialog, DialogBody } from "@/components/ui/Dialog";
@@ -27,7 +28,6 @@ import { BudgetChipPicker } from "./BudgetChipPicker";
 import { BudgetCurrencyField } from "./BudgetCurrencyField";
 import { BudgetFormError } from "./BudgetFormError";
 import { BudgetFormFooter } from "./BudgetFormFooter";
-import { BudgetTagField } from "./BudgetTagField";
 
 const INDEPENDENT = "none";
 const sourceHints: Partial<Record<MonthlyBudget["source"], string>> = {
@@ -202,11 +202,15 @@ export function BudgetDialog({
 								</div>
 							)}
 							{draft.source === "TAG" && (
-								<BudgetTagField
+								<TagPicker
+									appearance="flow"
 									disabled={pending}
-									isTaken={tag => isTaken({ ...draft, tag })}
-									onValueChange={tag => change({ tag })}
-									value={draft.tag}
+									isUnavailable={tag => isTaken({ ...draft, tag })}
+									label="Etiqueta"
+									onValueChange={([tag]) => change({ tag: tag ?? null })}
+									required
+									single
+									value={draft.tag ? [draft.tag] : []}
 								/>
 							)}
 							<BudgetChipPicker
