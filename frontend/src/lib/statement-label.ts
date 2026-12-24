@@ -12,5 +12,5 @@ export function statementLabel(statement: LabelStatement, statements: LabelState
 			item.creditCardId === statement.creditCardId &&
 			getLocalMonthKey(item.dueDate) === getLocalMonthKey(statement.dueDate),
 	);
-	return `${formatLocalMonthYear(statement.dueDate)}${duplicate ? ` - vence ${formatLocalDate(statement.dueDate, { day: "2-digit", month: "2-digit" })}` : ""}`;
+	return `${formatLocalMonthYear(statement.dueDate)}${duplicate ? ` (dia ${formatLocalDate(statement.dueDate, { day: "numeric" })})` : ""}`;
 }

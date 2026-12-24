@@ -135,7 +135,7 @@ export function CreditCardStatementBrowser({
 						<div className="overflow-hidden border-b">
 							<div className="flex w-max gap-2 px-1 pt-1 pb-3">
 								{[1, 2, 3, 4, 5, 6, 7].map(item => (
-									<Skeleton className="h-20 w-36 shrink-0 rounded-xl" key={item} />
+									<Skeleton className="h-20 w-40 shrink-0 rounded-xl" key={item} />
 								))}
 							</div>
 						</div>

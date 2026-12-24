@@ -149,7 +149,7 @@ export function CreditCardStatementTabs({
 							<TabsTrigger
 								aria-label={`${statementLabel(statement, statements)}${status.label ? ` - ${status.label}` : ""}`}
 								className={cn(
-									"border-border h-20 w-36 flex-none cursor-pointer items-start justify-start rounded-xl p-3 text-left whitespace-normal",
+									"border-border h-20 w-40 flex-none cursor-pointer items-start justify-start rounded-xl p-3 text-left whitespace-normal",
 									selected && "border-primary bg-primary/10 ring-primary/30 ring-1",
 								)}
 								data-scroll-anchor=""
@@ -157,7 +157,7 @@ export function CreditCardStatementTabs({
 								value={statement.id}
 							>
 								<span className="grid min-w-0 flex-1 gap-1.5">
-									<span className="flex items-center gap-1.5 text-sm font-semibold">
+									<span className="flex items-center gap-1.5 text-sm font-semibold whitespace-nowrap">
 										{statementLabel(statement, statements)}
 										{StatusIcon && (
 											<span
