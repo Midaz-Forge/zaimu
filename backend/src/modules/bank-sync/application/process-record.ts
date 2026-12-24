@@ -870,6 +870,22 @@ export async function processRecord(
 		await bindLocal(record.id, userId, binding, remote, result.kind, result.id);
 		return "imported";
 	}
+	// An entry can outlive its record (a discarded correction forgets the record only). It already holds this bank
+	// identity, so it is this movement even when its values differ: importing it again would break the whole account.
+	if (binding.financialAccountId && !binding.creditCardId) {
+		const [held] = await queryRaw<{ transactionId: string }>(
+			`SELECT "transactionId" FROM "TransactionExternalReference" WHERE "financialAccountId"=$1 AND "externalId"=ANY($2::text[]) LIMIT 1`,
+			[
+				binding.financialAccountId,
+				remote.aliases.map(alias => externalReference(userId, binding.remoteAccountId, alias)),
+			],
+		);
+		if (held) {
+			await bindLocal(record.id, userId, binding, remote, "TRANSACTION", held.transactionId);
+			context?.claimed.add(held.transactionId);
+			return "linked";
+		}
+	}
 	const candidates =
 		remote.operation === "REFUND"
 			? []

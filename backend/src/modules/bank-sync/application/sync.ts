@@ -136,6 +136,11 @@ export async function enqueueScopedRun(userId: string, scope: RunScope) {
 }
 const failureMessage = (error: unknown, fallback: string) =>
 	error instanceof HttpException ? error.message : fallback;
+/** The run only stores a generic message, so an unexpected cause would otherwise be lost. */
+const logUnexpected = (context: string, error: unknown) => {
+	if (!(error instanceof HttpException))
+		console.error(context, error instanceof Error ? error.message : error);
+};
 
 /**
  * Records the bank's balance as a checkpoint at the end of the previous day: the provider only reports the current
@@ -410,6 +415,7 @@ async function processBinding(input: {
 				userId,
 			});
 		} catch (error) {
+			logUnexpected("bank-sync balance failed", error);
 			input.errors.push({
 				connectionId: input.connectionId,
 				message: failureMessage(error, "Não foi possível consultar o saldo"),
@@ -490,6 +496,7 @@ async function processConnection(
 			});
 		} catch (error) {
 			if (error instanceof LockLost) throw error;
+			logUnexpected("bank-sync account failed", error);
 			// One account failing must not hide or skip its siblings: the failure belongs to that account.
 			errors.push({
 				connectionId: connection.id,

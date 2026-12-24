@@ -2280,4 +2280,32 @@ describe("bank sync local integration", () => {
 		]);
 		expect(await entries()).toEqual(before);
 	});
+	test("an entry that outlived its record is linked again instead of imported twice", async () => {
+		await sql.executeRaw(
+			`WITH inserted AS (INSERT INTO "FinancialAccount" ("id","userId","type") VALUES ('position-account','owner','CHECKING') RETURNING "id") INSERT INTO "FinancialAccountAsset" ("financialAccountId","assetCode","balance") SELECT "id",'BRL',0 FROM inserted;
+			 INSERT INTO "BankSyncConnection" ("id","userId","provider","externalId","bankName","status","remoteAccounts") VALUES ('position','owner','POLP','position-item','Bank','AUTHORISED','[]');
+			 INSERT INTO "BankSyncBinding" ("id","connectionId","remoteAccountId","financialAccountId") VALUES ('position-binding','position','position-item-account','position-account')`,
+		);
+		const target = {
+			...binding,
+			connectionId: "position",
+			financialAccountId: "position-account",
+			id: "position-binding",
+			remoteAccountId: "position-item-account",
+		};
+		const input = remote("outlived", { accountId: "position-item-account", date: "2026-06-09" });
+		expect(await processRemote(input, target)).toBe("imported");
+		await sql.executeRaw(
+			`DELETE FROM "BankSyncIdentity" WHERE "remoteAccountId"='position-item-account';
+			 DELETE FROM "BankSyncRecord" WHERE "remoteAccountId"='position-item-account';
+			 UPDATE "Transaction" SET "amount"=90 WHERE "originFinancialAccountId"='position-account'`,
+		);
+		expect(await processRemote(input, target)).toBe("linked");
+		expect(await processRemote(input, target)).toBe("unchanged");
+		expect(
+			await sql.queryRaw(
+				`SELECT "amount"::float AS "amount" FROM "Transaction" WHERE "originFinancialAccountId"='position-account'`,
+			),
+		).toEqual([{ amount: 90 }]);
+	});
 });
