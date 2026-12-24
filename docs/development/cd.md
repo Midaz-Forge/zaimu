@@ -18,6 +18,9 @@ Delivery is split by trigger, so each run only contains what applies to it:
 | `stable.yml`  | manual dispatch with `version` (`X.Y.Z`) on `main`         | verifies the commit's images and tests, commits and tags the release, promotes the images, then stable apps, then bumps the next patch on `main` |
 | `apps.yml`    | called by the two above (`channel`, `platform`, `publish`) | plan, native builds, GitHub release, updater mirror, Google Play                                                                                 |
 
+Each job family runs in its own reusable workflow, so the run page groups it under one collapsible entry: `build.yml` (Build), `check-types.yml`
+(Type-check) and `tests.yml` (Tests), called by `ci.yml`, and `publish-images.yml` (Publish images), called by `nightly.yml`.
+
 `nightly.yml` runs CI first and publishes only if it passes (CI is called as a reusable workflow, so the checks run once per commit):
 
 | Channel | Trigger                                                              | Images                                                                        | Apps                                                        | Google Play        |

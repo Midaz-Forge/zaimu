@@ -1,0 +1,51 @@
+name: Build
+
+# Called by ci.yml, which groups these jobs under one collapsible "Build" entry.
+on:
+  workflow_call:
+    inputs:
+      build-packages:
+        type: string
+        required: true
+      frontend:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  # On main the Docker image builds of backend and frontend compile them anyway: building them here too
+  # would only spend the minutes twice.
+  build:
+    name: ${{ matrix.package }}
+    if: inputs.build-packages != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        package: ${{ fromJSON(inputs.build-packages) }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Build
+        uses: hyoretsu/gh-actions/build@main
+        with:
+          package: ${{ matrix.package }}
+
+  # Pull requests only: on main the nightly app builds in apps.yml are the real Android build.
+  android:
+    name: frontend (Android)
+    if: github.event_name == 'pull_request' && inputs.frontend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Build Android app (debug, unsigned)
+        uses: hyoretsu/gh-actions/tauri-android-build@main
+        with:
+          args: --debug --apk

@@ -1,0 +1,76 @@
+name: Tests
+
+# Called by ci.yml, which groups these jobs under one collapsible "Tests" entry.
+on:
+  workflow_call:
+    inputs:
+      test-matrix:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: ${{ matrix.package }} (${{ matrix.category }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(inputs.test-matrix) }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Set up Bun
+        uses: ./.github/actions/setup-bun
+        with:
+          install: "false"
+
+      # Service images are cached as a tarball instead of being pulled on every job.
+      - name: Restore service images
+        id: images
+        if: matrix.category != 'unit'
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/docker-images.tar
+          key: docker-images-postgres16-valkey-rabbitmq-v1
+
+      # Dependency install and image preparation are independent: run them side by side.
+      - name: Install dependencies and prepare service images
+        env:
+          CATEGORY: ${{ matrix.category }}
+          IMAGES_CACHED: ${{ steps.images.outputs.cache-hit }}
+        run: |
+          bun install --frozen-lockfile &
+          install_pid=$!
+          if [ "$CATEGORY" != "unit" ]; then
+            if [ "$IMAGES_CACHED" = "true" ]; then
+              docker load -i ~/docker-images.tar
+            else
+              pids=()
+              for image in postgres:16 valkey/valkey:latest rabbitmq:latest; do
+                docker pull "$image" & pids+=($!)
+              done
+              wait "${pids[@]}"
+              docker save -o ~/docker-images.tar postgres:16 valkey/valkey:latest rabbitmq:latest
+            fi
+          fi
+          wait "$install_pid"
+
+      - name: Check shared runner types and failure regressions
+        if: matrix.package == 'backend' && matrix.category == 'unit'
+        run: |
+          bun check --project scripts/tsconfig.json
+          bun run test:runner
+
+      # Generated code (API client, SQL contract) is not committed, and `bun run` does not go through Turbo.
+      - name: Generate sources
+        env:
+          PACKAGE: ${{ matrix.package }}
+        run: bunx turbo run export generate --filter="$PACKAGE..."
+
+      - name: Run tests
+        run: bun run --filter '${{ matrix.package }}' 'test:${{ matrix.category }}'
