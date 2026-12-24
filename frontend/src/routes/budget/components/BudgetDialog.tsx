@@ -31,7 +31,6 @@ import { BudgetTagField } from "./BudgetTagField";
 
 const INDEPENDENT = "none";
 const sourceHints: Partial<Record<MonthlyBudget["source"], string>> = {
-	CUSTOM: "Despesas e transferências com descrição igual ao nome abatem este orçamento.",
 	UNCATEGORIZED: "Apenas para organização, sem conciliação automática de despesas.",
 };
 
@@ -62,6 +61,7 @@ export function BudgetDialog({
 					amount: item.amount,
 					currency: item.currency,
 					endMonth: item.endMonth,
+					matchTitle: item.matchTitle ?? null,
 					name: item.name,
 					parentBudgetId: item.parentBudgetId ?? null,
 					source: item.source,
@@ -72,6 +72,7 @@ export function BudgetDialog({
 					amount: 0,
 					currency,
 					endMonth: null,
+					matchTitle: null,
 					name: "",
 					parentBudgetId: null,
 					source: "UNCATEGORIZED",
@@ -84,6 +85,9 @@ export function BudgetDialog({
 		setDraft(current => ({ ...current, ...patch }));
 	};
 	const [name, setName] = useDebouncedInput(draft.name, value => change({ name: value }));
+	const [matchTitle, setMatchTitle] = useDebouncedInput(draft.matchTitle ?? "", value =>
+		change({ matchTitle: value }),
+	);
 	const planOwner = item ? ownerKey(item) : ownerId;
 	const isTaken = (candidate: MonthlyBudgetInput) => isBudgetTaken(budgets, candidate, planOwner, item?.id);
 	// A tag plan without a tag yet has nothing to collide with.
@@ -126,6 +130,7 @@ export function BudgetDialog({
 						const value = {
 							...draft,
 							amount: Number(new FormData(event.currentTarget).get("budget-amount-raw")),
+							matchTitle: draft.source === "CUSTOM" ? matchTitle.trim() || null : null,
 							name: name.trim(),
 						};
 						const problem =
@@ -177,6 +182,25 @@ export function BudgetDialog({
 							{sourceHints[draft.source] ? (
 								<p className={cn(budgetHint, "-mt-1.5")}>{sourceHints[draft.source]}</p>
 							) : null}
+							{draft.source === "CUSTOM" && (
+								<div className="grid gap-2">
+									<Label htmlFor="budget-match-title">Título das transações</Label>
+									<Input
+										disabled={pending}
+										id="budget-match-title"
+										maxLength={100}
+										name="budget-match-title"
+										onChange={event => setMatchTitle(event.currentTarget.value)}
+										placeholder="Ex: Academia"
+										type="text"
+										value={matchTitle}
+									/>
+									<p className={budgetHint}>
+										Despesas e transferências cuja descrição contém este texto abatem o
+										orçamento. Vazio: somente descrição igual ao nome.
+									</p>
+								</div>
+							)}
 							{draft.source === "TAG" && (
 								<BudgetTagField
 									disabled={pending}

@@ -31,6 +31,7 @@ export function validateMonthlyBudget(input: MonthlyBudgetInput): MonthlyBudgetI
 	return {
 		...input,
 		amount,
+		matchTitle: input.source === "CUSTOM" ? input.matchTitle?.trim() || null : null,
 		name: input.name.trim(),
 		tag: input.source === "TAG" ? tag : null,
 	};

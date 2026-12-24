@@ -5,6 +5,8 @@ export interface MonthlyBudget {
 	name: string;
 	source: "TAG" | "STATEMENTS" | "CUSTOM" | "RESERVE" | "UNCATEGORIZED";
 	tag: string | null;
+	/** Title envelopes only: matches descriptions containing it, instead of equal to the name. */
+	matchTitle?: string | null;
 	parentBudgetId?: string | null;
 	amount: number;
 	currency: string;
@@ -12,16 +14,18 @@ export interface MonthlyBudget {
 	endMonth: string | null;
 }
 /** Single-month records override the recurring plan with the same origin and currency.
- * Title expenses and savings reserves use their name as their planning identity. */
+ * Title expenses and savings reserves use their name as their planning identity; unnamed title
+ * expenses use their match title. */
 export function sameBudgetPlan(
-	a: Pick<MonthlyBudget, "source" | "tag" | "currency" | "name">,
-	b: Pick<MonthlyBudget, "source" | "tag" | "currency" | "name">,
+	a: Pick<MonthlyBudget, "source" | "tag" | "currency" | "name" | "matchTitle">,
+	b: Pick<MonthlyBudget, "source" | "tag" | "currency" | "name" | "matchTitle">,
 ) {
 	return (
 		a.source === b.source &&
 		a.tag === b.tag &&
 		a.currency === b.currency &&
-		(!["CUSTOM", "RESERVE", "UNCATEGORIZED"].includes(a.source) || a.name === b.name)
+		(!["CUSTOM", "RESERVE", "UNCATEGORIZED"].includes(a.source) || a.name === b.name) &&
+		(a.source !== "CUSTOM" || Boolean(a.name) || (a.matchTitle ?? null) === (b.matchTitle ?? null))
 	);
 }
 export function isMonthlyAdjustment(a: Pick<MonthlyBudget, "startMonth" | "endMonth">) {
@@ -40,12 +44,13 @@ export interface BudgetCommitment {
 /** Title envelopes match cash expenses and transfers, never incoming money. */
 export function matchesBudgetCommitment(budget: MonthlyBudget, row: BudgetCommitment) {
 	if (budget.source === "CUSTOM") {
-		const title = budget.name.trim().toLocaleLowerCase("pt-BR");
-		return (
-			Boolean(title) &&
-			(row.type === "EXPENSE" || row.type === "TRANSFER") &&
-			row.description?.trim().toLocaleLowerCase("pt-BR") === title
-		);
+		if (row.type !== "EXPENSE" && row.type !== "TRANSFER") return false;
+		const description = row.description?.trim().toLocaleLowerCase("pt-BR");
+		if (!description) return false;
+		const term = budget.matchTitle?.trim().toLocaleLowerCase("pt-BR");
+		return term
+			? description.includes(term)
+			: description === budget.name.trim().toLocaleLowerCase("pt-BR");
 	}
 	if (row.type !== "EXPENSE") return false;
 	return budget.source === "STATEMENTS"
@@ -75,11 +80,19 @@ export function monthlyBudgetSummary(input: {
 	const active = input.budgets.filter(
 		row => row.startMonth <= input.month && (!row.endMonth || row.endMonth >= input.month),
 	);
-	const budgets = active.filter(
-		row =>
-			isMonthlyAdjustment(row) ||
-			!active.some(other => isMonthlyAdjustment(other) && sameBudgetPlan(row, other)),
-	);
+	const budgets = active
+		.filter(
+			row =>
+				isMonthlyAdjustment(row) ||
+				!active.some(other => isMonthlyAdjustment(other) && sameBudgetPlan(row, other)),
+		)
+		.map(row => {
+			// An adjustment changes the value of one month; what the plan matches follows the default.
+			const base = isMonthlyAdjustment(row)
+				? active.find(other => !isMonthlyAdjustment(other) && sameBudgetPlan(row, other))
+				: undefined;
+			return base ? { ...row, matchTitle: base.matchTitle } : row;
+		});
 	const items = budgets.map(budget => {
 		const seen = new Set<string>();
 		let knownAmount = 0;

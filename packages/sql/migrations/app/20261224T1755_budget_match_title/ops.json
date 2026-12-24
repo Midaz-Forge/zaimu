@@ -1,0 +1,62 @@
+[
+  {
+    "id": "column.public.MonthlyBudget.matchTitle",
+    "label": "Add column \"matchTitle\" to \"MonthlyBudget\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "matchTitle",
+        "table": "MonthlyBudget"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"matchTitle\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "MonthlyBudget",
+          "matchTitle"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"matchTitle\" on \"MonthlyBudget\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"matchTitle\"",
+        "sql": "ALTER TABLE \"public\".\"MonthlyBudget\" ADD COLUMN \"matchTitle\" character varying(100)"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"matchTitle\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "MonthlyBudget",
+          "matchTitle"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"matchTitle\" on \"MonthlyBudget\""
+        }
+      },
+      {
+        "description": "verify column \"matchTitle\" has type \"character varying(100)\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "MonthlyBudget",
+          "matchTitle",
+          "character varying(100)"
+        ]
+      }
+    ]
+  }
+]

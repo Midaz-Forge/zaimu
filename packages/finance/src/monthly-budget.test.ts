@@ -368,3 +368,39 @@ test("uncategorized plans stay independent of commitments and override only thei
 	expect(hasBudgetConflict([budget], other)).toBe(false);
 	expect(hasBudgetConflict([budget], budget)).toBe(true);
 });
+
+test("a match title reconciles every description containing it, also in adjusted months", () => {
+	const plan = {
+		amount: 270,
+		currency: "BRL",
+		endMonth: null,
+		id: "gyms",
+		matchTitle: "Academia",
+		name: "Academias",
+		source: "CUSTOM" as const,
+		startMonth: "2026-12",
+		tag: null,
+	};
+	const row = (id: string, description: string, type = "EXPENSE") => ({
+		amount: 100,
+		currency: "BRL",
+		date: "2027-01-05",
+		description,
+		id,
+		type,
+	});
+	const commitments = [
+		row("a", "Academia de Ícaro"),
+		row("b", "  ACADEMIA de Ian ", "TRANSFER"),
+		row("c", "Academia", "INCOME"),
+		row("d", "Mercado"),
+	];
+	const known = (budgets: Parameters<typeof monthlyBudgetSummary>[0]["budgets"]) =>
+		monthlyBudgetSummary({ budgets, commitments, month: "2027-01" }).items.map(item => item.knownAmount);
+
+	expect(known([plan])).toEqual([200]);
+	const { matchTitle: _, ...adjusted } = plan;
+	expect(known([plan, { ...adjusted, endMonth: "2027-01", id: "january", startMonth: "2027-01" }])).toEqual(
+		[200],
+	);
+});

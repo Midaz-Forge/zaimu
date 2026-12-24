@@ -216,3 +216,34 @@ test("sync enforces ownership, version conflicts, tombstones and idempotent crea
 	);
 	expect(gone?.deletedAt).not.toBeNull();
 });
+
+test("a match title is trimmed, persisted by save and sync, and kept only for title budgets", async () => {
+	const owner = "mb-other";
+	const plan = body({
+		matchTitle: "  Academia ",
+		name: "Academias",
+		source: "CUSTOM",
+		startMonth: "2050-01",
+	});
+	const saved = await saveMonthlyBudget(owner, plan);
+	expect(saved.matchTitle).toBe("Academia");
+	expect((await saveMonthlyBudget(owner, { ...plan, matchTitle: "Gym" }, saved.id)).matchTitle).toBe("Gym");
+	expect((await saveMonthlyBudget(owner, { ...plan, source: "RESERVE" }, saved.id)).matchTitle).toBeNull();
+
+	const id = crypto.randomUUID();
+	const now = new Date().toISOString();
+	await withRawTransaction(() =>
+		syncMonthlyBudget(owner, {
+			...plan,
+			amount: 10,
+			createdAt: now,
+			deletedAt: null,
+			endMonth: null,
+			id,
+			tag: null,
+			updatedAt: now,
+			userId: owner,
+		}),
+	);
+	expect((await listMonthlyBudgets(owner)).find(row => row.id === id)?.matchTitle).toBe("Academia");
+});

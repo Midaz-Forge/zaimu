@@ -7,6 +7,7 @@ export const MonthlyBudgetBody = t.Object({
 	amount: t.Optional(t.Nullable(t.Number({ maximum: 99999999999999, minimum: 0 }))),
 	currency: t.String({ pattern: "^[A-Z]{3}$" }),
 	endMonth: t.Optional(t.Nullable(Month)),
+	matchTitle: t.Optional(t.Nullable(t.String({ maxLength: 100 }))),
 	name: t.String({ maxLength: 100 }),
 	parentBudgetId: t.Optional(t.Nullable(t.String({ maxLength: 36, minLength: 1 }))),
 	source: t.Union([

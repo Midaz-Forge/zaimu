@@ -17,10 +17,12 @@ export const budgetSources: Record<MonthlyBudget["source"], { icon: IconType; la
 /** Order in which the form offers the categories. */
 export const budgetSourceOrder = ["STATEMENTS", "TAG", "CUSTOM", "RESERVE", "UNCATEGORIZED"] as const;
 
-/** "Etiqueta · Casa" for tag plans, or only the category for the others. */
-export const budgetCategoryLabel = (item: Pick<MonthlyBudget, "source" | "tag">) =>
-	budgetSources[item.source].label + (item.tag ? ` · ${item.tag}` : "");
+/** "Etiqueta · Casa" or "Título · Academia", or only the category for the others. */
+export const budgetCategoryLabel = (item: Pick<MonthlyBudget, "source" | "tag" | "matchTitle">) => {
+	const detail = item.tag || item.matchTitle;
+	return budgetSources[item.source].label + (detail ? ` · ${detail}` : "");
+};
 
 /** What identifies a plan on screen: its name or, without one, its category and tag. */
-export const budgetLabel = (item: Pick<MonthlyBudget, "name" | "source" | "tag">) =>
+export const budgetLabel = (item: Pick<MonthlyBudget, "name" | "source" | "tag" | "matchTitle">) =>
 	item.name || budgetCategoryLabel(item);

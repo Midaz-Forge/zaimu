@@ -20,12 +20,15 @@ type BudgetRow = Omit<MonthlyBudgetReturn, "amount" | "createdAt" | "updatedAt" 
 	deletedAt: Date | null;
 };
 const budgetTag = (body: { tag?: string | null }) => (body.tag ? normalizeTagText(body.tag) || null : null);
+const budgetMatchTitle = (body: { source: string; matchTitle?: string | null }) =>
+	body.source === "CUSTOM" ? body.matchTitle?.trim() || null : null;
 const columns = [
 	"id",
 	"userId",
 	"name",
 	"source",
 	"tag",
+	"matchTitle",
 	"parentBudgetId",
 	"amount",
 	"currency",
@@ -127,6 +130,7 @@ async function saveMonthlyBudgetInTransaction(userId: string, body: MonthlyBudge
 		amount: numeric<20, 6>(body.amount ?? 0),
 		currency: body.currency,
 		endMonth: body.endMonth ?? null,
+		matchTitle: budgetMatchTitle(body),
 		name: body.name.trim(),
 		parentBudgetId: body.parentBudgetId ?? null,
 		source: body.source,
@@ -147,6 +151,7 @@ async function saveMonthlyBudgetInTransaction(userId: string, body: MonthlyBudge
 						),
 						currency: varchar(values.currency),
 						endMonth: varchar(values.endMonth),
+						matchTitle: varchar(values.matchTitle),
 						name: varchar(values.name),
 						parentBudgetId: varchar(values.parentBudgetId),
 						source: varchar(values.source),
@@ -219,7 +224,7 @@ export async function syncMonthlyBudget(userId: string, entity: typeof SyncMonth
 	}
 	await validateMonthlyBudget(entity, userId);
 	await queryRaw(
-		'INSERT INTO "MonthlyBudget" ("id","userId","name","source","tag","amount","currency","startMonth","endMonth","parentBudgetId") VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT ("id") DO NOTHING',
+		'INSERT INTO "MonthlyBudget" ("id","userId","name","source","tag","amount","currency","startMonth","endMonth","parentBudgetId","matchTitle") VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) ON CONFLICT ("id") DO NOTHING',
 		[
 			entity.id,
 			userId,
@@ -231,6 +236,7 @@ export async function syncMonthlyBudget(userId: string, entity: typeof SyncMonth
 			entity.startMonth,
 			entity.endMonth,
 			entity.parentBudgetId ?? null,
+			budgetMatchTitle(entity),
 		],
 	);
 }

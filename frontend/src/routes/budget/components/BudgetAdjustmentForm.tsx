@@ -58,6 +58,7 @@ export function BudgetAdjustmentForm({
 							amount: raw,
 							currency: item.currency,
 							endMonth: month,
+							matchTitle: item.matchTitle,
 							name: item.name,
 							parentBudgetId: item.parentBudgetId ?? null,
 							source: item.source,
