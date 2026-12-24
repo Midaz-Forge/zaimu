@@ -7,8 +7,14 @@ spec:
   project: zaimu
   source:
     repoURL: https://github.com/Midaz-Forge/zaimu
-    targetRevision: main
+    # Moved by nightly.yml after the images of a `main` commit are published.
+    targetRevision: staging
     path: infra/kubernetes/overlays/staging
+    # Stamps the revision on the pod templates: the `nightly` tag never changes, so this is what rolls them.
+    kustomize:
+      commonAnnotationsEnvsubst: true
+      commonAnnotations:
+        zaimu.me/revision: ${ARGOCD_APP_REVISION}
   destination:
     server: https://kubernetes.default.svc
     namespace: zaimu-staging

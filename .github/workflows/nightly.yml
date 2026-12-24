@@ -86,6 +86,31 @@ jobs:
       matrix: ${{ needs.plan-images.outputs.matrix }}
       retag: ${{ needs.plan-images.outputs.retag }}
 
+  # Argo CD staging follows the `staging` branch, so it only sees a commit once its images exist. Manual
+  # runs for a single service do not promote: the other services may lack an image for this commit.
+  promote-staging:
+    name: Promote staging
+    needs: images
+    if: >-
+      !cancelled() && needs.images.result == 'success' && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || inputs.target == 'all')
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+      # Not forced: re-running an older run must not move staging backwards.
+      - name: Move the staging branch to this commit
+        run: |
+          if git merge-base --is-ancestor "$GITHUB_SHA" origin/staging 2>/dev/null; then
+            echo "staging already contains $GITHUB_SHA"
+          else
+            git push origin "$GITHUB_SHA:refs/heads/staging"
+          fi
+
   # A version tag never rebuilds images: it promotes the exact images main already built and CI-verified.
 
   # Nightly apps: main pushes that affected the frontend, or a manual build-only dispatch (artifacts only).

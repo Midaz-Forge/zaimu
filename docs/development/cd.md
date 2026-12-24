@@ -327,6 +327,11 @@ Ingress (class `traefik`); `overlays/staging` (namespace `zaimu-staging`, image 
 `staging.zaimu.me` / `staging-api.zaimu.me`) and `overlays/prod` (namespace `zaimu-prod`, tag `stable`,
 `zaimu.me` / `api.zaimu.me`, 2 replicas of backend and frontend) only patch tag, hosts and replicas.
 `infra/kubernetes/argocd/` has the `AppProject` and the two `Application`s (staging syncs automatically, prod manually).
+Staging follows the `staging` branch, not `main`: the `Promote staging` job of `nightly.yml` moves it to a commit after
+that commit's images are published, so a sync never runs a migration from an older image. Argo CD stamps the revision
+on the pod templates (`zaimu.me/revision`), which restarts the pods on every promotion although the tag stays `nightly`.
+Never commit to `staging` directly. After editing an `Application`, apply it with
+`kubectl apply -f infra/kubernetes/argocd/staging.yaml`.
 Migrations are an Argo CD `PreSync` Job (`zaimu-migrate`) running `bun run migrate:deploy`, equivalent to
 the compose `migrate` service. Both environments read one Secret, `zaimu-env`, with the variables of
 `backend/.env.example` (`DATABASE_URL`, `BETTER_AUTH_*`, `REDIS_URL`, `RABBITMQ_URL`, ...); it is committed only encrypted
