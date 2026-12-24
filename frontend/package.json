@@ -20,8 +20,10 @@
 		"tauri:ios": "tauri ios dev",
 		"test:currency": "playwright test --config playwright.currency.config.ts",
 		"test:loan-comparison": "playwright test --config playwright.loan-comparison.config.ts",
+		"test:performance": "playwright test --config playwright.performance-budgets.config.ts",
 		"test:bank-sync": "playwright test --config playwright.bank-sync.config.ts",
 		"check-types": "bun check -b",
+		"performance:frames": "playwright test --config playwright.frame-cost.config.ts",
 		"performance:render": "playwright test --config playwright.render-profile.config.ts",
 		"performance:test": "playwright test --config playwright.performance.config.ts",
 		"generate": "bun scripts/generate-sdk.ts"

@@ -118,6 +118,10 @@
 			"cache": false,
 			"dependsOn": ["generate"],
 		},
+		"frontend#test:performance": {
+			"cache": false,
+			"dependsOn": ["generate"],
+		},
 		"generate": {
 			"dependsOn": ["^export"],
 			"env": ["DATABASE_URL"],

@@ -13,7 +13,7 @@ export default defineConfig({
 	use: {
 		actionTimeout: 15000,
 		baseURL,
-		headless: false,
+		headless: true,
 		launchOptions: { executablePath: process.env.PERFORMANCE_CHROMIUM_PATH },
 		trace: "retain-on-failure",
 	},

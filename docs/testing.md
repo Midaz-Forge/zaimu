@@ -26,3 +26,16 @@ Hooks executam somente unitários backend com cobertura, além das verificaçõe
 `bun run test` passou com 403 testes: 364 backend, 28 SQL e 11 regressões do runner. Zero falhas, skips ou testes pendentes. Migrações CLI percorreram as 27 etapas em cópias temporárias; E2E SQL verificou precisão monetária e views finais.
 
 Uma execução completa e uma execução backend de integração passaram simultaneamente (403 e 44 testes), com containers, bancos, Redis e RabbitMQ exclusivos. Nenhum container de teste permaneceu após conclusão. Regressões verificaram Docker/imagem ausentes, timeout, interrupção, destinos externos, classificação incompleta e relatório ignorado. Hooks normais, tipos de backend/SQL/runner e build backend passaram. SQL não define tarefa de build; emissão do contrato passou no grafo de build afetado.
+
+## Performance do frontend
+
+`bun run --filter frontend test:performance` executa os orçamentos de `frontend/tests/performance/budgets.spec.ts` em Chromium headless, no modo visitante com rede fechada. O CI roda a suíte quando o frontend é afetado. Os orçamentos contam em vez de cronometrar, então não dependem da máquina:
+
+- tela carregada sem animação infinita (inclusive placeholder que nunca sai) nem animação de propriedade de layout;
+- sem `backdrop-filter` em conteúdo que rola, apenas em camadas flutuantes (`fixed`/`sticky`);
+- menos de 4000 nós no DOM por tela, em 1440x900 e 390x844;
+- limite de commits do React por interação.
+
+Uma tela ou interação nova entra nas listas do próprio spec. Ao elevar um limite, registre o motivo no commit.
+
+Diagnóstico, fora do CI: `performance:frames` mede CPU de renderer e GPU e intervalo entre quadros por tela (precisa de janela e GPU; `FRAME_COST_VARIANTS=all` desliga um efeito por vez para atribuir o custo) e `performance:render` lista componentes e origens de cada renderização.
