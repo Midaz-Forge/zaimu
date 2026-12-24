@@ -1,4 +1,4 @@
-import { assertFiatHolding } from "~/modules/accounts/application/account-assets";
+import { resolveAccountAsset } from "~/modules/accounts/application/account-assets";
 import { assertSupportedCurrency } from "~/modules/currencies/application/currency-defaults";
 import { ensureAccountCoverage } from "~/modules/yield-calendar/ensure-coverage";
 import { HttpException } from "~/shared/errors";
@@ -410,7 +410,9 @@ export async function saveBinding(
 			(!card && remote.kind !== "BANK" && !investment)
 		)
 			throw new HttpException("Selecione um destino compatível pertencente à sua conta", 422);
-		if (!card) await assertFiatHolding(destination.id, currency, userId);
+		// A new account declares no asset until something moves it: linking it is that first use.
+		if (!card)
+			await resolveAccountAsset(destination.id, currency, { create: true, fiatOnly: true, userId });
 		await ensureAccountCoverage(currency, destination.countryCode);
 		await executeRaw(
 			`INSERT INTO "BankSyncBinding" ("id", "connectionId", "remoteAccountId", "financialAccountId", "creditCardId", "paused") VALUES ($1,$2,$3,$4,$5,$6)

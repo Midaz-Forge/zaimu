@@ -13,6 +13,7 @@ let processRecord: typeof import("../application/process-record").processRecord;
 let startSync: typeof import("../application/sync").startSync;
 let applyClosedBillTotals: typeof import("../application/closed-bill-totals").applyClosedBillTotals;
 let disconnect: typeof import("../application/configuration").disconnect;
+let saveBinding: typeof import("../application/configuration").saveBinding;
 const binding: Binding = {
 	connectionId: "connection",
 	creditCardId: null,
@@ -115,7 +116,7 @@ describe("bank sync local integration", () => {
 		({ processRecord } = await import("../application/process-record"));
 		({ startSync } = await import("../application/sync"));
 		({ applyClosedBillTotals } = await import("../application/closed-bill-totals"));
-		({ disconnect } = await import("../application/configuration"));
+		({ disconnect, saveBinding } = await import("../application/configuration"));
 		await sql.executeRaw(
 			`INSERT INTO "Asset" ("code","kind","name","decimals") VALUES ('BRL','FIAT','Brazilian real',2),('USD','FIAT','US dollar',2),('EUR','FIAT','Euro',2) ON CONFLICT DO NOTHING`,
 		);
@@ -844,6 +845,30 @@ describe("bank sync local integration", () => {
 			),
 		).toBe("pending");
 		expect(await created("Reserva")).toHaveLength(1);
+	});
+	test("linking an account that never moved declares the bank's currency on it", async () => {
+		await sql.executeRaw(
+			`INSERT INTO "FinancialAccount" ("id","userId","type","countryCode") VALUES ('fresh-account','owner','CHECKING','BR');
+   INSERT INTO "BankSyncConnection" ("id","userId","provider","externalId","bankName","status","remoteAccounts") VALUES ('fresh-connection','owner','POLP','fresh-item','Bank','AUTHORISED','[{"id":"fresh-remote","kind":"BANK","currencyCode":"BRL"}]')`,
+		);
+		const previousFetch = globalThis.fetch;
+		// Saving a link checks the currency against the online catalog.
+		globalThis.fetch = (async () =>
+			Response.json({ brl: "Brazilian Real", usd: "US Dollar" })) as unknown as typeof fetch;
+		try {
+			await saveBinding("owner", "fresh-connection", {
+				financialAccountId: "fresh-account",
+				remoteAccountId: "fresh-remote",
+			});
+		} finally {
+			globalThis.fetch = previousFetch;
+		}
+		const holdings = await sql.queryRaw<{ assetCode: string }>(
+			`SELECT "assetCode" FROM "FinancialAccountAsset" WHERE "financialAccountId"='fresh-account'`,
+		);
+		expect(holdings).toEqual([{ assetCode: "BRL" }]);
+		await sql.executeRaw(`DELETE FROM "BankSyncBinding" WHERE "connectionId"='fresh-connection';
+   DELETE FROM "BankSyncConnection" WHERE "id"='fresh-connection'`);
 	});
 	test("mapping changes preserve history and route corrections to the original destination", async () => {
 		const input = remote("mapping-change", { date: "2026-07-02", description: "Mapping change" });
