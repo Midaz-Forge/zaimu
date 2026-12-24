@@ -115,6 +115,30 @@ describe("account ownership transfers", () => {
 		await respondAccountTransfer(sender, invitation.id, "CANCELLED");
 		await expect(accept(invitation.id)).rejects.toThrow();
 	});
+	test("cashback follows its accounts and loses the link when only one side moves", async () => {
+		for (const id of ["cb-pay", "cb-get", "cb-stay"]) await account(id);
+		await queryRaw(
+			`INSERT INTO "Transaction" ("id","userId","amount","date","type","originFinancialAccountId","destinationFinancialAccountId","storeName") VALUES
+			 ('cb-buy',$1,100,'2026-01-01','EXPENSE','cb-pay',NULL,'Loja'),('cb-in-moves',$1,3,'2026-01-01','INCOME',NULL,'cb-get',NULL),('cb-in-stays',$1,2,'2026-01-01','INCOME',NULL,'cb-stay',NULL)`,
+			[sender],
+		);
+		for (const [id, destination, credit] of [
+			["cb-moves", "cb-get", "cb-in-moves"],
+			["cb-stays", "cb-stay", "cb-in-stays"],
+		])
+			await queryRaw(
+				`INSERT INTO "CashbackReward" ("id","userId","transactionId","name","rate","baseAmount","baseCurrency","purchaseDate","sourceAmount","amount","assetCode","destinationAccountId","creditTransactionId","creditSource") VALUES ($1,$2,'cb-buy','Programa',3,100,'BRL','2026-01-01',3,3,'BRL',$3,$4,'AUTO')`,
+				[id, sender, destination, credit],
+			);
+		await accept((await invite(["cb-pay", "cb-get"])).id);
+		expect(
+			await queryRaw(
+				`SELECT "id","userId" FROM "CashbackReward" WHERE "id" IN ('cb-moves','cb-stays')`,
+			),
+		).toEqual([{ id: "cb-moves", userId: recipient }]);
+		const balances = await getFinancialAccountBalances(["cb-pay", "cb-get", "cb-stay"]);
+		expect([...balances.values()].map(Number).toSorted((x, y) => x - y)).toEqual([-100, 2, 3]);
+	});
 	test("keeps a transfer across the ownership boundary as one-sided transfers pointing at the other account", async () => {
 		await account("split-a");
 		await account("split-b");
