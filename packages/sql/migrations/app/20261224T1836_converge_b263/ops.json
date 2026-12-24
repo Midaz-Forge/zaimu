@@ -1,0 +1,143 @@
+[
+  {
+    "id": "column.public.MonthlyBudget.matchTitle",
+    "label": "Add column \"matchTitle\" to \"MonthlyBudget\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "matchTitle",
+        "table": "MonthlyBudget"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"matchTitle\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "MonthlyBudget",
+          "matchTitle"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"matchTitle\" on \"MonthlyBudget\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"matchTitle\"",
+        "sql": "ALTER TABLE \"public\".\"MonthlyBudget\" ADD COLUMN \"matchTitle\" character varying(100)"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"matchTitle\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "MonthlyBudget",
+          "matchTitle"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"matchTitle\" on \"MonthlyBudget\""
+        }
+      },
+      {
+        "description": "verify column \"matchTitle\" has type \"character varying(100)\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "MonthlyBudget",
+          "matchTitle",
+          "character varying(100)"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.MonthlyBudget.storeName",
+    "label": "Add column \"storeName\" to \"MonthlyBudget\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "storeName",
+        "table": "MonthlyBudget"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"storeName\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "MonthlyBudget",
+          "storeName"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"storeName\" on \"MonthlyBudget\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"storeName\"",
+        "sql": "ALTER TABLE \"public\".\"MonthlyBudget\" ADD COLUMN \"storeName\" character varying(200)"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"storeName\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "MonthlyBudget",
+          "storeName"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"storeName\" on \"MonthlyBudget\""
+        }
+      },
+      {
+        "description": "verify column \"storeName\" has type \"character varying(200)\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "MonthlyBudget",
+          "storeName",
+          "character varying(200)"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "check.MonthlyBudget_values_check",
+    "label": "Allow store budgets",
+    "operationClass": "data",
+    "target": {
+      "id": "postgres"
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "Recreate the budget values check with the STORE source",
+        "sql": "ALTER TABLE public.\"MonthlyBudget\" DROP CONSTRAINT IF EXISTS \"MonthlyBudget_values_check\", ADD CONSTRAINT \"MonthlyBudget_values_check\" CHECK ((((((source)::text = 'UNCATEGORIZED'::text) AND (amount >= (0)::numeric)) OR (((source)::text <> 'UNCATEGORIZED'::text) AND (amount > (0)::numeric))) AND ((currency)::text ~ '^[A-Z]{3}$'::text) AND ((source)::text = ANY ((ARRAY['TAG'::character varying, 'STORE'::character varying, 'STATEMENTS'::character varying, 'CUSTOM'::character varying, 'RESERVE'::character varying, 'UNCATEGORIZED'::character varying])::text[])) AND (((source)::text = 'TAG'::text) = (\"tag\" IS NOT NULL)) AND (((source)::text = 'STORE'::text) = (\"storeName\" IS NOT NULL)) AND ((\"startMonth\")::text ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'::text) AND ((\"endMonth\" IS NULL) OR (((\"endMonth\")::text ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'::text) AND ((\"endMonth\")::text >= (\"startMonth\")::text)))));"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "The check knows the STORE source",
+        "sql": "SELECT pg_get_constraintdef(oid) LIKE '%STORE%' AS result FROM pg_constraint WHERE conname = 'MonthlyBudget_values_check'"
+      }
+    ]
+  }
+]
