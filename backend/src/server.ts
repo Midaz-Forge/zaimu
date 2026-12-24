@@ -24,6 +24,7 @@ import { NotificationsController } from "./modules/notifications/NotificationsCo
 import { RealtimeController } from "./modules/realtime/infra/RealtimeController";
 import { RecurringController } from "./modules/recurring/infra";
 import { ReferenceRateController } from "./modules/reference-rates/infra/ReferenceRateController";
+import { CashbackRewardsController } from "./modules/rewards/infra/CashbackRewardsController";
 import { DataSharesController } from "./modules/sharing/infra/DataSharesController";
 import { StoresController } from "./modules/stores/infra";
 import { SyncController } from "./modules/sync";
@@ -59,6 +60,7 @@ export const server = app.use([
 	TransactionImportsController,
 	CreditCardImportsController,
 	CreditCardsController,
+	CashbackRewardsController,
 	LoansController,
 	DebtsController,
 	RecurringController,

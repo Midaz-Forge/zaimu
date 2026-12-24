@@ -131,6 +131,15 @@ async function mergeNetwork(query: Query, sourceId: string, targetId: string) {
 		sourceId,
 		targetId,
 	]);
+	await query(`UPDATE "CashbackReward" SET "networkId"=$2,"updatedAt"=now() WHERE "networkId"=$1`, [
+		sourceId,
+		targetId,
+	]);
+	for (const table of ["FinancialInstitution", "FinancialInstitutionProfile"])
+		await query(
+			`UPDATE "${table}" SET "creditCardRules"=replace("creditCardRules"::text,$1,$2)::json WHERE "creditCardRules"::text LIKE '%'||$1||'%'`,
+			[JSON.stringify(sourceId), JSON.stringify(targetId)],
+		);
 	await query(
 		`UPDATE "Transaction" t SET "fees"=(SELECT jsonb_agg(CASE WHEN fee->>'networkId'=$1 THEN fee || jsonb_build_object('networkId',$2::text) ELSE fee END ORDER BY position) FROM jsonb_array_elements(t."fees"::jsonb) WITH ORDINALITY entry(fee,position))::json WHERE t."fees"::text LIKE '%' || $1 || '%'`,
 		[sourceId, targetId],

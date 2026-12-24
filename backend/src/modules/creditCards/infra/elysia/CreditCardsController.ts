@@ -84,6 +84,8 @@ import { ensureCurrencyRates } from "~/modules/currencies/infra/currency-exchang
 import { getDebtSplitReturn, linkPurchaseToDebt } from "~/modules/debts/application";
 import { DebtSplitInputDTO } from "~/modules/debts/infra/elysia/DebtSplitsDTO";
 import { enqueueAccountYieldRecalculation } from "~/modules/reference-rates/application/reference-rate-jobs";
+import { addCashbackPrograms } from "~/modules/rewards/application/cashback-actions";
+import { CashbackProgramsDTO } from "~/modules/rewards/infra/CashbackRewardsDTO";
 import {
 	accessSql,
 	accountScopeSql,
@@ -182,6 +184,8 @@ const PurchaseFields = {
 };
 const CreatePurchaseBody = t.Object({
 	...PurchaseFields,
+	/** Cashback of programs outside the institutions' rules, like Méliuz. */
+	cashback: t.Optional(CashbackProgramsDTO),
 	isStatementCharge: t.Optional(t.Boolean()),
 	matchDebtEventId: t.Optional(t.String()),
 	purchaseDate: t.String({ format: "date" }),
@@ -814,6 +818,11 @@ p."id", p."bookingCurrency", p."totalAmount", p."purchaseDate", p."time", p."ext
 				});
 			if (userId !== actorId && body.matchDebtEventId)
 				throw new HttpException("Conciliações de dívida só podem ser feitas pelo dono", 403);
+			if (body.cashback?.length && (userId !== actorId || body.isStatementCharge))
+				throw new HttpException(
+					"Cashback de programa só pode ser informado em compras próprias",
+					400,
+				);
 			const targetCurrency = await creditCardCurrency(params.id);
 			const money = await resolveFinancialMoney({
 				amount: body.totalAmount,
@@ -824,7 +833,8 @@ p."id", p."bookingCurrency", p."totalAmount", p."purchaseDate", p."time", p."ext
 				targetAmount: body.targetAmount ?? undefined,
 				targetCurrency,
 			});
-			const createdId = await withRawTransaction(async () => {
+			let isNewPurchase = false;
+			const createdId = await withRawTransaction(async transactionQuery => {
 				if (body.matchDebtEventId && body.debtSplit)
 					throw new HttpException("Rateio e conciliação não podem ser usados juntos", 400);
 				const id = await mutateCreditBook(userId, params.id, async (book, query) => {
@@ -856,7 +866,8 @@ p."id", p."bookingCurrency", p."totalAmount", p."purchaseDate", p."time", p."ext
 						: null;
 					if (existing) return existing.id;
 
-					const { statementDate, ...purchaseBody } = body;
+					isNewPurchase = true;
+					const { cashback: _programs, statementDate, ...purchaseBody } = body;
 					const created = newBookPurchase(book, {
 						...purchaseBody,
 						currency: money.currency,
@@ -888,6 +899,13 @@ p."id", p."bookingCurrency", p."totalAmount", p."purchaseDate", p."time", p."ext
 					if (statementDate) setBookPurchaseStatement(book, created.id, statementDate);
 					return created.id;
 				});
+				if (isNewPurchase)
+					await addCashbackPrograms(
+						transactionQuery,
+						userId,
+						{ creditPurchaseId: id },
+						body.cashback,
+					);
 				if (body.matchDebtEventId)
 					await linkPurchaseToDebt({
 						creditPurchaseId: id,

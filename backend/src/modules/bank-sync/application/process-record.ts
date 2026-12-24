@@ -6,6 +6,7 @@ import { recalculateStatementPayments } from "~/modules/creditCards/application/
 import { creditCardCurrency } from "~/modules/currencies/application/financial-money";
 import { getDebtSplitInput, replaceDebtSplit } from "~/modules/debts/application";
 import { enqueueAccountYieldRecalculation } from "~/modules/reference-rates/application/reference-rate-jobs";
+import { refreshCashback } from "~/modules/rewards/application/reconcile-cashback";
 import { resolveStore } from "~/modules/stores/application/resolve-store";
 import { storeNameForTaxId } from "~/modules/stores/application/store-tax-ids";
 import { getTagsByEntity, replaceEntityTags } from "~/modules/tags/application/tag-assignments";
@@ -20,7 +21,7 @@ import {
 } from "~/modules/transaction-imports/application/import-service";
 import { findTransferSuggestions } from "~/modules/transaction-imports/application/transfer-suggestions";
 import { HttpException } from "~/shared/errors";
-import { executeRaw, queryRaw, withTransaction } from "~/shared/infra/sql";
+import { executeRaw, queryRaw, withRawTransaction, withTransaction } from "~/shared/infra/sql";
 import { externalReference, type NormalizedRecord } from "../domain/normalize";
 import { type Binding, findCandidates } from "./candidates";
 import { type LocalKind, localSnapshot, sameSnapshot } from "./local-snapshot";
@@ -458,6 +459,9 @@ async function enrichApplied(
 			await executeRaw(
 				`UPDATE "Transaction" SET "storeName"=$2, "updatedAt"=now() WHERE "id"=$1 AND "userId"=$3`,
 				[localId, store, userId],
+			);
+			await withRawTransaction(query =>
+				refreshCashback(query, userId, [{ rematch: true, source: { transactionId: localId } }]),
 			);
 		}
 		if (tags.length)

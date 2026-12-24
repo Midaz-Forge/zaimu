@@ -33,6 +33,7 @@ import {
 } from "~/modules/debts/application";
 import { payLinkedLoans } from "~/modules/loans/application/loan-recurrence";
 import { enqueueAccountYieldRecalculation } from "~/modules/reference-rates/application/reference-rate-jobs";
+import { refreshCashback } from "~/modules/rewards/application/reconcile-cashback";
 import { accessSql, recurrenceScopeSql, scopeValues } from "~/modules/sharing/application/shared-scope";
 import { resolveStore } from "~/modules/stores/application/resolve-store";
 import {
@@ -486,6 +487,9 @@ export async function materializeRecurrence(
 						type: type as "INCOME" | "EXPENSE",
 						userId,
 					});
+				await refreshCashback(query, userId, [
+					{ rematch: true, source: { transactionId: transaction!.id } },
+				]);
 				if (associated)
 					await query(
 						'UPDATE "RecurrenceOccurrence" SET "transactionId"=$1 WHERE "recurrenceId"=$2 AND "date"=$3',

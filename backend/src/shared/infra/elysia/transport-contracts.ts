@@ -1,4 +1,5 @@
 import { t } from "elysia";
+import { CashbackRuleDTO } from "~/modules/accounts/infra/dto/institution-card-rules";
 import { RefundImportReviewDTO } from "~/modules/credit-card-imports/infra/elysia/CreditCardImportsDTO";
 import { CardCalendarPeriodDTO } from "~/modules/creditCards/infra/elysia/CardCalendarPeriodDTO";
 import { cardIdentityReturn } from "~/modules/creditCards/infra/elysia/CardIdentityDTO";
@@ -184,6 +185,7 @@ export const FinancialInstitutionReturn = t.Object({
 									yieldReferenceRate: t.Union([t.Null(), t.Number()]),
 								}),
 							]),
+							cashbackRules: t.Optional(t.Array(CashbackRuleDTO)),
 							loan: t.Optional(
 								t.Nullable(
 									t.Object({
@@ -217,6 +219,7 @@ export const FinancialInstitutionReturn = t.Object({
 						yieldReferenceRate: t.Union([t.Null(), t.Number()]),
 					}),
 				]),
+				cashbackRules: t.Optional(t.Array(CashbackRuleDTO)),
 				loan: t.Optional(
 					t.Nullable(
 						t.Object({
@@ -404,6 +407,7 @@ export const FinancialAccountReturn = t.Object({
 									yieldReferenceRate: t.Union([t.Null(), t.Number()]),
 								}),
 							]),
+							cashbackRules: t.Optional(t.Array(CashbackRuleDTO)),
 							workingDueDate: t.Boolean(),
 						}),
 					]),

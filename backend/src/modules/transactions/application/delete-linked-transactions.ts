@@ -1,8 +1,9 @@
 import { recalculateStatementPayments } from "~/modules/creditCards/application/statement-payments";
 import { deleteCreatorDebtEventForTransaction } from "~/modules/debts/application";
 import { enqueueAccountYieldRecalculation } from "~/modules/reference-rates/application/reference-rate-jobs";
+import { refreshCashback } from "~/modules/rewards/application/reconcile-cashback";
 import { replaceEntityTags, tagEntityType } from "~/modules/tags/application/tag-assignments";
-import { db, executeStatement, queryRows, withTransaction } from "~/shared/infra/sql";
+import { db, executeStatement, queryRows, withRawTransaction, withTransaction } from "~/shared/infra/sql";
 
 type TransactionLink = "recurrenceId";
 interface TransactionRow {
@@ -84,6 +85,7 @@ async function deleteTransactionRows(
 			.where((fields, functions) => functions.in(fields.id, transactionIds))
 			.build(),
 	);
+	await withRawTransaction(query => refreshCashback(query, userId, [], true));
 	const cards = [
 		...new Set(transactions.flatMap(row => (row.paymentCreditCardId ? [row.paymentCreditCardId] : []))),
 	];

@@ -97,6 +97,7 @@ const aggregateForPath = (pathname: string) => {
 			{
 				"account-transfers": "accountTransfer",
 				"balance-adjustments": "financialAccount",
+				"cashback-rewards": "transaction",
 				"country-preferences": "userPreference",
 				"credit-card-imports": "creditCardImport",
 				"credit-cards": "creditCard",

@@ -13,6 +13,7 @@ import {
 	handleAccountYieldRecalculationCommand,
 	handleReferenceRateFetchCommand,
 } from "./modules/reference-rates/application/reference-rate-jobs";
+import { settleCashback } from "./modules/rewards/application/settle-cashback";
 import { handleImportFile, recoverImportFiles } from "./modules/transaction-imports/application/jobs";
 import { webhookHandlers } from "./modules/webhooks/infra/handlers";
 import { sqsWebhookQueue, WebhookQueueConsumer } from "./modules/webhooks/infra/WebhookQueueConsumer";
@@ -65,6 +66,7 @@ await ensureReferenceRateBootstrapJobs();
 await enqueueDailyReferenceRateFetches();
 await enqueueDailyAccountYieldRecalculations();
 await deliverNotifications();
+await settleCashback();
 await recoverBankSyncRuns();
 await recoverImportFiles();
 await recoverHistoryCollections();
@@ -74,6 +76,7 @@ scheduleTimer = setInterval(
 		void operation("schedule.tick", async () => {
 			await Promise.all([
 				deliverNotifications(),
+				settleCashback(),
 				publishScheduleMaterialization(broker),
 				recoverBankSyncRuns(),
 				recoverImportFiles(),

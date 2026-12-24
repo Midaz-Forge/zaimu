@@ -30,6 +30,9 @@ import { DebtSplitInputDTO } from "~/modules/debts/infra/elysia/DebtSplitsDTO";
 import { followSourceTransactionDate } from "~/modules/loans/application/loan-payment-transactions";
 import { materializeRecurrence } from "~/modules/recurring/application/recurrences";
 import { enqueueAccountYieldRecalculation } from "~/modules/reference-rates/application/reference-rate-jobs";
+import { addCashbackPrograms } from "~/modules/rewards/application/cashback-actions";
+import { refreshCashback } from "~/modules/rewards/application/reconcile-cashback";
+import { CashbackProgramsDTO } from "~/modules/rewards/infra/CashbackRewardsDTO";
 import {
 	accessSql,
 	accountScopeSql,
@@ -72,6 +75,7 @@ import {
 	queryFirst,
 	queryRaw,
 	queryRows,
+	withRawTransaction,
 	withTransaction,
 } from "~/shared/infra/sql";
 
@@ -753,6 +757,14 @@ export const TransactionsController = new Elysia({
 					});
 			if (userId !== actor && body.matchDebtEventId)
 				throw new HttpException("Conciliações de dívida só podem ser feitas pelo dono", 403);
+			if (
+				body.cashback?.length &&
+				(userId !== actor || (body.type ?? "EXPENSE") !== "EXPENSE" || body.paymentCreditCardId)
+			)
+				throw new HttpException(
+					"Cashback de programa só pode ser informado em compras próprias",
+					400,
+				);
 			if (body.paymentCreditCardId) {
 				if ((body.type ?? "EXPENSE") !== "EXPENSE")
 					throw new HttpException("Apenas saídas podem pagar um cartão", 400);
@@ -997,6 +1009,11 @@ export const TransactionsController = new Elysia({
 						type: crossOwners ? "EXPENSE" : (body.type ?? "EXPENSE"),
 						userId,
 					});
+				const source = { transactionId: transaction.id };
+				await withRawTransaction(async query => {
+					await refreshCashback(query, userId, [{ rematch: true, source }]);
+					await addCashbackPrograms(query, userId, source, body.cashback);
+				});
 			}
 
 			const tagsByTransaction = await getTagsByEntity(tagEntityType.transaction, [transaction.id]);
@@ -1029,6 +1046,8 @@ export const TransactionsController = new Elysia({
 			body: t.Object({
 				amount: AssetAmountDTO,
 				bookingCurrency: t.Optional(AssetCodeDTO),
+				/** Cashback of programs outside the institutions' rules, like Méliuz. */
+				cashback: t.Optional(CashbackProgramsDTO),
 				currency: t.Optional(AssetCodeDTO),
 				date: t.String(),
 				debtSplit: t.Optional(DebtSplitInputDTO),
@@ -1542,6 +1561,19 @@ export const TransactionsController = new Elysia({
 				])
 					if (accountId) linkedAccountIds.push(accountId);
 			}
+			await withRawTransaction(query =>
+				refreshCashback(query, userId, [
+					{
+						rematch:
+							existing.storeName !== transaction.storeName ||
+							existing.type !== transaction.type ||
+							existing.paymentCreditCardId !== transaction.paymentCreditCardId ||
+							existing.originFinancialAccountId !== transaction.originFinancialAccountId ||
+							String(existing.date) !== String(transaction.date),
+						source: { transactionId: transaction.id },
+					},
+				]),
+			);
 			const recalculationDate =
 				new Date(existing.date) < new Date(transaction.date) ? existing.date : transaction.date;
 			for (const accountId of new Set(
@@ -1655,6 +1687,7 @@ export const TransactionsController = new Elysia({
 						.build(),
 				);
 			}
+			await withRawTransaction(query => refreshCashback(query, userId, [], true));
 			for (const accountId of [
 				counterpart?.originFinancialAccountId,
 				counterpart?.destinationFinancialAccountId,

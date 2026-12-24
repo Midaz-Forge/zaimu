@@ -1,6 +1,30 @@
 import { t } from "elysia";
 
 const Positive = t.Number({ exclusiveMinimum: 0 });
+export const CashbackRuleDTO = t.Object({
+	assetCode: t.Optional(t.Nullable(t.String({ pattern: "^[A-Z0-9]{2,12}$" }))),
+	cumulative: t.Boolean(),
+	destinationType: t.Union([
+		t.Literal("CASH"),
+		t.Literal("CHECKING"),
+		t.Literal("CRYPTO"),
+		t.Literal("REWARDS"),
+		t.Literal("SAVINGS"),
+	]),
+	/** Days until the user or a deposit confirms it; null credits it with the purchase. */
+	estimatedDays: t.Nullable(t.Integer({ maximum: 730, minimum: 1 })),
+	id: t.String({ maxLength: 36, minLength: 1 }),
+	name: t.String({ maxLength: 100, minLength: 1 }),
+	networkId: t.Optional(t.Nullable(t.String({ maxLength: 36, minLength: 1 }))),
+	paymentScope: t.Union([
+		t.Literal("ANY"),
+		t.Literal("INSTITUTION"),
+		t.Literal("INSTITUTION_ACCOUNT"),
+		t.Literal("INSTITUTION_CARD"),
+	]),
+	rate: t.Number({ exclusiveMinimum: 0, maximum: 100 }),
+	storeIds: t.Array(t.String({ maxLength: 36, minLength: 1 }), { maxItems: 50 }),
+});
 export const InstitutionCardRulesDTO = t.Object({
 	cashback: t.Nullable(
 		t.Object({
@@ -14,6 +38,7 @@ export const InstitutionCardRulesDTO = t.Object({
 			yieldReferenceRate: t.Nullable(Positive),
 		}),
 	),
+	cashbackRules: t.Optional(t.Array(CashbackRuleDTO, { maxItems: 50 })),
 	installmentMode: t.Optional(t.Union([t.Literal("PER_CYCLE"), t.Literal("PER_MONTH")])),
 	loan: t.Optional(
 		t.Nullable(

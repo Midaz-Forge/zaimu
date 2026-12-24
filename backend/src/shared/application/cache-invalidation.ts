@@ -53,6 +53,8 @@ export const cacheInvalidationMatrix: Record<string, NamespaceResolver> = {
 		"transactions:list",
 	],
 	accountTransfer: () => syncCacheNamespaces,
+	// A reminder only adds a notification, which is not cached on the server.
+	cashbackDue: () => [],
 	creditCard: event => [
 		"accounts:detail",
 		"accounts:list",

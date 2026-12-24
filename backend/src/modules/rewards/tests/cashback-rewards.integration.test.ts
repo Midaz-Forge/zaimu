@@ -1,0 +1,455 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import type { CashbackRule } from "@zaimu/finance/cashback-rules";
+import { newBookPurchase, resizePurchaseCashback } from "@zaimu/finance/credit-book";
+import { requireFixtureUrl } from "../../../../../scripts/testing/fixture";
+import type { CashbackProgramInput } from "../application/cashback-actions";
+
+process.env.DATABASE_URL = requireFixtureUrl("DATABASE_URL");
+process.env.REDIS_URL = requireFixtureUrl("CACHE_TEST_REDIS_URL");
+process.env.BETTER_AUTH_SECRET = "local-cashback-rewards-secret-123456789";
+process.env.BETTER_AUTH_URL = "http://localhost:3333";
+
+const sql = await import("~/shared/infra/sql");
+const { queryRaw, withRawTransaction, withTransaction } = sql;
+const { mutateCreditBook } = await import("~/modules/creditCards/application/normalized-credit-book");
+const { rewardSnapshot } = await import("~/modules/creditCards/application/cashback-snapshot");
+const { createNormalizedRefund, deleteNormalizedRefund, editNormalizedRefund } =
+	await import("~/modules/creditCards/application/normalized-refunds");
+const { persistImportItem } = await import("~/modules/transaction-imports/application/import-service");
+const { deleteTransactionsById } =
+	await import("~/modules/transactions/application/delete-linked-transactions");
+const { getAccountBalancesAtDates } =
+	await import("~/modules/accounts/application/get-monetary-balances-at-dates");
+const { assertInstitutionCardRules } = await import("~/modules/accounts/application/institution-card-rules");
+const actions = await import("../application/cashback-actions");
+const { refreshCashback } = await import("../application/reconcile-cashback");
+const { remindDueCashback, settleCashback } = await import("../application/settle-cashback");
+
+const originalFetch = globalThis.fetch;
+const OWNER = "owner";
+
+const rule = (patch: Partial<CashbackRule>): CashbackRule => ({
+	cumulative: false,
+	destinationType: "REWARDS",
+	estimatedDays: null,
+	id: crypto.randomUUID(),
+	name: "Mercado Livre",
+	paymentScope: "ANY",
+	rate: 3,
+	storeIds: ["ml"],
+	...patch,
+});
+const baseCashback = {
+	conversionAmount: null,
+	conversionPoints: null,
+	kind: "CASHBACK",
+	rate: 0.5,
+	yieldPeriod: null,
+	yieldReferencePercentage: null,
+	yieldReferenceRate: null,
+};
+/** Rules of the Meli+ profile, active since February; the default profile only has the card's 0,5%. */
+const setRules = (cashbackRules: CashbackRule[]) =>
+	queryRaw(`UPDATE "FinancialInstitutionProfile" SET "creditCardRules"=$1::json WHERE "id"='meli-plus'`, [
+		JSON.stringify({ cashback: baseCashback, cashbackRules, workingDueDate: false }),
+	]);
+
+async function buy(input: { card?: string; date?: string; store?: string | null; total?: number } = {}) {
+	const { card = "mp-card", date = "2026-03-02", store = "Mercado Livre", total = 100 } = input;
+	return mutateCreditBook(OWNER, card, async book => {
+		const purchase = newBookPurchase(book, {
+			description: "Fone",
+			installments: 1,
+			purchaseDate: date,
+			storeName: store,
+			totalAmount: total,
+			...(await rewardSnapshot({ id: card }, total, "BRL", date, OWNER)),
+		});
+		return purchase.id;
+	});
+}
+const edit = (card: string, id: string, change: (p: Record<string, unknown>) => void) =>
+	mutateCreditBook(OWNER, card, book => {
+		change(book.purchases.find(p => p.id === id) as unknown as Record<string, unknown>);
+	});
+const resize = (id: string, cents: number) =>
+	mutateCreditBook(OWNER, "mp-card", book => {
+		const purchase = book.purchases.find(p => p.id === id)!;
+		purchase.totalAmountCents = cents;
+		purchase.installmentAmountsCents = [cents];
+		for (const installment of book.installments.filter(i => i.purchaseId === id))
+			installment.amountCents = cents;
+		resizePurchaseCashback(purchase, 10000);
+	});
+async function pay(input: { account?: string; date?: string; store?: string | null; total?: number } = {}) {
+	const { account = "mp-checking", date = "2026-03-02", store = "Mercado Livre", total = 100 } = input;
+	const id = crypto.randomUUID();
+	await withRawTransaction(async query => {
+		await query(
+			`INSERT INTO "Transaction" ("id","userId","type","amount","date","originFinancialAccountId","storeName") VALUES ($1,$2,'EXPENSE',$3,$4,$5,$6)`,
+			[id, OWNER, total, date, account, store],
+		);
+		await refreshCashback(query, OWNER, [{ rematch: true, source: { transactionId: id } }]);
+	});
+	return id;
+}
+const importIncome = (accountId: string, amount: number, date: string) =>
+	withTransaction(tx =>
+		persistImportItem(
+			tx,
+			{
+				amount,
+				date: new Date(`${date}T00:00:00Z`),
+				description: "Cashback recebido",
+				destinationFinancialAccountId: accountId,
+				externalId: null,
+				id: crypto.randomUUID(),
+				isHidden: false,
+				isReconciled: false,
+				originFinancialAccountId: null,
+				paymentCreditCardId: null,
+				reconciledImportItemId: null,
+				reconciledTransactionId: null,
+				storeName: null,
+				time: null,
+				transferCounterpartExternalId: null,
+				type: "INCOME",
+			},
+			[],
+			accountId,
+			OWNER,
+		),
+	);
+const rewardsOf = (creditPurchaseId: string) => actions.listCashback(OWNER, { creditPurchaseId });
+const cardCashback = async (id: string) =>
+	(
+		await queryRaw<{ amount: number | null }>(
+			`SELECT "cashbackAmount"::float8 AS "amount" FROM "CreditPurchaseRecord" WHERE "id"=$1`,
+			[id],
+		)
+	)[0]?.amount;
+/** Cashback entries of an account. */
+const entries = (accountId: string) =>
+	queryRaw<{ amount: number; date: string; type: string }>(
+		`SELECT "type"::text AS "type","amount"::float8 AS "amount",to_char("date",'YYYY-MM-DD') AS "date" FROM "Transaction" WHERE ("destinationFinancialAccountId"=$1 OR "originFinancialAccountId"=$1) AND "description" ILIKE '%cashback%' ORDER BY "date","type" DESC,"amount"`,
+		[accountId],
+	);
+const balance = async (accountId: string, assetCode: string, date = "2026-12-31") =>
+	Number(
+		(await getAccountBalancesAtDates(OWNER, [new Date(`${date}T00:00:00Z`)])).find(
+			row => row.accountId === accountId && row.assetCode === assetCode,
+		)?.balance ?? 0,
+	);
+const asOwner = (creditPurchaseId: string, program: Partial<CashbackProgramInput>) =>
+	withRawTransaction(query =>
+		actions.addCashbackPrograms(query, OWNER, { creditPurchaseId }, [
+			{ accountId: "meliuz", estimatedDays: 60, rate: 2, ...program },
+		]),
+	);
+
+beforeAll(async () => {
+	globalThis.fetch = (async () => {
+		throw new Error("Unexpected external request in cashback integration");
+	}) as unknown as typeof fetch;
+	await sql.executeRaw(`
+ INSERT INTO "Asset" ("code","kind","name","decimals","quoteProvider") VALUES ('BRL','FIAT','Real',2,NULL),('USDC','CRYPTO','USD Coin',6,'coinbase:USDC') ON CONFLICT ("code") DO UPDATE SET "quoteProvider"=EXCLUDED."quoteProvider","decimals"=EXCLUDED."decimals";
+ INSERT INTO "user" ("id","email","name") VALUES ('owner','owner@example.test','Owner'),('friend','friend@example.test','Friend');
+ INSERT INTO "FinancialInstitution" ("id","name","normalizedName","status") VALUES ('mp','Mercado Pago','mercado pago','APPROVED'),('nu','Nubank','nubank','APPROVED'),('mz','Méliuz','méliuz','APPROVED');
+ INSERT INTO "FinancialInstitutionProfile" ("id","institutionId","name","isDefault","creditCardRules") VALUES ('mp-default','mp','Padrão',true,'${JSON.stringify({ cashback: baseCashback, workingDueDate: false })}'),('meli-plus','mp','Meli+',false,NULL);
+ INSERT INTO "UserFinancialInstitution" ("id","userId","institutionId") VALUES ('link','owner','mp');
+ INSERT INTO "UserInstitutionProfileChange" ("id","linkId","profileId","effectiveDate") VALUES ('change','link','meli-plus','2026-02-01');
+ INSERT INTO "FinancialAccount" ("id","userId","name","type","institutionId","yieldCurrency") VALUES
+ ('mp-card-account','owner','Cartão MP','CREDIT_CARD','mp','BRL'),('nu-card-account','owner','Cartão Nu','CREDIT_CARD','nu','BRL'),
+ ('mp-checking','owner','Conta MP','CHECKING','mp','BRL'),('nu-checking','owner','Conta Nu','CHECKING','nu','BRL'),('meliuz','owner','Méliuz','REWARDS','mz','BRL');
+ INSERT INTO "FinancialAccountAsset" ("financialAccountId","assetCode","balance") VALUES ('mp-checking','BRL',0),('nu-checking','BRL',0),('meliuz','BRL',0);
+ INSERT INTO "RewardsAccount" ("id","financialAccountId","kind","initialBalance","assetCode") VALUES ('meliuz-rewards','meliuz','CASHBACK',0,'BRL');
+ INSERT INTO "CreditCard" ("id","financialAccountId","creditLimit","statementDay","dueDay") VALUES ('mp-card','mp-card-account',50000,10,20),('nu-card','nu-card-account',50000,10,20);
+ INSERT INTO "CryptoNetwork" ("id","name","normalizedName","status") VALUES ('net-test','Rede teste','rede teste','APPROVED');
+ INSERT INTO "Store" ("id","name","normalizedName") VALUES ('ml','Mercado Livre','mercado livre');
+ INSERT INTO "Store" ("id","name","normalizedName","mergedIntoId") VALUES ('ml-alias','MercadoLivre BR','mercadolivre br','ml');
+ INSERT INTO "CurrencyRateSnapshot" ("date","baseCurrency","rates") VALUES ('2026-03-02','BRL','{"BRL":1,"USD":0.2}'),('2026-03-02','USD','{"USD":1,"BRL":5}');
+ INSERT INTO "AssetQuoteSnapshot" ("id","assetCode","quoteCurrency","date","price","sourceTime","provider") VALUES ('usdc-quote','USDC','USD','2026-03-02',1,'2026-03-02T00:00:00Z','coinbase:USDC');`);
+}, 120000);
+beforeEach(async () => {
+	await setRules([]);
+	await sql.executeRaw(`DELETE FROM "CashbackReward"; DELETE FROM "CashbackRefresh"; DELETE FROM "AppNotification"; DELETE FROM "CreditPurchaseRecord"; DELETE FROM "Transaction";
+	DELETE FROM "FinancialAccount" WHERE "id" NOT IN ('mp-card-account','nu-card-account','mp-checking','nu-checking','meliuz')`);
+});
+afterAll(async () => {
+	globalThis.fetch = originalFetch;
+	await sql.closeDatabase();
+});
+
+describe("institution rules", () => {
+	test("the profile active on the purchase date decides the rule, which replaces the card's own cashback", async () => {
+		await setRules([rule({ destinationType: "CHECKING" })]);
+		const before = await buy({ date: "2026-01-15" });
+		const member = await buy();
+		const elsewhere = await buy({ store: "Padaria" });
+
+		expect(await rewardsOf(before)).toEqual([]);
+		expect(await cardCashback(before)).toBe(0.5);
+		expect((await rewardsOf(member)).map(row => [row.expectedAmount, row.status])).toEqual([
+			["3.00", "CONFIRMED"],
+		]);
+		expect(await cardCashback(member)).toBeNull();
+		expect(await rewardsOf(elsewhere)).toEqual([]);
+		expect(await cardCashback(elsewhere)).toBe(0.5);
+		expect(await entries("mp-checking")).toEqual([{ amount: 3, date: "2026-03-02", type: "INCOME" }]);
+	});
+
+	test("a cumulative rule adds to the card's cashback and a merged store still matches", async () => {
+		await setRules([rule({ cumulative: true, destinationType: "CHECKING", storeIds: ["ml-alias"] })]);
+		const id = await buy();
+		expect(await cardCashback(id)).toBe(0.5);
+		expect(await balance("mp-checking", "BRL")).toBe(3);
+	});
+
+	test("each payment method has its own rate, including other institutions' cards and accounts", async () => {
+		await setRules([
+			rule({ destinationType: "CHECKING", rate: 3 }),
+			rule({ destinationType: "CHECKING", paymentScope: "INSTITUTION_ACCOUNT", rate: 5 }),
+		]);
+		await buy({ card: "nu-card" });
+		await pay({ total: 200 });
+		await pay({ account: "nu-checking" });
+		await pay({ store: null });
+		expect((await entries("mp-checking")).map(row => row.amount)).toEqual([3, 3, 10]);
+	});
+
+	test("credits crypto on the configured asset and network by the quote of the purchase date", async () => {
+		await setRules([rule({ assetCode: "USDC", destinationType: "CRYPTO", networkId: "net-test" })]);
+		const id = await buy();
+		const [reward] = await rewardsOf(id);
+		// 3% of R$ 100 at R$ 5 per dollar.
+		expect(reward).toMatchObject({ assetCode: "USDC", expectedAmount: "0.600000", status: "CONFIRMED" });
+		const [account] = await queryRaw<{ institutionId: string; type: string }>(
+			`SELECT "type"::text AS "type","institutionId" FROM "FinancialAccount" WHERE "id"=$1`,
+			[reward!.destinationAccountId],
+		);
+		expect(account).toEqual({ institutionId: "mp", type: "CRYPTO" });
+		expect(await balance(reward!.destinationAccountId, "USDC")).toBe(0.6);
+		await buy();
+		expect(await balance(reward!.destinationAccountId, "USDC")).toBe(1.2);
+	});
+
+	test("without a quote the purchase is saved and the cashback waits as a draft", async () => {
+		await setRules([rule({ assetCode: "USDC", destinationType: "CRYPTO", networkId: "net-test" })]);
+		const id = await buy({ date: "2026-03-05" });
+		const [reward] = await rewardsOf(id);
+		expect(reward).toMatchObject({
+			expectedAmount: null,
+			sourceAmount: expect.any(String),
+			status: "PENDING",
+		});
+		await expect(actions.confirmCashback(OWNER, reward!.id, {})).rejects.toThrow("quantidade");
+		await actions.confirmCashback(OWNER, reward!.id, { amount: "0.61", date: "2026-03-05" });
+		expect(await balance(reward!.destinationAccountId, "USDC")).toBe(0.61);
+	});
+
+	test("correcting the purchase moves the automatic credit and chooses the rules again", async () => {
+		await setRules([rule({ destinationType: "CHECKING" })]);
+		const id = await buy();
+		await resize(id, 20000);
+		expect(await entries("mp-checking")).toEqual([{ amount: 6, date: "2026-03-02", type: "INCOME" }]);
+		await edit("mp-card", id, p => {
+			p.storeName = "Padaria";
+		});
+		expect(await entries("mp-checking")).toEqual([]);
+		expect(await cardCashback(id)).toBe(1);
+		await edit("mp-card", id, p => {
+			p.storeName = "Mercado Livre";
+		});
+		expect(await balance("mp-checking", "BRL")).toBe(6);
+		expect(await cardCashback(id)).toBeNull();
+	});
+
+	test("changing a rule never rewrites cashback already earned", async () => {
+		const original = rule({ destinationType: "CHECKING" });
+		await setRules([original]);
+		const id = await buy();
+		await setRules([{ ...original, rate: 10 }]);
+		await edit("mp-card", id, p => {
+			p.description = "Outro nome";
+		});
+		expect(await balance("mp-checking", "BRL")).toBe(3);
+	});
+});
+
+describe("refunds", () => {
+	const context = (purchaseId: string) => ({ cardId: "mp-card", purchaseId, userId: OWNER });
+
+	test("a refund takes back its share of an instant cashback; editing and removing it follow", async () => {
+		await setRules([rule({ destinationType: "CHECKING" })]);
+		const id = await buy();
+		const refund = await createNormalizedRefund(context(id), { amount: 50, creditDate: "2026-03-08" });
+		expect(await entries("mp-checking")).toEqual([
+			{ amount: 3, date: "2026-03-02", type: "INCOME" },
+			{ amount: 1.5, date: "2026-03-08", type: "EXPENSE" },
+		]);
+		await editNormalizedRefund(context(id), refund.id, { amount: 100 });
+		expect(await balance("mp-checking", "BRL")).toBe(0);
+		await deleteNormalizedRefund(context(id), refund.id);
+		expect(await balance("mp-checking", "BRL")).toBe(3);
+	});
+
+	test("a refund lowers a draft, a full one cancels it and only later refunds touch the confirmed value", async () => {
+		const id = await buy({ store: "Loja" });
+		await asOwner(id, { rate: 10 });
+		await createNormalizedRefund(context(id), { amount: 50, creditDate: "2026-03-05" });
+		const [draft] = await rewardsOf(id);
+		expect(draft).toMatchObject({ expectedAmount: "5.00", status: "PENDING" });
+		await actions.confirmCashback(OWNER, draft!.id, { date: "2026-05-01" });
+		expect(await balance("meliuz", "BRL")).toBe(5);
+		await createNormalizedRefund(context(id), { amount: 25, creditDate: "2026-05-10" });
+		expect(await balance("meliuz", "BRL")).toBe(2.5);
+
+		const other = await buy({ store: "Loja" });
+		await asOwner(other, {});
+		await createNormalizedRefund(context(other), { amount: 100, creditDate: "2026-03-05" });
+		expect((await rewardsOf(other))[0]?.status).toBe("CANCELLED");
+		expect(await actions.listCashback(OWNER, {})).toEqual([]);
+	});
+});
+
+describe("programs and drafts", () => {
+	test("Méliuz stacks with the card's cashback and stays out of the balance until confirmed", async () => {
+		const id = await buy();
+		await asOwner(id, {});
+		expect(await cardCashback(id)).toBe(0.5);
+		const [draft] = await actions.listCashback(OWNER, {});
+		expect(draft).toMatchObject({
+			estimatedDate: "2026-05-01",
+			expectedAmount: "2.00",
+			name: "Méliuz",
+			status: "PENDING",
+			storeName: "Mercado Livre",
+		});
+		expect(await balance("meliuz", "BRL")).toBe(0);
+
+		await actions.confirmCashback(OWNER, draft!.id, { amount: "1.87", date: "2026-05-12" });
+		expect(await entries("meliuz")).toEqual([{ amount: 1.87, date: "2026-05-12", type: "INCOME" }]);
+		await expect(actions.confirmCashback(OWNER, draft!.id, {})).rejects.toThrow("já foi confirmado");
+		// What was really received survives a correction of the purchase.
+		await resize(id, 50000);
+		expect(await balance("meliuz", "BRL")).toBe(1.87);
+	});
+
+	test("cancelling, reopening and postponing", async () => {
+		const id = await buy();
+		const [rewardId] = await asOwner(id, {});
+		await actions.cancelCashback(OWNER, rewardId!);
+		expect(await actions.listCashback(OWNER, {})).toEqual([]);
+		await expect(actions.confirmCashback(OWNER, rewardId!, {})).rejects.toThrow("Reative");
+		await actions.reopenCashback(OWNER, rewardId!);
+		await actions.postponeCashback(OWNER, rewardId!, "2026-07-01");
+		expect((await actions.listCashback(OWNER, {}))[0]?.estimatedDate).toBe("2026-07-01");
+		await actions.confirmCashback(OWNER, rewardId!, { date: "2026-07-02" });
+		await actions.reopenCashback(OWNER, rewardId!);
+		expect(await entries("meliuz")).toEqual([]);
+		expect((await rewardsOf(id))[0]?.status).toBe("PENDING");
+	});
+
+	test("an imported deposit confirms the only draft with its amount and is kept when the purchase goes", async () => {
+		const id = await buy();
+		await asOwner(id, {});
+		await importIncome("meliuz", 1.5, "2026-05-03");
+		expect((await rewardsOf(id))[0]?.status).toBe("PENDING");
+		const deposit = await importIncome("meliuz", 2, "2026-05-04");
+		expect((await rewardsOf(id))[0]).toMatchObject({ creditTransactionId: deposit, status: "CONFIRMED" });
+		expect(await balance("meliuz", "BRL")).toBe(3.5);
+		await mutateCreditBook(OWNER, "mp-card", book => {
+			book.purchases = book.purchases.filter(p => p.id !== id);
+			book.installments = book.installments.filter(i => i.purchaseId !== id);
+		});
+		expect(await balance("meliuz", "BRL")).toBe(3.5);
+		expect(await queryRaw(`SELECT "id" FROM "CashbackReward"`)).toEqual([]);
+	});
+
+	test("two drafts of the same amount are left for the user", async () => {
+		const [first, second] = [await buy(), await buy()];
+		await asOwner(first, {});
+		await asOwner(second, {});
+		await importIncome("meliuz", 2, "2026-05-04");
+		expect(await actions.listCashback(OWNER, {})).toHaveLength(2);
+	});
+
+	test("only the owner's deposits and accounts are accepted", async () => {
+		const id = await buy();
+		const [rewardId] = await asOwner(id, {});
+		await expect(actions.confirmCashback("friend", rewardId!, {})).rejects.toThrow("não encontrado");
+		const elsewhere = await importIncome("nu-checking", 2, "2026-05-04");
+		await expect(
+			actions.confirmCashback(OWNER, rewardId!, { transactionId: elsewhere! }),
+		).rejects.toThrow("conta que recebe");
+		await expect(asOwner(id, { accountId: "mp-card-account" })).rejects.toThrow("não pode receber");
+	});
+});
+
+describe("removal and worker", () => {
+	test("deleting an account purchase removes the cashback it booked", async () => {
+		await setRules([rule({ destinationType: "CHECKING" })]);
+		const id = await pay();
+		expect(await balance("mp-checking", "BRL")).toBe(-97);
+		await deleteTransactionsById([id], OWNER);
+		expect(await balance("mp-checking", "BRL")).toBe(0);
+	});
+
+	test("deleting the credit by hand turns the reward back into a draft", async () => {
+		await setRules([rule({ destinationType: "CHECKING" })]);
+		const id = await buy();
+		const [reward] = await rewardsOf(id);
+		await deleteTransactionsById([reward!.creditTransactionId!], OWNER);
+		await edit("mp-card", id, p => {
+			p.description = "Outro nome";
+		});
+		expect((await rewardsOf(id))[0]?.status).toBe("PENDING");
+		expect(await entries("mp-checking")).toEqual([]);
+	});
+
+	test("an edit made through a share is settled by the worker", async () => {
+		await setRules([rule({ destinationType: "CHECKING" })]);
+		const id = crypto.randomUUID();
+		await queryRaw(
+			`INSERT INTO "Transaction" ("id","userId","type","amount","date","originFinancialAccountId","storeName") VALUES ($1,$2,'EXPENSE',100,'2026-03-02','nu-checking','Mercado Livre')`,
+			[id, OWNER],
+		);
+		await withRawTransaction(async query => {
+			await query(`SELECT set_config('zaimu.request_user','friend',true)`);
+			await refreshCashback(query, OWNER, [{ rematch: true, source: { transactionId: id } }]);
+		});
+		expect(await entries("mp-checking")).toEqual([]);
+		await settleCashback();
+		expect(await balance("mp-checking", "BRL")).toBe(3);
+		expect(await queryRaw(`SELECT "id" FROM "CashbackRefresh"`)).toEqual([]);
+	});
+
+	test("asks once on the expected date and again after postponing", async () => {
+		const id = await buy();
+		const [rewardId] = await asOwner(id, {});
+		expect(await remindDueCashback("2026-04-30")).toBe(0);
+		expect(await remindDueCashback("2026-05-01")).toBe(1);
+		expect(await remindDueCashback("2026-05-02")).toBe(0);
+		expect(await queryRaw(`SELECT "type","payload" FROM "AppNotification"`)).toEqual([
+			{ payload: { name: "Méliuz", rewardId }, type: "CASHBACK_DUE" },
+		]);
+		await actions.postponeCashback(OWNER, rewardId!, "2026-06-01");
+		expect(await queryRaw(`SELECT "id" FROM "AppNotification"`)).toEqual([]);
+		expect(await remindDueCashback("2026-06-01")).toBe(1);
+	});
+});
+
+test("the card's own reward no longer accepts crypto, and one saved before does not block purchases", async () => {
+	const legacy = {
+		cashback: { ...baseCashback, assetCode: "USDC", kind: "CASHBACK" as const },
+		workingDueDate: false,
+	};
+	expect(() =>
+		assertInstitutionCardRules(legacy as Parameters<typeof assertInstitutionCardRules>[0]),
+	).toThrow("conta Cripto");
+	await queryRaw(
+		`UPDATE "FinancialInstitutionProfile" SET "creditCardRules"=$1::json WHERE "id"='meli-plus'`,
+		[JSON.stringify(legacy)],
+	);
+	expect(await cardCashback(await buy())).toBeNull();
+});

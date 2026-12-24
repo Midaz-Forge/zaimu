@@ -2,10 +2,20 @@ import { assertBalanceAccountOwnership } from "~/modules/auth";
 import { settleExternalReview } from "~/modules/bank-sync/application/review-tracking";
 import { recalculateStatementPayments } from "~/modules/creditCards/application/statement-payments";
 import { financialAccountCurrency } from "~/modules/currencies/application/financial-money";
+import { confirmCashbackFromImport } from "~/modules/rewards/application/cashback-actions";
+import { refreshCashback } from "~/modules/rewards/application/reconcile-cashback";
 import { resolveStore } from "~/modules/stores/application/resolve-store";
 import { getTagsByEntity, normalizeTags, tagEntityType } from "~/modules/tags/application/tag-assignments";
 import { HttpException } from "~/shared/errors";
-import { db, numeric, queryFirst, queryRaw, queryRows, type SqlExecutor } from "~/shared/infra/sql";
+import {
+	db,
+	numeric,
+	queryFirst,
+	queryRaw,
+	queryRows,
+	type SqlExecutor,
+	withRawTransaction,
+} from "~/shared/infra/sql";
 import { importedMoney } from "./imported-money";
 
 const importItemTagEntityType = "TRANSACTION_IMPORT_ITEM";
@@ -181,7 +191,22 @@ export async function persistImportItem(
 			).build(),
 		);
 	}
+	await settleImportedCashback(importedTransaction.id, item.type, userId, true);
 	return importedTransaction.id;
+}
+
+/** An imported purchase earns cashback like a manual one; an imported deposit may confirm the draft it pays. */
+async function settleImportedCashback(
+	transactionId: string,
+	type: ImportItemType,
+	userId: string,
+	rematch: boolean,
+) {
+	if (type === "INCOME") await withRawTransaction(query => confirmCashbackFromImport(query, transactionId));
+	else if (type === "EXPENSE")
+		await withRawTransaction(query =>
+			refreshCashback(query, userId, [{ rematch, source: { transactionId } }]),
+		);
 }
 
 export async function persistReconciledImportItem(
@@ -206,7 +231,7 @@ export async function persistReconciledImportItem(
 	};
 	if (item.reconciledTransactionId) {
 		const previous = await transaction.queryFirst(
-			transaction.db.sql.public.Transaction.select("paymentCreditCardId")
+			transaction.db.sql.public.Transaction.select("paymentCreditCardId", "storeName", "userId")
 				.where((fields, functions) => functions.eq(fields.id, item.reconciledTransactionId!))
 				.limit(1)
 				.build(),
@@ -218,6 +243,13 @@ export async function persistReconciledImportItem(
 		);
 		if (previous?.paymentCreditCardId && previous.paymentCreditCardId !== item.paymentCreditCardId)
 			await recalculateStatementPayments(transaction, [previous.paymentCreditCardId]);
+		if (previous)
+			await settleImportedCashback(
+				item.reconciledTransactionId,
+				item.type,
+				previous.userId,
+				previous.storeName !== item.storeName,
+			);
 		if (item.externalId) {
 			const reference = await queryFirst(
 				db.sql.public.TransactionExternalReference.select("transactionId")

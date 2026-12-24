@@ -150,6 +150,20 @@ export async function moveFinancialHistory(input: {
 			[purchase.id],
 		);
 	}
+	// What a reward already booked moves with its account as plain entries; the link only survives when the
+	// purchase and the destination change hands together.
+	await queryRaw(
+		`WITH involved AS (
+		 SELECT reward."id",reward."destinationAccountId"=ANY($1) AS "destinationMoves",
+		 COALESCE(card."financialAccountId",source."originFinancialAccountId")=ANY($1) AS "sourceMoves"
+		 FROM "CashbackReward" reward LEFT JOIN "CreditPurchaseRecord" purchase ON purchase."id"=reward."creditPurchaseId"
+		 LEFT JOIN "CreditCard" card ON card."id"=purchase."creditCardId" LEFT JOIN "Transaction" source ON source."id"=reward."transactionId"
+		 WHERE reward."userId"=$2
+		), separated AS (
+		 DELETE FROM "CashbackReward" WHERE "id" IN (SELECT "id" FROM involved WHERE "destinationMoves" IS DISTINCT FROM COALESCE("sourceMoves",false))
+		) UPDATE "CashbackReward" SET "userId"=$3,"updatedAt"=now() WHERE "id" IN (SELECT "id" FROM involved WHERE "destinationMoves" AND "sourceMoves")`,
+		[accountIds, senderId, recipientId],
+	);
 	// One-sided transfer/payment records retain their semantic type and booked amounts.
 	for (const transaction of snapshot.Transaction.filter(row => row.userId === senderId)) {
 		const refs = [

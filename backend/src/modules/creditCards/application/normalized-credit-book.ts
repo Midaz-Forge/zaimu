@@ -32,6 +32,7 @@ import {
 	replaceDebtSplit,
 	syncPurchaseDebtEvent,
 } from "~/modules/debts/application";
+import { refreshCashback } from "~/modules/rewards/application/reconcile-cashback";
 import {
 	getTagsByEntity,
 	normalizeTags,
@@ -897,6 +898,35 @@ export async function saveCreditBook(
 			[Number(s.totalAmount) + s.chargesAmount, s.paidAmount, s.isPaid, s.id],
 		);
 	}
+	await measureOperation("credit-book:cashback", () =>
+		refreshBookCashback(query, book, previous, delta, transferredPurchaseIds),
+	);
+}
+
+/** Every way of writing a card purchase or refund saves the book, so its cashback is settled here. */
+async function refreshBookCashback(
+	query: RawQuery,
+	book: CreditBook,
+	previous: CreditBook,
+	delta: ReturnType<typeof creditBookDelta>,
+	transferredPurchaseIds: ReadonlySet<string>,
+) {
+	const purchases = new Set(book.purchases.map(p => p.id));
+	const before = new Map(previous.purchases.map(p => [p.id, p]));
+	const keptRefunds = new Set(book.refunds.filter(r => !r.deletedAt).map(r => r.id));
+	const changed = new Map<string, boolean>();
+	for (const refund of [...delta.refunds, ...previous.refunds.filter(r => !keptRefunds.has(r.id))])
+		if (purchases.has(refund.purchaseId)) changed.set(refund.purchaseId, false);
+	for (const p of delta.purchases) {
+		const old = before.get(p.id);
+		changed.set(p.id, !old || old.storeName !== p.storeName || old.purchaseDate !== p.purchaseDate);
+	}
+	await refreshCashback(
+		query,
+		book.card.userId,
+		[...changed].map(([creditPurchaseId, rematch]) => ({ rematch, source: { creditPurchaseId } })),
+		previous.purchases.some(p => !purchases.has(p.id) && !transferredPurchaseIds.has(p.id)),
+	);
 }
 
 /** Rules other users keep on a purchase follow its new total. */

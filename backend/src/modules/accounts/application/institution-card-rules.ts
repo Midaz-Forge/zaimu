@@ -1,8 +1,10 @@
+import { cashbackRulesProblem } from "@zaimu/finance/cashback-rules";
 import {
 	cardRuleValues,
 	defaultCardRules,
 	type InstitutionCardRules,
 } from "@zaimu/finance/institution-card-rules";
+import { isCryptoAsset } from "@zaimu/finance/money";
 import { businessNow } from "@zaimu/finance/time-zone";
 import { HttpException } from "~/shared/errors";
 import { queryRaw, withRawTransaction } from "~/shared/infra/sql";
@@ -35,9 +37,20 @@ export async function institutionCardRules(userId: string, institutionId: string
 	);
 	return row?.rules?.workingDueDate !== undefined ? row.rules : defaultCardRules;
 }
+/** Points and cashback accounts hold no crypto (the database refuses it): only a rule with a crypto account can. */
+const bookedInCrypto = (reward: NonNullable<InstitutionCardRules["cashback"]>) =>
+	reward.kind === "CASHBACK" && Boolean(reward.assetCode && isCryptoAsset(reward.assetCode));
+
 export function assertInstitutionCardRules(rules: InstitutionCardRules | null) {
+	const problem = cashbackRulesProblem(rules, isCryptoAsset);
+	if (problem) throw new HttpException(problem, 400);
 	if (!rules?.cashback) return;
 	const reward = rules.cashback;
+	if (bookedInCrypto(reward))
+		throw new HttpException(
+			"Para receber em criptomoeda, crie uma regra de cashback com destino em conta Cripto",
+			400,
+		);
 	assertCashbackSettings(cardRuleValues(rules));
 	if ((reward.conversionPoints === null) !== (reward.conversionAmount === null))
 		throw new HttpException("Informe pontos e valor da conversão juntos", 400);
@@ -74,7 +87,8 @@ export async function writeInstitutionCardRules(
 
 /** Destination is internal bookkeeping, never a user-selectable benefit setting. */
 export async function rewardAccountForRules(accountId: string, rules: InstitutionCardRules) {
-	if (!rules.cashback) return null;
+	// A crypto reward saved before it was refused would fail every purchase of the card.
+	if (!rules.cashback || bookedInCrypto(rules.cashback)) return null;
 	const reward = rules.cashback;
 	return withRawTransaction(async query => {
 		const [source] = await query<{
