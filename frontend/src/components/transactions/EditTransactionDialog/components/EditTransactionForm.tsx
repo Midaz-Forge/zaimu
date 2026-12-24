@@ -99,7 +99,7 @@ export function EditTransactionForm({
 	const [isDebt, setIsDebt] = useState(Boolean(transaction?.debtSplit));
 	const [debtSplit, setDebtSplit] = useState<DebtSplitInput>(() => ({
 		...debtSplitToInput(transaction?.debtSplit),
-		currency: transaction?.bookingCurrency ?? "BRL",
+		currency: transaction?.linkedDebt?.currency ?? transaction?.bookingCurrency ?? "BRL",
 	}));
 	const [description, setDescription] = useDebouncedInput(transaction?.description ?? "", () => undefined);
 	const [recurrenceChange, setRecurrenceChange] = useState<RecurrenceLinkChange>(undefined);
@@ -143,7 +143,7 @@ export function EditTransactionForm({
 		setIsDebt(Boolean(transaction.debtSplit));
 		setDebtSplit({
 			...debtSplitToInput(transaction.debtSplit),
-			currency: transaction.bookingCurrency ?? "BRL",
+			currency: transaction.linkedDebt?.currency ?? transaction.bookingCurrency ?? "BRL",
 		});
 		setDescription(transaction.description ?? "");
 	}, [open, setDescription, transaction]);
@@ -156,6 +156,7 @@ export function EditTransactionForm({
 			isDebt,
 			debtSplit,
 			description,
+			editsLinkedDebt,
 			recurrenceChange,
 		}: {
 			recurrenceChange: RecurrenceLinkChange;
@@ -163,6 +164,7 @@ export function EditTransactionForm({
 			draft: ReturnType<typeof createDraft>;
 			isDebt: boolean;
 			debtSplit: DebtSplitInput;
+			editsLinkedDebt: boolean;
 			description: string;
 		}) => {
 			const storeName = getUpdatedStoreName(
@@ -188,6 +190,7 @@ export function EditTransactionForm({
 							currency: draft.currency,
 							date: draft.date,
 							debtSplit: isDebt && !isCryptoAsset(draft.currency) ? debtSplit : null,
+							...(editsLinkedDebt && { editsLinkedDebt }),
 							description: description.trim(),
 							...networkPayload(draft),
 							destinationAmount:
@@ -278,7 +281,17 @@ export function EditTransactionForm({
 			(Boolean(draft.destinationFinancialAccountId) &&
 				sideOwner(draft.originFinancialAccountId, originAccount) !==
 					sideOwner(draft.destinationFinancialAccountId, destinationAccount)));
-	const debtApplies = draft.type !== "TRANSFER" || sentToAnotherPerson;
+	// The receiving row of a transfer between people edits the debt kept on the sending row.
+	const linkedDebt =
+		draft.type === "TRANSFER" && !draft.originFinancialAccountId ? transaction.linkedDebt : null;
+	const debtApplies = draft.type !== "TRANSFER" || sentToAnotherPerson || Boolean(linkedDebt);
+	const debtCurrency = linkedDebt?.currency ?? transaction.bookingCurrency ?? "BRL";
+	// The sending side may have paid fees on top of the received amount.
+	const debtAmountOf = (amount: string) => {
+		if (!linkedDebt) return Number(amount) * Number(transaction.exchangeRate ?? 1);
+		if (linkedDebt.currency !== transaction.bookingCurrency) return Number(linkedDebt.amount);
+		return Number(amount) + Number(linkedDebt.amount) - Number(transaction.amount);
+	};
 	// The linked side is always presented as the person, not as one of their accounts.
 	const partnerOption = {
 		label: transaction.counterpartOwnerName || sharedOwnerName,
@@ -546,18 +559,20 @@ export function EditTransactionForm({
 										)}
 										{isDebt && !isCryptoAsset(draft.currency) ? (
 											<DebtSplitEditor
-												amount={
-													Number(draft.amount) *
-													Number(transaction.exchangeRate ?? 1)
-												}
-												currencyCode={transaction.bookingCurrency ?? "BRL"}
+												amount={debtAmountOf(draft.amount)}
+												currencyCode={debtCurrency}
 												onChange={value =>
 													setDebtSplit({
 														...value,
-														currency: transaction.bookingCurrency ?? "BRL",
+														currency: debtCurrency,
 													})
 												}
-												ownerId={ownerKey(transaction) || undefined}
+												ownerId={
+													(linkedDebt
+														? linkedDebt.ownerId !== currentUserId &&
+															linkedDebt.ownerId
+														: ownerKey(transaction)) || undefined
+												}
 												showParticipantDescriptions={draft.type === "EXPENSE"}
 												value={debtSplit}
 											/>
@@ -793,11 +808,7 @@ export function EditTransactionForm({
 							(isDebt &&
 								debtApplies &&
 								!isCryptoAsset(draft.currency) &&
-								!calculateDebtSplit(
-									Number(draft.amount) * Number(transaction.exchangeRate ?? 1),
-									debtSplit,
-									transaction.bookingCurrency ?? "BRL",
-								)) ||
+								!calculateDebtSplit(debtAmountOf(draft.amount), debtSplit, debtCurrency)) ||
 							(draft.type === "TRANSFER" &&
 								!draft.destinationFinancialAccountId &&
 								!partnerId) ||
@@ -830,6 +841,7 @@ export function EditTransactionForm({
 								debtSplit,
 								description,
 								draft: submittedDraft,
+								editsLinkedDebt: Boolean(linkedDebt),
 								isDebt: isDebt && debtApplies,
 								recurrenceChange,
 								transaction,
