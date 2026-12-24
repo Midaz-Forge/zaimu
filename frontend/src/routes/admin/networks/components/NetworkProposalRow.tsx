@@ -10,6 +10,9 @@ import type { PostCryptoNetworksReviewProposalsByIdBody } from "@/lib/api";
 import { postCryptoNetworksReviewProposalsById } from "@/lib/api";
 import { captureCacheMutation, invalidateMutationCache, mutationCacheMeta } from "@/lib/mutation-cache";
 import { showToast } from "@/stores";
+import { StaleProposalNotice } from "../../components";
+import { NetworkProposalChanges } from "./NetworkProposalChanges";
+import { NetworkVersionComparison } from "./NetworkVersionComparison";
 import type { AdminNetwork, NetworkProposal } from "./types";
 
 const labels: Record<string, string> = {
@@ -34,13 +37,12 @@ export function NetworkProposalRow({
 	const [reason, setReason] = useDebouncedInput("", () => undefined);
 	const [target, setTarget] = useState<string>();
 	const [pending, setPending] = useState(false);
-	const [confirmed, setConfirmed] = useState(false);
+	const [confirmedVersion, setConfirmedVersion] = useState<number>();
 	const stale =
 		proposal.baseVersion !== null &&
 		proposal.version !== null &&
 		proposal.baseVersion !== proposal.version;
-	const mergeTarget =
-		proposal.kind === "MERGE" ? networks?.find(item => item.id === proposal.payload.targetId) : undefined;
+	const unconfirmed = stale && confirmedVersion !== proposal.version;
 	const canAssociate = proposal.kind !== "UPDATE";
 	const review = (action: PostCryptoNetworksReviewProposalsByIdBody["action"]) => {
 		const start = captureCacheMutation();
@@ -48,7 +50,7 @@ export function NetworkProposalRow({
 		void postCryptoNetworksReviewProposalsById({
 			body: {
 				action,
-				confirmedVersion: confirmed ? (proposal.version ?? undefined) : undefined,
+				confirmedVersion,
 				reason: reason.trim() || undefined,
 				targetId: target ?? proposal.payload.targetId,
 			},
@@ -71,34 +73,17 @@ export function NetworkProposalRow({
 				{labels[proposal.status] ?? proposal.status} - Autor: {proposal.authorId} - Versão proposta:{" "}
 				{proposal.baseVersion ?? "Nova"} - Versão atual: {proposal.version ?? "Nova"}
 			</p>
-			{proposal.kind === "UPDATE" && proposal.name && proposal.payload.name && (
-				<p className="text-sm break-words">
-					Atual: {proposal.name} - Proposto: {proposal.payload.name}
-				</p>
-			)}
-			{proposal.kind === "MERGE" && (
-				<p className="text-sm break-words">
-					Mesclar {proposal.name ?? "rede"} em {mergeTarget?.name ?? proposal.payload.targetId}
-				</p>
-			)}
+			<NetworkProposalChanges networks={networks} proposal={proposal} />
 			{proposal.reason && <p className="text-sm">Resultado: {proposal.reason}</p>}
 			{proposal.status === "PENDING" && (
 				<>
-					{stale && (
-						<div className="border-destructive rounded-xl border p-3 text-sm">
-							Versão alterada após proposta. Confira diferenças antes da publicação.
-							<Button
-								className="mt-2"
-								onClick={() => {
-									setConfirmed(true);
-									showToast("Conferência da versão atual registrada", "info");
-								}}
-								type="button"
-								variant="outline"
-							>
-								Conferi versão {proposal.version}
-							</Button>
-						</div>
+					{unconfirmed && proposal.version !== null && (
+						<StaleProposalNotice
+							onConfirm={() => setConfirmedVersion(proposal.version ?? undefined)}
+							version={proposal.version}
+						>
+							<NetworkVersionComparison networks={networks} proposal={proposal} />
+						</StaleProposalNotice>
 					)}
 					<FormField
 						id={`reason-${proposal.id}`}
@@ -132,9 +117,7 @@ export function NetworkProposalRow({
 						</Button>
 						{canAssociate && (
 							<Button
-								disabled={
-									pending || !(target ?? proposal.payload.targetId) || (stale && !confirmed)
-								}
+								disabled={pending || !(target ?? proposal.payload.targetId) || unconfirmed}
 								onClick={() => review("ASSOCIATE")}
 								variant="outline"
 							>
@@ -142,7 +125,7 @@ export function NetworkProposalRow({
 								Associar
 							</Button>
 						)}
-						<Button disabled={pending || (stale && !confirmed)} onClick={() => review("APPROVE")}>
+						<Button disabled={pending || unconfirmed} onClick={() => review("APPROVE")}>
 							<LuCheck />
 							Aprovar
 						</Button>

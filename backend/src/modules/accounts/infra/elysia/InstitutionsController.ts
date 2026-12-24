@@ -15,8 +15,10 @@ import { enqueueAccountYieldRecalculation } from "~/modules/reference-rates/appl
 import { requireAdmin } from "~/modules/taxes/admin-access";
 import { createEventEnvelope } from "~/shared/application/events";
 import { HttpException } from "~/shared/errors";
+import { ProposalChangeReturn } from "~/shared/infra/elysia/proposal-change";
 import { FinancialInstitutionYieldPolicyReturn } from "~/shared/infra/elysia/transport-contracts";
 import { PostgresOutbox } from "~/shared/infra/outbox";
+import { listProposalChanges } from "~/shared/infra/proposal-changes";
 import { queryRaw, withRawTransaction } from "~/shared/infra/sql";
 import { InstitutionCardRulesDTO } from "../dto/institution-card-rules";
 import { InstitutionCatalogResult, ReservedInstitutionResult } from "../dto/institution-catalog";
@@ -542,6 +544,18 @@ export const InstitutionsController = new Elysia({ prefix: "/financial-instituti
 					{ additionalProperties: true },
 				),
 			),
+		},
+	)
+	.get(
+		"/review/proposals/:id/changes",
+		async ({ request, params }) => {
+			await requireAdmin(request);
+			return listProposalChanges("institution", params.id);
+		},
+		{
+			detail: { operationId: "getFinancialInstitutionsReviewProposalsByIdChanges" },
+			params: t.Object({ id: Id }),
+			response: t.Array(ProposalChangeReturn),
 		},
 	)
 	.post(

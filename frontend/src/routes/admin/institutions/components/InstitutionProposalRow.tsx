@@ -10,9 +10,11 @@ import type { PostFinancialInstitutionsReviewProposalsByIdBody, ReservedInstitut
 import { postFinancialInstitutionsReviewProposalsById } from "@/lib/api";
 import { captureCacheMutation, invalidateMutationCache, mutationCacheMeta } from "@/lib/mutation-cache";
 import { showToast } from "@/stores";
+import { StaleProposalNotice } from "../../components";
+import { InstitutionProposalChanges } from "./InstitutionProposalChanges";
 import type { InstitutionCatalogEntry, InstitutionProposal } from "./InstitutionReviewQueue";
+import { InstitutionVersionComparison } from "./InstitutionVersionComparison";
 import { MergeProfileResolution, type ProfileResolution } from "./MergeProfileResolution";
-import { InstitutionUpdateDiff } from "./ProposalDiff";
 
 const labels: Record<string, string> = {
 	APPROVED: "Aprovada",
@@ -41,20 +43,21 @@ export function InstitutionProposalRow({
 	const [target, setTarget] = useState<string>();
 	const [resolution, setResolution] = useState<ProfileResolution[]>();
 	const [pending, setPending] = useState(false);
-	const [confirmed, setConfirmed] = useState(false);
+	const [confirmedVersion, setConfirmedVersion] = useState<number>();
 	const current = institutions?.find(item => item.id === proposal.institutionId) ?? reserved;
 	const mergeTarget = institutions?.find(item => item.id === proposal.payload.targetId)?.name;
 	const stale =
 		proposal.baseVersion !== null &&
 		proposal.version !== null &&
 		proposal.baseVersion !== proposal.version;
+	const unconfirmed = stale && confirmedVersion !== proposal.version;
 	const review = (action: PostFinancialInstitutionsReviewProposalsByIdBody["action"]) => {
 		const start = captureCacheMutation();
 		setPending(true);
 		void postFinancialInstitutionsReviewProposalsById({
 			body: {
 				action,
-				confirmedVersion: confirmed ? (proposal.version ?? undefined) : undefined,
+				confirmedVersion,
 				profileResolution: resolution,
 				reason: reason.trim() || undefined,
 				targetId: target,
@@ -80,31 +83,7 @@ export function InstitutionProposalRow({
 				{proposal.baseVersion ?? "Nova"} - Versão atual: {proposal.version ?? "Nova"}
 				{proposal.effectiveDate ? ` - Vigência: ${proposal.effectiveDate.slice(0, 10)}` : ""}
 			</p>
-			{proposal.kind === "INSTITUTION_UPDATE" || proposal.kind === "NEW_INSTITUTION" ? (
-				<InstitutionUpdateDiff
-					current={current}
-					institutionId={proposal.institutionId ?? undefined}
-					isNew={proposal.kind === "NEW_INSTITUTION"}
-					payload={proposal.payload}
-				/>
-			) : (
-				<dl className="grid min-w-0 gap-2 text-sm">
-					{Object.entries(proposal.payload).map(([key, value]) => (
-						<div className="min-w-0 break-words" key={key}>
-							<dt className="font-medium">{key}</dt>
-							<dd>
-								Atual:{" "}
-								{JSON.stringify(
-									Object.entries(current ?? {}).find(
-										([field]) => field === (key === "rules" ? "creditCardRules" : key),
-									)?.[1],
-								) ?? "Sem valor"}{" "}
-								- Proposto: {JSON.stringify(value)}
-							</dd>
-						</div>
-					))}
-				</dl>
-			)}
+			<InstitutionProposalChanges current={current} proposal={proposal} />
 			{reserved && (
 				<p className="text-muted-foreground text-sm">
 					{proposal.kind === "MERGE"
@@ -118,21 +97,13 @@ export function InstitutionProposalRow({
 			{proposal.reason && <p className="text-sm">Resultado: {proposal.reason}</p>}
 			{proposal.status === "PENDING" && (
 				<>
-					{stale && (
-						<div className="border-destructive rounded-xl border p-3 text-sm">
-							Versão alterada após proposta. Confira diferenças antes da publicação.
-							<Button
-								className="mt-2"
-								onClick={() => {
-									setConfirmed(true);
-									showToast("Conferência da versão atual registrada", "info");
-								}}
-								type="button"
-								variant="outline"
-							>
-								Conferi versão {proposal.version}
-							</Button>
-						</div>
+					{unconfirmed && proposal.version !== null && (
+						<StaleProposalNotice
+							onConfirm={() => setConfirmedVersion(proposal.version ?? undefined)}
+							version={proposal.version}
+						>
+							<InstitutionVersionComparison current={current} proposal={proposal} />
+						</StaleProposalNotice>
 					)}
 					<FormField
 						id={`reason-${proposal.id}`}
@@ -177,14 +148,14 @@ export function InstitutionProposalRow({
 							Rejeitar
 						</Button>
 						<Button
-							disabled={pending || !target || (stale && !confirmed)}
+							disabled={pending || !target || unconfirmed}
 							onClick={() => review("ASSOCIATE")}
 							variant="outline"
 						>
 							{reserved ? <LuMerge /> : <LuLink />}
 							{reserved ? "Fundir como apelido" : "Associar"}
 						</Button>
-						<Button disabled={pending || (stale && !confirmed)} onClick={() => review("APPROVE")}>
+						<Button disabled={pending || unconfirmed} onClick={() => review("APPROVE")}>
 							<LuCheck />
 							Aprovar
 						</Button>

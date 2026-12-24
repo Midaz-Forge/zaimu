@@ -9,6 +9,7 @@ import { closeDatabase, getQueryMetrics, queryRaw, withQueryMetrics } from "sql"
 import contract from "../../../../../packages/sql/out/prisma/contract.json";
 import { installContractFixture } from "../../../../../packages/sql/tests/contract-fixture";
 import { requireFixtureUrl } from "../../../../../scripts/testing/fixture";
+import { listProposalChanges } from "../../../shared/infra/proposal-changes";
 import { getFinancialCoverage } from "../../financial-history/application/financial-coverage";
 import { calendarSourceVersion, currencySourceVersion } from "../../yield-calendar/calendar-source";
 import {
@@ -267,6 +268,9 @@ describe("universal institution review and calendar coverage", () => {
 		await expect(reviewInstitutionProposal("admin", two.id, "APPROVE")).rejects.toThrow(
 			"Versão alterada",
 		);
+		const [change, ...rest] = await listProposalChanges("institution", two.id);
+		expect(rest).toHaveLength(0);
+		expect([change.before.name, change.after.name]).toEqual(["Review Bank", "Review Bank A"]);
 		const current = await visibleInstitution("owner", draft.institutionId);
 		await reviewInstitutionProposal("admin", two.id, "APPROVE", undefined, undefined, current.version);
 		expect((await visibleInstitution("owner", draft.institutionId)).name).toBe("Review Bank B");

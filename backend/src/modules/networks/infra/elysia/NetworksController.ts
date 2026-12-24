@@ -1,6 +1,8 @@
 import Elysia, { t } from "elysia";
 import { requireUserId } from "~/modules/auth";
 import { requireAdmin } from "~/modules/taxes/admin-access";
+import { ProposalChangeReturn } from "~/shared/infra/elysia/proposal-change";
+import { listProposalChanges } from "~/shared/infra/proposal-changes";
 import { queryRaw } from "~/shared/infra/sql";
 import { listNetworkCatalog } from "../../application/list-network-catalog";
 import { proposeNetwork, reviewNetworkProposal } from "../../application/network-proposals";
@@ -100,6 +102,18 @@ export const NetworksController = new Elysia({ prefix: "/crypto-networks" })
 		{
 			detail: { operationId: "getCryptoNetworksReviewProposals", tags: ["Networks"] },
 			response: t.Array(NetworkReviewProposalReturn),
+		},
+	)
+	.get(
+		"/review/proposals/:id/changes",
+		async ({ request, params: { id } }) => {
+			await requireAdmin(request);
+			return listProposalChanges("network", id);
+		},
+		{
+			detail: { operationId: "getCryptoNetworksReviewProposalsByIdChanges", tags: ["Networks"] },
+			params,
+			response: t.Array(ProposalChangeReturn),
 		},
 	)
 	.post(
