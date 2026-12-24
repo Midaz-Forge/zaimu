@@ -11,7 +11,7 @@ export function FinancialFeeFields({
 	fees,
 	baseAmount,
 	description,
-	disabled = false,
+	amountsLocked = false,
 	maxItems,
 	onChange,
 	currencyCode = "BRL",
@@ -22,7 +22,8 @@ export function FinancialFeeFields({
 	fees: FinancialFee[];
 	baseAmount: number | string;
 	description?: string;
-	disabled?: boolean;
+	/** Confirmed values: only the fee names stay editable. */
+	amountsLocked?: boolean;
 	maxItems?: number;
 	onChange: (fees: FinancialFee[]) => void;
 	currencyCode?: string;
@@ -47,10 +48,11 @@ export function FinancialFeeFields({
 			}
 			title="Taxas"
 		>
-			<fieldset className="grid min-w-0 gap-3" disabled={disabled}>
+			<div className="grid min-w-0 gap-3">
 				{description ? <p className="text-muted-foreground text-xs">{description}</p> : null}
 				{fees.map((fee, index) => (
 					<FinancialFeeRow
+						amountLocked={amountsLocked}
 						assetKind={assetKind}
 						baseAmount={baseAmount}
 						currencyCode={currencyCode}
@@ -69,7 +71,7 @@ export function FinancialFeeFields({
 				))}
 				<ActionGroup>
 					<Button
-						disabled={maxItems !== undefined && fees.length >= maxItems}
+						disabled={amountsLocked || (maxItems !== undefined && fees.length >= maxItems)}
 						onClick={() => {
 							onChange([
 								...fees,
@@ -91,7 +93,7 @@ export function FinancialFeeFields({
 						<LuPlus /> Adicionar taxa
 					</Button>
 				</ActionGroup>
-			</fieldset>
+			</div>
 		</FormSection>
 	);
 }

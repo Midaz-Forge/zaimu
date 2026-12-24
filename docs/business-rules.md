@@ -434,7 +434,7 @@ Faturas de cartão em PDF são lidas no dispositivo do usuário: o arquivo e a s
 
 ## Edição de compras sincronizadas
 
-Parcelas sincronizadas têm valor confirmado pela instituição e nunca permitem edição direta. Ao editar uma dessas parcelas, o aplicativo abre a compra original sem perguntar o escopo. O total original pode ser corrigido somente enquanto houver parcelas não sincronizadas; a diferença é distribuída apenas entre essas parcelas, preservando os valores confirmados. Com todas as parcelas sincronizadas, o total também fica bloqueado. A quantidade de parcelas de uma compra com parcelas sincronizadas não pode ser alterada.
+Parcelas sincronizadas têm valor confirmado pela instituição e nunca permitem edição direta. Ao editar uma dessas parcelas, o aplicativo abre a compra original sem perguntar o escopo. O total original pode ser corrigido somente enquanto houver parcelas não sincronizadas; a diferença é distribuída apenas entre essas parcelas, preservando os valores confirmados. Com todas as parcelas sincronizadas, o total também fica bloqueado, assim como os valores das taxas e a inclusão ou remoção delas; o nome de cada taxa continua editável, como a descrição da compra. A quantidade de parcelas de uma compra com parcelas sincronizadas não pode ser alterada.
 
 A moeda original de uma compra sincronizada pode ser corrigida: o usuário informa o valor na nova moeda, e o valor na moeda do cartão continua o confirmado. Com todas as parcelas sincronizadas, esse valor é fixo, a taxa de câmbio é derivada dele (sem consultar cotação) e apenas o valor original permanece editável. Encargos sincronizados permanecem na moeda do cartão.
 

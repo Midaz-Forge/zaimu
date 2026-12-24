@@ -18,6 +18,7 @@ export function FinancialFeeRow({
 	index,
 	assetKind,
 	selectableAsset = false,
+	amountLocked = false,
 }: {
 	fee: FinancialFee;
 	baseAmount: number | string;
@@ -27,6 +28,7 @@ export function FinancialFeeRow({
 	index: number;
 	assetKind?: "crypto" | "fiat";
 	selectableAsset?: boolean;
+	amountLocked?: boolean;
 }) {
 	const fee: FinancialFee = {
 		...storedFee,
@@ -37,7 +39,10 @@ export function FinancialFeeRow({
 		type: "FIXED",
 	};
 	const assetCode = fee.assetCode ?? currencyCode;
-	const [name, setName] = useDebouncedInput(fee.name, name => onChange({ ...fee, name }));
+	const [name, setName] = useDebouncedInput(fee.name, name =>
+		// A locked fee keeps its stored amount and type: renaming never turns a percentage into a fixed value.
+		onChange({ ...(amountLocked ? storedFee : fee), name }),
+	);
 	return (
 		<div className="grid min-w-0 gap-3">
 			<FormFieldRow className="grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] gap-x-2 has-[[data-slot=money-field]]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
@@ -54,6 +59,7 @@ export function FinancialFeeRow({
 				/>
 				<AssetAmountField
 					assetCode={assetCode}
+					disabled={amountLocked}
 					id={`fee-amount-${index}`}
 					label="Valor"
 					onValueChange={amount => onChange({ ...fee, amount: Number(amount), name })}
@@ -65,6 +71,7 @@ export function FinancialFeeRow({
 					<Button
 						aria-label="Remover taxa"
 						className="row-start-2"
+						disabled={amountLocked}
 						onClick={onRemove}
 						size="icon"
 						type="button"
@@ -78,6 +85,7 @@ export function FinancialFeeRow({
 				<CurrencySelect
 					allowCrypto={assetKind === undefined}
 					assetKind={assetKind}
+					disabled={amountLocked}
 					label="Ativo da taxa"
 					onValueChange={assetCode =>
 						onChange({ ...fee, assetCode, ...(assetKind === "crypto" && { networkId: null }) })
@@ -87,7 +95,7 @@ export function FinancialFeeRow({
 			) : null}
 			{assetKind === "crypto" ? (
 				<NetworkPicker
-					disabled={assetCode === currencyCode}
+					disabled={amountLocked || assetCode === currencyCode}
 					label="Rede da taxa"
 					onChange={networkId => onChange({ ...fee, networkId })}
 					value={fee.networkId ?? null}

@@ -622,6 +622,7 @@ export function EditCreditPurchaseDialog({
 											</p>
 										) : null}
 										<FinancialFeeFields
+											amountsLocked={isFullySynced}
 											baseAmount={
 												isForeignCurrency
 													? hasValidTargetAmount
@@ -630,7 +631,6 @@ export function EditCreditPurchaseDialog({
 													: Number(amount) || 0
 											}
 											currencyCode={cardCurrency}
-											disabled={isFullySynced}
 											fees={fees}
 											onChange={setFees}
 										/>
