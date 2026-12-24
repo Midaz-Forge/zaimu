@@ -1,3 +1,4 @@
+import type { CardNetwork } from "./card-identity";
 import type { CashbackRule } from "./cashback-rules";
 import { businessNow } from "./time-zone";
 
@@ -9,6 +10,8 @@ export interface InstitutionLoanRules {
 export interface InstitutionCardRules {
 	/** Loan conventions of the lender; null/absent while unknown. */
 	loan?: InstitutionLoanRules | null;
+	/** Network new cards of the institution start with; absent while there is no usual one. */
+	cardNetwork?: CardNetwork;
 	/** Cashback by store and payment method, on top of the card's own reward. */
 	cashbackRules?: CashbackRule[];
 	workingDueDate: boolean;

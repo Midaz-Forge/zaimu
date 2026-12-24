@@ -1,5 +1,6 @@
 import type { CashbackDestinationType, CashbackPaymentScope } from "@zaimu/finance/cashback-rules";
 import type { InstitutionCardRules } from "@zaimu/finance/institution-card-rules";
+import { CARD_NETWORK_LABELS } from "@/lib/card-network";
 
 export interface RuleLine {
 	label: string;
@@ -26,6 +27,10 @@ export const cashbackDestinationLabels: Record<CashbackDestinationType, string> 
 export function describeCardRules(rules: InstitutionCardRules | null | undefined): RuleLine[] {
 	const reward = rules?.cashback;
 	const lines: RuleLine[] = [
+		{
+			label: "Bandeira padrão",
+			value: rules?.cardNetwork ? CARD_NETWORK_LABELS[rules.cardNetwork] : "Nenhuma",
+		},
 		{
 			label: "Troca do vencimento",
 			value:
@@ -90,7 +95,9 @@ export function describeCardRules(rules: InstitutionCardRules | null | undefined
 export function cardRulesSummary(rules: InstitutionCardRules | null | undefined) {
 	const lines = describeCardRules(rules);
 	const reward = lines.find(line => line.label === "Recompensa")?.value ?? "Nenhuma";
-	return `${reward} - ${lines[0].value.toLowerCase()}`;
+	const transition = lines.find(line => line.label === "Troca do vencimento")!.value;
+	const network = rules?.cardNetwork;
+	return `${reward} - ${transition.toLowerCase()}${network ? ` - ${CARD_NETWORK_LABELS[network]}` : ""}`;
 }
 
 /** One-line summary of the cashback rules by store and payment method. */

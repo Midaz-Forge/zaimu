@@ -1,6 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import type { CardNetwork } from "@zaimu/finance/card-identity";
 import { countryCurrency } from "@zaimu/finance/currency-preference";
+import { resolveInstitutionCardRules } from "@zaimu/finance/institution-card-rules";
 import { useState } from "react";
 import { LuLightbulb, LuWallet } from "react-icons/lu";
 import { canCreateFor, isReadOnly, rowsOwnedBy } from "@/components/sharing";
@@ -81,7 +82,8 @@ export function CardFormFlow({
 	const [limit, setLimit] = useState("");
 	const [statementDay, setStatementDay] = useState(DEFAULT_STATEMENT_DAY);
 	const [dueDay, setDueDay] = useState(DEFAULT_DUE_DAY);
-	const [network, setNetwork] = useState<CardNetwork | null>(null);
+	// Undefined follows the institution default; null is an explicit "no network".
+	const [chosenNetwork, setNetwork] = useState<CardNetwork | null>();
 	const [lastFour, setLastFour] = useState("");
 	const [name, setName] = useState("");
 	const [selectedOwner, setSelectedOwner] = useState("");
@@ -103,6 +105,11 @@ export function CardFormFlow({
 		return { ...brand, logoUrl: item.logoUrl || brand.logoUrl };
 	};
 	const brand = institution ? brandOf(institution, alias) : null;
+	const defaultNetwork = resolveInstitutionCardRules(
+		institution,
+		institution?.cardRulesProfiles,
+	).cardNetwork;
+	const network = chosenNetwork === undefined ? (defaultNetwork ?? null) : chosenNetwork;
 	const countryNames = new Intl.DisplayNames(document.documentElement.lang || "pt-BR", { type: "region" });
 	const countryLabel = (code: string) => countryNames.of(code) ?? code;
 	const countryCodes = institution?.operatingCountryCodes ?? [];
@@ -182,7 +189,7 @@ export function CardFormFlow({
 	const steps = [
 		{ done: Boolean(institution) && total > 0 && Boolean(currency), label: "Cartão", required: true },
 		{
-			done: Boolean(network || lastFour || name.trim()) && !lastFourInvalid,
+			done: Boolean(chosenNetwork || lastFour || name.trim()) && !lastFourInvalid,
 			label: "Identidade",
 			required: false,
 		},

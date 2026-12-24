@@ -2,9 +2,37 @@ import { t } from "elysia";
 import { CashbackRuleDTO } from "~/modules/accounts/infra/dto/institution-card-rules";
 import { RefundImportReviewDTO } from "~/modules/credit-card-imports/infra/elysia/CreditCardImportsDTO";
 import { CardCalendarPeriodDTO } from "~/modules/creditCards/infra/elysia/CardCalendarPeriodDTO";
-import { cardIdentityReturn } from "~/modules/creditCards/infra/elysia/CardIdentityDTO";
+import { cardIdentityReturn, CardNetworkDTO } from "~/modules/creditCards/infra/elysia/CardIdentityDTO";
 import { LoanContractBookDTO } from "~/modules/loans/infra/elysia/LoanContractDTO";
 import { sharedOwnership } from "./transport-ownership";
+
+const CardRulesReturn = t.Object({
+	cardNetwork: t.Optional(CardNetworkDTO),
+	cashback: t.Union([
+		t.Null(),
+		t.Object({
+			conversionAmount: t.Union([t.Null(), t.Number()]),
+			conversionPoints: t.Union([t.Null(), t.Number()]),
+			kind: t.Union([t.Literal("CASHBACK"), t.Literal("POINTS")]),
+			rate: t.Number(),
+			yieldPeriod: t.Union([t.Null(), t.Literal("MONTHLY"), t.Literal("YEARLY")]),
+			yieldReferencePercentage: t.Union([t.Null(), t.Number()]),
+			yieldReferenceRate: t.Union([t.Null(), t.Number()]),
+		}),
+	]),
+	cashbackRules: t.Optional(t.Array(CashbackRuleDTO)),
+	installmentMode: t.Optional(t.Union([t.Literal("PER_CYCLE"), t.Literal("PER_MONTH")])),
+	loan: t.Optional(
+		t.Nullable(
+			t.Object({
+				dayCount: t.Union([t.Literal("MONTHLY"), t.Literal("ACTUAL_30")]),
+				workingDueDate: t.Boolean(),
+			}),
+		),
+	),
+	transitionMode: t.Optional(t.Union([t.Literal("EXTRA_CYCLE"), t.Literal("NEXT_CYCLE")])),
+	workingDueDate: t.Boolean(),
+});
 
 export const BankSyncBindingReturn = t.Object({
 	connectionId: t.String(),
@@ -165,73 +193,13 @@ export const FinancialInstitutionReturn = t.Object({
 	cardRulesProfiles: t.Optional(
 		t.Array(
 			t.Object({
-				creditCardRules: t.Optional(
-					t.Union([
-						t.Null(),
-						t.Object({
-							cashback: t.Union([
-								t.Null(),
-								t.Object({
-									conversionAmount: t.Union([t.Null(), t.Number()]),
-									conversionPoints: t.Union([t.Null(), t.Number()]),
-									kind: t.Union([t.Literal("CASHBACK"), t.Literal("POINTS")]),
-									rate: t.Number(),
-									yieldPeriod: t.Union([
-										t.Null(),
-										t.Literal("MONTHLY"),
-										t.Literal("YEARLY"),
-									]),
-									yieldReferencePercentage: t.Union([t.Null(), t.Number()]),
-									yieldReferenceRate: t.Union([t.Null(), t.Number()]),
-								}),
-							]),
-							cashbackRules: t.Optional(t.Array(CashbackRuleDTO)),
-							loan: t.Optional(
-								t.Nullable(
-									t.Object({
-										dayCount: t.Union([t.Literal("MONTHLY"), t.Literal("ACTUAL_30")]),
-										workingDueDate: t.Boolean(),
-									}),
-								),
-							),
-							workingDueDate: t.Boolean(),
-						}),
-					]),
-				),
+				creditCardRules: t.Optional(t.Union([t.Null(), CardRulesReturn])),
 				id: t.String(),
 				isDefault: t.Boolean(),
 			}),
 		),
 	),
-	creditCardRules: t.Optional(
-		t.Union([
-			t.Null(),
-			t.Object({
-				cashback: t.Union([
-					t.Null(),
-					t.Object({
-						conversionAmount: t.Union([t.Null(), t.Number()]),
-						conversionPoints: t.Union([t.Null(), t.Number()]),
-						kind: t.Union([t.Literal("CASHBACK"), t.Literal("POINTS")]),
-						rate: t.Number(),
-						yieldPeriod: t.Union([t.Null(), t.Literal("MONTHLY"), t.Literal("YEARLY")]),
-						yieldReferencePercentage: t.Union([t.Null(), t.Number()]),
-						yieldReferenceRate: t.Union([t.Null(), t.Number()]),
-					}),
-				]),
-				cashbackRules: t.Optional(t.Array(CashbackRuleDTO)),
-				loan: t.Optional(
-					t.Nullable(
-						t.Object({
-							dayCount: t.Union([t.Literal("MONTHLY"), t.Literal("ACTUAL_30")]),
-							workingDueDate: t.Boolean(),
-						}),
-					),
-				),
-				workingDueDate: t.Boolean(),
-			}),
-		]),
-	),
+	creditCardRules: t.Optional(t.Union([t.Null(), CardRulesReturn])),
 	creditInstallmentRemainderOnFirst: t.Optional(t.Union([t.Null(), t.Boolean()])),
 	creditRefundLaterStatementPolicy: t.Optional(
 		t.Nullable(
@@ -387,31 +355,7 @@ export const FinancialAccountReturn = t.Object({
 	cardRulesProfiles: t.Optional(
 		t.Array(
 			t.Object({
-				creditCardRules: t.Optional(
-					t.Union([
-						t.Null(),
-						t.Object({
-							cashback: t.Union([
-								t.Null(),
-								t.Object({
-									conversionAmount: t.Union([t.Null(), t.Number()]),
-									conversionPoints: t.Union([t.Null(), t.Number()]),
-									kind: t.Union([t.Literal("CASHBACK"), t.Literal("POINTS")]),
-									rate: t.Number(),
-									yieldPeriod: t.Union([
-										t.Null(),
-										t.Literal("MONTHLY"),
-										t.Literal("YEARLY"),
-									]),
-									yieldReferencePercentage: t.Union([t.Null(), t.Number()]),
-									yieldReferenceRate: t.Union([t.Null(), t.Number()]),
-								}),
-							]),
-							cashbackRules: t.Optional(t.Array(CashbackRuleDTO)),
-							workingDueDate: t.Boolean(),
-						}),
-					]),
-				),
+				creditCardRules: t.Optional(t.Union([t.Null(), CardRulesReturn])),
 				id: t.String(),
 				isDefault: t.Boolean(),
 			}),

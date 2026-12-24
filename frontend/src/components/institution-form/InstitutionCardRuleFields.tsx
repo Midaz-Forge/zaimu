@@ -1,3 +1,4 @@
+import { CARD_NETWORKS, type CardNetwork } from "@zaimu/finance/card-identity";
 import type { InstitutionCardRules } from "@zaimu/finance/institution-card-rules";
 import { CurrencySelect } from "@/components/currency";
 import { CheckboxField } from "@/components/ui/CheckboxField";
@@ -5,6 +6,7 @@ import { CustomSelect } from "@/components/ui/CustomSelect";
 import { FormFieldRow } from "@/components/ui/FormFieldRow";
 import { NumericField } from "@/components/ui/NumericField";
 import { PercentageField } from "@/components/ui/PercentageField";
+import { CARD_NETWORK_LABELS } from "@/lib/card-network";
 
 export function InstitutionCardRuleFields({
 	value,
@@ -19,6 +21,23 @@ export function InstitutionCardRuleFields({
 	};
 	return (
 		<div className="space-y-4">
+			<CustomSelect
+				label="Bandeira padrão"
+				onValueChange={network => {
+					const { cardNetwork: _, ...rest } = value;
+					onChange(network ? { ...rest, cardNetwork: network as CardNetwork } : rest);
+				}}
+				options={[
+					{ label: "Sem bandeira padrão", special: true, value: "" },
+					...CARD_NETWORKS.map(network => ({
+						label: CARD_NETWORK_LABELS[network],
+						value: network,
+					})),
+				]}
+				placeholder="Ex: Mastercard"
+				sortOptions={false}
+				value={value.cardNetwork ?? ""}
+			/>
 			<CustomSelect
 				label="Troca do vencimento"
 				onValueChange={mode =>

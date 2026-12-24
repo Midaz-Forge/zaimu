@@ -1,4 +1,5 @@
 import { t } from "elysia";
+import { CardNetworkDTO } from "~/modules/creditCards/infra/elysia/CardIdentityDTO";
 
 const Positive = t.Number({ exclusiveMinimum: 0 });
 export const CashbackRuleDTO = t.Object({
@@ -26,6 +27,7 @@ export const CashbackRuleDTO = t.Object({
 	stores: t.Array(t.String({ maxLength: 200, minLength: 1 }), { maxItems: 50 }),
 });
 export const InstitutionCardRulesDTO = t.Object({
+	cardNetwork: t.Optional(CardNetworkDTO),
 	cashback: t.Nullable(
 		t.Object({
 			assetCode: t.Optional(t.String({ pattern: "^[A-Z0-9]{2,12}$" })),

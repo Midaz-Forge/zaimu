@@ -170,9 +170,10 @@ export function CreateFinancialAccountDialog({
 		account?.creditCard?.paymentSuggestionsEnabled ?? true,
 	);
 	const [creditLimit, setCreditLimit] = useState(String(account?.creditCard?.creditLimit ?? ""));
-	const [cardNetwork, setCardNetwork] = useState<"" | CardNetwork>(
-		asCardNetwork(account?.creditCard?.cardNetwork) ?? "",
-	);
+	// Undefined follows the institution default on a new card; an existing one keeps what it has.
+	const initialNetwork = () =>
+		account?.creditCard ? (asCardNetwork(account.creditCard.cardNetwork) ?? "") : undefined;
+	const [chosenNetwork, setCardNetwork] = useState<"" | CardNetwork | undefined>(initialNetwork);
 	const [lastFourDigits, setLastFourDigits] = useState(account?.creditCard?.lastFourDigits ?? "");
 	const [statementDay, setStatementDay] = useState(String(account?.creditCard?.statementDay ?? 10));
 	const [dueDay, setDueDay] = useState(String(account?.creditCard?.dueDay ?? 17));
@@ -186,6 +187,10 @@ export function CreateFinancialAccountDialog({
 		item => item.value !== "CREDIT_CARD" && offeredTypes.includes(item.value),
 	);
 	const rules = resolveInstitutionCardRules(institution);
+	const cardNetwork =
+		chosenNetwork ??
+		resolveInstitutionCardRules(institution, institution?.cardRulesProfiles).cardNetwork ??
+		"";
 	const calendarTransition =
 		calendarChanged && account?.creditCard
 			? {
@@ -263,7 +268,7 @@ export function CreateFinancialAccountDialog({
 		nickname.reset();
 		setType(account?.type ?? (cardOnly ? "CREDIT_CARD" : (defaultType ?? "CHECKING")));
 		setCreditLimit(String(account?.creditCard?.creditLimit ?? ""));
-		setCardNetwork(asCardNetwork(account?.creditCard?.cardNetwork) ?? "");
+		setCardNetwork(initialNetwork());
 		setLastFourDigits(account?.creditCard?.lastFourDigits ?? "");
 		setStatementDay(String(account?.creditCard?.statementDay ?? 10));
 		setDueDay(String(account?.creditCard?.dueDay ?? 17));
