@@ -131,6 +131,21 @@ export async function getPotentialDuplicates(
 				: [],
 		),
 	);
+	// Two bank records of one account are two transactions: a draft is never the purchase another one holds.
+	const heldByDraft = new Set(
+		(
+			await queryRaw<{ claim: string }>(
+				`SELECT d."reviewItemId" || ':' || h."localId" AS "claim" FROM "BankSyncRecord" d JOIN "BankSyncRecord" h ON h."remoteAccountId"=d."remoteAccountId" AND h."userId"=d."userId" AND h."localKind"='PURCHASE' AND h."state"='APPLIED' AND h."snapshot"->>'installmentNumber'=d."snapshot"->>'installmentNumber' WHERE d."reviewItemId"=ANY($1::text[]) AND h."localId"=ANY($2::text[])`,
+				[items.map(item => item.id), candidates.map(candidate => candidate.id)],
+			)
+		).map(row => row.claim),
+	);
+	const installmentAmounts = new Map(
+		entries.map(entry => [
+			`${entry.parentId ?? entry.id}:${entry.currentInstallment}`,
+			entry.installmentAmount,
+		]),
+	);
 	const childCounts = new Map<string, number>();
 	for (const child of children) {
 		if (child.parentId) childCounts.set(child.parentId, (childCounts.get(child.parentId) ?? 0) + 1);
@@ -178,7 +193,10 @@ export async function getPotentialDuplicates(
 			});
 		}
 	}
-	const result = new Map<string, typeof candidatesWithCounts>();
+	const result = new Map<
+		string,
+		Array<(typeof candidatesWithCounts)[number] & { sameInstallmentAmount?: number }>
+	>();
 	for (const item of items) {
 		if (
 			Number(item.installmentAmount) < 0 ||
@@ -189,6 +207,11 @@ export async function getPotentialDuplicates(
 		const matches = candidatesWithCounts.filter(
 			candidate =>
 				!occupiedCandidateIds.has(`${candidate.id}:${item.currentInstallment}`) &&
+				!(
+					candidate.installments === item.installments &&
+					!importedAnticipation(item.description) &&
+					heldByDraft.has(`${item.id}:${candidate.id}`)
+				) &&
 				(importedAnticipation(item.description)
 					? dateKey(candidate.purchaseDate) <= dateKey(item.purchaseDate) &&
 						hasMatchingInstallmentSum(
@@ -218,7 +241,14 @@ export async function getPotentialDuplicates(
 		if (!matches.length) continue;
 		// Listed first, so the review dialog preselects it.
 		const exact = findExactPurchaseMatch(item, matches);
-		result.set(item.id, exact ? [exact, ...matches.filter(candidate => candidate !== exact)] : matches);
+		const ordered = exact ? [exact, ...matches.filter(candidate => candidate !== exact)] : matches;
+		result.set(
+			item.id,
+			ordered.map(candidate => ({
+				...candidate,
+				sameInstallmentAmount: installmentAmounts.get(`${candidate.id}:${item.currentInstallment}`),
+			})),
+		);
 	}
 	return result;
 }
@@ -626,12 +656,19 @@ async function importItemsReturn(creditCardId: string, importId: string, itemIds
 				duplicates: (duplicates.get(item.id) ?? []).map(candidate =>
 					omitNullKeys(
 						{
-							currentInstallment: candidate.currentInstallment,
+							// The same installment as the imported one; absent while the purchase does not have it.
+							currentInstallment: candidate.id.startsWith("pending:")
+								? candidate.currentInstallment
+								: candidate.sameInstallmentAmount === undefined
+									? undefined
+									: item.currentInstallment,
 							debtSplit: duplicateDebtSplits.get(candidate.id) ?? null,
 							description: candidate.description,
 							existingInstallments: candidate.existingInstallments,
 							id: candidate.id,
-							installmentAmount: Number(candidate.installmentAmount),
+							installmentAmount: Number(
+								candidate.sameInstallmentAmount ?? candidate.installmentAmount,
+							),
 							installments: candidate.installments,
 							purchaseDate: dateKey(candidate.purchaseDate),
 							storeName: candidate.storeName,
@@ -639,7 +676,7 @@ async function importItemsReturn(creditCardId: string, importId: string, itemIds
 							time: candidate.time,
 							totalAmount: Number(candidate.totalAmount),
 						},
-						["debtSplit", "storeName", "time"],
+						["currentInstallment", "debtSplit", "storeName", "time"],
 					),
 				),
 				editedFields: item.editedFields as string[],

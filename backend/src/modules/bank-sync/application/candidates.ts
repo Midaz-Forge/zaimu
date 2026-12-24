@@ -72,7 +72,8 @@ export async function findCandidates(
 						? `SELECT ch.*, ch."chargeDate" AS "date", ch."amount" AS "installmentAmount", ch."amount" AS "totalAmount", 1 AS "installments", 1 AS "currentInstallment", true AS "hasImportedAmount", 'LOCAL' AS "source", NULL::text AS "importId" FROM "CreditStatementCharge" ch JOIN "CreditCardStatement" s ON s."id"=ch."statementId" JOIN "CreditCard" c ON c."id"=s."creditCardId" JOIN "FinancialAccount" a ON a."id"=c."financialAccountId" WHERE a."userId"=$1 AND c."id"=$2`
 						: card
 							? `SELECT p.*, 'LOCAL' AS "source", NULL::text AS "importId", e."amount" AS "installmentAmount", e."hasImportedAmount", e."number" AS "currentInstallment", p."totalAmount" AS "totalAmount", (SELECT count(*)::integer FROM "CreditInstallmentPlan" x WHERE x."purchaseId"=p."id") AS "installments", p."purchaseDate" AS "date",
-   (SELECT count(*)::integer FROM "BankSyncRecord" k WHERE k."localId"=p."id" AND k."state"='APPLIED' AND k."id"<>$4 AND (k."snapshot"->>'installmentNumber')::integer=$3) AS "boundRecords"
+   (SELECT count(*)::integer FROM "BankSyncRecord" k WHERE k."localId"=p."id" AND k."state"='APPLIED' AND k."id"<>$4 AND (k."snapshot"->>'installmentNumber')::integer=$3) AS "boundRecords",
+   EXISTS (SELECT 1 FROM "BankSyncRecord" k WHERE k."localId"=p."id" AND k."state"='APPLIED' AND k."id"<>$4 AND k."remoteAccountId"=$5 AND (k."snapshot"->>'installmentNumber')::integer=$3) AS "heldByAccount"
    FROM "CreditPurchaseRecord" p LEFT JOIN "CreditInstallmentPlan" e ON e."purchaseId"=p."id" AND e."number"=$3
    WHERE p."userId"=$1 AND p."creditCardId"=$2
 `
@@ -85,7 +86,13 @@ export async function findCandidates(
 					card
 						? remote.operation === "CHARGE"
 							? [userId, binding.creditCardId]
-							: [userId, binding.creditCardId, remote.installmentNumber, options.recordId ?? ""]
+							: [
+									userId,
+									binding.creditCardId,
+									remote.installmentNumber,
+									options.recordId ?? "",
+									binding.remoteAccountId,
+								]
 						: [
 								userId,
 								binding.financialAccountId,
@@ -230,7 +237,9 @@ export async function findCandidates(
 			remote.operation !== "CHARGE" &&
 			Number(raw.boundRecords) === 0;
 		const dateShifted = card && !exact && suggested && date !== remote.date;
-		if (exact || suggested || recurrence || paidInvoice || replaced)
+		// Another record of the same remote account holds this installment: an equal plan is another purchase.
+		const anotherPurchase = card && raw.heldByAccount === true && !replaced;
+		if (!anotherPurchase && (exact || suggested || recurrence || paidInvoice || replaced))
 			candidates.push({
 				amount,
 				// A shifted date is rewritten from the bank's calendar, which an incomplete record cannot provide.

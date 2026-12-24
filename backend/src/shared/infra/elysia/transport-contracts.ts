@@ -435,7 +435,7 @@ export type FinancialAccountYieldReturn = typeof FinancialAccountYieldReturn.sta
 export { TagPageReturn } from "~/modules/tags/infra/elysia/TagsDTO";
 
 export const CreditCardImportPurchaseDuplicateReturn = t.Object({
-	currentInstallment: t.Number(),
+	currentInstallment: t.Optional(t.Number()),
 	debtSplit: t.Optional(
 		t.Union([
 			t.Null(),

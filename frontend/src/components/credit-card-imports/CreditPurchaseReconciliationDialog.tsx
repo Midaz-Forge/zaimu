@@ -115,7 +115,9 @@ export function CreditPurchaseReconciliationDialog({
 		},
 		{ existing: String(duplicate.installments), imported: String(item.installments), label: "Parcelas" },
 		{
-			existing: `${duplicate.currentInstallment}/${duplicate.installments}`,
+			existing: duplicate.currentInstallment
+				? `${duplicate.currentInstallment}/${duplicate.installments}`
+				: "Ainda não registrada",
 			imported: `${item.currentInstallment}/${item.installments}`,
 			label: "Parcela atual",
 		},
