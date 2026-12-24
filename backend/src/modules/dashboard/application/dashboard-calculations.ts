@@ -13,10 +13,12 @@ import {
 } from "date-fns";
 
 export type ForecastDirection = "INCOME" | "EXPENSE";
-export type ForecastType = "CARD" | "LOAN" | "RECURRING" | "SALARY" | "SUBSCRIPTION" | "TRANSACTION";
+export type ForecastType =
+	"BUDGET" | "CARD" | "LOAN" | "RECURRING" | "SALARY" | "SUBSCRIPTION" | "TRANSACTION";
 export type RecurrenceFrequency = "BIWEEKLY" | "DAILY" | "MONTHLY" | "WEEKLY" | "YEARLY";
 
 export interface DashboardForecast {
+	budgetId?: string;
 	access: "EDIT" | "OWNER" | "VIEW";
 	amount: number;
 	date: string;

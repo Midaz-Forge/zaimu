@@ -6,12 +6,15 @@ import { PeriodReturn } from "./dashboard-dtos";
 const ForecastReturn = t.Object({
 	access: t.Optional(DataAccess),
 	amount: t.Number(),
+	/** Set on the rows a budget still expects this month. */
+	budgetId: t.Optional(t.String()),
 	date: t.String(),
 	direction: t.Union([t.Literal("INCOME"), t.Literal("EXPENSE")]),
 	id: t.String(),
 	name: t.String(),
 	ownerId: t.Optional(t.String()),
 	type: t.Union([
+		t.Literal("BUDGET"),
 		t.Literal("CARD"),
 		t.Literal("LOAN"),
 		t.Literal("RECURRING"),

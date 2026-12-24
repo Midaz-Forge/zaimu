@@ -1101,12 +1101,14 @@ export const DashboardReturn = t.Object({
 		t.Object({
 			...sharedOwnership,
 			amount: t.Number(),
+			budgetId: t.Optional(t.String()),
 			date: t.String(),
 			direction: t.Union([t.Literal("INCOME"), t.Literal("EXPENSE")]),
 			id: t.String(),
 			name: t.String(),
 			sourceId: t.String(),
 			type: t.Union([
+				t.Literal("BUDGET"),
 				t.Literal("CARD"),
 				t.Literal("LOAN"),
 				t.Literal("RECURRING"),

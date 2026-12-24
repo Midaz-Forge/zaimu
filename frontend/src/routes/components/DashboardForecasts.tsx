@@ -89,7 +89,7 @@ export function DashboardForecasts({
 					)}
 					{!loading && !unavailable && !forecasts.length && (
 						<DashboardEmptyList
-							description="Recorrências, faturas e parcelas aparecem aqui assim que forem cadastradas."
+							description="Orçamentos, recorrências, faturas e parcelas aparecem aqui assim que forem cadastradas."
 							icon={LuCalendarClock}
 							title="Nenhum compromisso futuro"
 						/>

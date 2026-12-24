@@ -3,6 +3,7 @@ import { dailyForecast } from "./daily-forecast";
 import {
 	hasBudgetConflict,
 	type MonthlyBudget,
+	monthlyBudgetForecasts,
 	monthlyBudgetMovements,
 	monthlyBudgetSummary,
 	sameBudgetPlan,
@@ -484,4 +485,35 @@ test("a zero adjustment dismisses the rest of the month, also in the plans aroun
 	expect(reserved([parent, child, dismissal(child)])).toEqual([2500]);
 	expect(reserved([parent, child, dismissal(parent)])).toEqual([]);
 	expect(reserved([parent, child, dismissal(child)], "2026-12")).toEqual([3000]);
+});
+test("forecast rows list each plan's own remainder and add up to what the projection reserves", () => {
+	const tagged = (id: string, amount: number, parentBudgetId?: string): MonthlyBudget => ({
+		...invoice,
+		amount,
+		id,
+		name: id,
+		parentBudgetId,
+		source: "TAG",
+		tag: id,
+	});
+	const budgets = [tagged("group", 0), tagged("power", 200, "group"), tagged("water", 240, "group")];
+	const rows = (
+		commitments: Parameters<typeof monthlyBudgetSummary>[0]["commitments"],
+		today = "2026-10-12",
+	) =>
+		monthlyBudgetForecasts({
+			budgets,
+			summary: monthlyBudgetSummary({ budgets, commitments, month: "2026-10" }),
+			today,
+		}).map(row => [row.budgetId, row.amount, row.date]);
+
+	expect(rows([])).toEqual([
+		["power", 200, "2026-10-31"],
+		["water", 240, "2026-10-31"],
+	]);
+	expect(rows([{ ...expense("bill", 150), cardPayment: false, tags: ["power"] }])).toEqual([
+		["power", 50, "2026-10-31"],
+		["water", 240, "2026-10-31"],
+	]);
+	expect(rows([], "2026-10-31")).toEqual([]);
 });

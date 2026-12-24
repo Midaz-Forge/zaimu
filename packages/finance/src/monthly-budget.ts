@@ -193,6 +193,49 @@ export function monthlyBudgetSummary(input: {
 	});
 	return { items: consolidateBudgetHierarchy(items, input.budgets, dismissed), month: input.month };
 }
+/** What each plan still expects in the month, one row per plan: the reserve of a root is split among the plans
+ * inside it, and whatever they do not take stays on the plan itself. */
+export function monthlyBudgetRemainders(
+	items: readonly MonthlyBudgetItem[],
+	all: readonly MonthlyBudget[] = items,
+) {
+	const parents = new Map(items.map(row => [row.id, budgetParent(row, items, all)?.id]));
+	const children = Map.groupBy(items, row => parents.get(row.id));
+	const result: Array<MonthlyBudgetItem & { remainingAmount: number }> = [];
+	const visit = (row: MonthlyBudgetItem, available: number) => {
+		let left = available;
+		for (const child of children.get(row.id) ?? []) {
+			const share = Math.min(child.additionalAmount, left);
+			left = roundMoney(left - share, row.currency);
+			visit(child, share);
+		}
+		if (left > 0) result.push({ ...row, remainingAmount: left });
+	};
+	for (const row of children.get(undefined) ?? []) visit(row, row.additionalAmount);
+	return result;
+}
+/** The month's remainders as forecast rows, dated on its last day, when still ahead of `today`. */
+export function monthlyBudgetForecasts(input: {
+	budgets: readonly MonthlyBudget[];
+	summary: MonthlyBudgetSummary;
+	today: string;
+}) {
+	const date = monthEnd(input.summary.month);
+	if (date <= input.today) return [];
+	return monthlyBudgetRemainders(input.summary.items, input.budgets).map(row => ({
+		amount: row.remainingAmount,
+		budgetId: row.id,
+		currency: row.currency,
+		date,
+		name:
+			row.name ||
+			row.tag ||
+			row.storeName ||
+			row.matchTitle ||
+			(row.source === "STATEMENTS" ? "Faturas" : "Sem nome"),
+		ownerId: row.ownerId ?? row.userId ?? undefined,
+	}));
+}
 export function monthlyBudgetMovements(input: {
 	budgets: readonly MonthlyBudget[];
 	commitments: readonly BudgetCommitment[];

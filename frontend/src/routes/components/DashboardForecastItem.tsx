@@ -2,9 +2,11 @@ import { isForeign, OwnerBadge, useOwnerStripe } from "@/components/sharing";
 import type { Dashboard } from "@/lib/api";
 import { formatLocalDate } from "@/lib/date";
 import { createCurrencyFormatter } from "@/lib/format-currency";
+import { BudgetDismissButton } from "./BudgetDismissButton";
 import { dashboardListRowClass, dashboardMoneyStyle } from "./DashboardListCard";
 
 const forecastTypeLabels = {
+	BUDGET: "Orçamento",
 	CARD: "Gasto previsto",
 	LOAN: "Parcela de empréstimo",
 	RECURRING: "Lançamento recorrente",
@@ -32,6 +34,7 @@ export function DashboardForecastItem({
 		<OwnerBadge access={forecast.access} className="mt-1" ownerId={forecast.ownerId} />
 	) : null;
 	const stripe = ownerStripe(forecast);
+	const month = forecast.date.slice(0, 7);
 	const amountClassName = isIncome ? "text-emerald-500" : "text-rose-500";
 	if (variant === "detailed") {
 		return (
@@ -64,6 +67,11 @@ export function DashboardForecastItem({
 				<strong className={`z-money text-right text-sm tabular-nums ${amountClassName}`}>
 					{amount}
 				</strong>
+				{forecast.budgetId ? (
+					<div className="col-span-full flex justify-end">
+						<BudgetDismissButton budgetId={forecast.budgetId} month={month} />
+					</div>
+				) : null}
 			</article>
 		);
 	}
@@ -89,6 +97,9 @@ export function DashboardForecastItem({
 			>
 				{amount}
 			</strong>
+			{forecast.budgetId ? (
+				<BudgetDismissButton budgetId={forecast.budgetId} iconOnly month={month} />
+			) : null}
 		</article>
 	);
 }

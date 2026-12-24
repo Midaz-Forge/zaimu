@@ -4,8 +4,8 @@ import { DialogBody } from "@/components/ui/DialogBody";
 import type { Dashboard } from "@/lib/api";
 import { formatLocalDate } from "@/lib/date";
 import { createCurrencyFormatter } from "@/lib/format-currency";
+import { BudgetDismissButton } from "./BudgetDismissButton";
 import { dashboardColors } from "./dashboard-motion";
-import { ShortfallDismissButton } from "./ShortfallDismissButton";
 
 interface DashboardShortfallDialogProps {
 	accountName: string;
@@ -80,7 +80,7 @@ export function DashboardShortfallDialog({
 									</div>
 									{movement.budgetId ? (
 										<div className="flex w-full justify-end">
-											<ShortfallDismissButton
+											<BudgetDismissButton
 												budgetId={movement.budgetId}
 												month={movement.date.slice(0, 7)}
 											/>

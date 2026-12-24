@@ -56,6 +56,7 @@ import {
 	roundMoney,
 	toMinorUnits,
 } from "@zaimu/finance/money";
+import { monthlyBudgetForecasts } from "@zaimu/finance/monthly-budget";
 import { pendingStatementPayments } from "@zaimu/finance/payment-suggestions";
 import { trimHistoricalYieldSettings } from "@zaimu/finance/projected-yield";
 import {
@@ -321,6 +322,7 @@ import {
 	toPurchasePresentation,
 	transferLocalCreditBookPurchase,
 } from "./localStorage";
+import { monthlyBudgetService } from "./monthly-budget-service";
 import { getCurrentCacheIdentity } from "./query-cache";
 import { projectGuestRecurrenceCreditBook } from "./recurrence-credit-projection";
 import { createRecurrenceService } from "./recurrence-service";
@@ -2999,6 +3001,13 @@ export const dataService = {
 					const iOwe = people
 						.filter(person => person.balance < 0)
 						.reduce((sum, person) => sum - person.balance, 0);
+					const budgetForecasts = financialContext.consolidation.forecastAvailable
+						? monthlyBudgetForecasts({
+								budgets: await monthlyBudgetService.getAll(),
+								summary: financialContext.budgetSummary(getLocalDateKey().slice(0, 7)),
+								today: getLocalDateKey(),
+							})
+						: [];
 					const forecastCurrency = (
 						row: Omit<Dashboard["forecasts"][number], "amount"> & {
 							amount: string | number;
@@ -3007,12 +3016,16 @@ export const dataService = {
 					) =>
 						row.type === "CARD"
 							? (cards.find(card => card.id === row.sourceId)?.currency ?? "BRL")
-							: row.type === "LOAN"
-								? (loans.find(loan => loan.id === row.sourceId)?.currency ?? "BRL")
-								: row.type === "RECURRING"
-									? (recurrences.find(item => item.id === row.sourceId)?.currency ?? "BRL")
-									: (transactions.find(item => item.id === row.sourceId)?.bookingCurrency ??
-										"BRL");
+							: row.type === "BUDGET"
+								? (budgetForecasts.find(item => item.budgetId === row.sourceId)?.currency ??
+									"BRL")
+								: row.type === "LOAN"
+									? (loans.find(loan => loan.id === row.sourceId)?.currency ?? "BRL")
+									: row.type === "RECURRING"
+										? (recurrences.find(item => item.id === row.sourceId)?.currency ??
+											"BRL")
+										: (transactions.find(item => item.id === row.sourceId)
+												?.bookingCurrency ?? "BRL");
 					return {
 						accountShortfalls,
 						accounts: accountsAtRangeEnd
@@ -3040,6 +3053,16 @@ export const dataService = {
 						forecasts: financialContext.consolidation.forecastAvailable
 							? [
 									...forecasts,
+									...budgetForecasts.map(row => ({
+										amount: row.amount,
+										budgetId: row.budgetId,
+										date: row.date,
+										direction: "EXPENSE" as const,
+										id: `budget-${row.budgetId}`,
+										name: row.name,
+										sourceId: row.budgetId,
+										type: "BUDGET" as const,
+									})),
 									...dashboardCardForecasts(
 										financialContext.projectedStatements,
 										creditCards,

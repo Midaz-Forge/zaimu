@@ -1,5 +1,6 @@
 import { Value } from "@sinclair/typebox/value";
 import { dashboardCardForecasts, isCashFlowRecurrence } from "@zaimu/finance/dashboard-forecasts";
+import { monthlyBudgetForecasts } from "@zaimu/finance/monthly-budget";
 import {
 	nextRecurrenceDate,
 	processedRecurrencePeriods,
@@ -145,6 +146,7 @@ export const DashboardController = new Elysia({ prefix: "/dashboard" })
 							balancesAtRangeEnd,
 							balanceAt,
 							balanceBreakdownAt,
+							budgetSummary,
 						} = dashboardFinancialContext(
 							loaded,
 							range,
@@ -249,6 +251,28 @@ export const DashboardController = new Elysia({ prefix: "/dashboard" })
 									name: String(transaction.description ?? "Movimentação"),
 									ownerId: transaction.ownerId ?? userId,
 									type: "TRANSACTION",
+								});
+							const budgets = loaded.monthlyBudgets ?? [];
+							for (const row of monthlyBudgetForecasts({
+								budgets,
+								summary: budgetSummary(dateKey(today).slice(0, 7)),
+								today: dateKey(today),
+							}))
+								forecasts.push({
+									access:
+										(
+											budgets.find(budget => budget.id === row.budgetId) as {
+												access?: DashboardForecast["access"];
+											}
+										)?.access ?? "OWNER",
+									amount: money.convert(row.amount, row.currency, row.date),
+									budgetId: row.budgetId,
+									date: row.date,
+									direction: "EXPENSE",
+									id: `budget-${row.budgetId}`,
+									name: row.name,
+									ownerId: row.ownerId ?? userId,
+									type: "BUDGET",
 								});
 							forecasts.push(
 								...dashboardCardForecasts(
