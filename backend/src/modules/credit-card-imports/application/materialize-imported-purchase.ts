@@ -7,6 +7,7 @@ import {
 	findRefinancingOriginals,
 	linkBookRefinancing,
 	moneyCents,
+	projectedStatementDates,
 	refinanceBookPurchase,
 	resizePurchaseCashback,
 	synchronizeImportedStatementDates,
@@ -484,10 +485,10 @@ async function materializePurchaseInBook(
 			input.currentInstallment,
 			index + 1,
 		);
-		return {
+		return projectedStatementDates(book, {
 			dueDate: dates.dueDate.toISOString().slice(0, 10),
 			statementDate: dates.statementDate.toISOString().slice(0, 10),
-		};
+		});
 	});
 	for (
 		let number = 1;

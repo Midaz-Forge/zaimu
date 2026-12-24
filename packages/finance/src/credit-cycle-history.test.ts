@@ -170,6 +170,13 @@ test("calendar transport decoding validates dates and converts numeric transport
 
 test("purchase date recomposition retains consecutive calendar cycles", () => {
 	const book = fixture();
+	// A card that already billed something records the change as a transition.
+	newBookPurchase(book, {
+		description: "Earlier",
+		installments: 1,
+		purchaseDate: "2024-08-01",
+		totalAmount: 10,
+	});
 	changeBookCalendar(book, structuredClone(book.card), transition());
 	const purchase = newBookPurchase(book, {
 		description: "Purchase",

@@ -512,19 +512,78 @@ export function synchronizeImportedStatementDates(
 		: (candidates.find(item => item.statementDate === dates.statementDate) ??
 			candidates.find(item => item.dueDate === dates.dueDate));
 	if (statementId && !statement) throw new RangeError("Fatura não encontrada");
-	if (!statement) return ensureBookStatement(book, dates.statementDate, dates);
+	if (!statement) {
+		const nearby = sameBill(book.card, candidates, dates.statementDate);
+		if (!nearby) return ensureBookStatement(book, dates.statementDate, dates);
+		updateBookStatementDates(book, nearby.id, dates);
+		return nearby;
+	}
 	updateBookStatementDates(book, statement.id, dates);
 	return statement;
 }
 
+/** Closing dates of one bill drift by a few days between a bank and a projection. */
+const SAME_BILL_DAYS = 7;
+
+const daysBetween = (a: string, b: string) => Math.abs(Date.parse(a) - Date.parse(b)) / 86_400_000;
+
+/**
+ * The item closing closest to `closing` that stands for the same bill. Two closings the card calendar
+ * configures are different bills however close, as around a calendar transition.
+ */
+function sameBill<T extends { statementDate: string }>(
+	card: CreditBook["card"],
+	items: T[],
+	closing: string,
+) {
+	const near = items
+		.filter(item => daysBetween(item.statementDate, closing) <= SAME_BILL_DAYS)
+		.toSorted((a, b) => daysBetween(a.statementDate, closing) - daysBetween(b.statementDate, closing));
+	if (!near.length || !card.calendarHistory?.length) return near[0];
+	const dates = [closing, ...near.map(item => item.statementDate)].sort();
+	const configured = new Set(
+		calendarCycles(card, dates[0]!, dates.at(-1)!).map(item => item.statementDate),
+	);
+	return configured.has(closing) ? near.find(item => !configured.has(item.statementDate)) : near[0];
+}
+
 /** Explicit installment calendars identify cycles independently of the purchase cutoff. */
 function registeredBookStatement(
+	book: Pick<PlanBook, "card">,
 	statements: BookStatement[],
 	dates: { statementDate: string; dueDate: string },
 ) {
 	return (
 		statements.find(statement => statement.statementDate === dates.statementDate) ??
-		statements.find(statement => statement.dueDate === dates.dueDate)
+		statements.find(statement => statement.dueDate === dates.dueDate) ??
+		sameBill(book.card, statements, dates.statementDate)
+	);
+}
+
+/**
+ * Dates for an installment the bank has not billed yet, estimated by shifting a billed one: the bill it
+ * stands for, already registered or configured in the card calendar, wins over the estimate.
+ */
+export function projectedStatementDates(
+	book: CreditBook,
+	estimate: { statementDate: string; dueDate: string },
+) {
+	const registered = registeredBookStatement(
+		book,
+		book.statements.filter(statement => !statement.isForecast),
+		estimate,
+	);
+	if (registered) return { dueDate: registered.dueDate, statementDate: registered.statementDate };
+	if (!book.card.calendarHistory?.length) return estimate;
+	const around = (days: number) =>
+		new Date(Date.parse(estimate.statementDate) + days * 86_400_000).toISOString().slice(0, 10);
+	const cycles = calendarCycles(book.card, around(-SAME_BILL_DAYS), around(SAME_BILL_DAYS));
+	return (
+		cycles.toSorted(
+			(a, b) =>
+				daysBetween(a.statementDate, estimate.statementDate) -
+				daysBetween(b.statementDate, estimate.statementDate),
+		)[0] ?? estimate
 	);
 }
 
@@ -536,7 +595,7 @@ export function ensureBookStatement(
 	assertDateKey(date);
 	const dates = registered ?? purchaseBookStatementDates(book, date);
 	const existing = registered
-		? registeredBookStatement(book.statements, registered)
+		? registeredBookStatement(book, book.statements, registered)
 		: book.statements
 				.toSorted((a, b) => a.statementDate.localeCompare(b.statementDate))
 				.find(
@@ -614,6 +673,19 @@ function installmentBookDates(book: PlanBook, purchase: PlanBookPurchase, index:
 	return { dueDate: current.dueDate, statementDate: current.statementDate };
 }
 
+function isUnusedBook(book: CreditBook) {
+	return (
+		![book.purchases, book.charges, book.refunds, book.payments].some(records => records.length) &&
+		book.statements.every(
+			statement =>
+				!statement.totalAmount &&
+				!statement.isFullySynced &&
+				!statement.hasCustomDates &&
+				statement.manualTotalAmount == null,
+		)
+	);
+}
+
 /** Record a transition once, preserving confirmed history and imported assignments. */
 export function changeBookCalendar(
 	book: CreditBook,
@@ -621,6 +693,16 @@ export function changeBookCalendar(
 	period: CardCalendarPeriod,
 ) {
 	assertCalendarPeriod(period);
+	// With nothing booked yet the previous days never billed anything: they were wrong, not replaced.
+	if (isUnusedBook(book)) {
+		Object.assign(book.card, {
+			calendarHistory: null,
+			dueDay: period.dueDay,
+			statementDay: period.statementDay,
+		});
+		book.statements = [];
+		return;
+	}
 	const history = book.card.calendarHistory ?? [];
 	const latest = history.at(-1);
 	if (
@@ -714,7 +796,7 @@ export function creditBookPlan(book: PlanBook) {
 			if (!occurrence) {
 				const date = installmentOccurrenceDate(purchase.purchaseDate, number);
 				const dates = installmentBookDates(book, purchase, index);
-				statement = registeredBookStatement(statements, dates);
+				statement = registeredBookStatement(book, statements, dates);
 				if (!statement) {
 					statement = {
 						...dates,

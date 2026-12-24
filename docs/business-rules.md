@@ -580,6 +580,12 @@ Ao abrir o navegador de faturas de um cartão, selecionar a primeira fatura aind
 
 Materialização automática usa a data civil no fuso horário preferido do usuário, nunca a data UTC do worker ou o fuso do dispositivo. Sem escolha explícita, usa o primeiro fuso do calendário nacional do país preferido; país ausente ou sem fuso reconhecido usa GMT. Alterar país atualiza somente o padrão automático e preserva o fuso escolhido manualmente. A preferência aceita fusos reconhecidos pelo Intl e pode voltar ao automático. O mesmo limite vale para recorrências, parcelas, cursores de edição e validação de recomposição, em contas conectadas e modo visitante; instantes dos comandos continuam em UTC. Alterar fuso não reescreve registros já materializados.
 
+Cartão sem nada lançado (compra, encargo, reembolso, pagamento, fatura com valor, ajustada,
+sincronizada ou com datas informadas) não registra transição: trocar os dias apenas os
+corrige. Fechamentos a até 7 dias um do outro são a mesma fatura, salvo quando ambos estão
+configurados no calendário: parcela ainda não cobrada usa a fatura registrada ou o ciclo
+configurado mais próximo, e o fechamento informado pelo banco move a fatura prevista.
+
 ## Ajuste de vencimento para dia útil
 
 O ajuste para dia útil afeta somente o vencimento da fatura. Fechamento permanece no dia configurado, inclusive em sábados e domingos, respeitando o limite de dias do mês. O ajuste não altera o ciclo das compras nem a inclusão do dia de fechamento.
