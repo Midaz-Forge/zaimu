@@ -836,3 +836,9 @@ export function getFinancialAccountMoneyPositions(
 			: [];
 	return account.assets.map(asset => ({ amount: asset.balance, currency: asset.assetCode }));
 }
+
+/** Account lists leave hidden accounts out; a dialog opened from one of them still has to offer it. */
+export function includeAccount<T extends { id: string }>(listed: T[] | undefined, account: T | undefined) {
+	if (!listed || !account || listed.some(item => item.id === account.id)) return listed;
+	return [account, ...listed];
+}

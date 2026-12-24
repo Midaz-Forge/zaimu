@@ -31,6 +31,7 @@ import {
 	getFinancialAccountOptionLabel,
 	getPointsConversion,
 	getTransactionSourceAccounts,
+	includeAccount,
 } from "@/lib/financial-account";
 import { queryKeys, useCacheIdentity } from "@/lib/query-cache";
 import { applyRecurrenceLink, type RecurrenceLinkChange } from "@/lib/recurrence-link";
@@ -112,10 +113,12 @@ export function EditTransactionForm({
 		queryFn: () => dataService.accounts.getAll(),
 		queryKey: queryKeys.accounts.list(identity!),
 	});
-	const originAccount = accountsQuery.data?.find(item => item.id === rawDraft?.originFinancialAccountId);
-	const destinationAccount = accountsQuery.data?.find(
-		item => item.id === rawDraft?.destinationFinancialAccountId,
+	const accounts = useMemo(
+		() => includeAccount(accountsQuery.data, account),
+		[accountsQuery.data, account],
 	);
+	const originAccount = accounts?.find(item => item.id === rawDraft?.originFinancialAccountId);
+	const destinationAccount = accounts?.find(item => item.id === rawDraft?.destinationFinancialAccountId);
 	// Assets, networks and fees follow the chosen accounts: derived on render, never stored.
 	const draft = useMemo(
 		() => (rawDraft ? normalizeSides(rawDraft, originAccount, destinationAccount, fiatFallback) : null),
@@ -245,7 +248,7 @@ export function EditTransactionForm({
 	const sides = describeSides(draft.type, originAccount, destinationAccount);
 	const sidesMessage = sidesError(draft, originAccount, destinationAccount);
 	const originIsCrypto = sides.originCrypto;
-	const writableAccounts = writableRows(accountsQuery.data ?? []);
+	const writableAccounts = writableRows(accounts ?? []);
 	// A transfer may span accounts of two people: the backend keeps it as two linked rows, one per ledger.
 	const balanceDestinationAccounts = writableAccounts
 		.filter(account => account.type !== "CREDIT_CARD")
@@ -267,7 +270,7 @@ export function EditTransactionForm({
 	// The account list follows the active view, so another person's account may be missing from it while the
 	// transfer still points at it: once the list has loaded, an unlisted account counts as theirs.
 	const sideOwner = (accountId: string, listed: FinancialAccount | undefined) =>
-		listed || !accountId || !accountsQuery.data ? ownerKey(listed) : `unlisted:${accountId}`;
+		listed || !accountId || !accounts ? ownerKey(listed) : `unlisted:${accountId}`;
 	const sentToAnotherPerson =
 		draft.type === "TRANSFER" &&
 		Boolean(draft.originFinancialAccountId) &&
@@ -288,9 +291,9 @@ export function EditTransactionForm({
 			? [...options, partnerOption as unknown as T]
 			: options;
 	const pointsConversion = getPointsConversion({
-		destination: accountsQuery.data?.find(item => item.id === draft.destinationFinancialAccountId),
+		destination: accounts?.find(item => item.id === draft.destinationFinancialAccountId),
 		hasCard: Boolean(draft.paymentCreditCardId),
-		origin: accountsQuery.data?.find(item => item.id === draft.originFinancialAccountId),
+		origin: accounts?.find(item => item.id === draft.originFinancialAccountId),
 		type: draft.type,
 	});
 	const counterpartValue =
@@ -575,7 +578,7 @@ export function EditTransactionForm({
 											draft.type === "INCOME" ? "Conta de destino" : "Conta de origem"
 										}
 										onValueChange={accountId => {
-											const assets = accountsQuery.data?.find(
+											const assets = accounts?.find(
 												item => item.id === accountId,
 											)?.assets;
 											const currency =
@@ -598,7 +601,7 @@ export function EditTransactionForm({
 																			: current.destinationFinancialAccountId ===
 																						accountId &&
 																				  !isCryptoAccount(
-																						accountsQuery.data?.find(
+																						accounts?.find(
 																							item =>
 																								item.id ===
 																								accountId,

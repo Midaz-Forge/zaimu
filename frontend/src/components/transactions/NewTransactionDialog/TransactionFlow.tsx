@@ -33,6 +33,7 @@ import {
 	getFinancialAccountOptionLabel,
 	getPointsConversion,
 	getTransactionSourceAccounts,
+	includeAccount,
 } from "@/lib/financial-account";
 import { loanContractService } from "@/lib/loan-contract-service";
 import { queryKeys, useCacheIdentity } from "@/lib/query-cache";
@@ -190,11 +191,15 @@ export function TransactionFlow({
 		queryFn: () => dataService.accounts.getAll(),
 		queryKey: queryKeys.accounts.list(identity!),
 	});
+	const accounts = useMemo(
+		() => includeAccount(accountsQuery.data, account),
+		[accountsQuery.data, account],
+	);
 	const primaryInitialized = useRef(false);
 	useEffect(() => {
-		if (!accountsQuery.data || primaryInitialized.current) return;
+		if (!accounts || primaryInitialized.current) return;
 		primaryInitialized.current = true;
-		const primary = accountsQuery.data.find(
+		const primary = accounts.find(
 			candidate => candidate.isPrimary && ["CHECKING", "CASH"].includes(candidate.type),
 		);
 		if (!account && primary)
@@ -203,9 +208,9 @@ export function TransactionFlow({
 					? { ...current, originFinancialAccountId: primary.id }
 					: current,
 			);
-	}, [accountsQuery.data, account]);
+	}, [accounts, account]);
 	const findAccount = (id: string) =>
-		accountsQuery.data?.find(item => item.id === id) ?? (account?.id === id ? account : undefined);
+		accounts?.find(item => item.id === id) ?? (account?.id === id ? account : undefined);
 	const originAccountId = account && kind !== "TRANSFER" ? account.id : rawDraft.originFinancialAccountId;
 	const destinationAccountId =
 		account && kind !== "TRANSFER" ? account.id : rawDraft.destinationFinancialAccountId;
@@ -233,7 +238,7 @@ export function TransactionFlow({
 		queryFn: () => dataService.creditCards.getAll(),
 		queryKey: queryKeys.creditCards.list(identity!),
 	});
-	const writableAccounts = writableRows(accountsQuery.data ?? []);
+	const writableAccounts = writableRows(accounts ?? []);
 	const balanceDestinationAccounts = writableAccounts
 		.filter(item => item.type !== "CREDIT_CARD" && item.type !== "REWARDS")
 		.filter(item => !isCryptoAccount(item))
@@ -269,9 +274,9 @@ export function TransactionFlow({
 				? draft.originFinancialAccountId
 				: (account?.id ?? draft.originFinancialAccountId);
 	const pointsConversion = getPointsConversion({
-		destination: accountsQuery.data?.find(item => item.id === draft.destinationFinancialAccountId),
+		destination: accounts?.find(item => item.id === draft.destinationFinancialAccountId),
 		hasCard: Boolean(draft.paymentCreditCardId),
-		origin: accountsQuery.data?.find(item => item.id === (account?.id ?? draft.originFinancialAccountId)),
+		origin: accounts?.find(item => item.id === (account?.id ?? draft.originFinancialAccountId)),
 		type: kind,
 	});
 	const counterpartValue =
@@ -280,7 +285,7 @@ export function TransactionFlow({
 		const currency =
 			(account?.assets?.length === 1 ? account.assets[0]!.assetCode : primaryCurrency(account)) ??
 			(() => {
-				const selected = accountsQuery.data?.find(item => item.id === primaryAccountId);
+				const selected = accounts?.find(item => item.id === primaryAccountId);
 				return selected?.assets?.length === 1
 					? selected.assets[0]!.assetCode
 					: primaryCurrency(selected);
@@ -291,7 +296,7 @@ export function TransactionFlow({
 				? current
 				: { ...current, currency },
 		);
-	}, [account, accountsQuery.data, primaryAccountId, effectiveCurrency]);
+	}, [account, accounts, primaryAccountId, effectiveCurrency]);
 	const loansQuery = useQuery({
 		enabled: identity !== null && kind === "EXPENSE" && !useAuthStore.getState().isGuestMode,
 		queryFn: () => dataService.loans.getAll(),
@@ -300,7 +305,7 @@ export function TransactionFlow({
 	// The receipt is written on the loan, so only offer loans the user can edit, owned by the expense's owner.
 	const payableLoans = sameOwnerRows(
 		writableRows(loansQuery.data ?? []).filter(loan => (loan.remainingInstallments ?? 0) > 0),
-		accountsQuery.data?.find(item => item.id === (account?.id ?? draft.originFinancialAccountId)),
+		accounts?.find(item => item.id === (account?.id ?? draft.originFinancialAccountId)),
 	);
 	// Any card the user can edit may be paid, whoever owns it.
 	const payableCards = writableRows(cardsQuery.data ?? []);
@@ -449,7 +454,7 @@ export function TransactionFlow({
 				bookingCurrency: isCryptoAsset(draft.currency)
 					? draft.currency
 					: (primaryCurrency(
-							accountsQuery.data?.find(
+							accounts?.find(
 								item =>
 									item.id ===
 									(draft.type === "INCOME"
@@ -867,7 +872,7 @@ export function TransactionFlow({
 		...payableCards.map(card =>
 			options.card(
 				card,
-				accountsQuery.data?.find(item => item.id === card.financialAccountId),
+				accounts?.find(item => item.id === card.financialAccountId),
 			),
 		),
 	];
