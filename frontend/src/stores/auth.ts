@@ -44,6 +44,7 @@ export interface AuthState {
 
 let initializing: Promise<void> | undefined;
 let identityVersion = 0;
+const accountCollator = new Intl.Collator("pt-BR", { sensitivity: "base" });
 
 const generateGuestId = () => `guest_${crypto.randomUUID()}`;
 
@@ -130,7 +131,15 @@ export const useAuthStore = create<AuthState>()(
 						{ session: { token: string }; user: AuthUser }[]
 					>("/device-accounts/list", { method: "GET" });
 					if (data)
-						set({ accounts: data.map(item => ({ token: item.session.token, user: item.user })) });
+						set({
+							accounts: data
+								.map(item => ({ token: item.session.token, user: item.user }))
+								.sort(
+									(a, b) =>
+										accountCollator.compare(a.user.name, b.user.name) ||
+										accountCollator.compare(a.user.email, b.user.email),
+								),
+						});
 				} catch {
 					// Keep the last known list; the switcher still works for the active account.
 				}
