@@ -1,5 +1,6 @@
 import Elysia, { t } from "elysia";
 import { requireUserId } from "~/modules/auth";
+import { invalidateUserCaches } from "~/shared/infra/cache/global-invalidation";
 import {
 	createConnection,
 	disconnect,
@@ -89,7 +90,12 @@ export const BankSyncController = new Elysia({ prefix: "/bank-sync" })
 	.put(
 		"/connections/:id/bindings",
 		async ({ request, params, body }) => {
-			await saveBinding(await requireUserId(request), params.id, body);
+			const userId = await requireUserId(request);
+			await saveBinding(userId, params.id, body);
+			// Linking can declare the bank's currency on the account.
+			await invalidateUserCaches([userId], {
+				namespaces: ["accounts:list", "accounts:detail", "dashboard"],
+			});
 			return { success: true };
 		},
 		{
