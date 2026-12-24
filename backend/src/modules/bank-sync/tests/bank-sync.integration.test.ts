@@ -1245,6 +1245,78 @@ describe("bank sync local integration", () => {
 		);
 		expect(bound).toEqual({ localId: seed.localId, state: "APPLIED" });
 	});
+	test("an identical plan another bank record holds is not offered for reconciliation", async () => {
+		await sql.executeRaw(`WITH inserted_accounts AS (INSERT INTO "FinancialAccount" ("id","userId","type") VALUES ('held-account','owner','CREDIT_CARD') RETURNING "id") INSERT INTO "FinancialAccountAsset" ("financialAccountId","assetCode","balance") VALUES ('held-account','BRL',0);
+   INSERT INTO "CreditCard" ("id","financialAccountId","creditLimit","dueDay","statementDay") VALUES ('held-card','held-account',1000,20,10);`);
+		const target = {
+			...binding,
+			creditCardId: "held-card",
+			financialAccountId: null,
+			remoteAccountId: "held-remote",
+		};
+		const installment = (purchase: string, time: string, number: number) => ({
+			...normalizeTransaction(
+				{
+					accountId: "held-remote",
+					amount: number === 1 ? 7.25 : 7.24,
+					billId: `held-bill-${number}`,
+					date: "2026-04-07",
+					description: `HELD*LOJA ${number}/4`,
+					id: `${purchase}-${number}`,
+					installmentNumber: number,
+					provider: "POLP",
+					purchaseDate: "2026-04-07",
+					totalAmount: 28.97,
+					totalInstallments: 4,
+				},
+				true,
+				[
+					{
+						closingDate: `2026-0${number + 3}-10`,
+						dueDate: `2026-0${number + 3}-20`,
+						id: `held-bill-${number}`,
+					},
+				],
+			),
+			time,
+		});
+		for (const number of [1, 2, 3, 4])
+			await processRemote(installment("held-first", "18:04:07", number), target);
+		for (const number of [1, 2, 3, 4])
+			expect(await processRemote(installment("held-second", "13:13:45", number), target)).toBe(
+				"pending",
+			);
+		const { getImportReturn } = await import("~/modules/credit-card-imports/application/import-service");
+		const reviews = () =>
+			sql.queryRaw<{ importId: string }>(
+				`SELECT DISTINCT "creditCardImportId" AS "importId" FROM "CreditCardImportItem" i JOIN "CreditCardImport" b ON b."id"=i."creditCardImportId" WHERE b."creditCardId"='held-card'`,
+			);
+		const reviewItems = async () =>
+			(
+				await Promise.all(
+					(await reviews()).map(async row => (await getImportReturn("owner", row.importId)).items),
+				)
+			)
+				.flat()
+				.toSorted((a, b) => a.currentInstallment - b.currentInstallment);
+		const held = await reviewItems();
+		expect(held.map(item => item.currentInstallment)).toEqual([1, 2, 3, 4]);
+		expect(held.map(item => item.duplicates)).toEqual([[], [], [], []]);
+		// Once no bank record holds it, the purchase is offered, compared on the same installment. The drafts are
+		// marked as edited, so the review asks instead of reconciling them on its own.
+		await sql.executeRaw(
+			`UPDATE "CreditCardImportItem" SET "editedFields"='["description"]' WHERE "description" LIKE 'HELD*LOJA%'`,
+		);
+		await sql.executeRaw(
+			`UPDATE "BankSyncRecord" SET "state"='DISCARDED' WHERE "identity" LIKE 'polp:held-first-%'`,
+		);
+		const free = await reviewItems();
+		expect(
+			free.map(item =>
+				item.duplicates.map(duplicate => [duplicate.currentInstallment, duplicate.installmentAmount]),
+			),
+		).toEqual([[[1, 7.25]], [[2, 7.24]], [[3, 7.24]], [[4, 7.24]]]);
+	});
 	test("inconsistent totals stay in review without creating a purchase", async () => {
 		const input = normalizeTransaction(
 			{
