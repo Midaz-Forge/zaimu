@@ -174,29 +174,41 @@ test("auto-selection skips an invoice whose full payment is already scheduled", 
 });
 
 describe("credit card statement listing", () => {
-	test("builds the current month's zero invoice from the card calendar", () => {
-		const [current, ...rest] = listStatements(card, [], "2026-09", "2026-09-01");
+	test("builds the open zero invoice, not the one that already closed this month", () => {
+		const [open, ...rest] = listStatements(card, [], "2026-12-24");
 		expect(rest).toEqual([]);
-		expect(current).toMatchObject({
-			dueDate: "2026-09-15",
+		expect(open).toMatchObject({
+			dueDate: "2027-01-15",
 			isEmptyCycle: true,
 			isPaid: false,
-			statementDate: "2026-09-05",
+			statementDate: "2027-01-05",
 			totalAmount: 0,
 		});
-		expect(getStatementWindow(card, [current!], "2026-09", 3, 3)).toEqual([current!]);
-		expect(getSelectedStatement([current!], null, "2026-09", "2026-09-01")).toBe(current!);
+		expect(getStatementWindow(card, [open!], "2027-01", 3, 3)).toEqual([open!]);
+		expect(getSelectedStatement([open!], null, "2026-12", "2026-12-24")).toBe(open!);
 	});
 
-	test("keeps the recorded zero invoice of the current month only", () => {
-		const zero = { ...actual, dueDate: "2026-09-15", id: "zero", totalAmount: 0 };
-		const old = { ...zero, dueDate: "2026-07-15", id: "old" };
-		const listed = listStatements(card, [old, actual, zero], "2026-09", "2026-09-01");
-		expect(listed.map(item => item.id)).toEqual([actual.id, "zero"]);
+	test("respects whether the closing day still belongs to the invoice", () => {
+		expect(listStatements(card, [], "2026-12-05")[0]?.statementDate).toBe("2027-01-05");
+		const inclusive = { ...card, statementClosingInclusive: true };
+		expect(listStatements(inclusive, [], "2026-12-05")[0]?.statementDate).toBe("2026-12-05");
+	});
+
+	test("keeps the recorded open invoice even with another closing day, and no closed zero one", () => {
+		const closed = {
+			...actual,
+			dueDate: "2026-12-15",
+			id: "closed",
+			statementDate: "2026-12-05",
+			totalAmount: 0,
+		};
+		const open = { ...closed, dueDate: "2027-01-18", id: "open", statementDate: "2027-01-08" };
+		const listed = listStatements(card, [open, actual, closed], "2026-12-24");
+		expect(listed.map(item => item.id)).toEqual([actual.id, "open"]);
 		expect(listed[1]?.isEmptyCycle).toBeUndefined();
 	});
 
-	test("adds nothing when the current month already has an active invoice", () => {
-		expect(listStatements(card, [actual], "2026-08", "2026-08-01")).toEqual([actual]);
+	test("adds nothing when the open invoice already has activity", () => {
+		expect(listStatements(card, [actual], "2026-08-01")).toEqual([actual]);
 	});
 });

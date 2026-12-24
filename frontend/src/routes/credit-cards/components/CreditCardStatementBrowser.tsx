@@ -72,10 +72,24 @@ export function CreditCardStatementBrowser({
 		queryFn: () => dataService.creditCards.getStatements(card.id),
 		queryKey: [...queryKeys.creditCardStatements.list(identity!, card.id), "browser"],
 	});
-	// Nothing is listed before the request settles, so no placeholder cycle gets selected early.
+	// The institution says whether a purchase on the closing day still belongs to the closing invoice.
+	const accounts = useQuery({
+		enabled: identity !== null,
+		queryFn: () => dataService.accounts.getAll(),
+		queryKey: queryKeys.accounts.list(identity!),
+	});
+	const statementClosingInclusive = Boolean(
+		accounts.data?.find(account => account.id === card.financialAccountId)?.institution
+			?.creditStatementClosingInclusive,
+	);
+	const isPending = statements.isPending || accounts.isPending;
+	// Nothing is listed before the requests settle, so no placeholder cycle gets selected early.
 	const listed = useMemo(
-		() => (statements.data ? listStatements(card, statements.data, currentMonth) : []),
-		[card, statements.data, currentMonth],
+		() =>
+			statements.data && !accounts.isPending
+				? listStatements({ ...card, statementClosingInclusive }, statements.data)
+				: [],
+		[card, statements.data, accounts.isPending, statementClosingInclusive],
 	);
 	const selectedStatement = getSelectedStatement(listed, selectedStatementId, currentMonth);
 	useEffect(() => {
@@ -122,7 +136,7 @@ export function CreditCardStatementBrowser({
 						Selecione um mês para consultar os detalhes e as transações.
 					</DialogDescription>
 				</DialogHeader>
-				{statements.isPending ? (
+				{isPending ? (
 					<div className="min-h-0 min-w-0 pt-2 pr-3">
 						<div className="overflow-hidden border-b">
 							<div className="flex w-max gap-2 px-1 pt-1 pb-3">
@@ -148,7 +162,7 @@ export function CreditCardStatementBrowser({
 					</div>
 				) : null}
 			</div>
-			{statements.isPending ? (
+			{isPending ? (
 				<div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
 					<DialogBody className="flex-1">
 						<CreditCardStatementSkeleton />

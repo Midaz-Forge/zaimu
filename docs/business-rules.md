@@ -326,7 +326,7 @@ CDI/Selic usam dez anos encerrados ontem, intervalos anuais estáveis e cauda at
 
 ## Visibilidade de faturas
 
-Listagens e seletores de faturas ocultam ciclos cujo total seja zero, mesmo quando existem no banco. Meses vazios não geram faturas visíveis, exceto o mês atual no navegador de faturas do cartão: a fatura com vencimento nele aparece mesmo com total zero e, sem registro, é montada pelo calendário do cartão, sem gravar nada nem permitir editá-la. Faturas pagas com total diferente de zero e faturas com total negativo continuam disponíveis; a ocultação não exclui registros nem altera cálculos financeiros.
+Listagens e seletores de faturas ocultam ciclos cujo total seja zero, mesmo quando existem no banco. Meses vazios não geram faturas visíveis, exceto a fatura atual (aberta) no navegador de faturas do cartão: a que receberia uma compra feita hoje, ainda que vença no mês seguinte, aparece mesmo com total zero e, sem registro, é montada pelo calendário do cartão, sem gravar nada nem permitir editá-la. Faturas pagas com total diferente de zero e faturas com total negativo continuam disponíveis; a ocultação não exclui registros nem altera cálculos financeiros.
 
 Assinaturas continuam projetadas sem prazo final, mas suas previsões aparecem nas listagens e seletores somente em faturas que já contenham compras registradas ou parcelas dessas compras. Ciclos compostos apenas por previsões de assinaturas não geram faturas visíveis. A ocultação preserva projeções financeiras e histórico concreto.
 

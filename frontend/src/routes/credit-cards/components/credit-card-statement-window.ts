@@ -1,10 +1,11 @@
-import { calendarCycles, toCents } from "@zaimu/finance/credit-card";
+import { toCents } from "@zaimu/finance/credit-card";
+import { purchaseStatementDates, statementIncludesDate } from "@zaimu/finance/credit-purchase";
 import type { CreditCard, CreditCardStatement } from "@/lib/api";
 import { getCreditCardStatementDisplayBalance } from "@/lib/credit-card-statement-balance";
 import { getLocalDateKey, getLocalMonthKey } from "@/lib/date";
 
 export type StatementWindowItem = CreditCardStatement & {
-	/** The current month's statement, listed even when its total is zero. */
+	/** The open statement, the one a purchase made today goes into; listed even when its total is zero. */
 	isCurrentCycle?: boolean;
 	/** Built from the card calendar because no statement is recorded for the cycle yet. */
 	isEmptyCycle?: boolean;
@@ -20,40 +21,34 @@ export function hasStatementActivity(statement: StatementWindowItem) {
 	);
 }
 
-/** Recorded statements worth listing, plus the current month's one even when it is zero. */
+/** Recorded statements worth listing, plus the open one even when it is zero. */
 export function listStatements(
-	card: Parameters<typeof calendarCycles>[0] & Pick<CreditCard, "id">,
+	card: Parameters<typeof purchaseStatementDates>[0] & Pick<CreditCard, "id">,
 	statements: CreditCardStatement[],
-	currentMonth: string,
 	today = getLocalDateKey(),
 ): StatementWindowItem[] {
 	const active = statements.filter(hasStatementActivity);
-	const isCurrentMonth = (statement: CreditCardStatement) =>
-		getLocalMonthKey(statement.dueDate) === currentMonth;
-	if (active.some(isCurrentMonth)) return active;
-	const month = new Date(`${currentMonth}-01T12:00:00Z`);
-	const shift = (offset: number) =>
-		new Date(Date.UTC(month.getUTCFullYear(), month.getUTCMonth() + offset, 1)).toISOString().slice(0, 7);
-	// A working due date can push the current cycle into the next month.
-	const cycle = calendarCycles(card, `${shift(-2)}-01`, `${shift(1)}-31`).find(
-		item => item.dueDate.slice(0, 7) >= currentMonth,
-	);
-	const recorded =
-		statements.find(isCurrentMonth) ??
-		statements.find(statement => statement.statementDate.slice(0, 10) === cycle?.statementDate);
+	const cycle = purchaseStatementDates(card, today);
+	// A recorded closing date can differ from the calendar's, so match like a new purchase does.
+	const recorded = statements
+		.toSorted((a, b) => a.statementDate.localeCompare(b.statementDate))
+		.find(
+			statement =>
+				statement.statementDate.slice(0, 7) === cycle.statementDate.slice(0, 7) &&
+				statementIncludesDate(card, statement.statementDate.slice(0, 10), today),
+		);
 	if (recorded)
-		return [...active.filter(item => item.id !== recorded.id), { ...recorded, isCurrentCycle: true }];
-	if (!cycle) return active;
+		return hasStatementActivity(recorded) ? active : [...active, { ...recorded, isCurrentCycle: true }];
 	return [
 		...active,
 		{
 			...cycle,
 			balanceAmount: 0,
 			creditCardId: card.id,
-			id: `empty-${card.id}-${currentMonth}`,
+			id: `empty-${card.id}-${cycle.statementDate}`,
 			isCurrentCycle: true,
 			isEmptyCycle: true,
-			isPaid: cycle.statementDate <= today,
+			isPaid: false,
 			paidAmount: 0,
 			totalAmount: 0,
 		},
