@@ -1,0 +1,2 @@
+# Handlebars renders to whitespace-sensitive YAML; reflowing it breaks `tauri ios init`.
+*.hbs
