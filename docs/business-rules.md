@@ -585,6 +585,8 @@ sincronizada ou com datas informadas) não registra transição: trocar os dias 
 corrige. Fechamentos a até 7 dias um do outro são a mesma fatura, salvo quando ambos estão
 configurados no calendário: parcela ainda não cobrada usa a fatura registrada ou o ciclo
 configurado mais próximo, e o fechamento informado pelo banco move a fatura prevista.
+Na sincronização bancária sem fatura informada, cada parcela vai para o ciclo da sua própria
+competência, nunca todas para o ciclo da primeira.
 
 ## Ajuste de vencimento para dia útil
 

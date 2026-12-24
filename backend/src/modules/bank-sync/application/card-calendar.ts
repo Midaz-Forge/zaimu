@@ -1,5 +1,5 @@
 import type { CardCalendar } from "@zaimu/finance/credit-card";
-import { purchaseStatementDates } from "@zaimu/finance/credit-purchase";
+import { installmentOccurrenceDate, purchaseStatementDates } from "@zaimu/finance/credit-purchase";
 import { accountCardRules } from "~/modules/accounts/application/institution-card-rules";
 import { queryRaw } from "~/shared/infra/sql";
 import type { NormalizedRecord } from "../domain/normalize";
@@ -26,11 +26,15 @@ export async function loadCardCalendar(creditCardId: string): Promise<CardCalend
 	};
 }
 
-/** A purchase with no bill yet belongs to the statement the card rules put it in; the bank's bill corrects it later. */
+/** A purchase with no bill yet belongs to the statement the card rules put it in,
+ * each later installment one cycle further; the bank's bill corrects it later. */
 export function withCardCalendar(remote: NormalizedRecord, card: CardCalendar | null): NormalizedRecord {
 	if (!card || remote.operation === "PAYMENT" || !remote.incomplete.includes("calendar")) return remote;
 	try {
-		const dates = purchaseStatementDates(card, remote.date);
+		const dates = purchaseStatementDates(
+			card,
+			installmentOccurrenceDate(remote.date, remote.installmentNumber),
+		);
 		return {
 			...remote,
 			dueDate: dates.dueDate,
