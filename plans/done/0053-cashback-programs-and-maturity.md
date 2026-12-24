@@ -1,6 +1,18 @@
 # 0053 - Cashback de programas, liberação futura e rendimento por conta
 
-Status: planejado. Nada implementado. Estende o plano 0052 (cashback já extraído para `rewards`).
+Status: código concluído em 2026-12-24. Validação dos desenvolvedores pendente. Estende o plano 0052.
+
+## O que foi entregue
+
+O desenho mudou em relação à proposta abaixo, mantida como histórico, depois das respostas do usuário:
+
+- Regras por loja e forma de pagamento na instituição/perfil, com destino, moeda e rede configuráveis.
+- Tabela `CashbackReward` só para regras e programas. O snapshot do cartão e do empréstimo continua onde estava, sem migração de dados.
+- O crédito é uma transação comum, não uma soma extra nas consultas de saldo.
+- Rascunho com estimativa em dias, que só se materializa por confirmação do usuário ou da sincronização. Não há crédito automático por prazo.
+- Estorno proporcional, aviso na data estimada, telas e testes.
+
+Fora do escopo entregue: liberação no fechamento da fatura (use a estimativa em dias), cashback pendente em empréstimos e modo visitante.
 
 ## Contexto
 

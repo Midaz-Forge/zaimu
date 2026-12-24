@@ -4,6 +4,10 @@
 
 Permitir criptomoedas em todas as contas e moeda própria para cashback. Mercado Pago configura 0,5% com destino MELI, identificado pelo usuário como Meli Dólar. Converter pela data da compra, preservar unidades históricas e oferecer apenas ativos cotados pelas fontes integradas. Não presumir paridade com USD.
 
+## Atualização de 2026-12-24
+
+O usuário decidiu usar outra criptomoeda com paridade ao dólar e cotação disponível, em vez de esperar uma fonte para o Meli Dólar. O destino em conta Cripto, com moeda e rede configuráveis, foi entregue no [plano 0053](done/0053-cashback-programs-and-maturity.md). Contas de cashback não aceitam cripto desde a separação das contas `CRYPTO`, então a recompensa comum do cartão deixou de oferecer criptomoedas.
+
 ## Progresso
 
 - [x] Inspecionar catálogo, conversão, snapshots de cashback e criação automática de contas.

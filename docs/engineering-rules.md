@@ -386,6 +386,15 @@ Holdings are split by denomination: `FinancialAccountAsset` is fiat only and `Cr
 
 The crypto cutover is a migration pair: the first adds the `CRYPTO` enum value and the network tables with the approved network seed (an enum value cannot be used in the transaction that adds it), the second is the `rawSql` + `cutover.sql` migration in one transaction. The cutover maps each crypto asset to its native network through a fixed table (tokens without a native network, such as USDC/USDT, default to Ethereum) and aborts listing the codes when an asset has no entry. Accounts holding only crypto become `CRYPTO` in place; mixed accounts keep their fiat and move all crypto holdings, adjustments, transaction sides and links to one nameless `CRYPTO` account per user and institution, so a transaction left with sides in different accounts becomes a transfer between them. It then fills `networkId`, creates the new constraints and triggers, drops the old ones, recreates dependent views without CASCADE and adds `CRYPTO` to the institutions' account types. It aborts with a report, never guessing, when a crypto fee's origin is not a `CRYPTO` account after the split, and post-checks that no fiat account holds crypto and no crypto row lacks a network. Never run it against a remote database. Crypto amounts use `Numeric(38,18)` and travel as decimal strings; never convert them through `number`. Format every monetary value through the single asset formatter in `packages/finance`, never ad hoc `Intl.NumberFormat`. Quotes come from brapi.dev (`BRAPI_TOKEN`, `Authorization: Bearer`) and follow the `CurrencyRateSnapshot` rule: no silent substitution by the current quote.
 
+## Cashback rewards
+
+`modules/rewards` owns cashback beyond the card's own snapshot. Rules live in `creditCardRules.cashbackRules` (matching in `@zaimu/finance/cashback-rules`); each purchase's reward is a `CashbackReward` row and what it books is a normal `Transaction`, so balances need no special case. PENDING means `creditTransactionId IS NULL`.
+
+- Card purchases and refunds are settled by `saveCreditBook`. Any new path that writes a `Transaction` of type EXPENSE must call `refreshCashback` in the same transaction; `rematch: true` when the store, date or payment changed.
+- `refreshCashback` is set-based: purchases that neither have nor earn a reward cost a fixed number of queries. Keep it that way for bulk imports.
+- Deleting a purchase only clears the reward's foreign key; `sweepOrphanRewards` removes what it booked, also from the worker tick.
+- Someone editing through a share cannot write the owner's accounts: the change is queued in `CashbackRefresh` (with `environment`) and the worker applies it.
+
 ## Database connections run without JIT
 
 The pool in `packages/sql/src/index.ts` connects with `-c jit=off`. The shared-view reads call the `zaimu_shared_*` functions inside `OR` subplans, which inflates the planner's cost estimate far past `jit_above_cost`: Postgres then spent about 14s compiling the transactions listing, which executes in under 1s, and hit the 15s statement timeout. Do not re-enable JIT without measuring those reads with `EXPLAIN ANALYZE`.
