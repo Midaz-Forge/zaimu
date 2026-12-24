@@ -5,6 +5,7 @@ const input: MonthlyBudgetInput & { amount: number } = {
 	amount: 8500,
 	currency: "BRL",
 	endMonth: null,
+	matchTitle: null,
 	name: "Faturas",
 	source: "STATEMENTS",
 	startMonth: "2026-10",
