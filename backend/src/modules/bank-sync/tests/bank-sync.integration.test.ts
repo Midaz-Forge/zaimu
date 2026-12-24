@@ -2087,6 +2087,34 @@ describe("bank sync local integration", () => {
 		expect(refunds.map(row => Number(row.amount))).toEqual([5.71]);
 		for (const number of [3, 4]) expect(await processRemote(part(number), target)).toBe("unchanged");
 	});
+	test("installments not billed yet stay apart when only another merchant has a large credit", async () => {
+		const { settle, target } = await ruleCard("future-card");
+		const unbilled = (id: string, amount: number, description: string, changes = {}) =>
+			normalizeTransaction(
+				{
+					accountId: target.remoteAccountId,
+					amount,
+					date: "2026-04-04",
+					description,
+					id: `future-${id}`,
+					provider: "POLP",
+					purchaseDate: "2026-04-04",
+					...changes,
+				},
+				true,
+			);
+		for (const number of [2, 3, 4])
+			await processRemote(
+				unbilled(`${number}`, 50, "LOJA PARCELADA", {
+					installmentNumber: number,
+					totalInstallments: 4,
+				}),
+				target,
+			);
+		await processRemote(unbilled("other", -900, "OUTRA EMPRESA"), target);
+		expect(await settle()).toBe(0);
+		expect(await pendingItems("future-card")).toHaveLength(4);
+	});
 	test("statement summaries and empty lines are ignored, and taxes become charges", async () => {
 		const { line, target } = await ruleCard("kinds-card");
 		for (const [id, amount, description] of [

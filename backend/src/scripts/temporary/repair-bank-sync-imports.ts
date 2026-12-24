@@ -276,31 +276,64 @@ async function charges() {
 	return converted;
 }
 
+/** What the rules did to a card, line by line, so the simulation can be checked before writing. */
+const cardState = async (cardId: string) => ({
+	installments: await queryRaw<{ description: string; id: string; number: number; statement: string }>(
+		`SELECT i."id", p."description", i."number", to_char(s."statementDate",'YYYY-MM-DD') AS "statement" FROM "CreditInstallmentRecord" i JOIN "CreditPurchaseRecord" p ON p."id"=i."purchaseId" JOIN "CreditCardStatement" s ON s."id"=i."statementId" WHERE p."creditCardId"=$1`,
+		[cardId],
+	),
+	items: await queryRaw<{ amount: string; date: string; description: string; id: string; number: string }>(
+		`SELECT i."id", to_char(i."purchaseDate",'YYYY-MM-DD') AS "date", i."installmentAmount"::float8::text AS "amount", i."currentInstallment" || '/' || i."installments" AS "number", i."description" FROM "CreditCardImportItem" i JOIN "CreditCardImport" b ON b."id"=i."creditCardImportId" WHERE b."creditCardId"=$1 AND b."status"='PENDING' ORDER BY 2, 1`,
+		[cardId],
+	),
+	refunds: await queryRaw<{ amount: string; description: string; id: string }>(
+		`SELECT f."id", f."amount"::float8::text AS "amount", p."description" FROM "CreditRefundRecord" f JOIN "CreditPurchaseRecord" p ON p."id"=f."purchaseId" WHERE p."creditCardId"=$1`,
+		[cardId],
+	),
+});
+
+function describe(before: Awaited<ReturnType<typeof cardState>>, after: typeof before) {
+	const left = new Map(after.items.map(item => [item.id, item]));
+	for (const item of before.items) {
+		const kept = left.get(item.id);
+		if (!kept) console.log(`    sai ${item.date} ${item.amount} ${item.number} ${item.description}`);
+		else if (kept.description !== item.description)
+			console.log(`    agrupa ${kept.date} ${kept.description}`);
+	}
+	const known = new Set(before.refunds.map(refund => refund.id));
+	for (const refund of after.refunds)
+		if (!known.has(refund.id)) console.log(`    reembolso ${refund.amount} em ${refund.description}`);
+	const statements = new Map(before.installments.map(row => [row.id, row.statement]));
+	for (const row of after.installments) {
+		const previous = statements.get(row.id);
+		if (previous && previous !== row.statement)
+			console.log(
+				`    parcela ${row.number} de ${row.description}: fatura ${previous} -> ${row.statement}`,
+			);
+	}
+}
+
 async function reviews() {
 	const cards = await queryRaw<{ cardId: string; userId: string }>(
 		`SELECT DISTINCT "creditCardId" AS "cardId", "userId" FROM "CreditCardImport" WHERE "provider"='BANK_SYNC' AND "status"='PENDING' ${scoped('"userId"')} ORDER BY 2, 1`,
 		scope,
 	);
-	const pending = (cardId: string) =>
-		queryRaw<{ items: number }>(
-			`SELECT count(*)::int AS "items" FROM "CreditCardImportItem" i JOIN "CreditCardImport" b ON b."id"=i."creditCardImportId" WHERE b."creditCardId"=$1 AND b."status"='PENDING'`,
-			[cardId],
-		).then(([row]) => row!.items);
 	let resolved = 0;
 	for (const { cardId, userId } of cards) {
 		const namespaces: CacheNamespace[] = [...SYNC_NAMESPACES, `credit-cards:${cardId}:statements`];
 		try {
 			const counts = await repair(userId, namespaces, async () => {
-				const before = await pending(cardId);
+				const before = await cardState(cardId);
 				const approved = await settleCardReviews(userId, cardId);
-				return [before, approved, await pending(cardId)] as const;
+				return [before, approved, await cardState(cardId)] as const;
 			});
 			if (!counts) continue;
 			const [before, approved, after] = counts;
-			resolved += before - after;
+			resolved += before.items.length - after.items.length;
 			console.log(
-				`  cartão ${cardId.slice(0, 8)} (${userId.slice(0, 8)}): ${before} pendentes, ${after} depois (${approved} aprovações)`,
+				`  cartão ${cardId.slice(0, 8)} (${userId.slice(0, 8)}): ${before.items.length} pendentes, ${after.items.length} depois (${approved} aprovações)`,
 			);
+			describe(before, after);
 		} catch (error) {
 			console.log(`  cartão ${cardId.slice(0, 8)} FALHOU: ${(error as Error).message}`);
 			process.exitCode = 1;

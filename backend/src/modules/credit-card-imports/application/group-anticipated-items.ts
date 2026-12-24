@@ -11,7 +11,28 @@ interface PendingInstallment extends Record<string, unknown> {
 	installmentAmount: number;
 	installments: number;
 	purchaseDate: string;
+	storeName: string | null;
 }
+
+const merchant = (value: string) =>
+	value
+		.normalize("NFD")
+		.replace(/[\u0300-\u036f]/gu, "")
+		.replace(/[^a-z\d]/giu, "")
+		.toLowerCase();
+
+/** A credit of that same merchant, on or after the purchase, worth at least every installment waiting. */
+const covers = (
+	credit: { amount: string; date: string; description: string; storeName: string | null },
+	part: PendingInstallment,
+	totalCents: number,
+) =>
+	Math.round(Number(credit.amount) * 100) >= totalCents &&
+	credit.date >= part.purchaseDate &&
+	(merchant(credit.description) === merchant(part.description) ||
+		Boolean(
+			credit.storeName && part.storeName && merchant(credit.storeName) === merchant(part.storeName),
+		));
 
 /**
  * Turns installments of one purchase waiting apart in a batch into one anticipation item, as the statement readers
@@ -21,7 +42,7 @@ interface PendingInstallment extends Record<string, unknown> {
  */
 export async function groupAnticipatedItems(importId: string) {
 	const rows = await queryRaw<PendingInstallment>(
-		`SELECT i."id", i."description", i."installments", i."currentInstallment", to_char(i."purchaseDate",'YYYY-MM-DD') AS "purchaseDate",
+		`SELECT i."id", i."description", i."storeName", i."installments", i."currentInstallment", to_char(i."purchaseDate",'YYYY-MM-DD') AS "purchaseDate",
 		   i."installmentAmount"::text AS "amount",
 		   NOT EXISTS (SELECT 1 FROM "BankSyncRecord" r WHERE r."reviewItemId"=i."id" AND r."snapshot"->>'billId' IS NULL) AS "billed"
 		 FROM "CreditCardImportItem" i
@@ -35,8 +56,14 @@ export async function groupAnticipatedItems(importId: string) {
 	const lines = rows.map(row => ({ ...row, installmentAmount: Number(row.amount) }));
 	const groups = anticipatedInstallmentGroups(lines);
 	if (!groups.length) return;
-	const [{ refunded }] = await queryRaw<{ refunded: string }>(
-		`SELECT COALESCE(max(-"installmentAmount"),0)::text AS "refunded" FROM "CreditCardImportItem" WHERE "creditCardImportId"=$1 AND "installmentAmount"<0`,
+	const credits = await queryRaw<{
+		amount: string;
+		date: string;
+		description: string;
+		storeName: string | null;
+	}>(
+		`SELECT (-"installmentAmount")::text AS "amount", to_char("purchaseDate",'YYYY-MM-DD') AS "date", "description", "storeName"
+		 FROM "CreditCardImportItem" WHERE "creditCardImportId"=$1 AND "installmentAmount"<0`,
 		[importId],
 	);
 	for (const indexes of groups) {
@@ -44,7 +71,8 @@ export async function groupAnticipatedItems(importId: string) {
 			.map(index => lines[index]!)
 			.toSorted((a, b) => a.currentInstallment - b.currentInstallment);
 		const total = parts.reduce((sum, part) => sum + Math.round(part.installmentAmount * 100), 0);
-		if (parts.some(part => !part.billed) && Math.round(Number(refunded) * 100) < total) continue;
+		if (parts.some(part => !part.billed) && !credits.some(credit => covers(credit, parts[0]!, total)))
+			continue;
 		const all = parts;
 		// A complete plan keeps its first installment apart as the original purchase, as a statement file does.
 		if (parts.length === parts[0]!.installments) parts = parts.slice(1);
