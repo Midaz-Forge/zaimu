@@ -131,8 +131,15 @@ export function findExactPurchaseMatch<T extends ExistingPurchaseShape & { time?
 	return exact.length === 1 ? exact[0] : undefined;
 }
 
-/** Editing an import requires explicit field selection before linking it. */
-export function requiresPurchaseReconciliation(item: { createdAt: Date | string; updatedAt: Date | string }) {
+/**
+ * Editing an import requires explicit field selection before linking it. The bank sync rewrites its own drafts,
+ * so on those only the fields the user changed count as an edit.
+ */
+export function requiresPurchaseReconciliation(
+	item: { createdAt: Date | string; editedFields?: unknown; updatedAt: Date | string },
+	bankDraft = false,
+) {
+	if (bankDraft) return Array.isArray(item.editedFields) && item.editedFields.length > 0;
 	return new Date(item.updatedAt).getTime() > new Date(item.createdAt).getTime();
 }
 

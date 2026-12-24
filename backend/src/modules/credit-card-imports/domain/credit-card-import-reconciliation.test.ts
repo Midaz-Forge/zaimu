@@ -235,6 +235,12 @@ test("edited imports require field reconciliation; untouched imports can link au
 	expect(requiresPurchaseReconciliation({ createdAt, updatedAt: "2026-04-27T10:01:00Z" })).toBe(true);
 });
 
+test("a bank draft the sync rewrote is edited only when the user changed a field", () => {
+	const item = { createdAt: "2026-04-27T10:00:00Z", updatedAt: "2026-04-27T10:01:00Z" };
+	expect(requiresPurchaseReconciliation({ ...item, editedFields: [] }, true)).toBe(false);
+	expect(requiresPurchaseReconciliation({ ...item, editedFields: ["purchaseDate"] }, true)).toBe(true);
+});
+
 test("a generated minimum-amount original accepts the real purchase of the same merchant", () => {
 	const placeholder = {
 		description: "CINEPOLIS",

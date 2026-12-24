@@ -260,6 +260,7 @@ export const CreditCardImportsController = new Elysia({ prefix: "/credit-card-im
 					"isSelected",
 					"purchaseDate",
 					"storeName",
+					"time",
 					"totalAmount",
 					"currency",
 					"originalAmount",
@@ -370,6 +371,12 @@ export const CreditCardImportsController = new Elysia({ prefix: "/credit-card-im
 				editedFields.add("description");
 			if (body.storeName !== undefined && storeName !== current.storeName)
 				editedFields.add("storeName");
+			if (totalAmount !== Number(current.totalAmount)) editedFields.add("totalAmount");
+			if (installments !== current.installments) editedFields.add("installments");
+			if (body.purchaseDate && dateKey(body.purchaseDate) !== dateKey(current.purchaseDate))
+				editedFields.add("purchaseDate");
+			if (body.time !== undefined && body.time?.slice(0, 5) !== current.time?.slice(0, 5))
+				editedFields.add("time");
 			if (tags && (currentTags?.get(current.id) ?? []).join("\n") !== tags.join("\n"))
 				editedFields.add("tags");
 			if (body.debtSplit !== undefined) {

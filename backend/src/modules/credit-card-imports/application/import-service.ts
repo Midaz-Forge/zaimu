@@ -233,7 +233,11 @@ async function reconcileUniquePurchases(userId: string, importId: string, credit
 		await queryRaw(`SELECT "id" FROM "CreditCard" WHERE "id"=$1 FOR UPDATE`, [creditCardId]);
 		await reconcileExistingRefunds(userId, importId, creditCardId);
 		const items = await queryRaw<
-			Parameters<typeof getPotentialDuplicates>[1][number] & { createdAt: Date; updatedAt: Date }
+			Parameters<typeof getPotentialDuplicates>[1][number] & {
+				createdAt: Date;
+				editedFields: unknown;
+				updatedAt: Date;
+			}
 		>(`SELECT * FROM "CreditCardImportItem" WHERE "creditCardImportId"=$1`, [importId]);
 		const duplicates = await getPotentialDuplicates(creditCardId, items, importId);
 		const entries = await readCreditEntries(creditCardId);
@@ -288,7 +292,7 @@ async function reconcileUniquePurchases(userId: string, importId: string, credit
 			},
 		)) {
 			const item = items.find(item => item.id === itemId)!;
-			if (requiresPurchaseReconciliation(item)) continue;
+			if (requiresPurchaseReconciliation(item, bankDrafts.has(itemId))) continue;
 			if (bankDrafts.has(itemId) && held.has(`${candidate.id}:${item.currentInstallment}`)) continue;
 			// Broader value-only review candidates are not proof for automatic linking.
 			if (
