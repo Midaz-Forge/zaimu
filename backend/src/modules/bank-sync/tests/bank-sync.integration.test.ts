@@ -1352,6 +1352,64 @@ describe("bank sync local integration", () => {
 			globalThis.fetch = previousFetch;
 		}
 	});
+	test("reauthorizing a pending connection replaces the consent whose link was lost", async () => {
+		const { reauthorizeConnection } = await import("../application/configuration");
+		await sql.executeRaw(`UPDATE "user" SET "preferredCountry"='BR' WHERE "id"='owner'`);
+		await sql.executeRaw(
+			`INSERT INTO "BankSyncConnection" ("id","userId","provider","externalId","institutionId","bankName","status","remoteAccounts") VALUES ('pending','owner','POLP','consent-lost','bank','Bank','AWAITING_AUTHORIZATION','[]'),('shared','other','POLP','consent-shared','bank','Bank','AWAITING_AUTHORIZATION','[]')`,
+		);
+		const previousFetch = globalThis.fetch;
+		const calls: string[] = [];
+		let active: string | null = "consent-lost";
+		globalThis.fetch = polpMock(request => {
+			if (request.path === "/institutions")
+				return Response.json({
+					data: [{ id: "bank", name: "Banco Teste", status: "OPERATIONAL", type: "PERSONAL" }],
+					meta: {},
+				});
+			if (request.method === "DELETE") {
+				calls.push(`revoke ${request.path}`);
+				active = null;
+				return new Response(null, { status: 204 });
+			}
+			if (request.method === "POST" && request.path === "/consents") {
+				calls.push("create");
+				if (active)
+					return Response.json(
+						{
+							available_at: "2026-12-01T00:00:00Z",
+							consent_id: active,
+							reason: "AUTHORIZATION_LINK_ACTIVE",
+						},
+						{ status: 409 },
+					);
+				return Response.json({
+					data: {
+						id: "consent-replacement",
+						status: "AWAITING_AUTHORIZATION",
+						url_to_authenticate: "https://bank.example/again",
+					},
+				});
+			}
+			return null;
+		});
+		try {
+			const replaced = await reauthorizeConnection("owner", "pending", { taxId: "12345678901" });
+			expect(replaced.authorizeUrl).toBe("https://bank.example/again");
+			expect(replaced.connection).toMatchObject({ externalId: "consent-replacement", id: "pending" });
+			expect(calls).toEqual(["create", "revoke /consents/consent-lost", "create"]);
+			// A consent another connection points at is never revoked.
+			calls.length = 0;
+			active = "consent-shared";
+			await expect(reauthorizeConnection("owner", "pending", { taxId: "12345678901" })).rejects.toThrow(
+				"outro usuário",
+			);
+			expect(calls).toEqual(["create"]);
+		} finally {
+			globalThis.fetch = previousFetch;
+			await sql.executeRaw(`DELETE FROM "BankSyncConnection" WHERE "id" IN ('pending','shared')`);
+		}
+	});
 	test("provider institutions map to the catalog and reserve unknown ones with null configuration", async () => {
 		const { syncProviderInstitutions } = await import("../application/institution-links");
 		const { proposeInstitution } = await import("~/modules/accounts/application/universal-institutions");

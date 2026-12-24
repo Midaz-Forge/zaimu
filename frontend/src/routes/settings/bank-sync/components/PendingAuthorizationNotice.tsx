@@ -29,8 +29,8 @@ export function PendingAuthorizationNotice({
 				</>
 			) : authorization?.availableAt ? (
 				<p>
-					Já existe um link de autorização ativo para este banco. Um novo poderá ser gerado a partir
-					de {new Date(authorization.availableAt).toLocaleString("pt-BR")}.
+					Já existe um link de autorização ativo para este CPF neste banco. Use Reautorizar para
+					cancelá-lo e gerar outro agora.
 				</p>
 			) : (
 				<p>Aguardando você concluir a autorização no banco. Esta tela atualiza sozinha.</p>

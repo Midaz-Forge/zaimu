@@ -192,8 +192,30 @@ async function persistConnection(
 const ownedElsewhere = () =>
 	new HttpException("Este consentimento já está vinculado a outro usuário deste servidor", 409);
 
-/** Creates a consent at the provider; an existing one (conflict) is adopted instead of failing. */
-async function startConsent(provider: BankSyncProvider, input: ConnectInput) {
+/** A pending consent can be replaced only while no other connection points at it. */
+async function revokePendingConsent(provider: BankSyncProvider, externalId: string, connectionId: string) {
+	const [used] = await queryRaw<{ id: string }>(
+		'SELECT "id" FROM "BankSyncConnection" WHERE "provider"=$1 AND "externalId"=$2 AND "id"<>$3',
+		[provider.id, externalId, connectionId],
+	);
+	if (used) return false;
+	await provider.revoke(externalId);
+	return true;
+}
+/**
+ * Creates a consent at the provider; an existing one (conflict) is adopted instead of failing. With
+ * `replacingFor`, a pending consent whose link can no longer be read is revoked and created again.
+ */
+async function startConsent(
+	provider: BankSyncProvider,
+	input: ConnectInput,
+	replacingFor?: string,
+): Promise<{
+	authorizeUrl: string | null;
+	availableAt: string | null;
+	externalId: string;
+	status: string;
+}> {
 	try {
 		// CPF/CNPJ travel only in this request; they are neither stored nor logged.
 		const { authorizeUrl, availableAt, externalId, status } = await provider.connect(input);
@@ -206,6 +228,13 @@ async function startConsent(provider: BankSyncProvider, input: ConnectInput) {
 				409,
 			);
 		if (!error.externalId) throw new HttpException("Conflito ao criar a conexão no provedor", 409);
+		if (
+			replacingFor &&
+			error.reason === "LINK_ACTIVE" &&
+			(await revokePendingConsent(provider, error.externalId, replacingFor))
+		)
+			// Retried once: a second conflict is reported as usual.
+			return startConsent(provider, input);
 		return {
 			authorizeUrl: null as string | null,
 			availableAt: error.availableAt,
@@ -272,7 +301,7 @@ export async function reauthorizeConnection(
 	const institution = (await provider.institutions()).find(i => i.id === connection.institutionId);
 	if (!institution) throw new HttpException("Instituição não encontrada", 422);
 	assertInstitutionTaxIds(input, institution.type);
-	const consent = await startConsent(provider, { ...input, institutionId: institution.id });
+	const consent = await startConsent(provider, { ...input, institutionId: institution.id }, connectionId);
 	const remote =
 		consent.status === "AUTHORISED"
 			? await provider.connection(consent.externalId)

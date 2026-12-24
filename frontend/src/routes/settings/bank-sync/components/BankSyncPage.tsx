@@ -51,7 +51,7 @@ export function BankSyncPage() {
 		setAuthorization(result);
 		await refresh();
 		if (!result.authorizeUrl) {
-			showToast("Já existe um link de autorização ativo para este banco.", "info");
+			showToast("Já existe um link ativo. Use Reautorizar para gerar outro.", "info");
 			return;
 		}
 		showToast("Abra agora a autorização: o link expira em cerca de 1 minuto.", "info");
