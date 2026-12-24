@@ -6,8 +6,10 @@ import { ActionGroup } from "@/components/ui/ActionGroup";
 import { Button } from "@/components/ui/Button";
 import { Callout } from "@/components/ui/Callout";
 import { CustomSelect } from "@/components/ui/CustomSelect";
+import { primaryCurrency } from "@/lib/account-assets";
 import { bankSyncApi, type FinancialAccount } from "@/lib/api";
 import { invalidateCacheOperation, useCacheIdentity } from "@/lib/query-cache";
+import { sortByLabel } from "@/lib/sort-by-label";
 import { showToast } from "@/stores";
 import { createLocalDestination } from "./create-local-destination";
 import { RemoteTransactions } from "./RemoteTransactions";
@@ -15,12 +17,15 @@ import type { BankSyncConnectionSummary } from "./types";
 const CREATE_DESTINATION = "create";
 export function AccountBindingRow({
 	account,
+	boundDestinations,
 	connection,
 	destinations,
 	errors,
 	onSaved,
 }: {
 	account: BankSyncConnectionSummary["remoteAccounts"][number];
+	/** Local accounts/cards already synced by some remote account. */
+	boundDestinations: Set<string | null>;
 	connection: BankSyncConnectionSummary;
 	destinations: FinancialAccount[];
 	/** Messages of the last search that failed for this account. */
@@ -39,7 +44,20 @@ export function AccountBindingRow({
 	const [pending, setPending] = useState(false);
 	const [showTransactions, setShowTransactions] = useState(false);
 	const boundId = binding?.creditCardId ?? binding?.financialAccountId;
-	const bound = boundId ? destinations.find(a => (card ? a.creditCard?.id : a.id) === boundId) : undefined;
+	// The current destination plus every compatible local one that no remote account syncs yet.
+	const options = sortByLabel(
+		destinations
+			.filter(a =>
+				card
+					? a.type === "CREDIT_CARD" && a.creditCard?.currency === account.currencyCode
+					: (investment ? ["SAVINGS"] : ["CHECKING", "SAVINGS", "CASH"]).includes(a.type) &&
+						(primaryCurrency(a) === account.currencyCode ||
+							a.assets?.some(asset => asset.assetCode === account.currencyCode)),
+			)
+			.map(a => ({ label: accountLabel(a), value: card ? a.creditCard!.id : a.id }))
+			.filter(option => option.value === boundId || !boundDestinations.has(option.value)),
+		option => option.label,
+	);
 	const supported =
 		["BANK", "CREDIT", "INVESTMENT"].includes(account.kind) && account.currencyCode === "BRL";
 	const save = async (requested: string, paused = false) => {
@@ -98,16 +116,10 @@ export function AccountBindingRow({
 						special: true,
 						value: CREATE_DESTINATION,
 					},
-					...(bound
-						? [
-								{
-									label: accountLabel(bound),
-									value: card ? bound.creditCard!.id : bound.id,
-								},
-							]
-						: []),
+					...options,
 				]}
 				placeholder="Selecione conta ou cartão"
+				searchable
 				value={destination}
 			/>
 			<ActionGroup>
