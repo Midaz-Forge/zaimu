@@ -28,6 +28,8 @@ echo "62ef054858ea1424c081d2b7aa88fdefe59adb5d935710a250c9b9cabee74520  /state/c
 # Upstream xtool takes a single PNG icon; asset catalogs need Xcode's actool.
 cp "$project/src-tauri/icons/ios/AppIcon-512@2x.png" "$out/icon.png"
 echo 'iconPath: "icon.png"' >>"$out/xtool.yml"
+# xtool 2 writes PkgInfo itself; the generator's copy makes two commands produce the same file.
+sed -i '/"Resources\/PkgInfo"/d' "$out/xtool.yml"
 
 cd "$out"
 if [[ $mode == build ]]; then

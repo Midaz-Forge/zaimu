@@ -1,8 +1,7 @@
 # iOS builds on Linux (xtool)
 
 `bun ios build` produces an **unsigned IPA** against staging, meant to be signed by a sideloading tool. It needs no
-Apple Developer Program membership. Status: the frontend step and the SwiftPM package are verified; compiling for iOS
-and the IPA itself have not run yet, because that needs the Apple SDK.
+Apple Developer Program membership. Verified with Xcode 27.3 up to the IPA; it has not been run on a device yet.
 
 macOS runners remain the CI path ([continuous delivery](cd.md#ios)). This local path exists so iOS builds do not depend
 on paid macOS minutes if the repository becomes private.
@@ -13,7 +12,7 @@ Docker (or Podman) is the only requirement besides the repository's own.
 
 ```sh
 bun ios setup
-bun ios sdk ~/Downloads/Xcode.xip   # once; Xcode 27.1, from developer.apple.com/download/all (free Apple ID)
+bun ios sdk ~/Downloads/Xcode.xip   # once; Xcode 27.3, from developer.apple.com/download/all (free Apple ID)
 bun ios build                       # frontend/src-tauri/out/ios/xtool/Zaimu.ipa
 ```
 
