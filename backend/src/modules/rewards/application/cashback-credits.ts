@@ -68,7 +68,8 @@ async function updateMovement(
 		`UPDATE "Transaction" SET "amount"=$2,"originalAmount"=$2,"destinationAmount"=CASE WHEN "destinationFinancialAccountId" IS NULL THEN NULL ELSE $2::numeric END,"date"=$3::date,"updatedAt"=now() WHERE "id"=$1`,
 		[id, next.amount, next.date],
 	);
-	await replayYields(reward.destinationAccountId, Math.min(current.date, next.date), `cashback:${id}`);
+	const [earliest] = [current.date, next.date].toSorted();
+	await replayYields(reward.destinationAccountId, earliest!, `cashback:${id}`);
 }
 
 async function deleteMovements(query: RawQuery, reward: CashbackRewardRow, ids: string[]) {

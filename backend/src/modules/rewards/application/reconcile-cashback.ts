@@ -115,18 +115,16 @@ async function rulesByDate(query: RawQuery, userId: string, dates: string[]) {
 	return offers;
 }
 
-const normalizedStore = (name: string | null) => (name ? normalizeStoreName(name).normalizedName : "");
-
-/** Resolves stores to the one that replaced them, so a merged store keeps matching its rules. */
-async function currentStores(query: RawQuery, names: (string | null)[], ruleStoreIds: string[]) {
-	const rows = await query<{ id: string; kept: string; normalizedName: string }>(
-		`SELECT "id","normalizedName",COALESCE("mergedIntoId","id") AS "kept" FROM "Store" WHERE "id"=ANY($1::varchar[]) OR "normalizedName"=ANY($2::varchar[])`,
-		[[...new Set(ruleStoreIds)], [...new Set(names.map(normalizedStore).filter(Boolean))]],
+/** Identity of each store name: a renamed or merged name leads to the store that replaced it. */
+async function storeIdentities(query: RawQuery, names: (string | null)[]) {
+	const normalized = (name: string) => normalizeStoreName(name).normalizedName;
+	const known = [...new Set(names.flatMap(name => (name ? [normalized(name)] : [])))];
+	const rows = await query<{ kept: string; normalizedName: string }>(
+		`SELECT "normalizedName",COALESCE("mergedIntoId","id") AS "kept" FROM "Store" WHERE "normalizedName"=ANY($1::varchar[])`,
+		[known],
 	);
-	return {
-		byId: new Map(rows.map(row => [row.id, row.kept])),
-		byName: new Map(rows.map(row => [row.normalizedName, row.kept])),
-	};
+	const kept = new Map(rows.map(row => [row.normalizedName, row.kept]));
+	return (name: string) => kept.get(normalized(name)) ?? normalized(name);
 }
 
 interface MatchedRule {
@@ -142,23 +140,19 @@ async function matchPurchases(query: RawQuery, userId: string, purchases: Cashba
 	if (!eligible.length) return matched;
 	const offers = await rulesByDate(query, userId, [...new Set(eligible.map(purchase => purchase.date))]);
 	if (!offers.size) return matched;
-	const stores = await currentStores(
-		query,
-		eligible.map(purchase => purchase.storeName),
-		[...offers.values()].flat().flatMap(offer => offer.rules.flatMap(rule => rule.storeIds)),
-	);
+	const storeIdentity = await storeIdentities(query, [
+		...eligible.map(purchase => purchase.storeName),
+		...[...offers.values()].flat().flatMap(offer => offer.rules.flatMap(rule => rule.stores)),
+	]);
 	for (const row of eligible) {
 		const purchase: CashbackPurchase = {
 			institutionId: row.institutionId,
 			paidWith: row.cardId ? "CARD" : "ACCOUNT",
-			storeId: stores.byName.get(normalizedStore(row.storeName)) ?? null,
+			store: row.storeName?.trim() ? storeIdentity(row.storeName) : null,
 		};
 		const rules = (offers.get(row.date) ?? []).flatMap(offer =>
 			matchCashbackRules(
-				offer.rules.map(rule => ({
-					...rule,
-					storeIds: rule.storeIds.map(id => stores.byId.get(id) ?? id),
-				})),
+				offer.rules.map(rule => ({ ...rule, stores: rule.stores.map(storeIdentity) })),
 				offer.institutionId,
 				purchase,
 			).map(rule => ({

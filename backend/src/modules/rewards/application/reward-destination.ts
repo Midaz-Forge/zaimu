@@ -86,6 +86,7 @@ export async function chosenDestination(
 	)
 		throw new HttpException("Esta conta não pode receber cashback", 400);
 	const holding = await resolveAccountAsset(input.accountId, input.assetCode, {
+		create: true,
 		userId,
 		...(input.networkId !== undefined && { networkId: input.networkId }),
 	});

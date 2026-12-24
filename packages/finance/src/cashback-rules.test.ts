@@ -17,13 +17,13 @@ const rule = (patch: Partial<CashbackRule>): CashbackRule => ({
 	name: "Regra",
 	paymentScope: "ANY",
 	rate: 1,
-	storeIds: [],
+	stores: [],
 	...patch,
 });
 const purchase = (patch: Partial<CashbackPurchase> = {}): CashbackPurchase => ({
 	institutionId: "mp",
 	paidWith: "CARD",
-	storeId: "ml",
+	store: "ml",
 	...patch,
 });
 const ids = (rules: CashbackRule[], input: CashbackPurchase) =>
@@ -32,15 +32,15 @@ const ids = (rules: CashbackRule[], input: CashbackPurchase) =>
 describe("matching", () => {
 	const rules = [
 		rule({ id: "anywhere", rate: 0.5 }),
-		rule({ id: "store", rate: 3, storeIds: ["ml"] }),
-		rule({ id: "store-account", paymentScope: "INSTITUTION_ACCOUNT", rate: 5, storeIds: ["ml"] }),
+		rule({ id: "store", rate: 3, stores: ["ml"] }),
+		rule({ id: "store-account", paymentScope: "INSTITUTION_ACCOUNT", rate: 5, stores: ["ml"] }),
 		rule({ cumulative: true, id: "bonus", paymentScope: "INSTITUTION_CARD", rate: 1 }),
 	];
 
 	test("a store rule beats the general one and cumulative rules add to it", () => {
 		expect(ids(rules, purchase())).toEqual(["bonus", "store"]);
-		expect(ids(rules, purchase({ storeId: "other" }))).toEqual(["bonus", "anywhere"]);
-		expect(ids(rules, purchase({ storeId: null }))).toEqual(["bonus", "anywhere"]);
+		expect(ids(rules, purchase({ store: "other" }))).toEqual(["bonus", "anywhere"]);
+		expect(ids(rules, purchase({ store: null }))).toEqual(["bonus", "anywhere"]);
 	});
 
 	test("each payment scope can carry its own rate", () => {

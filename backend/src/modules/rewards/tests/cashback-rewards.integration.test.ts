@@ -36,7 +36,7 @@ const rule = (patch: Partial<CashbackRule>): CashbackRule => ({
 	name: "Mercado Livre",
 	paymentScope: "ANY",
 	rate: 3,
-	storeIds: ["ml"],
+	stores: ["Mercado Livre"],
 	...patch,
 });
 const baseCashback = {
@@ -199,7 +199,9 @@ describe("institution rules", () => {
 	});
 
 	test("a cumulative rule adds to the card's cashback and a merged store still matches", async () => {
-		await setRules([rule({ cumulative: true, destinationType: "CHECKING", storeIds: ["ml-alias"] })]);
+		await setRules([
+			rule({ cumulative: true, destinationType: "CHECKING", stores: ["MercadoLivre BR"] }),
+		]);
 		const id = await buy();
 		expect(await cardCashback(id)).toBe(0.5);
 		expect(await balance("mp-checking", "BRL")).toBe(3);

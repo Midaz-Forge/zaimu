@@ -23,7 +23,7 @@ export const CashbackRuleDTO = t.Object({
 		t.Literal("INSTITUTION_CARD"),
 	]),
 	rate: t.Number({ exclusiveMinimum: 0, maximum: 100 }),
-	storeIds: t.Array(t.String({ maxLength: 36, minLength: 1 }), { maxItems: 50 }),
+	stores: t.Array(t.String({ maxLength: 200, minLength: 1 }), { maxItems: 50 }),
 });
 export const InstitutionCardRulesDTO = t.Object({
 	cashback: t.Nullable(

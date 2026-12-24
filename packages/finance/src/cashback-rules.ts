@@ -20,19 +20,19 @@ export interface CashbackRule {
 	paymentScope: CashbackPaymentScope;
 	/** Percentage of the purchase total. */
 	rate: number;
-	/** Stores the rule covers; empty covers every store. */
-	storeIds: string[];
+	/** Names of the stores the rule covers; empty covers every store. */
+	stores: string[];
 }
 
 export interface CashbackPurchase {
 	/** Institution of the card or account that paid. */
 	institutionId: string | null;
 	paidWith: "ACCOUNT" | "CARD";
-	storeId: string | null;
+	store: string | null;
 }
 
 const covers = (rule: CashbackRule, institutionId: string, purchase: CashbackPurchase) => {
-	if (rule.storeIds.length && !(purchase.storeId && rule.storeIds.includes(purchase.storeId))) return false;
+	if (rule.stores.length && !(purchase.store && rule.stores.includes(purchase.store))) return false;
 	if (rule.paymentScope === "ANY") return true;
 	if (purchase.institutionId !== institutionId) return false;
 	if (rule.paymentScope === "INSTITUTION") return true;
@@ -45,7 +45,7 @@ const scopeWeight: Record<CashbackPaymentScope, number> = {
 	INSTITUTION_ACCOUNT: 2,
 	INSTITUTION_CARD: 2,
 };
-const weight = (rule: CashbackRule) => (rule.storeIds.length ? 10 : 0) + scopeWeight[rule.paymentScope];
+const weight = (rule: CashbackRule) => (rule.stores.length ? 10 : 0) + scopeWeight[rule.paymentScope];
 
 /**
  * Rules of one institution that reward a purchase: every cumulative one plus the most specific of the others
