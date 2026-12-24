@@ -1,8 +1,6 @@
-import { useState } from "react";
-import { LuRefreshCw } from "react-icons/lu";
 import { ActionGroup } from "@/components/ui/ActionGroup";
-import { Button } from "@/components/ui/Button";
 import { AuthorizationLink } from "./AuthorizationLink";
+import { RefreshConnectionButton } from "./RefreshConnectionButton";
 import type { PendingAuthorization } from "./types";
 
 export function PendingAuthorizationNotice({
@@ -12,7 +10,6 @@ export function PendingAuthorizationNotice({
 	authorization: PendingAuthorization | null;
 	onCheck: () => Promise<void>;
 }) {
-	const [checking, setChecking] = useState(false);
 	return (
 		<div className="bg-muted/40 space-y-3 rounded-lg border p-3 text-sm" role="status">
 			{authorization?.authorizeUrl ? (
@@ -35,24 +32,11 @@ export function PendingAuthorizationNotice({
 			) : (
 				<p>Aguardando você concluir a autorização no banco. Esta tela atualiza sozinha.</p>
 			)}
-			<ActionGroup>
-				<Button
-					disabled={checking}
-					onClick={async () => {
-						setChecking(true);
-						try {
-							await onCheck();
-						} finally {
-							setChecking(false);
-						}
-					}}
-					size="sm"
-					variant="outline"
-				>
-					<LuRefreshCw />
-					{checking ? "Verificando..." : "Verificar autorização"}
-				</Button>
-			</ActionGroup>
+			<RefreshConnectionButton
+				label="Verificar autorização"
+				onRefresh={onCheck}
+				pendingLabel="Verificando..."
+			/>
 		</div>
 	);
 }

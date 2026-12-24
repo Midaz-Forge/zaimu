@@ -14,6 +14,7 @@ import { showToast } from "@/stores";
 import { AccountBindingRow } from "./AccountBindingRow";
 import { PendingAuthorizationNotice } from "./PendingAuthorizationNotice";
 import { ReauthorizeConnection } from "./ReauthorizeConnection";
+import { RefreshConnectionButton } from "./RefreshConnectionButton";
 import type { BankSyncConnectionSummary, PendingAuthorization } from "./types";
 export function ConnectionsList({
 	authorization,
@@ -157,7 +158,17 @@ export function ConnectionsList({
 							/>
 						))
 					) : (
-						<p>Sem contas disponíveis. Confira a autorização no banco e atualize a conexão.</p>
+						<div className="space-y-3">
+							<p>
+								Nenhuma conta recebida ainda. O banco pode levar alguns instantes para liberar
+								os dados depois da autorização.
+							</p>
+							<RefreshConnectionButton
+								label="Atualizar contas"
+								onRefresh={() => onCheckAuthorization(connection.id)}
+								pendingLabel="Atualizando..."
+							/>
+						</div>
 					)}
 				</section>
 			))}

@@ -12,7 +12,8 @@ test("Bank sync connection flow, bindings, review, return triggers and disconnec
 	let rejectConnection = true,
 		rejectSync = false,
 		connectBodies: unknown[] = [],
-		statusAfterRefresh = "AWAITING_AUTHORIZATION";
+		statusAfterRefresh = "AWAITING_AUTHORIZATION",
+		accountsReady = false;
 	let connections: BankSyncConnectionSummary[] = [];
 	let country = "BR";
 	const overview = () => ({
@@ -134,7 +135,7 @@ test("Bank sync connection flow, bindings, review, return triggers and disconnec
 			};
 		} else if (path === "/bank-sync/connections/connection/refresh") {
 			connections[0].status = statusAfterRefresh;
-			if (statusAfterRefresh === "AUTHORISED")
+			if (statusAfterRefresh === "AUTHORISED" && accountsReady)
 				connections[0].remoteAccounts = [
 					{ currencyCode: "BRL", id: "remote", kind: "BANK", name: "Conta bancária" },
 				];
@@ -158,7 +159,9 @@ test("Bank sync connection flow, bindings, review, return triggers and disconnec
 			}
 			data = { runId: connections[0]?.bindings.length ? "run" : null };
 		} else if (path === "/bank-sync/sync") data = { reviews, run };
-		else if (path === "/financial-accounts" || path === "/financial-accounts/") data = [account];
+		else if (path === "/financial-accounts" || path === "/financial-accounts/")
+			// "Criar automaticamente" creates the destination before saving the binding.
+			data = req.method() === "POST" ? account : [account];
 		else if (path === "/credit-cards" || path === "/credit-cards/")
 			data = [
 				{
@@ -288,8 +291,10 @@ test("Bank sync connection flow, bindings, review, return triggers and disconnec
 	statusAfterRefresh = "AUTHORISED";
 	await page.getByRole("button", { name: "Verificar autorização" }).click();
 	await expect(page.getByText("Autorizada")).toBeVisible();
-	await page.getByRole("combobox", { name: "Destino local" }).click();
-	await page.getByRole("option", { name: "Conta local" }).click();
+	// The bank may release the accounts only after the authorization: the empty connection can be refreshed.
+	await expect(page.getByText("Nenhuma conta recebida ainda", { exact: false })).toBeVisible();
+	accountsReady = true;
+	await page.getByRole("button", { name: "Atualizar contas" }).click();
 	await page.getByRole("button", { name: "Salvar vínculo" }).click();
 	await expect(page.getByRole("button", { exact: true, name: "Pausar" })).toBeVisible();
 	await page.getByRole("button", { exact: true, name: "Pausar" }).click();
