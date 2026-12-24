@@ -29,7 +29,8 @@ function restartOnSourceChange(root: string) {
 export const instrumentationPlugin = (root: string, runtime = false): BunPlugin => ({
 	name: "application-observability",
 	setup(build) {
-		if (runtime && process.execArgv.includes("--watch")) restartOnSourceChange(root);
+		// Worker threads run the preload too and share the PID: rewriting the signal there would restart the process forever.
+		if (runtime && Bun.isMainThread && process.execArgv.includes("--watch")) restartOnSourceChange(root);
 		build.onLoad({ filter: /\.ts$/ }, async ({ path }) => {
 			const normalized = path.replaceAll("\\", "/");
 			if (

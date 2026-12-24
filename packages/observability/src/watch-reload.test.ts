@@ -11,8 +11,9 @@ test("a watched process restarts when a source the plugin loaded changes", async
 	writeFileSync(dependency, "export const version = 1;\n");
 	writeFileSync(
 		join(root, "src", "main.ts"),
-		'import { version } from "./dependency";\nconsole.log(`version=${version}`);\nsetInterval(() => {}, 1000);\n',
+		'import { version } from "./dependency";\nconsole.log(`version=${version}`);\nsetInterval(() => {}, 1000);\n// A worker thread runs the same preload in the same process.\nconst worker = new Worker(new URL("./worker.ts", import.meta.url).href, { preload: [new URL("../../preload.ts", import.meta.url).pathname] });\nworker.addEventListener("close", console.log);\n',
 	);
+	writeFileSync(join(root, "src", "worker.ts"), "export {};\n");
 	writeFileSync(
 		join(directory, "preload.ts"),
 		`import { plugin } from "bun";\nimport { instrumentationPlugin } from ${JSON.stringify(join(import.meta.dir, "plugin.ts"))};\nplugin(instrumentationPlugin(${JSON.stringify(root)}, true));\n`,
@@ -38,8 +39,13 @@ test("a watched process restarts when a source the plugin loaded changes", async
 			}
 		};
 		await printed("version=1");
+		await printed("Worker terminated normally");
+		// Loading the worker is not a source change: the process must not restart.
+		await Bun.sleep(1000);
+		writeFileSync(join(root, "src", "notes.md"), "");
 		writeFileSync(dependency, "export const version = 2;\n");
 		await printed("version=2");
+		expect(output.split("version=1")).toHaveLength(2);
 		// The restarted process must keep watching.
 		writeFileSync(dependency, "export const version = 3;\n");
 		await printed("version=3");
