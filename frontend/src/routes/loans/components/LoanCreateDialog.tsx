@@ -24,6 +24,7 @@ import { dataService } from "@/lib/dataService";
 import { getLocalDateKey } from "@/lib/date";
 import { useCacheIdentity } from "@/lib/query-cache";
 import { useCurrencyStore } from "@/stores/currency";
+import { institutionsUsableBy } from "./loan-contract-form";
 import { LoanNumericField } from "./LoanNumericField";
 
 type LoanCreateInput = Parameters<typeof dataService.loans.create>[0];
@@ -119,7 +120,19 @@ export function LoanCreateDialog({
 								});
 							}}
 						>
-							<CreateForField kind="LOAN" onValueChange={setOwnerId} value={ownerId} />
+							<CreateForField
+								kind="LOAN"
+								onValueChange={value => {
+									setOwnerId(value);
+									if (
+										!institutionsUsableBy(institutions.data ?? [], value).some(
+											row => row.id === institutionId,
+										)
+									)
+										setInstitutionId("");
+								}}
+								value={ownerId}
+							/>
 							<div className="grid gap-2">
 								<label htmlFor="loan-lender">
 									Credor <RequiredMark />
@@ -138,7 +151,7 @@ export function LoanCreateDialog({
 							<CustomSelect
 								label="Instituição financeira"
 								onValueChange={setInstitutionId}
-								options={(institutions.data ?? []).map(row => ({
+								options={institutionsUsableBy(institutions.data ?? [], ownerId).map(row => ({
 									label: row.name,
 									value: row.id,
 								}))}

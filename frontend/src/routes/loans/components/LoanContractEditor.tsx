@@ -12,6 +12,7 @@ import { useState } from "react";
 import { DebtPersonPicker } from "@/components/debts";
 import {
 	CreateForField,
+	isReadOnly,
 	ownerKey,
 	rowsOwnedBy,
 	sameOwnerRows,
@@ -53,7 +54,7 @@ import { queryKeys, useCacheIdentity } from "@/lib/query-cache";
 import { showToast } from "@/stores";
 import { useAuthStore } from "@/stores/auth";
 import { useCurrencyStore } from "@/stores/currency";
-import { submittedLoanTerms, submittedNumber } from "./loan-contract-form";
+import { institutionsUsableBy, submittedLoanTerms, submittedNumber } from "./loan-contract-form";
 import { formatCurrency } from "./loan-format";
 import { payrollRecurrences } from "./loan-payroll";
 import { LoanContractFields } from "./LoanContractFields";
@@ -157,12 +158,6 @@ export function LoanContractEditor({
 		queryFn: () => dataService.loans.getAll(),
 		queryKey: queryKeys.loans.list(identity!),
 	});
-	const bookOwnerId = book ? (loans.data?.find(row => row.id === book.loanId)?.ownerId ?? "") : "";
-	const debtOwnerId = book ? bookOwnerId : ownerId;
-	const currentDebtPersonId = book
-		? (loans.data?.find(row => row.id === book.loanId)?.debtPersonId ?? "")
-		: "";
-	const debtPersonId = debtPersonChoice ?? currentDebtPersonId;
 	const currentLoan = book ? loans.data?.find(row => row.id === book.loanId) : undefined;
 	const currentDescription = currentLoan?.description ?? "";
 	// Edit mode: undefined = untouched, like the purchase fields below.
@@ -171,6 +166,23 @@ export function LoanContractEditor({
 		descriptionChoice ?? currentDescription,
 		setDescriptionChoice,
 	);
+	// undefined = untouched, "" = none.
+	const [paymentAccountChoice, setPaymentAccountChoice] = useState<string | undefined>();
+	// Every picker offers the records of whoever owns the loan; `""` is the signed-in user.
+	const formOwnerId = book ? ownerKey(currentLoan) : ownerId;
+	const changeOwner = (value: string) => {
+		setOwnerId(value);
+		if (!institutionsUsableBy(institutions.data ?? [], value).some(row => row.id === institutionId))
+			setInstitutionId("");
+		setDebtPersonChoice(undefined);
+		setRecurrenceChoice(undefined);
+		setBackfillChoice(undefined);
+		setDisbursementAccountId("");
+		setCashbackAccountId("");
+		setPaymentAccountChoice(undefined);
+	};
+	const currentDebtPersonId = currentLoan?.debtPersonId ?? "";
+	const debtPersonId = debtPersonChoice ?? currentDebtPersonId;
 	const currentStore = currentLoan?.storeName ?? "";
 	const currentTime = currentLoan?.time?.slice(0, 5) ?? "";
 	const currentTags = currentLoan?.tags ?? [];
@@ -185,15 +197,17 @@ export function LoanContractEditor({
 	const payers = book
 		? sameOwnerRows(writableRows(paymentAccounts.rows), currentLoan)
 		: rowsOwnedBy(paymentAccounts.rows, ownerId);
-	// undefined = untouched, "" = none.
-	const [paymentAccountChoice, setPaymentAccountChoice] = useState<string | undefined>();
 	const paymentAccountId =
 		payers.find(row => row.id === (paymentAccountChoice ?? currentLoan?.paymentAccountId))?.id ?? "";
 	const purchaseChanged = storeChoice !== undefined || timeChoice !== undefined || tagsChoice !== undefined;
-	const currentRecurrenceId = book
-		? (loans.data?.find(row => row.id === book.loanId)?.recurrenceId ?? "")
-		: "";
-	const payrollOptions = payrollRecurrences(recurrences.data ?? [], draft.startDate, currentRecurrenceId);
+	const currentRecurrenceId = currentLoan?.recurrenceId ?? "";
+	const payrollOptions = payrollRecurrences(
+		(recurrences.data ?? []).filter(
+			row => ownerKey(row) === formOwnerId && (!isReadOnly(row) || row.id === currentRecurrenceId),
+		),
+		draft.startDate,
+		currentRecurrenceId,
+	);
 	// A choice that a later start date ruled out falls back to the saved link.
 	const recurrenceId =
 		recurrenceChoice === "" || payrollOptions.some(row => row.id === recurrenceChoice)
@@ -352,12 +366,7 @@ export function LoanContractEditor({
 								<CreateForField
 									disabled={pending}
 									kind="LOAN"
-									onValueChange={value => {
-										setOwnerId(value);
-										setDebtPersonChoice(undefined);
-										setDisbursementAccountId("");
-										setPaymentAccountChoice(undefined);
-									}}
+									onValueChange={changeOwner}
 									value={ownerId}
 								/>
 							)}
@@ -379,7 +388,10 @@ export function LoanContractEditor({
 									<CustomSelect
 										label="Instituição financeira"
 										onValueChange={setInstitutionId}
-										options={(institutions.data ?? []).map(row => ({
+										options={institutionsUsableBy(
+											institutions.data ?? [],
+											formOwnerId,
+										).map(row => ({
 											label: row.name,
 											value: row.id,
 										}))}
@@ -413,10 +425,9 @@ export function LoanContractEditor({
 														),
 														value: row.id,
 													})),
-												...(transactions.data ?? [])
+												...rowsOwnedBy(transactions.data ?? [], ownerId)
 													.filter(
 														row =>
-															ownerKey(row) === ownerId &&
 															row.type === "INCOME" &&
 															(row.currency ?? "BRL") === draft.currency &&
 															row.amount === draft.principalAmount,
@@ -462,7 +473,7 @@ export function LoanContractEditor({
 													special: true,
 													value: "",
 												},
-												...payrollOptions.map(row => ({
+											...payrollOptions.map(row => ({
 													label: `${row.name} - ${formatCurrency(row.amount, row.currency ?? "BRL")}`,
 													value: row.id,
 												})),
@@ -512,7 +523,7 @@ export function LoanContractEditor({
 											label="Dívida de (pessoa que paga este empréstimo)"
 											noneLabel="Sem vínculo com dívidas"
 											onValueChange={setDebtPersonChoice}
-											ownerId={debtOwnerId || undefined}
+											ownerId={formOwnerId || undefined}
 											value={debtPersonId}
 										/>
 										<p className="text-muted-foreground text-xs">

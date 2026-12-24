@@ -41,3 +41,9 @@ export function submittedLoanTerms(form: HTMLFormElement, draft: LoanContractTer
 		totalInstallments: number("loan-installments", draft.totalInstallments),
 	};
 }
+
+/** The server only accepts approved institutions or the ones the loan owner registered (`""` is the user). */
+export const institutionsUsableBy = <T extends { status?: string; userId?: string | null }>(
+	rows: readonly T[],
+	ownerId: string,
+) => (ownerId ? rows.filter(row => row.status === "APPROVED" || row.userId === ownerId) : [...rows]);
