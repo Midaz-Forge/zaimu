@@ -12,6 +12,8 @@ interface PendingInstallment extends Record<string, unknown> {
 	installments: number;
 	purchaseDate: string;
 	storeName: string | null;
+	time: string | null;
+	totalAmount: string;
 }
 
 const merchant = (value: string) =>
@@ -21,12 +23,18 @@ const merchant = (value: string) =>
 		.replace(/[^a-z\d]/giu, "")
 		.toLowerCase();
 
-/** A credit of that same merchant, on or after the purchase, worth at least every installment waiting. */
+/**
+ * A credit of that same merchant, on or after the purchase, that is exactly the installments waiting or, within
+ * R$ 1.00, the whole purchase they end. Any other value says nothing about installments the bank has not billed.
+ */
 const covers = (
 	credit: { amount: string; date: string; description: string; storeName: string | null },
 	part: PendingInstallment,
 	totalCents: number,
 ) =>
+	(Math.round(Number(credit.amount) * 100) === totalCents ||
+		Math.abs(Math.round(Number(credit.amount) * 100) - Math.round(Number(part.totalAmount) * 100)) <=
+			100) &&
 	Math.round(Number(credit.amount) * 100) >= totalCents &&
 	credit.date >= part.purchaseDate &&
 	(merchant(credit.description) === merchant(part.description) ||
@@ -42,7 +50,7 @@ const covers = (
  */
 export async function groupAnticipatedItems(importId: string) {
 	const rows = await queryRaw<PendingInstallment>(
-		`SELECT i."id", i."description", i."storeName", i."installments", i."currentInstallment", to_char(i."purchaseDate",'YYYY-MM-DD') AS "purchaseDate",
+		`SELECT i."id", i."description", i."storeName", i."time"::text AS "time", i."totalAmount"::text AS "totalAmount", i."installments", i."currentInstallment", to_char(i."purchaseDate",'YYYY-MM-DD') AS "purchaseDate",
 		   i."installmentAmount"::text AS "amount",
 		   NOT EXISTS (SELECT 1 FROM "BankSyncRecord" r WHERE r."reviewItemId"=i."id" AND r."snapshot"->>'billId' IS NULL) AS "billed"
 		 FROM "CreditCardImportItem" i
@@ -54,7 +62,10 @@ export async function groupAnticipatedItems(importId: string) {
 		[importId],
 	);
 	const lines = rows.map(row => ({ ...row, installmentAmount: Number(row.amount) }));
-	const groups = anticipatedInstallmentGroups(lines);
+	// The bank times each purchase, so two purchases of the same merchant and plan never share a group.
+	const groups = anticipatedInstallmentGroups(
+		lines.map(line => ({ ...line, purchaseDate: `${line.purchaseDate} ${line.time ?? ""}` })),
+	);
 	if (!groups.length) return;
 	const credits = await queryRaw<{
 		amount: string;

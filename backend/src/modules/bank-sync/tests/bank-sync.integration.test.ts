@@ -2112,8 +2112,10 @@ describe("bank sync local integration", () => {
 				target,
 			);
 		await processRemote(unbilled("other", -900, "OUTRA EMPRESA"), target);
+		// Same merchant, but neither the sum of the installments nor the purchase total.
+		await processRemote(unbilled("partial", -172.35, "LOJA PARCELADA"), target);
 		expect(await settle()).toBe(0);
-		expect(await pendingItems("future-card")).toHaveLength(4);
+		expect(await pendingItems("future-card")).toHaveLength(5);
 	});
 	test("statement summaries and empty lines are ignored, and taxes become charges", async () => {
 		const { line, target } = await ruleCard("kinds-card");
