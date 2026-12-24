@@ -31,16 +31,14 @@ def plan_images(selected):
     services = [("backend", "backend", "backend/Dockerfile"),
                 ("worker", "backend", "backend/Dockerfile.worker"),
                 ("frontend", "frontend", "frontend/Dockerfile")]
-    matrix, retag = [], []
+    matrix = []
     for service, package, dockerfile in services:
         for variant in selected:
-            entry = dict(service=service, dockerfile=dockerfile, variant=variant)
-            if target in ("all", service) or target == "affected" and package in affected:
-                matrix.append(entry)
-            elif target == "affected":
-                # Unaffected: identical to the current nightly, so it only needs this commit's sha tag.
-                retag.append(entry)
-    return {"matrix": matrix, "retag": retag}
+            build = target in ("all", service) or target == "affected" and package in affected
+            # Unaffected: identical to the current nightly, so it only needs this commit's sha tag.
+            if build or target == "affected":
+                matrix.append(dict(service=service, dockerfile=dockerfile, variant=variant, build=build))
+    return {"matrix": matrix}
 
 def plan_apps(selected):
     platform = os.environ.get("PLATFORM", "all")
@@ -109,8 +107,7 @@ if __name__ == "__main__":
             summary.write(f"Channel: {result['channel']}, version `{result['version']}`\n\n")
         summary.write("Planned builds:\n\n")
         for item in result["matrix"]:
-            summary.write(f"- {item.get('service', item.get('platform'))}{item['variant']['suffix']}\n")
+            summary.write(f"- {item.get('service', item.get('platform'))}{item['variant']['suffix']}"
+                          f"{'' if item.get('build', True) else ' (retag only)'}\n")
         if not result["matrix"]:
             summary.write("No affected deployment targets.\n")
-        for item in result.get("retag", []):
-            summary.write(f"- {item['service']}{item['variant']['suffix']} (unchanged, retag only)\n")

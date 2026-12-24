@@ -7,19 +7,15 @@ on:
       matrix:
         type: string
         required: true
-      retag:
-        type: string
-        required: true
 
 permissions:
   contents: read
 
 jobs:
   images:
-    name: ${{ matrix.service }}${{ matrix.variant.suffix }}
-    if: inputs.matrix != '[]'
+    name: ${{ matrix.service }}${{ matrix.variant.suffix }}${{ !matrix.build && ' (retag)' || '' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: ${{ matrix.build && 90 || 10 }}
     permissions:
       contents: read
       packages: write
@@ -30,20 +26,25 @@ jobs:
         include: ${{ fromJSON(inputs.matrix) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        if: matrix.build
       - name: Load SOPS secrets
+        if: matrix.build
         uses: ./.github/actions/sops-env
         with:
           environment: staging
           age-key: ${{ secrets.SOPS_AGE_KEY_STAGING }}
       - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3
+        if: matrix.build
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
       # Registry references must be lowercase, but the owner (Midaz-Forge) is not.
       - name: Lowercase image name
+        if: matrix.build
         id: image
         env:
           IMAGE: ghcr.io/${{ github.repository }}_${{ matrix.service }}${{ matrix.variant.suffix }}
         run: echo "name=${IMAGE,,}" >> "$GITHUB_OUTPUT"
       - name: Image metadata
+        if: matrix.build
         id: meta
         uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5
         with:
@@ -57,6 +58,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Build and publish
+        if: matrix.build
         id: build
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
@@ -78,33 +80,15 @@ jobs:
             type=gha,scope=${{ matrix.service }}${{ matrix.variant.suffix }}
           cache-to: type=registry,ref=${{ steps.image.outputs.name }}:buildcache,mode=max,image-manifest=true,oci-mediatypes=true,compression=zstd
       - name: Publication summary
+        if: matrix.build
         env:
           IMAGE: ghcr.io/${{ github.repository }}_${{ matrix.service }}${{ matrix.variant.suffix }}
           DIGEST: ${{ steps.build.outputs.digest }}
         run: printf 'Published `%s@%s` as nightly from `%s`\n' "$IMAGE" "$DIGEST" "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
-
-  # Services CI found unaffected are identical to the current `nightly`: give them this commit's
-  # sha tag without building, so every commit that went through main has a complete image set.
-  retag-unchanged:
-    name: ${{ matrix.service }}${{ matrix.variant.suffix }} (unchanged)
-    if: inputs.retag != '[]'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      packages: write
-    strategy:
-      fail-fast: false
-      matrix:
-        include: ${{ fromJSON(inputs.retag) }}
-    steps:
-      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
-      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+      # Services CI found unaffected are identical to the current `nightly`: give them this commit's
+      # sha tag without building, so every commit that went through main has a complete image set.
       - name: Reuse the current nightly image
+        if: ${{ !matrix.build }}
         env:
           IMAGE: ghcr.io/${{ github.repository }}_${{ matrix.service }}${{ matrix.variant.suffix }}
         run: |
@@ -114,4 +98,4 @@ jobs:
             exit 1
           fi
           docker buildx imagetools create --tag "$image:sha-$GITHUB_SHA" "$image:nightly"
-          printf 'Tagged unchanged `%s` as `sha-%s`\n' "$image" "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          printf 'Retagged `%s` as `sha-%s`\n' "$image" "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"

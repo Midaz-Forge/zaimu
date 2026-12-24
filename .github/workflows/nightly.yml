@@ -62,7 +62,6 @@ jobs:
     timeout-minutes: 10
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
-      retag: ${{ steps.plan.outputs.retag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       # CI already computed the affected packages against the last successful run: reuse them.
@@ -76,7 +75,7 @@ jobs:
   images:
     name: Publish images
     needs: plan-images
-    if: ${{ (needs.plan-images.outputs.matrix != '[]') || (needs.plan-images.outputs.retag != '[]') }}
+    if: ${{ needs.plan-images.outputs.matrix != '[]' }}
     permissions:
       contents: read
       packages: write
@@ -84,7 +83,6 @@ jobs:
     secrets: inherit
     with:
       matrix: ${{ needs.plan-images.outputs.matrix }}
-      retag: ${{ needs.plan-images.outputs.retag }}
 
   # Argo CD staging follows the `staging` branch, so it only sees a commit once its images exist. Manual
   # runs for a single service do not promote: the other services may lack an image for this commit.
