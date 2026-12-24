@@ -50,6 +50,7 @@ export const InstitutionCardRulesDTO = t.Object({
 			}),
 		),
 	),
+	loanPaymentSameInstitution: t.Optional(t.Boolean()),
 	transitionMode: t.Optional(t.Union([t.Literal("EXTRA_CYCLE"), t.Literal("NEXT_CYCLE")])),
 	workingDueDate: t.Boolean(),
 });

@@ -565,7 +565,7 @@ describe("account ownership transfers", () => {
 			[sender],
 		);
 		await queryRaw(
-			`INSERT INTO "Loan" ("id","userId","lender","principalAmount","interestRate","totalInstallments","installmentAmount","dueDay","startDate","firstDueDate") VALUES ('obligation-loan',$1,'Credor',100,0,4,25,5,'2026-01-01','2026-01-05')`,
+			`INSERT INTO "Loan" ("id","userId","lender","principalAmount","interestRate","totalInstallments","installmentAmount","dueDay","startDate","firstDueDate","paymentAccountId") VALUES ('obligation-loan',$1,'Credor',100,0,4,25,5,'2026-01-01','2026-01-05','obligation-account')`,
 			[sender],
 		);
 		await queryRaw(
@@ -588,9 +588,11 @@ describe("account ownership transfers", () => {
 		expect((await getFinancialAccountBalances(["obligation-account"])).get("obligation-account")).toBe(
 			before,
 		);
-		expect((await queryRaw(`SELECT "userId" FROM "Loan" WHERE "id"='obligation-loan'`))[0]?.userId).toBe(
-			sender,
-		);
+		expect(
+			(
+				await queryRaw(`SELECT "userId","paymentAccountId" FROM "Loan" WHERE "id"='obligation-loan'`)
+			)[0],
+		).toEqual({ paymentAccountId: null, userId: sender });
 		expect(
 			(
 				await queryRaw(

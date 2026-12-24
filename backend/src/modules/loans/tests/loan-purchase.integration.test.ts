@@ -5,8 +5,9 @@ import { closeDatabase, db, executeStatement, queryRaw, withRawTransaction } fro
 import contract from "../../../../../packages/sql/out/prisma/contract.json";
 import { installContractFixture } from "../../../../../packages/sql/tests/contract-fixture";
 import { requireFixtureUrl } from "../../../../../scripts/testing/fixture";
-import { insertLoanBook, loadLoanBook } from "../application/loan-contracts";
+import { insertLoanBook, loadLoanBook, saveLoanBook } from "../application/loan-contracts";
 import { setLoanDebtPerson } from "../application/loan-debt";
+import { inheritLoanPaymentAccount, setLoanPaymentAccount } from "../application/loan-payment-account";
 
 const url = requireFixtureUrl("DATABASE_TEST_URL");
 // SParcelado: 1x R$ 34,90, no interest modelled (the contract has only a final value).
@@ -73,6 +74,39 @@ describe("loans with purchase attributes", () => {
 		);
 	});
 	afterAll(() => closeDatabase());
+
+	test("assigns, inherits and clears the default payment account, and drops it with the account", async () => {
+		await queryRaw(
+			`INSERT INTO "FinancialAccount" (id,"userId",type,"updatedAt") VALUES ('payer','owner','CHECKING',NOW())`,
+		);
+		await queryRaw(
+			`INSERT INTO "FinancialAccountAsset" ("financialAccountId","assetCode",balance) VALUES ('payer','BRL',0)`,
+		);
+		const create = () => withRawTransaction(() => insertLoanBook("owner", "shop", terms));
+		const payer = async (id: string) =>
+			(
+				await queryRaw<{ paymentAccountId: string | null }>(
+					'SELECT "paymentAccountId" FROM "Loan" WHERE "id"=$1',
+					[id],
+				)
+			)[0]?.paymentAccountId;
+		const { loanId } = await create();
+		const { loanId: successorId } = await create();
+		expect(await payer(loanId)).toBeNull();
+		await setLoanPaymentAccount("owner", loanId, "payer");
+		await inheritLoanPaymentAccount("owner", loanId, successorId);
+		expect(await payer(loanId)).toBe("payer");
+		expect(await payer(successorId)).toBe("payer");
+		// Saving the contract again must not reset it.
+		const book = await load("owner", loanId);
+		await withRawTransaction(() => saveLoanBook("owner", book));
+		expect(await payer(loanId)).toBe("payer");
+		await setLoanPaymentAccount("owner", loanId, null);
+		expect(await payer(loanId)).toBeNull();
+		expect(setLoanPaymentAccount("owner", loanId, "missing")).rejects.toThrow();
+		await queryRaw(`DELETE FROM "FinancialAccount" WHERE id='payer'`);
+		expect(await payer(successorId)).toBeNull();
+	});
 
 	test("stores purchase attributes, tags and a reward snapshot over the original total", async () => {
 		const book = await withRawTransaction(() =>

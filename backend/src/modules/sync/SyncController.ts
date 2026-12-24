@@ -869,6 +869,9 @@ export const SyncController = new Elysia({ prefix: "/sync" })
 								if (receipt.accountId && !accountIds.has(receipt.accountId))
 									throw new Error("Conta de pagamento inválida");
 						}
+						const loanPayer = value<string | null | undefined>(entity, "paymentAccountId");
+						if (loanPayer && !accountIds.has(loanPayer))
+							throw new Error("Conta de pagamento inválida");
 						if (entity.amortization !== "PRICE" && entity.amortization !== "SAC")
 							throw new Error("Amortização inválida");
 						const currency = await assertSupportedCurrency(
@@ -886,6 +889,7 @@ export const SyncController = new Elysia({ prefix: "/sync" })
 							institutionId: value<string | undefined>(entity, "institutionId"),
 							interestRate: String(value<number>(entity, "interestRate")),
 							lender: value<string>(entity, "lender"),
+							...(loanPayer !== undefined && { paymentAccountId: loanPayer }),
 							principalAmount: String(value<number>(entity, "principalAmount")),
 							startDate: value<string>(entity, "startDate").slice(0, 10),
 							totalInstallments: Number(value<number>(entity, "totalInstallments")),
@@ -1664,6 +1668,7 @@ export const SyncController = new Elysia({ prefix: "/sync" })
 									"firstDueDate",
 									"description",
 									"amortization",
+									"paymentAccountId",
 									"createdAt",
 									"updatedAt",
 								)

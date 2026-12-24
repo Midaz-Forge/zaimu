@@ -948,6 +948,7 @@ namespace public {
     purchaseCashback        CreditPurchaseRecord[] @relation("PurchaseCashback")
     cashbackRewards         CashbackReward[] @relation("CashbackDestination")
     loanCashback            Loan[] @relation("LoanCashback")
+    payerLoans              Loan[] @relation("LoanPaymentAccount")
     rewardsAccount          RewardsAccount?
     recurrenceOrigins       Recurrence[] @relation("RecurrenceOrigin")
     recurrenceDestinations  Recurrence[] @relation("RecurrenceDestination")
@@ -1695,6 +1696,9 @@ namespace public {
     cashbackYieldReferencePercentage Numeric(7, 4)?
     cashbackAccount FinancialAccount? @relation("LoanCashback", fields: [cashbackAccountId], references: [id], onDelete: SetNull, onUpdate: Cascade, map: "Loan_cashbackAccountId_fkey", index: false)
     @@index([cashbackAccountId], map: "Loan_cashbackAccountId_idx")
+    paymentAccountId Varchar(36)?
+    paymentAccount FinancialAccount? @relation("LoanPaymentAccount", fields: [paymentAccountId], references: [id], onDelete: SetNull, onUpdate: Cascade, map: "Loan_paymentAccountId_fkey", index: false)
+    @@index([paymentAccountId], map: "Loan_paymentAccountId_idx")
     debtEventId Varchar(36)? @unique(map: "Loan_debtEventId_key")
     debtEvent DebtEvent? @relation(fields: [debtEventId], references: [id], onDelete: SetNull, onUpdate: Cascade, map: "Loan_debtEventId_fkey", index: false)
     @@index([recurrenceId], map: "Loan_recurrenceId_idx")

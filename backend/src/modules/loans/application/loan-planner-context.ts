@@ -21,8 +21,8 @@ export async function loanPlannerContext(
 	const from = await userFinancialDate(userId);
 	const today = new Date(`${from}T12:00:00`);
 	const params = { actor: "$1", owners: "$2" };
-	const loans = await queryRaw<{ id: string; ownerId: string }>(
-		`SELECT loan."id", loan."userId" AS "ownerId" FROM "Loan" loan WHERE ${loanScopeSql(view, "loan", params)}`,
+	const loans = await queryRaw<{ id: string; ownerId: string; paymentAccountId: null | string }>(
+		`SELECT loan."id", loan."userId" AS "ownerId", loan."paymentAccountId" FROM "Loan" loan WHERE ${loanScopeSql(view, "loan", params)}`,
 		[...scopeValues(view)],
 	);
 	const ownerIds = [...new Set(loans.map(row => row.ownerId))];
@@ -75,8 +75,11 @@ export async function loanPlannerContext(
 		input.accounts.find(row => ["CHECKING", "CASH"].includes(row.type))?.id ??
 		"";
 	input.primaryAccountId = primary;
+	const forecastIds = new Set(input.accounts.map(row => row.id));
+	const assigned = new Map(loans.map(row => [row.id, row.paymentAccountId]));
 	input.loans.forEach(loan => {
-		loan.paymentAccountId = primary;
+		const accountId = assigned.get(loan.book.loanId);
+		loan.paymentAccountId = accountId && forecastIds.has(accountId) ? accountId : primary;
 	});
 	input.movements = compactPlannerMovementIds(context.plannerMovements);
 	if (!money.forecastAvailable) input.dataIssues.push("Cotações necessárias indisponíveis");

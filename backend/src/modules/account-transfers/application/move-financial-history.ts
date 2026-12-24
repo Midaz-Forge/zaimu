@@ -320,6 +320,10 @@ export async function moveFinancialHistory(input: {
 			payment.id,
 		]);
 	}
+	// Loans stay with the sender, so they stop pointing to an account that is no longer theirs.
+	await queryRaw(`UPDATE "Loan" SET "paymentAccountId"=NULL WHERE "paymentAccountId"=ANY($1)`, [
+		accountIds,
+	]);
 	// Debts stay with their existing parties, with a stable description after detachment.
 	const originalMovedIds = snapshot.Transaction.filter(row => movedEntities.has(String(row.id))).map(row =>
 		String(row.id),

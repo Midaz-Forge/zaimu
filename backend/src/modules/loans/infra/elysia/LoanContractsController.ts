@@ -41,6 +41,7 @@ import {
 	saveLoanBook,
 } from "../../application/loan-contracts";
 import { setLoanDebtPerson } from "../../application/loan-debt";
+import { inheritLoanPaymentAccount, setLoanPaymentAccount } from "../../application/loan-payment-account";
 import {
 	attachTransactionToLatestReceipt,
 	createLoanPaymentTransaction,
@@ -107,7 +108,7 @@ export const LoanContractsController = new Elysia({ detail: { tags: ["Loans"] },
 			const cached = await distributedCache.remember(
 				userId,
 				"dashboard",
-				viewCacheParameters(view, { currency: query.currency, kind: "loan-planner-context-v4" }),
+				viewCacheParameters(view, { currency: query.currency, kind: "loan-planner-context-v5" }),
 				async () => packLoanPlannerSnapshot(await loanPlannerContext(userId, query.currency, view)),
 			);
 			set.headers.etag = cached.etag;
@@ -239,6 +240,8 @@ export const LoanContractsController = new Elysia({ detail: { tags: ["Loans"] },
 					context.reference,
 					body,
 				);
+				if (body.paymentAccountId)
+					await setLoanPaymentAccount(userId, book.loanId, body.paymentAccountId);
 				if (body.disbursementAccountId && body.disbursementTransactionId)
 					throw new HttpException("Selecione apenas criar ou vincular crédito", 400);
 				if (body.disbursementAccountId) {
@@ -308,6 +311,7 @@ export const LoanContractsController = new Elysia({ detail: { tags: ["Loans"] },
 				disbursementTransactionId: t.Optional(t.String({ maxLength: 36 })),
 				institutionId: t.Optional(t.Nullable(t.String({ maxLength: 36, minLength: 1 }))),
 				ownerId: t.Optional(t.String({ maxLength: 36 })),
+				paymentAccountId: t.Optional(t.Nullable(t.String({ maxLength: 36, minLength: 1 }))),
 				storeName: t.Optional(t.Nullable(t.String({ maxLength: 200 }))),
 				tags: t.Optional(t.Array(t.String({ maxLength: 50 }), { maxItems: 20 })),
 				terms: LoanContractTermsDTO,
@@ -354,6 +358,8 @@ export const LoanContractsController = new Elysia({ detail: { tags: ["Loans"] },
 					terms: body.terms,
 				});
 				await saveLoanBook(userId, book);
+				if (body.paymentAccountId !== undefined)
+					await setLoanPaymentAccount(userId, params.id, body.paymentAccountId);
 				return book;
 			});
 		},
@@ -363,6 +369,8 @@ export const LoanContractsController = new Elysia({ detail: { tags: ["Loans"] },
 				description: t.Optional(t.String({ maxLength: 500 })),
 				expectedRevision: t.Integer(),
 				institutionId: t.String({ maxLength: 36, minLength: 1 }),
+				/** Omitted keeps the current account; null clears it. */
+				paymentAccountId: t.Optional(t.Nullable(t.String({ maxLength: 36, minLength: 1 }))),
 				terms: LoanContractTermsDTO,
 			}),
 			params: Params,
@@ -471,6 +479,7 @@ export const LoanContractsController = new Elysia({ detail: { tags: ["Loans"] },
 				);
 				await saveLoanBook(userId, pair.source);
 				await saveLoanBook(userId, pair.successor);
+				await inheritLoanPaymentAccount(userId, params.id, created.loanId);
 				return pair;
 			});
 		},

@@ -30,6 +30,7 @@ const CardRulesReturn = t.Object({
 			}),
 		),
 	),
+	loanPaymentSameInstitution: t.Optional(t.Boolean()),
 	transitionMode: t.Optional(t.Union([t.Literal("EXTRA_CYCLE"), t.Literal("NEXT_CYCLE")])),
 	workingDueDate: t.Boolean(),
 });
@@ -1251,6 +1252,7 @@ export const LoanReturn = t.Object({
 	lender: t.String(),
 	needsPaymentReview: t.Optional(t.Boolean()),
 	paidInstallments: t.Optional(t.Number()),
+	paymentAccountId: t.Optional(t.Nullable(t.String())),
 	principalAmount: t.Number(),
 	recurrenceId: t.Optional(t.Nullable(t.String())),
 	remainingInstallments: t.Optional(t.Number()),
