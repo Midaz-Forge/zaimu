@@ -50,7 +50,7 @@ Regras:
 /** The user's own tags, most used first, bounded by count and characters. */
 export async function loadTagVocabulary(userId: string): Promise<string[]> {
 	const rows = await queryRaw<{ tag: string }>(
-		`SELECT "tag" FROM "TagAssignment" WHERE "userId"=$1 GROUP BY "tag" ORDER BY count(*) DESC, "tag" COLLATE "C" LIMIT $2`,
+		`SELECT "tag" FROM (SELECT "tag" FROM "TagAssignment" WHERE "userId"=$1 UNION ALL SELECT "tag" FROM "MonthlyBudget" WHERE "userId"=$1 AND "tag" IS NOT NULL AND "deletedAt" IS NULL) used GROUP BY "tag" ORDER BY count(*) DESC, "tag" COLLATE "C" LIMIT $2`,
 		[userId, VOCABULARY_LIMIT],
 	);
 	const result: string[] = [];

@@ -143,7 +143,7 @@ export const cacheOperationDomains = {
 		"accountYields",
 		"budgets",
 	],
-	budget: ["budgets", "dashboard"],
+	budget: ["budgets", "dashboard", "tags"],
 	creditCard: ["creditCards", "creditCardStatements", "accounts", "dashboard", "budgets", "tags"],
 	debt: ["debts", "dashboard", "transactions"],
 	holiday: ["accountYieldHolidays", "accountYields", "accounts", "dashboard", "transactions"],

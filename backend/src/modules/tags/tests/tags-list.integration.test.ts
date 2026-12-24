@@ -30,13 +30,21 @@ describe("tag catalog", () => {
 			);
 			await client.query("SET session_replication_role = replica");
 			await client.query(
-				`INSERT INTO "user" ("id","email","name","role") VALUES ('a','a@test.invalid','A','USER'),('b','b@test.invalid','B','USER')`,
+				`INSERT INTO "user" ("id","email","name","role") VALUES ('a','a@test.invalid','A','USER'),('b','b@test.invalid','B','USER'),('c','c@test.invalid','C','USER')`,
 			);
 			await client.query(
 				`INSERT INTO "TagAssignment" ("id","userId","tag","entityType","entityId") VALUES
 				 ('t1','a','Zebra','TRANSACTION','x1'),('t2','a','apple','TRANSACTION','x1'),('t3','a','Café Central','TRANSACTION','x2'),
 				 ('t4','a','Apple','TRANSACTION','x3'),('t5','a','Banana','TRANSACTION','x3'),('t6','a','Zebra','TRANSACTION','x3'),
 				 ('t7','b','Café Other','TRANSACTION','y1')`,
+			);
+			await client.query(
+				`INSERT INTO "MonthlyBudget" ("id","userId","name","source","tag","amount","currency","startMonth","deletedAt") VALUES
+				 ('m1','c','New','TAG','Card',1,'BRL','2026-01',NULL),('m2','c','Repeated','TAG','Card',1,'BRL','2026-02',NULL),
+				 ('m3','c','Deleted','TAG','Gone',1,'BRL','2026-01',CURRENT_TIMESTAMP)`,
+			);
+			await client.query(
+				`INSERT INTO "TagAssignment" ("id","userId","tag","entityType","entityId") VALUES ('t8','c','Rent','RECURRENCE','r1')`,
 			);
 		} finally {
 			await client.end();
@@ -54,6 +62,10 @@ describe("tag catalog", () => {
 			"Zebra",
 			"apple",
 		]);
+	});
+
+	test("includes tags created by a live budget or a recurrence", async () => {
+		expect(names(await listTagRows(ownView("c"), "", undefined, 50))).toEqual(["Card", "Rent"]);
 	});
 
 	test("search ignores case and accents", async () => {

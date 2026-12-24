@@ -364,12 +364,14 @@ function getEvenlyDistributedInstallmentAmounts(totalAmount: number, installment
 
 /** Distinct tag texts used by the local (own) records; tags have no table of their own. */
 async function localTagTexts(): Promise<string[]> {
-	const [transactions, books, recurrences] = await Promise.all([
+	const [transactions, books, recurrences, budgets] = await Promise.all([
 		localTransactions.getAll(),
 		localCreditBooks.getAll(),
 		localRecurrences.getAll(),
+		localMonthlyBudgets.getAll(),
 	]);
 	return [
+		...budgets.flatMap(row => (row.data.tag ? [row.data.tag] : [])),
 		...transactions.flatMap(row => row.data.tags ?? []),
 		...books.flatMap(row => row.data.purchases.flatMap(purchase => purchase.tags)),
 		...recurrences.flatMap(row => row.data.tags ?? []),
