@@ -41,6 +41,7 @@ export function PurchaseStatementField({
 					};
 				})}
 				placeholder="Selecione a fatura"
+				sortOptions={false}
 				value={selected}
 			/>
 		);

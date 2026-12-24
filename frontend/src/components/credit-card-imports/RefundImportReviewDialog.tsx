@@ -400,7 +400,6 @@ export function RefundImportReviewDialog({
 										options={REFUND_POLICY_OPTIONS}
 										placeholder="Selecione quando necessário"
 										required
-										sortOptions={false}
 										value={chosenPolicy}
 									/>
 									{!policy && institutionDefault ? (

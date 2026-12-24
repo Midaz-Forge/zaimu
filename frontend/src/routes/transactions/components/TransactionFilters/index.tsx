@@ -42,12 +42,12 @@ const typeOptions: { color?: string; label: string; value: TransactionFiltersVal
 	{ color: "oklch(0.76 0.17 285)", label: "Transferências", value: "TRANSFER" },
 ];
 const sourceOptions = [
-	{ label: "Todas", value: "all" },
+	{ label: "Todas", special: true, value: "all" },
 	{ label: "Conta", value: "FINANCIAL_ACCOUNT" },
 	{ label: "Cartão de crédito", value: "CREDIT_CARD" },
 ];
 const visibilityOptions = [
-	{ label: "Todas", value: "all" },
+	{ label: "Todas", special: true, value: "all" },
 	{ label: "Visíveis", value: "visible" },
 	{ label: "Ocultas", value: "hidden" },
 ];
@@ -288,7 +288,6 @@ export const TransactionFilters = memo(function TransactionFilters({
 						onValueChange={value => set("source", value as TransactionFiltersValue["source"])}
 						options={sourceOptions}
 						placeholder="Todas as origens"
-						sortOptions={false}
 						value={filters.source}
 						variant="glass"
 					/>
@@ -301,7 +300,6 @@ export const TransactionFilters = memo(function TransactionFilters({
 						}
 						options={visibilityOptions}
 						placeholder="Todas as transações"
-						sortOptions={false}
 						value={filters.visibility}
 						variant="glass"
 					/>
@@ -327,7 +325,6 @@ export const TransactionFilters = memo(function TransactionFilters({
 						]}
 						placeholder="Todas as contas"
 						searchable
-						sortOptions={false}
 						value={filters.accountId}
 						variant="glass"
 					/>

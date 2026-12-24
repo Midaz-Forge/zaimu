@@ -29,7 +29,6 @@ export function CardIdentityFields({
 					onValueChange={value => onNetworkChange(value as CardNetwork)}
 					options={networkOptions}
 					placeholder="Selecione a bandeira"
-					sortOptions={false}
 					value={network}
 				/>
 				<FormField

@@ -69,9 +69,12 @@ export function ShareRulesEditor({
 								targets: [],
 							})
 						}
-						options={Object.entries(scopeLabels).map(([value, label]) => ({ label, value }))}
+						options={Object.entries(scopeLabels).map(([value, label]) => ({
+							label,
+							special: value === "ALL",
+							value,
+						}))}
 						placeholder="Escolha o que compartilhar"
-						sortOptions={false}
 						value={draft.scope}
 					/>
 					{draft.scope !== "ALL" && (
@@ -94,7 +97,6 @@ export function ShareRulesEditor({
 						}
 						options={Object.entries(permissionLabels).map(([value, label]) => ({ label, value }))}
 						placeholder="Escolha a permissão"
-						sortOptions={false}
 						value={draft.permission}
 					/>
 					{draft.permission === "EDIT" && (

@@ -328,7 +328,6 @@ export function RefundCreditPurchaseDialog({
 														]),
 											]}
 											placeholder="Selecione a forma"
-											sortOptions={false}
 											value={effectiveMode}
 											variant="glass"
 										/>

@@ -52,7 +52,9 @@ Selectors with exactly one available, enabled option must select it automaticall
 
 Every `CustomSelect` whose options come from a user-managed listing (accounts, cards, institutions, statements, categories, or equivalent) must use `searchable`. Fixed, small option sets remain non-searchable.
 
-Special select options (such as "Sem conta específica", "Todas as categorias", or "Criar automaticamente") must always appear at the top, before options from user-managed listings. Mark them with `special: true` in `CustomSelect` options. Preserve the order of multiple special options as supplied by the caller when `sortOptions={false}`.
+Options of `CustomSelect` and `OptionPicker` are always in alphabetical order (`sortOptions` from `frontend/src/lib/sort-options.ts`). Pass `sortOptions={false}` only for calendar or numeric sequences (months, years, days, statements by date, installment counts), never for a hand-picked order.
+
+Special select options (such as "Sem conta específica", "Todas as categorias", or "Criar automaticamente") must always appear at the top, before options from user-managed listings. Mark them with `special: true` in `CustomSelect` options. Preserve the order of multiple special options as supplied by the caller.
 
 Searching must never hide special action options (such as adding a new record, selecting none, using defaults, or selecting all). Always keep options marked `special: true` visible at the top regardless of the search term, including when no regular option matches. Apply search filtering only to regular listing options.
 

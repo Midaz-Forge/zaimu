@@ -32,7 +32,9 @@ export function RefundInstallmentOptions({
 				),
 		),
 	];
-	const affected = new Intl.ListFormat("pt-BR", { style: "long", type: "conjunction" }).formatToParts(months);
+	const affected = new Intl.ListFormat("pt-BR", { style: "long", type: "conjunction" }).formatToParts(
+		months,
+	);
 	return (
 		<div className="min-w-0 space-y-3">
 			<CustomSelect
@@ -43,10 +45,9 @@ export function RefundInstallmentOptions({
 					{ label: "Primeiras parcelas", value: "FIRST" },
 				]}
 				placeholder="Selecione a ordem"
-				sortOptions={false}
 				value={direction}
 			/>
-			<div className="space-y-1 text-muted-foreground text-sm">
+			<div className="text-muted-foreground space-y-1 text-sm">
 				<p>
 					Parcelas afetadas:{" "}
 					{affected.length

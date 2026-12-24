@@ -101,7 +101,6 @@ export function YieldTaxFields({
 								onValueChange={value => setMode(row.key, value as YieldTaxMode)}
 								options={modeOptions}
 								placeholder="Selecione"
-								sortOptions={false}
 								value={modeOf(row.key)}
 							/>
 						</div>

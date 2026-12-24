@@ -51,7 +51,6 @@ export function LoanChargeRow({
 					{ label: "Cobrado em cada parcela", value: "recurring" },
 				]}
 				placeholder="Escolha a cobrança"
-				sortOptions={false}
 				value={value.financed ? "financed" : value.recurring ? "recurring" : undefined}
 			/>
 			<Button onClick={onRemove} type="button" variant="outline">

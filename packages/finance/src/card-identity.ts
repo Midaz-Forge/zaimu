@@ -1,5 +1,5 @@
 /** Card networks a credit card can carry; the frontend draws each one as its own mark. */
-export const CARD_NETWORKS = ["VISA", "MASTERCARD", "ELO", "AMEX", "HIPERCARD", "DINERS", "OTHER"] as const;
+export const CARD_NETWORKS = ["AMEX", "DINERS", "ELO", "HIPERCARD", "MASTERCARD", "OTHER", "VISA"] as const;
 export type CardNetwork = (typeof CARD_NETWORKS)[number];
 
 // Open Finance Brasil `creditCardNetwork` values (also sent snake-cased by aggregators such as Polp).

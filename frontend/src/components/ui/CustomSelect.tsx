@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useRef } from "react";
+import { sortOptions } from "@/lib/sort-options";
 import { CustomSelectPopover } from "./CustomSelectPopover";
 
 export interface Option {
@@ -26,7 +27,7 @@ export function CustomSelect({
 	placeholder,
 	required,
 	searchable = false,
-	sortOptions = true,
+	sortOptions: alphabetical = true,
 	value,
 	values,
 	variant = "default",
@@ -77,10 +78,7 @@ export function CustomSelect({
 		values,
 	]);
 
-	const displayedOptions = options.toSorted((left, right) => {
-		if (left.special !== right.special) return left.special ? -1 : 1;
-		return sortOptions ? left.label.localeCompare(right.label, "pt-BR", { sensitivity: "base" }) : 0;
-	});
+	const displayedOptions = sortOptions(options, alphabetical);
 
 	// Keep the list open when dismissing the mobile keyboard resizes the viewport.
 	return (

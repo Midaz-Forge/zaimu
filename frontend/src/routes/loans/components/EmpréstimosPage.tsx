@@ -154,7 +154,6 @@ export function EmpréstimosPage() {
 							{ label: "Quitados", value: "paid" },
 						]}
 						placeholder="Situação"
-						sortOptions={false}
 						value={paid ? "paid" : "active"}
 					/>
 				</div>

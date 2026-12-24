@@ -79,14 +79,13 @@ export function AccountStatementFilters({
 					onChange({ ...filters, type: value as AccountStatementFiltersValue["type"] })
 				}
 				options={[
-					{ label: "Todos", value: "all" },
+					{ label: "Todos", special: true, value: "all" },
 					{ label: "Entradas", value: "INCOME" },
 					{ label: "Saídas", value: "EXPENSE" },
 					{ label: "Reembolsos", value: "REFUND" },
 					{ label: "Transferências", value: "TRANSFER" },
 				]}
 				placeholder="Todos os tipos"
-				sortOptions={false}
 				value={filters.type}
 			/>
 			<CustomSelect

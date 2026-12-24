@@ -61,6 +61,7 @@ export function RecurrencePeriodField({
 				placeholder="Selecione o ano"
 				required
 				searchable
+				sortOptions={false}
 				value={value.slice(0, 4)}
 			/>
 		) : (

@@ -124,25 +124,23 @@ export function CardFormFlow({
 		(countryCode ? countryCurrency(countryCode, supportedCurrencies) : null) ||
 		userCurrency;
 
-	const institutionOptions: PickerOption[] = institutionChoiceOptions(institutions)
-		.map(option => {
-			const item = institutions.find(
-				candidate => candidate.id === parseInstitutionChoice(option.value).institutionId,
-			)!;
-			const optionBrand = brandOf(item, option.label);
-			return {
-				avatar: {
-					color: optionBrand.color,
-					initial: option.label.charAt(0).toUpperCase(),
-					logoUrl: optionBrand.logoUrl,
-				},
-				description: (item.operatingCountryCodes ?? []).map(countryLabel).join(" · ") || undefined,
-				keywords: "keywords" in option ? option.keywords : undefined,
-				label: option.label,
-				value: option.value,
-			};
-		})
-		.sort((first, second) => first.label.localeCompare(second.label, "pt-BR", { sensitivity: "base" }));
+	const institutionOptions: PickerOption[] = institutionChoiceOptions(institutions).map(option => {
+		const item = institutions.find(
+			candidate => candidate.id === parseInstitutionChoice(option.value).institutionId,
+		)!;
+		const optionBrand = brandOf(item, option.label);
+		return {
+			avatar: {
+				color: optionBrand.color,
+				initial: option.label.charAt(0).toUpperCase(),
+				logoUrl: optionBrand.logoUrl,
+			},
+			description: (item.operatingCountryCodes ?? []).map(countryLabel).join(" · ") || undefined,
+			keywords: "keywords" in option ? option.keywords : undefined,
+			label: option.label,
+			value: option.value,
+		};
+	});
 	const selectedOption = institutionOptions.find(option => option.value === choice);
 
 	const usableShare = (ownerId: string) =>

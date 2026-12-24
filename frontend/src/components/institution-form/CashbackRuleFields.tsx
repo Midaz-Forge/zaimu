@@ -90,7 +90,6 @@ export function CashbackRuleFields({
 				onValueChange={scope => patch({ paymentScope: scope as CashbackPaymentScope })}
 				options={options(cashbackScopeLabels)}
 				placeholder="Ex: Qualquer pagamento"
-				sortOptions={false}
 				value={rule.paymentScope}
 			/>
 			<FormFieldRow className="sm:grid-cols-2">
@@ -105,7 +104,6 @@ export function CashbackRuleFields({
 					}
 					options={options(cashbackDestinationLabels)}
 					placeholder="Ex: Cashback"
-					sortOptions={false}
 					value={rule.destinationType}
 				/>
 				{(crypto || rule.assetCode) && (

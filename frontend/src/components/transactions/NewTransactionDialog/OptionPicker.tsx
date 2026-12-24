@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { LuCheck, LuChevronDown, LuSearch } from "react-icons/lu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/Popover";
 import { ScrollArea } from "@/components/ui/ScrollArea";
+import { sortOptions } from "@/lib/sort-options";
 import { cn } from "@/lib/utils";
 import { FieldLabel } from "./FieldLabel";
 import { type AvatarSpec, OptionAvatar } from "./OptionAvatar";
@@ -41,6 +42,7 @@ export function OptionPicker({
 	placeholder,
 	required = false,
 	searchable = false,
+	sortOptions: alphabetical = true,
 	value,
 }: {
 	emptyDescription?: string;
@@ -58,6 +60,8 @@ export function OptionPicker({
 	placeholder: string;
 	required?: boolean;
 	searchable?: boolean;
+	/** False only for calendar or numeric sequences. */
+	sortOptions?: boolean;
 	value: string;
 }) {
 	const [open, setOpen] = useState(false);
@@ -73,17 +77,14 @@ export function OptionPicker({
 	}, [required, loading, loadError, locked, selected, singleValue]);
 
 	const term = normalize(query.trim());
-	const visible = [
-		...options.filter(option => option.special),
-		...options.filter(
-			option =>
-				!option.special &&
-				(!term ||
-					normalize(
-						[option.label, option.description ?? "", ...(option.keywords ?? [])].join(" "),
-					).includes(term)),
-		),
-	];
+	const visible = sortOptions(options, alphabetical).filter(
+		option =>
+			option.special ||
+			!term ||
+			normalize(
+				[option.label, option.description ?? "", ...(option.keywords ?? [])].join(" "),
+			).includes(term),
+	);
 	const interactive = !loading && !loadError && !locked;
 	const now = loading
 		? { avatar: { dashed: true }, description: "Aguarde", label: "Carregando…" }

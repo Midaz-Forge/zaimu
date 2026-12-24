@@ -65,7 +65,6 @@ export function InvoiceSection({
 				]}
 				placeholder="Ex: Distribuído entre as parcelas"
 				required
-				sortOptions={false}
 				value={
 					state.remainderOnFirst === null ? undefined : state.remainderOnFirst ? "first" : "spread"
 				}
@@ -87,7 +86,6 @@ export function InvoiceSection({
 				}
 				options={refundOptions}
 				placeholder="Ex: Sem padrão"
-				sortOptions={false}
 				value={state.sameRefundPolicy ?? NO_REFUND_POLICY}
 			/>
 			<CustomSelect
@@ -103,7 +101,6 @@ export function InvoiceSection({
 				}
 				options={refundOptions}
 				placeholder="Ex: Sem padrão"
-				sortOptions={false}
 				value={state.laterRefundPolicy ?? NO_REFUND_POLICY}
 			/>
 		</FormSection>

@@ -314,6 +314,7 @@ export function ImportCreditCardStatementDialog({
 							options={statementOptions}
 							placeholder="Ex: Outubro/2024 - vence 08/10"
 							searchable
+							sortOptions={false}
 							value={statementId}
 						/>
 						<StatementPdfDropzone

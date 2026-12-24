@@ -146,7 +146,6 @@ export function InstitutionYieldPolicyForm({
 									]}
 									placeholder="Selecione"
 									required={rules.some(rule => Boolean(rule.fixedRate))}
-									sortOptions={false}
 									value={period}
 								/>
 								<YieldTaxFields

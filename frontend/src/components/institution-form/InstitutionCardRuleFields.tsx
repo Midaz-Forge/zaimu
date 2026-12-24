@@ -35,7 +35,6 @@ export function InstitutionCardRuleFields({
 					})),
 				]}
 				placeholder="Ex: Mastercard"
-				sortOptions={false}
 				value={value.cardNetwork ?? ""}
 			/>
 			<CustomSelect
