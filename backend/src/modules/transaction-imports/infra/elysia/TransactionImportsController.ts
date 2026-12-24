@@ -73,13 +73,14 @@ import {
 	accountImportPrefix,
 	pendingTransactionImportSummaries,
 } from "../../application/pending-import-summaries";
-import { CreateTransactionImportBody, createUploadedTransactionImport } from "../../application/upload";
 import {
-	getTransferSuggestions,
-	type TransferSuggestion,
-	type TransferSuggestionItem,
-	transferSuggestionRejectionKey,
-} from "../../domain/transfer-suggestions";
+	findTransferSuggestions,
+	transferCandidate,
+	transferImportItemSelect,
+	type TransferSuggestionRow,
+} from "../../application/transfer-suggestions";
+import { CreateTransactionImportBody, createUploadedTransactionImport } from "../../application/upload";
+import type { TransferSuggestion, TransferSuggestionItem } from "../../domain/transfer-suggestions";
 import { TransactionImportItemReconcileDTO, TransactionImportItemUpdateDTO } from "./TransactionImportsDTO";
 
 const reconciliationFields = [
@@ -109,90 +110,20 @@ interface TransferSuggestionCandidate extends TransferSuggestionItem {
 	transactionImportId: string | null;
 }
 
-interface TransferSuggestionRow {
-	amount: string;
-	createdAt: Date;
-	date: Date;
-	description: string | null;
-	destinationFinancialAccountId: string | null;
-	externalId: string;
-	financialAccountId: string;
-	id: string;
-	isHidden: boolean;
-	originFinancialAccountId: string | null;
-	storeName: string | null;
-	time: string | null;
-	transactionImportId?: string;
-	transferCounterpartExternalId?: string | null;
-	type: string;
-}
-
 async function getTransferSuggestionPairs(userId: string, itemIds: string[]) {
 	const suggestions = new Map<string, TransferSuggestion<TransferSuggestionCandidate>[]>(
 		itemIds.map(itemId => [itemId, []]),
 	);
 	if (!itemIds.length) return suggestions;
-	const importItemSelect = `SELECT i."id", i."amount", i."createdAt", i."date", i."description", i."destinationFinancialAccountId",
-	        i."externalId", b."financialAccountId", i."isHidden", i."originFinancialAccountId", i."storeName", i."time",
-	        i."transactionImportId", i."transferCounterpartExternalId", i."type"
-	 FROM "TransactionImportItem" i
-	 JOIN "TransactionImport" b ON b."id"=i."transactionImportId"
-	 WHERE b."userId"=$1 AND b."status"='PENDING' AND NOT i."isReconciled" AND i."externalId" IS NOT NULL`;
-	const toCandidate = (row: TransferSuggestionRow, source: "IMPORT_ITEM" | "TRANSACTION") => ({
-		...row,
-		amount: Number(row.amount),
-		source,
-		transactionImportId: row.transactionImportId ?? null,
-		type: row.type as ImportItemType,
-	});
 	const activeRows = await queryRaw<Record<string, unknown> & TransferSuggestionRow>(
-		`${importItemSelect} AND i."id"=ANY($2::text[]) AND i."type" IN ('INCOME','EXPENSE')`,
+		`${transferImportItemSelect} AND i."id"=ANY($2::text[]) AND i."type" IN ('INCOME','EXPENSE')`,
 		[userId, itemIds],
 	);
-	// A pair needs the same amount on the same day, so only those rows can be counterparts.
-	if (!activeRows.length) return suggestions;
-	const dates = [...new Set(activeRows.map(item => toDateKey(item.date)))];
-	const amounts = [...new Set(activeRows.map(item => String(item.amount)))];
-	const [pendingRows, transactionRows, rejections] = await Promise.all([
-		queryRaw<Record<string, unknown> & TransferSuggestionRow>(
-			`${importItemSelect} AND i."date"=ANY($2::date[]) AND i."amount"=ANY($3::numeric[]) AND i."type" IN ('INCOME','EXPENSE')`,
-			[userId, dates, amounts],
-		),
-		queryRaw<Record<string, unknown> & TransferSuggestionRow>(
-			`SELECT t."id", t."amount", t."createdAt", t."date", t."description", t."destinationFinancialAccountId",
-			        r."externalId", r."financialAccountId", t."isHidden", t."originFinancialAccountId", t."storeName", t."time", t."type"
-			 FROM "TransactionExternalReference" r
-			 JOIN "Transaction" t ON t."id"=r."transactionId"
-			 JOIN "FinancialAccount" a ON a."id"=r."financialAccountId"
-			 WHERE a."userId"=$1 AND t."type" IN ('INCOME','EXPENSE')
-			   AND t."date"=ANY($2::date[]) AND t."amount"=ANY($3::numeric[])`,
-			[userId, dates, amounts],
-		),
-		queryRows(
-			db.sql.public.TransactionImportTransferSuggestionRejection.select(
-				"incomingExternalId",
-				"incomingFinancialAccountId",
-				"outgoingExternalId",
-				"outgoingFinancialAccountId",
-			)
-				.where((fields, functions) => functions.eq(fields.userId, userId))
-				.build(),
-		),
-	]);
-	const rejectedPairs = new Set(rejections.map(transferSuggestionRejectionKey));
-	const pendingCandidates: TransferSuggestionCandidate[] = pendingRows.map(row =>
-		toCandidate(row, "IMPORT_ITEM"),
+	const found = await findTransferSuggestions<TransferSuggestionCandidate>(
+		userId,
+		activeRows.map(row => transferCandidate<TransferSuggestionCandidate>(row, "IMPORT_ITEM")),
 	);
-	const materializedCandidates: TransferSuggestionCandidate[] = transactionRows.map(row => ({
-		...toCandidate(row, "TRANSACTION"),
-		transactionImportId: null,
-		type: row.type as TransactionType,
-	}));
-	const requestedItemIds = new Set(itemIds);
-	const allCandidates = [...materializedCandidates, ...pendingCandidates];
-	for (const item of pendingCandidates)
-		if (requestedItemIds.has(item.id) && activeRows.some(row => row.id === item.id))
-			suggestions.set(item.id, getTransferSuggestions(item, allCandidates, rejectedPairs));
+	for (const [id, pairs] of found) suggestions.set(id, pairs);
 
 	// Tags and debt splits are only needed for the transactions that ended up in a suggestion.
 	const matchedTransactions = new Map<string, TransferSuggestionCandidate>();

@@ -1,0 +1,74 @@
+import { withImportedAnticipation } from "@zaimu/finance/imported-anticipation";
+import { anticipatedInstallmentGroups } from "@zaimu/finance/statement-parsing/anticipated-installments";
+import { queryRaw } from "~/shared/infra/sql";
+
+interface PendingInstallment extends Record<string, unknown> {
+	amount: string;
+	billed: boolean;
+	currentInstallment: number;
+	description: string;
+	id: string;
+	installmentAmount: number;
+	installments: number;
+	purchaseDate: string;
+}
+
+/**
+ * Turns installments of one purchase waiting apart in a batch into one anticipation item, as the statement readers
+ * do for the lines of a file. Bank sync delivers them one record at a time, so their records follow the kept item.
+ * A record without a bill proves nothing: the bank lists future installments before billing them, so those only
+ * group when a refund in the same batch is large enough to cover them. The caller holds the batch lock.
+ */
+export async function groupAnticipatedItems(importId: string) {
+	const rows = await queryRaw<PendingInstallment>(
+		`SELECT i."id", i."description", i."installments", i."currentInstallment", to_char(i."purchaseDate",'YYYY-MM-DD') AS "purchaseDate",
+		   i."installmentAmount"::text AS "amount",
+		   NOT EXISTS (SELECT 1 FROM "BankSyncRecord" r WHERE r."reviewItemId"=i."id" AND r."snapshot"->>'billId' IS NULL) AS "billed"
+		 FROM "CreditCardImportItem" i
+		 WHERE i."creditCardImportId"=$1 AND i."installments">1 AND i."installmentAmount">0 AND NOT i."isStatementCharge"
+		   AND i."description" NOT LIKE '%[[anticipated:%' AND i."reconciledCreditPurchaseId" IS NULL
+		   AND COALESCE(jsonb_array_length(to_jsonb(i."editedFields")),0)=0
+		   AND NOT EXISTS (SELECT 1 FROM "DebtSplit" d WHERE d."creditCardImportItemId"=i."id")
+		 ORDER BY i."currentInstallment", i."id"`,
+		[importId],
+	);
+	const lines = rows.map(row => ({ ...row, installmentAmount: Number(row.amount) }));
+	const groups = anticipatedInstallmentGroups(lines);
+	if (!groups.length) return;
+	const [{ refunded }] = await queryRaw<{ refunded: string }>(
+		`SELECT COALESCE(max(-"installmentAmount"),0)::text AS "refunded" FROM "CreditCardImportItem" WHERE "creditCardImportId"=$1 AND "installmentAmount"<0`,
+		[importId],
+	);
+	for (const indexes of groups) {
+		let parts = indexes
+			.map(index => lines[index]!)
+			.toSorted((a, b) => a.currentInstallment - b.currentInstallment);
+		const total = parts.reduce((sum, part) => sum + Math.round(part.installmentAmount * 100), 0);
+		if (parts.some(part => !part.billed) && Math.round(Number(refunded) * 100) < total) continue;
+		const all = parts;
+		// A complete plan keeps its first installment apart as the original purchase, as a statement file does.
+		if (parts.length === parts[0]!.installments) parts = parts.slice(1);
+		const [keeper, ...merged] = parts;
+		if (!keeper || !merged.length) continue;
+		const ids = merged.map(part => part.id);
+		await queryRaw(`UPDATE "BankSyncRecord" SET "reviewItemId"=$2 WHERE "reviewItemId"=ANY($1::text[])`, [
+			ids,
+			keeper.id,
+		]);
+		await queryRaw(
+			`DELETE FROM "TagAssignment" WHERE "entityType"='CREDIT_CARD_IMPORT_ITEM' AND "entityId"=ANY($1::text[])`,
+			[ids],
+		);
+		await queryRaw(`DELETE FROM "CreditCardImportItem" WHERE "id"=ANY($1::text[])`, [ids]);
+		await queryRaw(`UPDATE "CreditCardImportItem" SET "description"=$2 WHERE "id"=$1`, [
+			keeper.id,
+			withImportedAnticipation(
+				keeper.description,
+				all.map(part => ({
+					amountCents: Math.round(part.installmentAmount * 100),
+					number: part.currentInstallment,
+				})),
+			),
+		]);
+	}
+}

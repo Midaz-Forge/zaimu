@@ -1,4 +1,9 @@
-import { matchesExistingCreditPurchase } from "~/modules/credit-card-imports/domain/credit-card-import-reconciliation";
+import { isInvoicePayment } from "@zaimu/finance/statement-parsing/invoice-payment";
+import {
+	isPotentialPurchaseRefinancing,
+	matchesExistingCreditPurchase,
+	matchesPlaceholderOriginal,
+} from "~/modules/credit-card-imports/domain/credit-card-import-reconciliation";
 import { queryRaw } from "~/shared/infra/sql";
 import {
 	bankDate,
@@ -57,6 +62,8 @@ export async function findCandidates(
 			[claim.localId, claim.reviewItemId].filter((id): id is string => !!id),
 		),
 	]);
+	// An invoice is often paid from another account of the user: the statement review looks there too.
+	const invoice = !card && remote.amount < 0 && isInvoicePayment(remote.description);
 	const rows =
 		remote.operation === "YIELD"
 			? []
@@ -74,7 +81,7 @@ export async function findCandidates(
    (SELECT count(*)::integer FROM "BankSyncRecord" k WHERE k."localId"=t."id" AND k."state"='APPLIED' AND k."id"<>$3 AND k."remoteAccountId"=$4) AS "boundRecords",
    (t."recurrenceId" IS NOT NULL OR EXISTS (SELECT 1 FROM "RecurrenceOccurrence" o WHERE o."transactionId"=t."id")
     OR EXISTS (SELECT 1 FROM "RecurrenceOccurrence" o JOIN "Recurrence" r ON r."id"=o."recurrenceId" WHERE r."userId"=t."userId" AND r."movement"='INCOME' AND o."transactionId" IS NULL AND o."date"=t."date" AND r."name"=t."description")) AS "fromRecurrence"
-   FROM "Transaction" t WHERE t."userId"=$1 AND (t."originFinancialAccountId"=$2 OR t."destinationFinancialAccountId"=$2)`,
+   FROM "Transaction" t WHERE t."userId"=$1 AND (t."originFinancialAccountId"=$2 OR t."destinationFinancialAccountId"=$2${invoice ? ' OR t."paymentCreditCardId" IS NOT NULL' : ""})`,
 					card
 						? remote.operation === "CHARGE"
 							? [userId, binding.creditCardId]
@@ -177,6 +184,36 @@ export async function findCandidates(
 			date === remote.date &&
 			amount === remote.amount &&
 			compatibleTimes(remote.time, candidate.time);
+		// The invoice payment the user already registered, whichever account it left from.
+		const paidInvoice =
+			invoice &&
+			Boolean(raw.paymentCreditCardId) &&
+			date === remote.date &&
+			amount === remote.amount &&
+			compatibleTimes(remote.time, candidate.time);
+		// A changed plan or a real purchase replacing a placeholder is never automatic, but must not be duplicated.
+		const shape = {
+			description: remote.description,
+			installmentAmount: remote.amount,
+			installments: remote.installments,
+			purchaseDate: remote.date,
+			storeName: remote.storeName,
+			totalAmount: remote.totalAmount ?? 0,
+		};
+		const local = {
+			description: candidate.description,
+			existingInstallments: 0,
+			installmentAmount: Number(raw.installmentAmount),
+			installments: candidate.installments,
+			purchaseDate: date,
+			storeName: (raw.storeName as string | null) ?? null,
+			totalAmount: Number(raw.totalAmount),
+		};
+		const replaced =
+			card &&
+			raw.source === "LOCAL" &&
+			remote.operation === "PURCHASE" &&
+			(isPotentialPurchaseRefinancing(shape, local) || matchesPlaceholderOriginal(shape, local));
 		const recurrence =
 			plain &&
 			remote.operation === "TRANSACTION" &&
@@ -193,12 +230,12 @@ export async function findCandidates(
 			remote.operation !== "CHARGE" &&
 			Number(raw.boundRecords) === 0;
 		const dateShifted = card && !exact && suggested && date !== remote.date;
-		if (exact || suggested || recurrence)
+		if (exact || suggested || recurrence || paidInvoice || replaced)
 			candidates.push({
 				amount,
 				// A shifted date is rewritten from the bank's calendar, which an incomplete record cannot provide.
 				auto:
-					(exact || sameShape || recurrence || sameCardPurchase) &&
+					(exact || sameShape || recurrence || sameCardPurchase || paidInvoice) &&
 					!(dateShifted && remote.incomplete.length),
 				dateShifted,
 				exact,

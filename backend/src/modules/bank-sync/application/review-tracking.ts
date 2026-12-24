@@ -99,3 +99,17 @@ export async function discardExternalReviews(itemIds: readonly string[]) {
 		),
 	);
 }
+
+/** Installment records absorbed by a refund belong to the purchase it refunds, not to the refund. */
+export async function bindReviewedInstallments(itemId: string, purchaseId: string) {
+	const records = await queryRaw<{ id: string; userId: string }>(
+		`SELECT "id", "userId" FROM "BankSyncRecord" WHERE "reviewItemId"=$1 AND "snapshot"->>'operation'='PURCHASE' FOR UPDATE`,
+		[itemId],
+	);
+	if (!records.length) return;
+	const snapshot = await localSnapshot("PURCHASE", purchaseId, records[0]!.userId);
+	await executeRaw(
+		`UPDATE "BankSyncRecord" SET "state"='APPLIED', "localKind"='PURCHASE', "localId"=$2, "appliedSnapshot"=$3::jsonb, "reviewItemId"=NULL, "importId"=NULL, "updatedAt"=now() WHERE "id"=ANY($1::text[])`,
+		[records.map(record => record.id), purchaseId, JSON.stringify(snapshot)],
+	);
+}

@@ -10,6 +10,7 @@ import {
 	importedAnticipation,
 	withoutImportedAnticipation,
 } from "@zaimu/finance/imported-anticipation";
+import { bindReviewedInstallments } from "~/modules/bank-sync/application/review-tracking";
 import {
 	mutateCreditBook,
 	newBookPurchase,
@@ -263,6 +264,13 @@ export async function approveReviewedRefund(
 		await mutateCreditBook(userId, imported.creditCardId, book =>
 			applyReview(book, item, { ...data, purchaseId }),
 		);
+		// A reconstructed original is identified by the refund it just received.
+		const refundedId =
+			purchaseId ??
+			(await readCreditBook(userId, imported.creditCardId)).refunds.find(
+				refund => refund.externalId === item.externalId,
+			)?.purchaseId;
+		if (refundedId) await bindReviewedInstallments(item.id, refundedId);
 		await cleanupItemTags([item.id]);
 		await executeStatement(
 			db.sql.public.CreditCardImportItem.delete()

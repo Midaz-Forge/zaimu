@@ -12,6 +12,8 @@ interface ImportPurchase {
 	purchaseDate: Date | string;
 	totalAmount: number | string;
 	reconciledCreditPurchaseId?: string | null;
+	/** Establishment the bank or the review named; identifies the merchant when descriptions differ. */
+	storeName?: string | null;
 }
 
 const merchant = (description: string) =>
@@ -34,9 +36,15 @@ const compatibleSources = (a: ImportPurchase, b: ImportPurchase) => {
 	const pendingB = b.description.match(/^\[import-source:([a-zA-Z0-9-]+)\] /u)?.[1];
 	return !pendingA || !pendingB || pendingA === pendingB;
 };
+const sameStore = (a?: string | null, b?: string | null) => Boolean(a && b && merchant(a) === merchant(b));
+const sameMerchant = (a: ImportPurchase, b: ImportPurchase) =>
+	(merchant(a.description).length >= 3 && merchant(a.description) === merchant(b.description)) ||
+	sameStore(a.storeName, b.storeName);
 const date = (value: Date | string) => new Date(value).toISOString().slice(0, 10);
 
 export interface AnticipationRefundSource {
+	description?: string;
+	storeName?: string | null;
 	id: string;
 	purchaseDate: Date | string;
 	totalAmount: number | string;
@@ -68,6 +76,12 @@ function fullPlanSource(
 		const earlier = source.installmentAmountsCents.length - parts;
 		return (
 			(!pinned || source.id === pinned) &&
+			(!source.description ||
+				sameMerchant(
+					{ ...anticipation, description: source.description, storeName: source.storeName },
+					anticipation,
+				)) &&
+			importedAnticipation(anticipation.description)!.every(part => part.number > earlier) &&
 			source.installmentAmountsCents.length === anticipation.installments &&
 			earlier >= 0 &&
 			date(source.purchaseDate) === date(anticipation.purchaseDate) &&
@@ -124,8 +138,7 @@ export function anticipationRefundPairs<T extends ImportPurchase>(
 					(matchesDiscountCredit(anticipation, credit) ||
 						(Math.round(Math.abs(Number(credit.installmentAmount)) * 100) >= amount &&
 							(matchesGenericCredit(anticipation, credit) ||
-								(merchant(credit.description).length >= 3 &&
-									merchant(credit.description) === merchant(anticipation.description) &&
+								(sameMerchant(credit, anticipation) &&
 									(date(credit.purchaseDate) === date(anticipation.purchaseDate) ||
 										matchesLaterStoreCredit(anticipation, credit, sources)))))),
 			)

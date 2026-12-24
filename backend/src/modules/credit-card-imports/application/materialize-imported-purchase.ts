@@ -280,19 +280,21 @@ async function materializePurchaseInBook(
 		});
 		return id;
 	}
-	try {
-		assertImportedInstallmentChronology(
-			input.purchaseDate,
-			input.statementDate,
-			input.currentInstallment,
-			book.card.statementClosingInclusive ?? false,
-		);
-	} catch (error) {
-		throw new HttpException(
-			error instanceof Error ? error.message : "Calendário de parcelas inválido",
-			409,
-		);
-	}
+	// An anticipated installment is billed before its schedule, so its number says nothing about this statement.
+	if (!importedAnticipation(input.description))
+		try {
+			assertImportedInstallmentChronology(
+				input.purchaseDate,
+				input.statementDate,
+				input.currentInstallment,
+				book.card.statementClosingInclusive ?? false,
+			);
+		} catch (error) {
+			throw new HttpException(
+				error instanceof Error ? error.message : "Calendário de parcelas inválido",
+				409,
+			);
+		}
 	let existing = duplicate ?? book.purchases.find(p => p.id === input.existingRootId);
 	if (
 		existing &&

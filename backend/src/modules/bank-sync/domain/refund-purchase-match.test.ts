@@ -1,10 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import {
-	type MatchableRefund,
-	matchAnticipatedRefunds,
-	matchRefundPurchases,
-	type RefundablePurchase,
-} from "./refund-purchase-match";
+import { type MatchableRefund, matchRefundPurchases, type RefundablePurchase } from "./refund-purchase-match";
 
 const refund = (changes: Partial<MatchableRefund> = {}): MatchableRefund => ({
 	amountCents: 10000,
@@ -55,46 +50,4 @@ describe("matchRefundPurchases", () => {
 		expect(matchRefundPurchases([refund()], [purchase({ pending: true })])).toEqual([]);
 		expect(matchRefundPurchases([refund(), refund({ id: "twin" })], [purchase()])).toEqual([]);
 	});
-});
-
-test("pairs an anticipated tail by the real sum of the installments, leaving doubts to the review", () => {
-	const refund = {
-		amountCents: 432889,
-		batchId: "april",
-		date: "2026-04-08",
-		id: "refund",
-		storeNames: new Set(["olx"]),
-		taxId: null,
-	};
-	const purchase = {
-		date: "2026-04-04",
-		id: "plan",
-		installmentAmountsCents: Array<number>(6).fill(72149),
-		storeName: "OLX",
-		taxId: null,
-	};
-	const drafts = [2, 3, 4, 5, 6].map(installmentNumber => ({
-		amountCents: 72148,
-		batchId: "april",
-		date: "2026-04-04",
-		id: `draft-${installmentNumber}`,
-		installmentNumber,
-		installments: 6,
-		storeNames: new Set(["olx"]),
-		taxId: null,
-	}));
-	expect(matchAnticipatedRefunds([refund], [purchase], drafts)).toEqual([
-		{ parts: drafts, purchaseId: "plan", refundId: "refund" },
-	]);
-	for (const [refunds, purchases, parts] of [
-		[[{ ...refund, amountCents: 432888 }], [purchase], drafts],
-		[[{ ...refund, date: "2026-04-03" }], [purchase], drafts],
-		[[{ ...refund, batchId: "may" }], [purchase], drafts],
-		[[refund], [purchase], drafts.slice(0, -1)],
-		[[refund], [purchase], [...drafts, { ...drafts[0]!, id: "again" }]],
-		[[refund], [purchase, { ...purchase, id: "twin" }], drafts],
-		[[refund, { ...refund, id: "second" }], [purchase], drafts],
-		[[refund], [{ ...purchase, storeName: "Outra" }], drafts],
-	] as const)
-		expect(matchAnticipatedRefunds(refunds, purchases, parts)).toEqual([]);
 });

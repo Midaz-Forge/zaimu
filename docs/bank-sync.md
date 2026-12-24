@@ -109,3 +109,12 @@ Um rascunho sem edições do usuário que fica sem nenhuma candidata (nem de con
 ## Total da fatura
 
 A sincronização não altera o valor da fatura: o total que o banco informa não é gravado (`manualTotalAmount` não é tocado) e a fatura continua calculada pela soma das compras. As datas de fechamento e vencimento só são usadas para alocar cada compra à sua fatura.
+
+## Regras compartilhadas com a importação de arquivos
+
+A sincronização não tem regras próprias de interpretação: usa `cardEntryKind` (`@zaimu/finance/statement-parsing/entry-rules`), a etapa `normalizePendingCardImport` sobre os itens pendentes de cartão e `findTransferSuggestions` para contas. Regra nova de fatura ou extrato entra nesses pontos, nunca só em um dos caminhos.
+
+- Conta: um lançamento que forma par de transferência com outra conta do usuário fica na revisão, com a sugestão. Um "pagamento de fatura" já registrado, mesmo saindo de outra conta, é vinculado.
+- Cartão: compra que parece o reparcelamento de uma compra registrada, ou a compra real de uma original provisória, fica na revisão.
+- O que depende do texto do PDF não se aplica: detalhamento de juros do reparcelamento (Inter) e linhas `FIN` com original provisória (PicPay).
+- Mudar somente a classificação de um registro já aplicado não reabre revisão.

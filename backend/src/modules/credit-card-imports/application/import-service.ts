@@ -63,6 +63,7 @@ import {
 	withPendingPurchase,
 } from "../domain/pending-purchase-reference";
 import { uniquePurchaseMatches } from "../domain/unique-purchase-matches";
+import { groupAnticipatedItems } from "./group-anticipated-items";
 import { type ImportReviewProgress, importReviewProgress } from "./import-review-progress";
 import { materializeImportedPurchase, materializeImportedPurchases } from "./materialize-imported-purchase";
 import { reconcileExistingRefunds } from "./reconcile-existing-refunds";
@@ -232,6 +233,25 @@ async function reconcileUniquePurchases(userId: string, importId: string, credit
 		>(`SELECT * FROM "CreditCardImportItem" WHERE "creditCardImportId"=$1`, [importId]);
 		const duplicates = await getPotentialDuplicates(creditCardId, items, importId);
 		const entries = await readCreditEntries(creditCardId);
+		// Two bank records are two transactions: a bank draft never takes an installment another record holds.
+		const bankDrafts = new Set(
+			(
+				await queryRaw<{ id: string }>(
+					`SELECT "reviewItemId" AS "id" FROM "BankSyncRecord" WHERE "reviewItemId"=ANY($1::text[])`,
+					[items.map(item => item.id)],
+				)
+			).map(row => row.id),
+		);
+		const held = new Set(
+			bankDrafts.size
+				? (
+						await queryRaw<{ claim: string }>(
+							`SELECT "localId" || ':' || ("snapshot"->>'installmentNumber') AS "claim" FROM "BankSyncRecord" WHERE "userId"=$1 AND "localKind"='PURCHASE' AND "state"='APPLIED'`,
+							[userId],
+						)
+					).map(row => row.claim)
+				: [],
+		);
 		let reconciled = 0;
 		for (const [itemId, candidate] of uniquePurchaseMatches(
 			duplicates,
@@ -256,6 +276,7 @@ async function reconcileUniquePurchases(userId: string, importId: string, credit
 		)) {
 			const item = items.find(item => item.id === itemId)!;
 			if (requiresPurchaseReconciliation(item)) continue;
+			if (bankDrafts.has(itemId) && held.has(`${candidate.id}:${item.currentInstallment}`)) continue;
 			// Broader value-only review candidates are not proof for automatic linking.
 			if (
 				importedAnticipation(item.description) &&
@@ -395,6 +416,24 @@ const decodeImportItemsCursor = (cursor?: string): ImportItemsCursor | null => {
 	}
 };
 
+/**
+ * The rules every pending card import goes through, whatever its source: group anticipated installments, pair
+ * them with their refund and link what has a single existing purchase.
+ */
+export async function normalizePendingCardImport(userId: string, importId: string, creditCardId: string) {
+	// An anticipation must know its purchase before an interest discount folds into it.
+	const [discounted] = await queryRaw(
+		`SELECT 1 FROM "CreditCardImport" b WHERE b."id"=$1 AND b."userId"=$2 AND b."status"='PENDING' AND EXISTS (SELECT 1 FROM "CreditCardImportItem" i WHERE i."creditCardImportId"=b."id" AND i."installmentAmount"<0 AND i."description" ILIKE '%amortiza%de juros%')`,
+		[importId, userId],
+	);
+	if (discounted) {
+		await withRawTransaction(() => groupAnticipatedItems(importId));
+		await reconcileUniquePurchases(userId, importId, creditCardId);
+	}
+	await combinePendingAnticipationRefunds(userId, importId);
+	await reconcileUniquePurchases(userId, importId, creditCardId);
+}
+
 /** Normalize legacy pending batches before pagination or approval, under the batch lock. */
 export async function combinePendingAnticipationRefunds(userId: string, importId: string) {
 	const finished = await withRawTransaction(async query => {
@@ -408,12 +447,14 @@ export async function combinePendingAnticipationRefunds(userId: string, importId
 			[importId, userId],
 		);
 		if (batch?.status !== "PENDING") return null;
+		await groupAnticipatedItems(importId);
 		const items = await query<{
 			id: string;
 			description: string;
 			installmentAmount: string;
 			installments: number;
 			purchaseDate: Date;
+			storeName: string | null;
 			totalAmount: string;
 			reconciledCreditPurchaseId: string | null;
 		}>(
@@ -427,9 +468,11 @@ export async function combinePendingAnticipationRefunds(userId: string, importId
 		}
 		const book = await readCreditBook(userId, batch.creditCardId);
 		const sources = book.purchases.map(p => ({
+			description: p.description,
 			id: p.id,
 			installmentAmountsCents: p.installmentAmountsCents,
 			purchaseDate: p.purchaseDate,
+			storeName: p.storeName,
 			totalAmount: p.totalAmountCents / 100,
 		}));
 		for (const {
@@ -456,6 +499,11 @@ export async function combinePendingAnticipationRefunds(userId: string, importId
 					anticipation.reconciledCreditPurchaseId ?? matchedSourceId,
 				],
 			);
+			// The anticipation's bank records follow the refund that absorbed it.
+			await query(`UPDATE "BankSyncRecord" SET "reviewItemId"=$2 WHERE "reviewItemId"=$1`, [
+				anticipation.id,
+				credit.id,
+			]);
 			await cleanupItemTags([anticipation.id]);
 			await query(`DELETE FROM "CreditCardImportItem" WHERE "id"=$1`, [anticipation.id]);
 		}
@@ -602,8 +650,7 @@ export async function getImportReturn(
 ) {
 	const creditCardImport = await getImport(userId, importId);
 	if (creditCardImport.status === "PENDING") {
-		await combinePendingAnticipationRefunds(userId, importId);
-		await reconcileUniquePurchases(userId, importId, creditCardImport.creditCardId);
+		await normalizePendingCardImport(userId, importId, creditCardImport.creditCardId);
 	}
 	const limit = Math.min(page.limit ?? 50, 100);
 	const cursor = decodeImportItemsCursor(page.cursor);
@@ -695,8 +742,7 @@ export async function getImportReturn(
 export async function getImportItemsChange(userId: string, importId: string, itemIds: readonly string[]) {
 	const creditCardImport = await getImport(userId, importId);
 	if (creditCardImport.status === "PENDING") {
-		await combinePendingAnticipationRefunds(userId, importId);
-		await reconcileUniquePurchases(userId, importId, creditCardImport.creditCardId);
+		await normalizePendingCardImport(userId, importId, creditCardImport.creditCardId);
 	}
 	const ids = [...new Set(itemIds)];
 	const items = await importItemsReturn(creditCardImport.creditCardId, importId, ids);
@@ -712,6 +758,19 @@ export async function getImportItemsChange(userId: string, importId: string, ite
 	};
 }
 
+/** An item merged from several records carries only one identity: they all belong to its reconciled purchase. */
+async function settleReconciledReview(itemId: string) {
+	const [item] = await queryRaw<{ purchaseId: string | null }>(
+		`SELECT "reconciledCreditPurchaseId" AS "purchaseId" FROM "CreditCardImportItem" WHERE "id"=$1 AND "installmentAmount">0 AND "description" LIKE '%[[anticipated:%'`,
+		[itemId],
+	);
+	await settleExternalReview(
+		itemId,
+		item?.purchaseId ? "PURCHASE" : undefined,
+		item?.purchaseId ?? undefined,
+	);
+}
+
 export async function cleanupItemTags(itemIds: string[]) {
 	if (!itemIds.length) return;
 	const reviews = await queryRaw<{ reviewItemId: string }>(
@@ -723,7 +782,8 @@ export async function cleanupItemTags(itemIds: string[]) {
 			`SELECT e."id", CASE WHEN e."isRefund" THEN 'REFUND' WHEN e."isStatementCharge" THEN 'CHARGE' ELSE 'PURCHASE' END AS "kind" FROM "CreditCardImportItem" i JOIN "CreditCardImport" b ON b."id"=i."creditCardImportId" JOIN "CreditEntry" e ON e."creditCardId"=b."creditCardId" AND e."externalId"=i."externalId" WHERE i."id"=$1 LIMIT 1`,
 			[itemId],
 		);
-		await settleExternalReview(itemId, target?.kind, target?.id);
+		if (target) await settleExternalReview(itemId, target.kind, target.id);
+		else await settleReconciledReview(itemId);
 	}
 
 	if (!itemIds.length) return;
@@ -819,8 +879,7 @@ async function approveItemsImpl(
 			.build(),
 	);
 	if (!card) throw new HttpException("Cartão não encontrado", 404);
-	await combinePendingAnticipationRefunds(userId, importId);
-	await reconcileUniquePurchases(userId, importId, creditCardImport.creditCardId);
+	await normalizePendingCardImport(userId, importId, creditCardImport.creditCardId);
 	const allItems = await queryRows(
 		db.sql.public.CreditCardImportItem.select(
 			"id",

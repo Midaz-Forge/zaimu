@@ -1,10 +1,11 @@
 import { createHash } from "node:crypto";
 import { roundMoney } from "@zaimu/finance/money";
+import { cardEntryKind } from "@zaimu/finance/statement-parsing/entry-rules";
 import { normalizeCnpj } from "~/modules/stores/domain/cnpj";
 import { categoryTags } from "./category-tags";
 import type { RemoteBill, RemoteTransaction } from "./remote";
 
-export type Operation = "YIELD" | "TRANSACTION" | "PURCHASE" | "PAYMENT" | "REFUND" | "CHARGE";
+export type Operation = "YIELD" | "TRANSACTION" | "PURCHASE" | "PAYMENT" | "REFUND" | "CHARGE" | "IGNORE";
 export interface NormalizedRecord {
 	aliases: string[];
 	identity: string;
@@ -17,6 +18,8 @@ export interface NormalizedRecord {
 	currency: string;
 	installments: number;
 	installmentNumber: number;
+	/** The bank bill that holds the line; absent when its statement is only forecast from the card's rules. */
+	billId?: string;
 	totalAmount: number | null;
 	statementDate: string | null;
 	dueDate: string | null;
@@ -63,13 +66,17 @@ export function classifyOperation(tx: RemoteTransaction, card: boolean): Operati
 	)
 		return "PAYMENT";
 	if (!card) {
+		if (tx.amount === 0) return "IGNORE";
 		if (tx.amount > 0 && (tx.category === "YIELD" || /\brendimentos?\b/i.test(tx.description)))
 			return "YIELD";
 		return "TRANSACTION";
 	}
-	if (tx.category === "REFUND" || tx.amount < 0) return "REFUND";
+	const kind = cardEntryKind(tx.description, tx.amount);
+	if (kind === "EMPTY" || kind === "BALANCE") return "IGNORE";
+	if (kind === "PAYMENT") return "PAYMENT";
+	if (tx.category === "REFUND" || kind === "REFUND") return "REFUND";
 	if (tx.category === "CHARGE") return "CHARGE";
-	return "PURCHASE";
+	return kind;
 }
 export function normalizeTransaction(
 	tx: RemoteTransaction,
@@ -120,9 +127,12 @@ export function normalizeTransaction(
 				}
 			: undefined;
 	const identity = `${tx.provider.toLowerCase()}:${tx.id}`;
+	// Cards count purchases as positive: a refund the bank labels but signs as a purchase is turned around.
+	const amount = operation === "REFUND" ? -Math.abs(tx.amount) : tx.amount;
 	return {
 		aliases: [identity],
-		amount: roundMoney(tx.amount, tx.currencyCode ?? "BRL"),
+		amount: roundMoney(amount, tx.currencyCode ?? "BRL"),
+		...(card && bill?.closingDate && bill.dueDate && { billId: bill.id }),
 		...(billed && { billed }),
 		currency,
 		date: bankDate(tx.purchaseDate ?? tx.date),

@@ -18,6 +18,7 @@ import {
 	persistImportItem,
 	persistReconciledImportItem,
 } from "~/modules/transaction-imports/application/import-service";
+import { findTransferSuggestions } from "~/modules/transaction-imports/application/transfer-suggestions";
 import { HttpException } from "~/shared/errors";
 import { executeRaw, queryRaw, withTransaction } from "~/shared/infra/sql";
 import { externalReference, type NormalizedRecord } from "../domain/normalize";
@@ -62,6 +63,7 @@ async function publishStore(userId: string, binding: Binding, remote: Normalized
 const enrichmentless = (value: object) => ({
 	...value,
 	aliases: [],
+	billId: undefined,
 	identity: "",
 	storeName: null,
 	storeTaxId: null,
@@ -250,6 +252,22 @@ async function createReview(
 	);
 	return "pending" as const;
 }
+async function hasTransferCounterpart(userId: string, binding: Binding, remote: NormalizedRecord) {
+	if (binding.creditCardId || remote.operation !== "TRANSACTION") return false;
+	const reference = externalReference(userId, binding.remoteAccountId, remote.identity);
+	const item = {
+		amount: Math.abs(remote.amount),
+		date: remote.date,
+		externalId: reference,
+		financialAccountId: binding.financialAccountId!,
+		id: `bank:${reference}`,
+		source: "IMPORT_ITEM" as const,
+		time: remote.time,
+		type: remote.amount < 0 ? ("EXPENSE" as const) : ("INCOME" as const),
+	};
+	return Boolean((await findTransferSuggestions(userId, [item])).get(item.id)?.length);
+}
+
 async function applyRemote(
 	userId: string,
 	binding: Binding,
@@ -562,7 +580,8 @@ async function dissolveResolvableReview(
 	const settled =
 		(candidates.length === 0 && (remote.operation === "YIELD" || !fresh.localId)) ||
 		(candidates.length === 1 && candidates[0].auto);
-	if (!settled) return false;
+	if (!settled || (!candidates.length && (await hasTransferCounterpart(userId, binding, remote))))
+		return false;
 	await executeRaw(
 		`UPDATE "BankSyncRecord" SET "state"='NEW', "reviewItemId"=NULL, "importId"=NULL, "appliedSnapshot"=NULL, "updatedAt"=now() WHERE "id"=$1`,
 		[recordId],
@@ -594,7 +613,7 @@ async function dissolveResolvableCardReview(
 ) {
 	if (remote.pending || remote.operation !== "PURCHASE" || remote.currency !== nativeCurrency) return false;
 	const [draft] = await queryRaw<{ batchId: string; id: string; localId: string | null }>(
-		`SELECT i."id", i."creditCardImportId" AS "batchId", r."localId" FROM "BankSyncRecord" r JOIN "CreditCardImportItem" i ON i."id"=r."reviewItemId" JOIN "CreditCardImport" b ON b."id"=i."creditCardImportId" WHERE r."id"=$1 AND b."provider"='BANK_SYNC' AND b."status"='PENDING' AND COALESCE(jsonb_array_length(to_jsonb(i."editedFields")), 0)=0 AND NOT i."isStatementCharge" AND NOT EXISTS (SELECT 1 FROM "DebtSplit" d WHERE d."creditCardImportItemId"=i."id") AND NOT EXISTS (SELECT 1 FROM "TagAssignment" t WHERE t."entityType"='CREDIT_CARD_IMPORT_ITEM' AND t."entityId"=i."id" AND t."tag" <> ALL($2::text[]))`,
+		`SELECT i."id", i."creditCardImportId" AS "batchId", r."localId" FROM "BankSyncRecord" r JOIN "CreditCardImportItem" i ON i."id"=r."reviewItemId" JOIN "CreditCardImport" b ON b."id"=i."creditCardImportId" WHERE r."id"=$1 AND b."provider"='BANK_SYNC' AND b."status"='PENDING' AND i."description" NOT LIKE '%[[anticipated:%' AND COALESCE(jsonb_array_length(to_jsonb(i."editedFields")), 0)=0 AND NOT i."isStatementCharge" AND NOT EXISTS (SELECT 1 FROM "DebtSplit" d WHERE d."creditCardImportItemId"=i."id") AND NOT EXISTS (SELECT 1 FROM "TagAssignment" t WHERE t."entityType"='CREDIT_CARD_IMPORT_ITEM' AND t."entityId"=i."id" AND t."tag" <> ALL($2::text[]))`,
 		[recordId, remote.tags],
 	);
 	if (!draft) return false;
@@ -640,7 +659,7 @@ export async function linkReconciledCardDraft(
 ): Promise<ProcessOutcome | null> {
 	if (remote.pending || remote.operation !== "PURCHASE" || !record.reviewItemId) return null;
 	const [draft] = await queryRaw<{ batchId: string; purchaseId: string }>(
-		`SELECT i."creditCardImportId" AS "batchId", i."reconciledCreditPurchaseId" AS "purchaseId" FROM "CreditCardImportItem" i JOIN "CreditCardImport" b ON b."id"=i."creditCardImportId" WHERE i."id"=$1 AND b."provider"='BANK_SYNC' AND b."status"='PENDING' AND i."reconciledCreditPurchaseId" IS NOT NULL AND NOT i."isStatementCharge" AND COALESCE(jsonb_array_length(to_jsonb(i."editedFields")), 0)=0`,
+		`SELECT i."creditCardImportId" AS "batchId", i."reconciledCreditPurchaseId" AS "purchaseId" FROM "CreditCardImportItem" i JOIN "CreditCardImport" b ON b."id"=i."creditCardImportId" WHERE i."id"=$1 AND b."provider"='BANK_SYNC' AND b."status"='PENDING' AND i."reconciledCreditPurchaseId" IS NOT NULL AND i."description" NOT LIKE '%[[anticipated:%' AND NOT i."isStatementCharge" AND COALESCE(jsonb_array_length(to_jsonb(i."editedFields")), 0)=0`,
 		[record.reviewItemId],
 	);
 	if (!draft) return null;
@@ -728,9 +747,10 @@ export async function processRecord(
 	}
 	await addAliases(userId, binding.remoteAccountId, record.id, remote.aliases);
 	if (record.state === "DISCARDED") return "unchanged";
+	// The bill id and the reading of a line's kind are not corrections of the bank: they never reopen an entry.
 	const unchangedRemote = sameSnapshot(
-		{ ...record.snapshot, aliases: [], identity: "" },
-		{ ...remote, aliases: [], identity: "" },
+		{ ...record.snapshot, aliases: [], billId: undefined, identity: "", operation: undefined },
+		{ ...remote, aliases: [], billId: undefined, identity: "", operation: undefined },
 	);
 	await executeRaw(`UPDATE "BankSyncRecord" SET "snapshot"=$2::jsonb, "updatedAt"=now() WHERE "id"=$1`, [
 		record.id,
@@ -743,7 +763,11 @@ export async function processRecord(
 		);
 		return record.state === "BANK_PENDING" ? "unchanged" : "pending";
 	}
-	if (remote.operation === "PAYMENT" && binding.creditCardId) {
+	// A draft already in review stays for the user, even if its line would be ignored today.
+	if (
+		(remote.operation === "IGNORE" && ["NEW", "BANK_PENDING", "IGNORED"].includes(record.state)) ||
+		(remote.operation === "PAYMENT" && binding.creditCardId && record.state !== "APPLIED")
+	) {
 		await executeRaw(`UPDATE "BankSyncRecord" SET "state"='IGNORED' WHERE "id"=$1`, [record.id]);
 		return "unchanged";
 	}
@@ -811,7 +835,7 @@ export async function processRecord(
 			!sameSnapshot(current, record.appliedSnapshot) ||
 			entity.type === "TRANSFER" ||
 			remote.currency !== nativeCurrency ||
-			record.snapshot.operation !== remote.operation ||
+			(!unchangedRemote && record.snapshot.operation !== remote.operation) ||
 			remote.incomplete.length ||
 			remote.operation === "REFUND"
 		)
@@ -857,6 +881,9 @@ export async function processRecord(
 			? null
 			: await findPocketTransfer(userId, binding, remote);
 	if (pocket) return createReview(userId, binding, record, remote, pocket);
+	// The other side of a transfer between the user's accounts is offered in the review, as for a statement.
+	if (!candidates.length && (await hasTransferCounterpart(userId, binding, remote)))
+		return createReview(userId, binding, record, remote);
 	if (
 		(remote.operation === "PAYMENT" &&
 			!candidates.some(candidate => candidate.exact && candidate.raw.paymentCreditCardId)) ||

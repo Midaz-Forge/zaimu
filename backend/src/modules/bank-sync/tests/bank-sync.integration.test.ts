@@ -1911,8 +1911,8 @@ describe("bank sync local integration", () => {
 				true,
 				[bill],
 			);
-		const { settleMatchedRefunds } = await import("../application/settle-matched-refunds");
-		const settle = () => sql.withRawTransaction(() => settleMatchedRefunds("owner", "refund-card"));
+		const { settleCardReviews } = await import("../application/settle-card-reviews");
+		const settle = () => sql.withRawTransaction(() => settleCardReviews("owner", "refund-card"));
 		const state = async (id: string) =>
 			(
 				await sql.queryRaw<{ localKind: string | null; state: string }>(
@@ -1980,8 +1980,8 @@ describe("bank sync local integration", () => {
 		for (const number of [2, 3, 4, 5, 6])
 			outcomes.push(await processRemote(card(`early-${number}`, 721.48, "04", number), target));
 		expect(await processRemote(card("early-back", -4328.89, "08", 1, 1), target)).toBe("pending");
-		const { settleMatchedRefunds } = await import("../application/settle-matched-refunds");
-		const settle = () => sql.withRawTransaction(() => settleMatchedRefunds("owner", "early-card"));
+		const { settleCardReviews } = await import("../application/settle-card-reviews");
+		const settle = () => sql.withRawTransaction(() => settleCardReviews("owner", "early-card"));
 		expect(await settle()).toBe(1);
 		const rows = await sql.queryRaw<{ amount: number; statementDate: string; total: string }>(
 			`SELECT i."amount", s."statementDate"::text, p."totalAmount"::text AS "total" FROM "CreditInstallmentRecord" i JOIN "CreditPurchaseRecord" p ON p."id"=i."purchaseId" JOIN "CreditCardStatement" s ON s."id"=i."statementId" WHERE p."creditCardId"='early-card' ORDER BY i."number"`,
@@ -2004,6 +2004,159 @@ describe("bank sync local integration", () => {
 				"unchanged",
 			);
 		expect(await settle()).toBe(0);
+	});
+	/** A card bound to its own remote account, and its bank records for one billed statement. */
+	async function ruleCard(name: string) {
+		await sql.executeRaw(`WITH inserted_accounts AS (INSERT INTO "FinancialAccount" ("id","userId","type") VALUES ('${name}-account','owner','CREDIT_CARD') RETURNING "id") INSERT INTO "FinancialAccountAsset" ("financialAccountId","assetCode","balance") VALUES ('${name}-account','BRL',0);
+   INSERT INTO "CreditCard" ("id","financialAccountId","creditLimit","dueDay","statementDay") VALUES ('${name}','${name}-account',10000,22,15);`);
+		const target = {
+			...binding,
+			creditCardId: name,
+			financialAccountId: null,
+			remoteAccountId: `remote-${name}`,
+		};
+		const bill = { closingDate: "2026-04-15", dueDate: "2026-04-22", id: `${name}-bill` };
+		const line = (id: string, amount: number, description: string, changes = {}) =>
+			normalizeTransaction(
+				{
+					accountId: target.remoteAccountId,
+					amount,
+					billId: bill.id,
+					date: "2026-04-04",
+					description,
+					id: `${name}-${id}`,
+					provider: "POLP",
+					purchaseDate: "2026-04-04",
+					...changes,
+				},
+				true,
+				[bill],
+			);
+		const { settleCardReviews } = await import("../application/settle-card-reviews");
+		return {
+			line,
+			settle: () => sql.withRawTransaction(() => settleCardReviews("owner", name)),
+			target,
+		};
+	}
+	const installments = (card: string) =>
+		sql.queryRaw<{ statementDate: string }>(
+			`SELECT s."statementDate"::text FROM "CreditInstallmentRecord" i JOIN "CreditPurchaseRecord" p ON p."id"=i."purchaseId" JOIN "CreditCardStatement" s ON s."id"=i."statementId" WHERE p."creditCardId"=$1 ORDER BY i."number"`,
+			[card],
+		);
+	const pendingItems = (card: string) =>
+		sql.queryRaw<{ description: string }>(
+			`SELECT i."description" FROM "CreditCardImportItem" i JOIN "CreditCardImport" b ON b."id"=i."creditCardImportId" WHERE b."creditCardId"=$1 AND b."status"='PENDING'`,
+			[card],
+		);
+
+	test("installments the bank anticipated, without a refund, move to the statement as one anticipation", async () => {
+		const { line, settle, target } = await ruleCard("ahead-card");
+		const part = (number: number) =>
+			line(`${number}`, 50, "LOJA ADIANTADA", { installmentNumber: number, totalInstallments: 4 });
+		await processRemote(part(1), target);
+		for (const number of [3, 4]) await processRemote(part(number), target);
+		expect(await settle()).toBe(1);
+		expect(await pendingItems("ahead-card")).toEqual([]);
+		const rows = await installments("ahead-card");
+		expect([rows[2]!.statementDate, rows[3]!.statementDate]).toEqual(["2026-04-15", "2026-04-15"]);
+		expect(rows[1]!.statementDate).not.toBe("2026-04-15");
+		for (const number of [3, 4]) expect(await processRemote(part(number), target)).toBe("unchanged");
+		expect(
+			await sql.queryRaw(`SELECT 1 FROM "CreditPurchaseRecord" WHERE "creditCardId"='ahead-card'`),
+		).toHaveLength(1);
+	});
+	test("an interest discount goes with the anticipated installments as a partial credit", async () => {
+		const { line, settle, target } = await ruleCard("discount-card");
+		const part = (number: number) =>
+			line(`${number}`, 50, "LOJA COM DESCONTO", { installmentNumber: number, totalInstallments: 4 });
+		await processRemote(part(1), target);
+		for (const number of [3, 4]) await processRemote(part(number), target);
+		await processRemote(line("off", -5.71, "AMORTIZACAO DE JUROS"), target);
+		expect(await settle()).toBe(1);
+		expect(await pendingItems("discount-card")).toEqual([]);
+		const rows = await installments("discount-card");
+		expect([rows[2]!.statementDate, rows[3]!.statementDate]).toEqual(["2026-04-15", "2026-04-15"]);
+		const refunds = await sql.queryRaw<{ amount: string }>(
+			`SELECT f."amount"::text FROM "CreditRefundRecord" f JOIN "CreditPurchaseRecord" p ON p."id"=f."purchaseId" WHERE p."creditCardId"='discount-card'`,
+		);
+		expect(refunds.map(row => Number(row.amount))).toEqual([5.71]);
+		for (const number of [3, 4]) expect(await processRemote(part(number), target)).toBe("unchanged");
+	});
+	test("statement summaries and empty lines are ignored, and taxes become charges", async () => {
+		const { line, target } = await ruleCard("kinds-card");
+		for (const [id, amount, description] of [
+			["balance", 500, "Saldo anterior"],
+			["total", 500, "Total da fatura"],
+			["zero", 0, "Compra zerada"],
+			["points", -30, "Resgate pontos"],
+		] as const)
+			expect(await processRemote(line(id, amount, description), target)).toBe("unchanged");
+		expect(await processRemote(line("tax", 3.5, "IOF compra internacional"), target)).toBe("imported");
+		expect(
+			await sql.queryRaw(`SELECT 1 FROM "CreditPurchaseRecord" WHERE "creditCardId"='kinds-card'`),
+		).toHaveLength(0);
+		expect(
+			await sql.queryRaw(
+				`SELECT 1 FROM "CreditStatementCharge" c JOIN "CreditCardStatement" s ON s."id"=c."statementId" WHERE s."creditCardId"='kinds-card'`,
+			),
+		).toHaveLength(1);
+	});
+	test("a changed plan of a registered purchase waits for review instead of doubling the debt", async () => {
+		const { line, target } = await ruleCard("replan-card");
+		await processRemote(line("cash", 600, "NOTEBOOKSTORE CENTRO"), target);
+		expect(
+			await processRemote(
+				line("plan", 60, "NOTEBOOKSTORE PARCELADO", { installmentNumber: 1, totalInstallments: 12 }),
+				target,
+			),
+		).toBe("pending");
+		expect(
+			await sql.queryRaw(`SELECT 1 FROM "CreditPurchaseRecord" WHERE "creditCardId"='replan-card'`),
+		).toHaveLength(1);
+	});
+	test("movements between the user's accounts and invoices paid elsewhere follow the statement rules", async () => {
+		await sql.executeRaw(`WITH inserted_accounts AS (INSERT INTO "FinancialAccount" ("id","userId","type") VALUES ('pair-account','owner','CHECKING') RETURNING "id") INSERT INTO "FinancialAccountAsset" ("financialAccountId","assetCode","balance") VALUES ('pair-account','BRL',0);
+   INSERT INTO "BankSyncConnection" ("id","userId","provider","externalId","bankName","status","remoteAccounts") VALUES ('pair-connection','owner','POLP','pair-item','Bank','AUTHORISED','[]');
+   INSERT INTO "BankSyncBinding" ("id","connectionId","remoteAccountId","financialAccountId") VALUES ('pair-binding','pair-connection','remote-pair','pair-account');
+   WITH inserted_accounts AS (INSERT INTO "FinancialAccount" ("id","userId","type") VALUES ('paid-card-account','owner','CREDIT_CARD') RETURNING "id") INSERT INTO "FinancialAccountAsset" ("financialAccountId","assetCode","balance") VALUES ('paid-card-account','BRL',0);
+   INSERT INTO "CreditCard" ("id","financialAccountId","creditLimit","dueDay","statementDay") VALUES ('paid-card','paid-card-account',1000,10,1);
+   INSERT INTO "Transaction" ("id","userId","amount","date","type","originFinancialAccountId","paymentCreditCardId") VALUES ('paid-invoice','owner',321.09,'2026-05-09','EXPENSE','pair-account','paid-card');`);
+		const other = {
+			...binding,
+			financialAccountId: "pair-account",
+			id: "pair-binding",
+			remoteAccountId: "remote-pair",
+		};
+		expect(await processRemote(remote("out", { amount: -777.77, date: "2026-05-09" }))).toBe("imported");
+		expect(
+			await processRemote(
+				remote("in", { accountId: "remote-pair", amount: 777.77, date: "2026-05-09" }),
+				other,
+			),
+		).toBe("pending");
+		// Still a possible transfer on the next read: it is not imported on its own.
+		expect(
+			await processRemote(
+				remote("in", { accountId: "remote-pair", amount: 777.77, date: "2026-05-09" }),
+				other,
+			),
+		).toBe("unchanged");
+		expect(
+			await processRemote(
+				remote("bill", {
+					amount: -321.09,
+					date: "2026-05-09",
+					description: "Pagamento de fatura Cartão Pago",
+				}),
+			),
+		).toBe("linked");
+		expect(await processRemote(remote("nothing", { amount: 0 }))).toBe("unchanged");
+		expect(
+			await sql.queryRaw(
+				`SELECT 1 FROM "Transaction" WHERE "userId"='owner' AND "amount" IN (321.09, 0)`,
+			),
+		).toHaveLength(1);
 	});
 	test("renaming a store updates synced entries without making them look edited by the user", async () => {
 		const { editStore } = await import("~/modules/stores/application/store-proposals");

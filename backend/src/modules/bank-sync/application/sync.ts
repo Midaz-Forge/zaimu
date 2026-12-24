@@ -27,7 +27,7 @@ import { indexTwins, type RecordContext } from "./record-context";
 import { reallocateUnbilledDrafts } from "./review-snapshot";
 import { RunEvents } from "./run-events";
 import type { SyncError } from "./run-status";
-import { settleMatchedRefunds } from "./settle-matched-refunds";
+import { settleCardReviews } from "./settle-card-reviews";
 import { YieldRecalculations } from "./yield-recalculations";
 
 class LockLost extends Error {
@@ -387,7 +387,7 @@ async function processBinding(input: {
 	if (binding.creditCardId) {
 		const cardId = binding.creditCardId;
 		const affected = await withShareRecipients([userId]);
-		if (await withWorkerCacheWrite(affected, namespaces, () => settleMatchedRefunds(userId, cardId))) {
+		if (await withWorkerCacheWrite(affected, namespaces, () => settleCardReviews(userId, cardId))) {
 			events.touch("card", affected);
 			events.touch("reviews", affected);
 		}
