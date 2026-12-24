@@ -390,16 +390,21 @@ export function dashboardFinancialContext(
 							id: account.id,
 						})),
 					fallbackAccountId: accounts.find(account => account.isPrimary && !account.isHidden)?.id,
-					movements: comparisonTransactions.map(row => ({
-						amount: row.amount,
-						date: dateKey(row.date),
-						destinationAccountId: row.destinationAccountId,
-						id: row.id,
-						name: shortfallMovementName(row),
-						originAccountId: row.originAccountId,
-						type: row.type,
-						yieldIncome: row.yieldIncome,
-					})),
+					movements: comparisonTransactions
+						.filter(row => dateKey(row.date) > todayKey && dateKey(row.date) <= monthEndKey)
+						.map(row => ({
+							// Balances are consolidated, so movements must be in the same currency.
+							amount:
+								money?.convert(row.amount, row.currency ?? "BRL", dateKey(row.date)) ??
+								row.amount,
+							date: dateKey(row.date),
+							destinationAccountId: row.destinationAccountId,
+							id: row.id,
+							name: shortfallMovementName(row),
+							originAccountId: row.originAccountId,
+							type: row.type,
+							yieldIncome: row.yieldIncome,
+						})),
 					through: monthEndKey,
 					today: todayKey,
 				});
