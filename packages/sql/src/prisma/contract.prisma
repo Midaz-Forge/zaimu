@@ -145,6 +145,73 @@ namespace public {
     @@map("CryptoNetworkReviewAudit")
   }
 
+  /// Cashback of one purchase. PENDING while creditTransactionId is null; confirmed when the credit exists.
+  model CashbackReward {
+    id Varchar(36) @id
+    userId Varchar(36)
+    creditPurchaseId Varchar(36)?
+    transactionId Varchar(36)?
+    institutionId Varchar(36)?
+    ruleId Varchar(36)?
+    name Varchar(100)
+    rate Numeric(7, 4)
+    baseAmount Numeric(20, 6)
+    baseCurrency Varchar(12)
+    purchaseDate Date
+    sourceAmount Numeric(38, 18)
+    amount Numeric(38, 18)?
+    assetCode Varchar(12)
+    destinationAccountId Varchar(36)
+    networkId Varchar(36)?
+    estimatedDate Date?
+    replacesCardCashback Boolean @default(false)
+    autoCredit Boolean @default(false)
+    creditTransactionId Varchar(36)? @unique(map: "CashbackReward_creditTransactionId_key")
+    creditSource Varchar(8)?
+    cancelledAt TimestampJsDate(3)?
+    notifiedAt TimestampJsDate(3)?
+    createdAt TimestampJsDate(3) @default(now())
+    updatedAt TimestampJsDate(3) @default(now())
+    user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "CashbackReward_userId_fkey", index: false)
+    creditPurchase CreditPurchaseRecord? @relation(fields: [creditPurchaseId], references: [id], onDelete: SetNull, onUpdate: Cascade, map: "CashbackReward_creditPurchaseId_fkey", index: false)
+    transaction Transaction? @relation("CashbackSource", fields: [transactionId], references: [id], onDelete: SetNull, onUpdate: Cascade, map: "CashbackReward_transactionId_fkey", index: false)
+    creditTransaction Transaction? @relation("CashbackCredit", fields: [creditTransactionId], references: [id], onDelete: SetNull, onUpdate: Cascade, map: "CashbackReward_creditTransactionId_fkey", index: false)
+    destinationAccount FinancialAccount @relation("CashbackDestination", fields: [destinationAccountId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "CashbackReward_destinationAccountId_fkey", index: false)
+    reversals CashbackRewardReversal[]
+    @@index([creditPurchaseId, ruleId], map: "CashbackReward_purchase_rule_key", unique: true)
+    @@index([transactionId, ruleId], map: "CashbackReward_transaction_rule_key", unique: true)
+    @@index([userId, estimatedDate], map: "CashbackReward_userId_estimatedDate_idx")
+    @@index([destinationAccountId], map: "CashbackReward_destinationAccountId_idx")
+    @@map("CashbackReward")
+  }
+  /// Part of a confirmed reward taken back by one refund. `absorbed`: the refund came before the credit.
+  model CashbackRewardReversal {
+    id Varchar(36) @id
+    rewardId Varchar(36)
+    refundId Varchar(36)
+    absorbed Boolean @default(false)
+    transactionId Varchar(36)? @unique(map: "CashbackRewardReversal_transactionId_key")
+    createdAt TimestampJsDate(3) @default(now())
+    updatedAt TimestampJsDate(3) @default(now())
+    reward CashbackReward @relation(fields: [rewardId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "CashbackRewardReversal_rewardId_fkey", index: false)
+    transaction Transaction? @relation("CashbackReversal", fields: [transactionId], references: [id], onDelete: SetNull, onUpdate: Cascade, map: "CashbackRewardReversal_transactionId_fkey", index: false)
+    @@unique([rewardId, refundId], map: "CashbackRewardReversal_rewardId_refundId_key")
+    @@map("CashbackRewardReversal")
+  }
+  /// Purchases whose rewards the worker must recompute, written when the editor is not the owner.
+  model CashbackRefresh {
+    id Varchar(36) @id
+    userId Varchar(36)
+    creditPurchaseId Varchar(36)?
+    transactionId Varchar(36)?
+    rematch Boolean @default(false)
+    environment Varchar(64)
+    createdAt TimestampJsDate(3) @default(now())
+    updatedAt TimestampJsDate(3) @default(now())
+    user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "CashbackRefresh_userId_fkey", index: false)
+    @@index([createdAt], map: "CashbackRefresh_createdAt_idx")
+    @@map("CashbackRefresh")
+  }
   model AppNotification {
     user User @relation(fields: [userId], references: [id], onDelete: Cascade, index: false)
     id Varchar(36) @id
@@ -494,6 +561,8 @@ namespace public {
   }
 
   model User {
+    cashbackRewards CashbackReward[]
+    cashbackRefreshes CashbackRefresh[]
     sentAccountTransfers AccountTransfer[] @relation("TransferSender")
     receivedAccountTransfers AccountTransfer[] @relation("TransferRecipient")
     ownedDataShares DataShare[] @relation("DataShareOwner")
@@ -864,6 +933,7 @@ namespace public {
     yieldRateHistories      FinancialAccountYieldRateHistory[]
     loanPayments            LoanPayment[]
     purchaseCashback        CreditPurchaseRecord[] @relation("PurchaseCashback")
+    cashbackRewards         CashbackReward[] @relation("CashbackDestination")
     loanCashback            Loan[] @relation("LoanCashback")
     rewardsAccount          RewardsAccount?
     recurrenceOrigins       Recurrence[] @relation("RecurrenceOrigin")
@@ -1255,6 +1325,7 @@ namespace public {
     entryReferences      CreditEntryReference[]
     settledInstallments  CreditInstallmentRecord[] @relation("SettledInstallments")
     settledCharges       CreditStatementCharge[] @relation("SettledCharges")
+    cashbackRewards      CashbackReward[]
     cashbackAccount      FinancialAccount? @relation("PurchaseCashback", fields: [cashbackAccountId], references: [id], onDelete: SetNull, onUpdate: Cascade, map: "CreditPurchaseRecord_cashbackAccountId_fkey", index: false)
     recurrence         Recurrence? @relation(fields: [recurrenceId], references: [id], onDelete: SetNull, onUpdate: Cascade, map: "CreditPurchaseRecord_recurrenceId_fkey", index: false)
 
@@ -1838,6 +1909,9 @@ namespace public {
     createdAt                     TimestampJsDate(3)             @default(now())
     updatedAt                     TimestampJsDate(3)             @default(now())
     transactionHistories          TransactionHistory[]
+    cashbackRewards               CashbackReward[] @relation("CashbackSource")
+    cashbackCredits               CashbackReward[] @relation("CashbackCredit")
+    cashbackReversals             CashbackRewardReversal[] @relation("CashbackReversal")
     debtTransactionLinks          DebtTransactionLink[]
     debtSplit                     DebtSplit?
     paymentCreditCard             CreditCard?     @relation(fields: [paymentCreditCardId], references: [id], onDelete: SetNull, onUpdate: Cascade, map: "Transaction_paymentCreditCardId_fkey", index: false)

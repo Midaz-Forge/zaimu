@@ -1,0 +1,949 @@
+[
+  {
+    "id": "table.CashbackRefresh",
+    "label": "Create table \"CashbackRefresh\"",
+    "summary": "Creates table \"CashbackRefresh\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "CashbackRefresh"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"CashbackRefresh\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"CashbackRefresh\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"CashbackRefresh\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"CashbackRefresh\"",
+        "sql": "CREATE TABLE \"public\".\"CashbackRefresh\" (\n  \"createdAt\" timestamp(3) DEFAULT (now()) NOT NULL,\n  \"creditPurchaseId\" character varying(36),\n  \"environment\" character varying(64) NOT NULL,\n  \"id\" character varying(36) NOT NULL,\n  \"rematch\" bool DEFAULT false NOT NULL,\n  \"transactionId\" character varying(36),\n  \"updatedAt\" timestamp(3) DEFAULT (now()) NOT NULL,\n  \"userId\" character varying(36) NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"CashbackRefresh\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"CashbackRefresh\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"CashbackRefresh\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.CashbackReward",
+    "label": "Create table \"CashbackReward\"",
+    "summary": "Creates table \"CashbackReward\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "CashbackReward"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"CashbackReward\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"CashbackReward\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"CashbackReward\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"CashbackReward\"",
+        "sql": "CREATE TABLE \"public\".\"CashbackReward\" (\n  \"amount\" numeric(38,18),\n  \"assetCode\" character varying(12) NOT NULL,\n  \"autoCredit\" bool DEFAULT false NOT NULL,\n  \"baseAmount\" numeric(20,6) NOT NULL,\n  \"baseCurrency\" character varying(12) NOT NULL,\n  \"cancelledAt\" timestamp(3),\n  \"createdAt\" timestamp(3) DEFAULT (now()) NOT NULL,\n  \"creditPurchaseId\" character varying(36),\n  \"creditSource\" character varying(8),\n  \"creditTransactionId\" character varying(36),\n  \"destinationAccountId\" character varying(36) NOT NULL,\n  \"estimatedDate\" date,\n  \"id\" character varying(36) NOT NULL,\n  \"institutionId\" character varying(36),\n  \"name\" character varying(100) NOT NULL,\n  \"networkId\" character varying(36),\n  \"notifiedAt\" timestamp(3),\n  \"purchaseDate\" date NOT NULL,\n  \"rate\" numeric(7,4) NOT NULL,\n  \"replacesCardCashback\" bool DEFAULT false NOT NULL,\n  \"ruleId\" character varying(36),\n  \"sourceAmount\" numeric(38,18) NOT NULL,\n  \"transactionId\" character varying(36),\n  \"updatedAt\" timestamp(3) DEFAULT (now()) NOT NULL,\n  \"userId\" character varying(36) NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"CashbackReward\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"CashbackReward\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"CashbackReward\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.CashbackRewardReversal",
+    "label": "Create table \"CashbackRewardReversal\"",
+    "summary": "Creates table \"CashbackRewardReversal\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "CashbackRewardReversal"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"CashbackRewardReversal\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"CashbackRewardReversal\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"CashbackRewardReversal\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"CashbackRewardReversal\"",
+        "sql": "CREATE TABLE \"public\".\"CashbackRewardReversal\" (\n  \"absorbed\" bool DEFAULT false NOT NULL,\n  \"createdAt\" timestamp(3) DEFAULT (now()) NOT NULL,\n  \"id\" character varying(36) NOT NULL,\n  \"refundId\" character varying(36) NOT NULL,\n  \"rewardId\" character varying(36) NOT NULL,\n  \"transactionId\" character varying(36),\n  \"updatedAt\" timestamp(3) DEFAULT (now()) NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"CashbackRewardReversal\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"CashbackRewardReversal\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"CashbackRewardReversal\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "unique.CashbackReward.CashbackReward_creditTransactionId_key",
+    "label": "Add unique constraint on \"CashbackReward\" (creditTransactionId)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "CashbackReward_creditTransactionId_key",
+        "table": "CashbackReward"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"CashbackReward_creditTransactionId_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "CashbackReward_creditTransactionId_key",
+          "public",
+          "\"public\".\"CashbackReward\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"CashbackReward_creditTransactionId_key\" on \"CashbackReward\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"CashbackReward_creditTransactionId_key\"",
+        "sql": "ALTER TABLE \"public\".\"CashbackReward\" ADD CONSTRAINT \"CashbackReward_creditTransactionId_key\" UNIQUE (\"creditTransactionId\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"CashbackReward_creditTransactionId_key\" exists on (creditTransactionId)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "CashbackReward_creditTransactionId_key",
+          "public",
+          "\"public\".\"CashbackReward\"",
+          "u",
+          "[\"creditTransactionId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.CashbackRewardReversal.CashbackRewardReversal_rewardId_refundId_key",
+    "label": "Add unique constraint on \"CashbackRewardReversal\" (rewardId, refundId)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "CashbackRewardReversal_rewardId_refundId_key",
+        "table": "CashbackRewardReversal"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"CashbackRewardReversal_rewardId_refundId_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "CashbackRewardReversal_rewardId_refundId_key",
+          "public",
+          "\"public\".\"CashbackRewardReversal\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"CashbackRewardReversal_rewardId_refundId_key\" on \"CashbackRewardReversal\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"CashbackRewardReversal_rewardId_refundId_key\"",
+        "sql": "ALTER TABLE \"public\".\"CashbackRewardReversal\" ADD CONSTRAINT \"CashbackRewardReversal_rewardId_refundId_key\" UNIQUE (\"rewardId\", \"refundId\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"CashbackRewardReversal_rewardId_refundId_key\" exists on (rewardId, refundId)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "CashbackRewardReversal_rewardId_refundId_key",
+          "public",
+          "\"public\".\"CashbackRewardReversal\"",
+          "u",
+          "[\"rewardId\",\"refundId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.CashbackRewardReversal.CashbackRewardReversal_transactionId_key",
+    "label": "Add unique constraint on \"CashbackRewardReversal\" (transactionId)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "CashbackRewardReversal_transactionId_key",
+        "table": "CashbackRewardReversal"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"CashbackRewardReversal_transactionId_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "CashbackRewardReversal_transactionId_key",
+          "public",
+          "\"public\".\"CashbackRewardReversal\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"CashbackRewardReversal_transactionId_key\" on \"CashbackRewardReversal\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"CashbackRewardReversal_transactionId_key\"",
+        "sql": "ALTER TABLE \"public\".\"CashbackRewardReversal\" ADD CONSTRAINT \"CashbackRewardReversal_transactionId_key\" UNIQUE (\"transactionId\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"CashbackRewardReversal_transactionId_key\" exists on (transactionId)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "CashbackRewardReversal_transactionId_key",
+          "public",
+          "\"public\".\"CashbackRewardReversal\"",
+          "u",
+          "[\"transactionId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.CashbackRefresh.CashbackRefresh_createdAt_idx",
+    "label": "Create index \"CashbackRefresh_createdAt_idx\" on \"CashbackRefresh\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "CashbackRefresh_createdAt_idx",
+        "table": "CashbackRefresh"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"CashbackRefresh_createdAt_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"CashbackRefresh_createdAt_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"CashbackRefresh_createdAt_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"CashbackRefresh_createdAt_idx\"",
+        "sql": "CREATE INDEX \"CashbackRefresh_createdAt_idx\" ON \"public\".\"CashbackRefresh\" (\"createdAt\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"CashbackRefresh_createdAt_idx\" exists on \"CashbackRefresh\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"CashbackRefresh_createdAt_idx\"",
+          "i",
+          "I",
+          "\"public\".\"CashbackRefresh\"",
+          "btree",
+          "[\"createdAt\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.CashbackReward.CashbackReward_destinationAccountId_idx",
+    "label": "Create index \"CashbackReward_destinationAccountId_idx\" on \"CashbackReward\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "CashbackReward_destinationAccountId_idx",
+        "table": "CashbackReward"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"CashbackReward_destinationAccountId_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"CashbackReward_destinationAccountId_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"CashbackReward_destinationAccountId_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"CashbackReward_destinationAccountId_idx\"",
+        "sql": "CREATE INDEX \"CashbackReward_destinationAccountId_idx\" ON \"public\".\"CashbackReward\" (\"destinationAccountId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"CashbackReward_destinationAccountId_idx\" exists on \"CashbackReward\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"CashbackReward_destinationAccountId_idx\"",
+          "i",
+          "I",
+          "\"public\".\"CashbackReward\"",
+          "btree",
+          "[\"destinationAccountId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.CashbackReward.CashbackReward_purchase_rule_key",
+    "label": "Create index \"CashbackReward_purchase_rule_key\" on \"CashbackReward\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "CashbackReward_purchase_rule_key",
+        "table": "CashbackReward"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"CashbackReward_purchase_rule_key\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"CashbackReward_purchase_rule_key\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"CashbackReward_purchase_rule_key\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"CashbackReward_purchase_rule_key\"",
+        "sql": "CREATE UNIQUE INDEX \"CashbackReward_purchase_rule_key\" ON \"public\".\"CashbackReward\" (\"creditPurchaseId\", \"ruleId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"CashbackReward_purchase_rule_key\" exists on \"CashbackReward\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND \"i\".\"indisunique\" AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"CashbackReward_purchase_rule_key\"",
+          "i",
+          "I",
+          "\"public\".\"CashbackReward\"",
+          "btree",
+          "[\"creditPurchaseId\",\"ruleId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.CashbackReward.CashbackReward_transaction_rule_key",
+    "label": "Create index \"CashbackReward_transaction_rule_key\" on \"CashbackReward\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "CashbackReward_transaction_rule_key",
+        "table": "CashbackReward"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"CashbackReward_transaction_rule_key\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"CashbackReward_transaction_rule_key\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"CashbackReward_transaction_rule_key\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"CashbackReward_transaction_rule_key\"",
+        "sql": "CREATE UNIQUE INDEX \"CashbackReward_transaction_rule_key\" ON \"public\".\"CashbackReward\" (\"transactionId\", \"ruleId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"CashbackReward_transaction_rule_key\" exists on \"CashbackReward\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND \"i\".\"indisunique\" AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"CashbackReward_transaction_rule_key\"",
+          "i",
+          "I",
+          "\"public\".\"CashbackReward\"",
+          "btree",
+          "[\"transactionId\",\"ruleId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.CashbackReward.CashbackReward_userId_estimatedDate_idx",
+    "label": "Create index \"CashbackReward_userId_estimatedDate_idx\" on \"CashbackReward\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "CashbackReward_userId_estimatedDate_idx",
+        "table": "CashbackReward"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"CashbackReward_userId_estimatedDate_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"CashbackReward_userId_estimatedDate_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"CashbackReward_userId_estimatedDate_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"CashbackReward_userId_estimatedDate_idx\"",
+        "sql": "CREATE INDEX \"CashbackReward_userId_estimatedDate_idx\" ON \"public\".\"CashbackReward\" (\"userId\", \"estimatedDate\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"CashbackReward_userId_estimatedDate_idx\" exists on \"CashbackReward\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"CashbackReward_userId_estimatedDate_idx\"",
+          "i",
+          "I",
+          "\"public\".\"CashbackReward\"",
+          "btree",
+          "[\"userId\",\"estimatedDate\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.CashbackRefresh.CashbackRefresh_userId_fkey",
+    "label": "Add foreign key \"CashbackRefresh_userId_fkey\" on \"CashbackRefresh\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "CashbackRefresh_userId_fkey",
+        "table": "CashbackRefresh"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"CashbackRefresh_userId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "CashbackRefresh_userId_fkey",
+          "public",
+          "\"public\".\"CashbackRefresh\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"CashbackRefresh_userId_fkey\" on \"CashbackRefresh\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"CashbackRefresh_userId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"CashbackRefresh\"\nADD CONSTRAINT \"CashbackRefresh_userId_fkey\"\nFOREIGN KEY (\"userId\")\nREFERENCES \"public\".\"user\" (\"id\")\nON DELETE CASCADE\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"CashbackRefresh_userId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "CashbackRefresh_userId_fkey",
+          "public",
+          "\"public\".\"CashbackRefresh\"",
+          "f",
+          "[\"userId\"]",
+          "\"public\".\"user\"",
+          "[\"id\"]",
+          "c",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.CashbackReward.CashbackReward_creditPurchaseId_fkey",
+    "label": "Add foreign key \"CashbackReward_creditPurchaseId_fkey\" on \"CashbackReward\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "CashbackReward_creditPurchaseId_fkey",
+        "table": "CashbackReward"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"CashbackReward_creditPurchaseId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "CashbackReward_creditPurchaseId_fkey",
+          "public",
+          "\"public\".\"CashbackReward\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"CashbackReward_creditPurchaseId_fkey\" on \"CashbackReward\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"CashbackReward_creditPurchaseId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"CashbackReward\"\nADD CONSTRAINT \"CashbackReward_creditPurchaseId_fkey\"\nFOREIGN KEY (\"creditPurchaseId\")\nREFERENCES \"public\".\"CreditPurchaseRecord\" (\"id\")\nON DELETE SET NULL\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"CashbackReward_creditPurchaseId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "CashbackReward_creditPurchaseId_fkey",
+          "public",
+          "\"public\".\"CashbackReward\"",
+          "f",
+          "[\"creditPurchaseId\"]",
+          "\"public\".\"CreditPurchaseRecord\"",
+          "[\"id\"]",
+          "n",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.CashbackReward.CashbackReward_creditTransactionId_fkey",
+    "label": "Add foreign key \"CashbackReward_creditTransactionId_fkey\" on \"CashbackReward\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "CashbackReward_creditTransactionId_fkey",
+        "table": "CashbackReward"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"CashbackReward_creditTransactionId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "CashbackReward_creditTransactionId_fkey",
+          "public",
+          "\"public\".\"CashbackReward\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"CashbackReward_creditTransactionId_fkey\" on \"CashbackReward\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"CashbackReward_creditTransactionId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"CashbackReward\"\nADD CONSTRAINT \"CashbackReward_creditTransactionId_fkey\"\nFOREIGN KEY (\"creditTransactionId\")\nREFERENCES \"public\".\"Transaction\" (\"id\")\nON DELETE SET NULL\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"CashbackReward_creditTransactionId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "CashbackReward_creditTransactionId_fkey",
+          "public",
+          "\"public\".\"CashbackReward\"",
+          "f",
+          "[\"creditTransactionId\"]",
+          "\"public\".\"Transaction\"",
+          "[\"id\"]",
+          "n",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.CashbackReward.CashbackReward_destinationAccountId_fkey",
+    "label": "Add foreign key \"CashbackReward_destinationAccountId_fkey\" on \"CashbackReward\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "CashbackReward_destinationAccountId_fkey",
+        "table": "CashbackReward"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"CashbackReward_destinationAccountId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "CashbackReward_destinationAccountId_fkey",
+          "public",
+          "\"public\".\"CashbackReward\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"CashbackReward_destinationAccountId_fkey\" on \"CashbackReward\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"CashbackReward_destinationAccountId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"CashbackReward\"\nADD CONSTRAINT \"CashbackReward_destinationAccountId_fkey\"\nFOREIGN KEY (\"destinationAccountId\")\nREFERENCES \"public\".\"FinancialAccount\" (\"id\")\nON DELETE CASCADE\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"CashbackReward_destinationAccountId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "CashbackReward_destinationAccountId_fkey",
+          "public",
+          "\"public\".\"CashbackReward\"",
+          "f",
+          "[\"destinationAccountId\"]",
+          "\"public\".\"FinancialAccount\"",
+          "[\"id\"]",
+          "c",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.CashbackReward.CashbackReward_transactionId_fkey",
+    "label": "Add foreign key \"CashbackReward_transactionId_fkey\" on \"CashbackReward\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "CashbackReward_transactionId_fkey",
+        "table": "CashbackReward"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"CashbackReward_transactionId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "CashbackReward_transactionId_fkey",
+          "public",
+          "\"public\".\"CashbackReward\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"CashbackReward_transactionId_fkey\" on \"CashbackReward\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"CashbackReward_transactionId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"CashbackReward\"\nADD CONSTRAINT \"CashbackReward_transactionId_fkey\"\nFOREIGN KEY (\"transactionId\")\nREFERENCES \"public\".\"Transaction\" (\"id\")\nON DELETE SET NULL\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"CashbackReward_transactionId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "CashbackReward_transactionId_fkey",
+          "public",
+          "\"public\".\"CashbackReward\"",
+          "f",
+          "[\"transactionId\"]",
+          "\"public\".\"Transaction\"",
+          "[\"id\"]",
+          "n",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.CashbackReward.CashbackReward_userId_fkey",
+    "label": "Add foreign key \"CashbackReward_userId_fkey\" on \"CashbackReward\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "CashbackReward_userId_fkey",
+        "table": "CashbackReward"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"CashbackReward_userId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "CashbackReward_userId_fkey",
+          "public",
+          "\"public\".\"CashbackReward\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"CashbackReward_userId_fkey\" on \"CashbackReward\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"CashbackReward_userId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"CashbackReward\"\nADD CONSTRAINT \"CashbackReward_userId_fkey\"\nFOREIGN KEY (\"userId\")\nREFERENCES \"public\".\"user\" (\"id\")\nON DELETE CASCADE\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"CashbackReward_userId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "CashbackReward_userId_fkey",
+          "public",
+          "\"public\".\"CashbackReward\"",
+          "f",
+          "[\"userId\"]",
+          "\"public\".\"user\"",
+          "[\"id\"]",
+          "c",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.CashbackRewardReversal.CashbackRewardReversal_rewardId_fkey",
+    "label": "Add foreign key \"CashbackRewardReversal_rewardId_fkey\" on \"CashbackRewardReversal\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "CashbackRewardReversal_rewardId_fkey",
+        "table": "CashbackRewardReversal"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"CashbackRewardReversal_rewardId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "CashbackRewardReversal_rewardId_fkey",
+          "public",
+          "\"public\".\"CashbackRewardReversal\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"CashbackRewardReversal_rewardId_fkey\" on \"CashbackRewardReversal\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"CashbackRewardReversal_rewardId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"CashbackRewardReversal\"\nADD CONSTRAINT \"CashbackRewardReversal_rewardId_fkey\"\nFOREIGN KEY (\"rewardId\")\nREFERENCES \"public\".\"CashbackReward\" (\"id\")\nON DELETE CASCADE\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"CashbackRewardReversal_rewardId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "CashbackRewardReversal_rewardId_fkey",
+          "public",
+          "\"public\".\"CashbackRewardReversal\"",
+          "f",
+          "[\"rewardId\"]",
+          "\"public\".\"CashbackReward\"",
+          "[\"id\"]",
+          "c",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.CashbackRewardReversal.CashbackRewardReversal_transactionId_fkey",
+    "label": "Add foreign key \"CashbackRewardReversal_transactionId_fkey\" on \"CashbackRewardReversal\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "CashbackRewardReversal_transactionId_fkey",
+        "table": "CashbackRewardReversal"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"CashbackRewardReversal_transactionId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "CashbackRewardReversal_transactionId_fkey",
+          "public",
+          "\"public\".\"CashbackRewardReversal\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"CashbackRewardReversal_transactionId_fkey\" on \"CashbackRewardReversal\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"CashbackRewardReversal_transactionId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"CashbackRewardReversal\"\nADD CONSTRAINT \"CashbackRewardReversal_transactionId_fkey\"\nFOREIGN KEY (\"transactionId\")\nREFERENCES \"public\".\"Transaction\" (\"id\")\nON DELETE SET NULL\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"CashbackRewardReversal_transactionId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "CashbackRewardReversal_transactionId_fkey",
+          "public",
+          "\"public\".\"CashbackRewardReversal\"",
+          "f",
+          "[\"transactionId\"]",
+          "\"public\".\"Transaction\"",
+          "[\"id\"]",
+          "n",
+          "c"
+        ]
+      }
+    ]
+  }
+]

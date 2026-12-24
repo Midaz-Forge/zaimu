@@ -29,6 +29,7 @@ export async function prepareSchema(
 		file.endsWith("src/tests/query-metrics.test.ts") ||
 		file.endsWith("RabbitMqBroker.integration.test.ts") ||
 		file.endsWith("bank-sync.integration.test.ts") ||
+		file.endsWith("cashback-rewards.integration.test.ts") ||
 		file.endsWith("materialization.test.ts");
 	if (!full) return;
 	assertFixtureUrl(url, env);
