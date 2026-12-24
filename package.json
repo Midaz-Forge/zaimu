@@ -19,6 +19,7 @@
 		"tauri:devserver": "bun run --cwd frontend tauri:devserver",
 		"dev:up": "bun scripts/dev-up.ts up",
 		"format": "bun fmt",
+		"ios": "bun scripts/ios.ts",
 		"infra:bootstrap": "bun scripts/bootstrap.ts",
 		"infra:outputs": "bun scripts/infra-outputs.ts",
 		"sops:add": "bun scripts/sops-add.ts",

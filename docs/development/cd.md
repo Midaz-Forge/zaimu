@@ -227,11 +227,10 @@ GitHub bills Linux 1x, Windows 2x and macOS 10x. To spend the least:
   and NSIS (`--runner cargo-xwin --target x86_64-pc-windows-msvc --bundles nsis`).
   Only the NSIS `-setup.exe` exists: MSI needs WiX and Windows. `cargo-xwin` and the
   downloaded Windows SDK are cached; bump `CARGO_XWIN_VERSION` deliberately.
-- **macOS and iOS stay on `macos-latest`.** `xtool` only builds SwiftPM iOS apps and
-  neither it nor Tauri's bundler can produce a Tauri `.app`/`.dmg` or Xcode project off
-  macOS, so there is no supported Linux path. Cost is limited instead by building only
-  the published bundle (`--bundles dmg`), Rust/Bun caches, tag-only macOS/iOS builds by default
-  (`NIGHTLY_APP_PLATFORMS`) and frontend-only nightly triggers.
+- **macOS and iOS stay on `macos-latest`.** Tauri cannot produce a `.app`/`.dmg` or an Xcode project off
+  macOS, so CI has no Linux path for them. A local xtool path for iOS is being set up ([iOS guide](ios.md)). Cost is
+  limited by building only the published bundle (`--bundles dmg`), Rust/Bun caches, tag-only macOS/iOS builds by
+  default (`NIGHTLY_APP_PLATFORMS`) and frontend-only nightly triggers.
 - Each build only bundles what is published; `CARGO_INCREMENTAL=0` keeps caches small.
 - Android also caches Gradle. CI cancels superseded PR runs (and build-only app
   dispatches; publishing runs are never cancelled), caches the Postgres/Valkey/RabbitMQ
