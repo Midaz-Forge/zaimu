@@ -250,7 +250,7 @@ describe("mapAccountBalance", () => {
 			...extra,
 		},
 	});
-	test("sums available, blocked and automatically invested amounts", () => {
+	test("adds the blocked amount to the automatically invested one", () => {
 		expect(
 			mapAccountBalance(
 				balance({
@@ -259,6 +259,14 @@ describe("mapAccountBalance", () => {
 				}),
 			),
 		).toEqual({ amount: "1690.57", currencyCode: "BRL", date: "2026-12-18" });
+	});
+	test("counts money reported both as available and automatically invested only once", () => {
+		const repeated = { amount: "1078.1500", currency: "BRL" };
+		expect(
+			mapAccountBalance(
+				balance({ automatically_invested_amount: repeated, available_amount: repeated }),
+			)?.amount,
+		).toBe("1078.15");
 	});
 	test("works with only the available amount", () => {
 		expect(mapAccountBalance(balance({}))?.amount).toBe("0.00");

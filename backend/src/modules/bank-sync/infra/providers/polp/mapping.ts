@@ -106,12 +106,16 @@ export function mapAccountBalance(raw: Raw): RemotePosition | null {
 	const at = new Date(text(raw.balance.update_date_time ?? raw.balance.updated_at) ?? "");
 	if (!available || Number.isNaN(at.valueOf())) return null;
 	const currency = available.currency ?? text(raw.currency)?.toUpperCase() ?? "BRL";
-	let cents = Math.round(available.amount * 100);
-	for (const part of [raw.balance.blocked_amount, raw.balance.automatically_invested_amount]) {
+	const cents = (part: unknown) => {
 		const value = money(part);
-		if (value && (value.currency ?? currency) === currency) cents += Math.round(value.amount * 100);
-	}
-	return { amount: (cents / 100).toFixed(2), currencyCode: currency, date: BR_DAY.format(at) };
+		return value && (value.currency ?? currency) === currency ? Math.round(value.amount * 100) : 0;
+	};
+	// Banks disagree on whether the available amount holds the automatically invested money (Mercado Pago repeats it,
+	// Banco do Brasil leaves the available one at zero), so the two are never added up.
+	const total =
+		Math.max(Math.round(available.amount * 100), cents(raw.balance.automatically_invested_amount)) +
+		cents(raw.balance.blocked_amount);
+	return { amount: (total / 100).toFixed(2), currencyCode: currency, date: BR_DAY.format(at) };
 }
 export function mapCreditCard(raw: Raw): RemoteAccount | null {
 	const id = text(raw.id);
