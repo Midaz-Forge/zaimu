@@ -8,23 +8,35 @@ import { transform } from "./transform";
 /**
  * `bun --watch` never sees a file that a plugin's `onLoad` delivered, so with the instrumentation on no source
  * change would restart the process. This watches the sources and rewrites a module that Bun does watch.
+ *
+ * The exported JSON of each package (the database contract) is watched too: it is written after the sources
+ * that need it, so a process restarted by those would otherwise keep the previous contract.
  */
 function restartOnSourceChange(root: string) {
 	const repository = dirname(root);
 	const signal = join(tmpdir(), `source-change-${process.pid}.cjs`);
 	writeFileSync(signal, "");
 	import.meta.require(signal);
-	const packages = new Glob("packages/*/src").scanSync({
-		absolute: true,
-		cwd: repository,
-		onlyFiles: false,
-	});
-	for (const directory of [join(root, "src"), join(repository, "shared"), ...packages])
-		if (existsSync(directory))
-			watch(directory, { recursive: true }, (_event, file) => {
-				if (file?.endsWith(".ts") && !/\.(test|spec)\.ts$/.test(file))
-					writeFileSync(signal, `// ${Date.now()}\n`);
-			}).unref();
+	const scan = (pattern: string) =>
+		new Glob(pattern).scanSync({ absolute: true, cwd: repository, onlyFiles: false });
+	let pending: ReturnType<typeof setTimeout> | undefined;
+	// An export writes several files: restart once, after the last one.
+	const restart = () => {
+		clearTimeout(pending);
+		pending = setTimeout(() => writeFileSync(signal, `// ${Date.now()}\n`), 100);
+	};
+	const watchFiles = (directories: string[], isSource: (file: string) => boolean) => {
+		for (const directory of directories)
+			if (existsSync(directory))
+				watch(directory, { recursive: true }, (_event, file) => {
+					if (file && isSource(file)) restart();
+				}).unref();
+	};
+	watchFiles(
+		[join(root, "src"), join(repository, "shared"), ...scan("packages/*/src")],
+		file => file.endsWith(".ts") && !/\.(test|spec)\.ts$/.test(file),
+	);
+	watchFiles([...scan("packages/*/out")], file => file.endsWith(".json"));
 }
 export const instrumentationPlugin = (root: string, runtime = false): BunPlugin => ({
 	name: "application-observability",

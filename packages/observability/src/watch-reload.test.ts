@@ -8,10 +8,14 @@ test("a watched process restarts when a source the plugin loaded changes", async
 	const root = join(directory, "backend");
 	mkdirSync(join(root, "src"), { recursive: true });
 	const dependency = join(root, "src", "dependency.ts");
+	const exported = join(directory, "packages", "sql", "out", "prisma");
+	mkdirSync(exported, { recursive: true });
+	const contract = join(exported, "contract.json");
+	writeFileSync(contract, '{"revision":1}');
 	writeFileSync(dependency, "export const version = 1;\n");
 	writeFileSync(
 		join(root, "src", "main.ts"),
-		'import { version } from "./dependency";\nconsole.log(`version=${version}`);\nsetInterval(() => {}, 1000);\n// A worker thread runs the same preload in the same process.\nconst worker = new Worker(new URL("./worker.ts", import.meta.url).href, { preload: [new URL("../../preload.ts", import.meta.url).pathname] });\nworker.addEventListener("close", console.log);\n',
+		'import contract from "../../packages/sql/out/prisma/contract.json";\nimport { version } from "./dependency";\nconsole.log(`version=${version}`);\nconsole.log(`revision=${contract.revision}`);\nsetInterval(() => {}, 1000);\n// A worker thread runs the same preload in the same process.\nconst worker = new Worker(new URL("./worker.ts", import.meta.url).href, { preload: [new URL("../../preload.ts", import.meta.url).pathname] });\nworker.addEventListener("close", console.log);\n',
 	);
 	writeFileSync(join(root, "src", "worker.ts"), "export {};\n");
 	writeFileSync(
@@ -49,7 +53,9 @@ test("a watched process restarts when a source the plugin loaded changes", async
 		// The restarted process must keep watching.
 		writeFileSync(dependency, "export const version = 3;\n");
 		await printed("version=3");
-		expect(output).toContain("version=3");
+		// Exported JSON reloads too: it is not a source the plugin loads, nor one Bun picks up by itself.
+		writeFileSync(contract, '{"revision":2}');
+		await printed("revision=2");
 	} finally {
 		child.kill();
 		rmSync(directory, { force: true, recursive: true });

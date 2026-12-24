@@ -15,7 +15,8 @@
 the new contract through their own watchers.
 
 `backend` and `worker` restart on source changes (`bun --watch`). Bun does not watch files that a plugin's `onLoad` delivers,
-so the instrumentation plugin watches `src`, `shared` and `packages/*/src` itself (`packages/observability/src/plugin.ts`).
+so the instrumentation plugin watches `src`, `shared`, `packages/*/src` and the exported JSON in `packages/*/out` (the
+database contract) itself (`packages/observability/src/plugin.ts`).
 
 ## What `bun run dev:up` does
 
