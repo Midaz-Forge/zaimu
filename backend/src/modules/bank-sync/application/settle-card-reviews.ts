@@ -31,7 +31,7 @@ const untouchedDrafts = (userId: string, creditCardId: string) =>
 		 FROM "CreditCardImportItem" i JOIN "CreditCardImport" b ON b."id"=i."creditCardImportId"
 		 JOIN LATERAL (SELECT x."snapshot" FROM "BankSyncRecord" x WHERE x."reviewItemId"=i."id" AND x."state"='REVIEW' ORDER BY x."id" LIMIT 1) r ON true
 		 WHERE b."userId"=$1 AND b."creditCardId"=$2 AND b."provider"='BANK_SYNC' AND b."status"='PENDING'
-		   AND COALESCE(jsonb_array_length(to_jsonb(i."editedFields")),0)=0 AND COALESCE(jsonb_array_length(to_jsonb(i."metadataMissing")),0)=0
+		   AND COALESCE(jsonb_array_length(to_jsonb(i."editedFields")),0)=0 AND i."metadataMissing"::text IN ('[]','"[]"')
 		 ORDER BY i."purchaseDate", i."id"`,
 		[userId, creditCardId],
 	);

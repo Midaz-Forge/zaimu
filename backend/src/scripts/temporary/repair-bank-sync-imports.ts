@@ -52,7 +52,7 @@ async function repair<Result>(
 	userId: string,
 	namespaces: CacheNamespace[],
 	operation: () => Promise<Result>,
-): Promise<Result> {
+): Promise<Result | undefined> {
 	const results: Result[] = [];
 	const run = async () => {
 		results.push(await operation());
@@ -62,13 +62,24 @@ async function repair<Result>(
 		if (apply) await withWorkerCacheWrite(await withShareRecipients([userId]), namespaces, run);
 		else await withRawTransaction(run);
 	} catch (error) {
-		if (!(error instanceof DryRun)) throw error;
+		if (!(error instanceof DryRun)) {
+			// One entry the database protects never stops the others; its transaction is already undone.
+			console.log(`  FALHOU: ${(error as Error).message}`);
+			process.exitCode = 1;
+			return undefined;
+		}
 	}
-	return results[0] as Result;
+	return results[0];
 }
 
+/** Separated financial history is read-only, together with the bank identities of its entries. */
+const attached = (
+	t: string,
+) => `NOT EXISTS (SELECT 1 FROM "DetachedFinancialRecord" x WHERE x."entityId"=${t}."id"
+ OR x."entityId" IN (SELECT e."id" FROM "TransactionExternalReference" e WHERE e."transactionId"=${t}."id"))`;
 /** Entries something else depends on keep their shape: the user decides about those. */
 const standalone = (t: string) => `${t}."recurrenceId" IS NULL
+ AND ${attached(t)}
  AND NOT EXISTS (SELECT 1 FROM "DebtSplit" x WHERE x."transactionId"=${t}."id")
  AND NOT EXISTS (SELECT 1 FROM "DebtTransactionLink" x WHERE x."transactionId"=${t}."id")
  AND NOT EXISTS (SELECT 1 FROM "LoanPayment" x WHERE x."transactionId"=${t}."id")
@@ -106,7 +117,7 @@ async function invoicePayments() {
 		`SELECT t."userId", t."id", p."id" AS "registered", t."originFinancialAccountId" AS "account", t."amount"::text AS "amount", t."date"::text AS "date"
 		 FROM "Transaction" t JOIN "Transaction" p ON p."userId"=t."userId" AND p."id"<>t."id" AND p."paymentCreditCardId" IS NOT NULL AND p."amount"=t."amount" AND p."date"=t."date"
 		 WHERE t."type"='EXPENSE' AND t."paymentCreditCardId" IS NULL AND ${bankSynced("t")} AND NOT ${bankSynced("p")}
-		   AND ${standalone("t")} AND t."description" ~* '^(pagamento|pag(to)?\\.? +(de |da )?fatura|debito automatico)' ${scoped('t."userId"')}
+		   AND ${attached("p")} AND ${standalone("t")} AND t."description" ~* '^(pagamento|pag(to)?\\.? +(de |da )?fatura|debito automatico)' ${scoped('t."userId"')}
 		 ORDER BY t."date", t."id"`,
 		scope,
 	);
@@ -279,11 +290,13 @@ async function reviews() {
 	for (const { cardId, userId } of cards) {
 		const namespaces: CacheNamespace[] = [...SYNC_NAMESPACES, `credit-cards:${cardId}:statements`];
 		try {
-			const [before, approved, after] = await repair(userId, namespaces, async () => {
+			const counts = await repair(userId, namespaces, async () => {
 				const before = await pending(cardId);
 				const approved = await settleCardReviews(userId, cardId);
 				return [before, approved, await pending(cardId)] as const;
 			});
+			if (!counts) continue;
+			const [before, approved, after] = counts;
 			resolved += before - after;
 			console.log(
 				`  cartão ${cardId.slice(0, 8)} (${userId.slice(0, 8)}): ${before} pendentes, ${after} depois (${approved} aprovações)`,

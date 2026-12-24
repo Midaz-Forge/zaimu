@@ -2056,7 +2056,11 @@ describe("bank sync local integration", () => {
 			line(`${number}`, 50, "LOJA ADIANTADA", { installmentNumber: number, totalInstallments: 4 });
 		await processRemote(part(1), target);
 		for (const number of [3, 4]) await processRemote(part(number), target);
+		// A file import of the card keeps the column default, which is the text "[]" rather than a list.
+		await sql.executeRaw(`WITH b AS (INSERT INTO "CreditCardImport" ("id","userId","creditCardId","provider","fileName","statementDate","dueDate") VALUES ('ahead-file','owner','ahead-card','INTER','fatura.pdf','2026-06-15','2026-06-22') RETURNING "id")
+   INSERT INTO "CreditCardImportItem" ("id","creditCardImportId","externalId","purchaseDate","description","totalAmount","installmentAmount") SELECT 'ahead-file-item',"id",'ahead-file-item','2026-06-01','Compra de arquivo',10,10 FROM b`);
 		expect(await settle()).toBe(1);
+		await sql.executeRaw(`DELETE FROM "CreditCardImport" WHERE "id"='ahead-file'`);
 		expect(await pendingItems("ahead-card")).toEqual([]);
 		const rows = await installments("ahead-card");
 		expect([rows[2]!.statementDate, rows[3]!.statementDate]).toEqual(["2026-04-15", "2026-04-15"]);
