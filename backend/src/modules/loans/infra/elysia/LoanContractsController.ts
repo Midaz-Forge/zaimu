@@ -337,6 +337,13 @@ export const LoanContractsController = new Elysia({ detail: { tags: ["Loans"] },
 				civilDate(effectiveDate);
 				if (effectiveDate < activeLoanVersion(book).effectiveDate)
 					throw new HttpException("Alteração anterior ao histórico do contrato", 400);
+				// Written before the book so the linked debt is renamed by the same save.
+				if (body.description !== undefined)
+					await queryRaw('UPDATE "Loan" SET "description"=$1 WHERE "id"=$2 AND "userId"=$3', [
+						body.description.trim() || null,
+						params.id,
+						userId,
+					]);
 				book.institutionId = body.institutionId;
 				book.revision++;
 				book.versions.push({
@@ -352,6 +359,8 @@ export const LoanContractsController = new Elysia({ detail: { tags: ["Loans"] },
 		},
 		{
 			body: t.Object({
+				/** Omitted keeps the current description; empty clears it. */
+				description: t.Optional(t.String({ maxLength: 500 })),
 				expectedRevision: t.Integer(),
 				institutionId: t.String({ maxLength: 36, minLength: 1 }),
 				terms: LoanContractTermsDTO,
@@ -444,11 +453,15 @@ export const LoanContractsController = new Elysia({ detail: { tags: ["Loans"] },
 			const context = await loanReferenceContext(body.terms.startDate);
 			return withRawTransaction(async () => {
 				const book = await loadLoanBook(userId, params.id, true);
+				const [previous] = await queryRaw<{ description: string | null }>(
+					'SELECT "description" FROM "Loan" WHERE "id"=$1 AND "userId"=$2',
+					[params.id, userId],
+				);
 				const created = await insertLoanBook(
 					userId,
 					body.institutionId,
 					body.terms,
-					undefined,
+					previous?.description ?? undefined,
 					context.reference,
 				);
 				const pair = restructureLoanContract(

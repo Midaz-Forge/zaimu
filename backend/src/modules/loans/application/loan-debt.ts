@@ -52,7 +52,7 @@ const monetaryCashback = (loan: LoanDebtRow, currency: string) =>
 	loan.cashbackCurrency === currency ? Number(loan.cashbackSourceAmount ?? 0) : 0;
 
 const eventDescription = (loan: LoanDebtRow) =>
-	`Empréstimo ${loan.lender}${loan.description ? ` - ${loan.description}` : ""}`.slice(0, 1000);
+	`Empréstimo ${loan.description?.trim() || loan.lender}`.slice(0, 1000);
 
 /**
  * Keeps the managed debt event of a linked loan equal to the contract cost. Called from every contract

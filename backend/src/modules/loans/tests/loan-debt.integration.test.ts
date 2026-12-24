@@ -146,4 +146,24 @@ describe("loans linked to a debt person", () => {
 		);
 		expect(await debtEvent(loanId)).toBeUndefined();
 	});
+
+	test("the debt is named after the loan description, falling back to the lender", async () => {
+		const name = async (loanId: string) => {
+			const [row] = await queryRaw<{ description: string }>(
+				`SELECT e."description" FROM "Loan" l JOIN "DebtEvent" e ON e."id" = l."debtEventId" WHERE l."id" = $1`,
+				[loanId],
+			);
+			return row?.description;
+		};
+		const described = (await withRawTransaction(() => insertLoanBook("owner", "bank", terms, "Reforma")))
+			.loanId;
+		await link(described);
+		expect(await name(described)).toBe("Empréstimo Reforma");
+
+		await queryRaw('UPDATE "Loan" SET "description"=NULL WHERE "id"=$1', [described]);
+		await withRawTransaction(async () =>
+			saveLoanBook("owner", await loadLoanBook("owner", described, true)),
+		);
+		expect(await name(described)).toBe("Empréstimo Bank");
+	});
 });

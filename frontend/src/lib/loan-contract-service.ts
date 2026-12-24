@@ -100,7 +100,7 @@ async function storeBook(
 	if (book.institutionId && !institution) throw new Error("Instituição indisponível");
 	const row = loanPresentation(book, existing?.data);
 	row.lender = institution?.name ?? row.lender;
-	row.description = description ?? row.description;
+	if (description !== undefined) row.description = description.trim() || undefined;
 	await commitLocalLoanContract(row, loanBookPaymentRows(book), expectedRevision, identity, disbursement);
 	return book;
 }
@@ -280,6 +280,7 @@ export const loanContractService = {
 		const old = await localLoans.getById(id, identity);
 		const source = loanPresentation(pair.source, old?.data);
 		const successor = loanPresentation(pair.successor);
+		successor.description = old?.data.description;
 		successor.lender = institution.name;
 		await commitLocalLoanContracts(
 			[
@@ -335,6 +336,7 @@ export const loanContractService = {
 	async update(
 		id: string,
 		input: {
+			description?: string;
 			institutionId: string;
 			terms: LoanContractTerms;
 			expectedRevision: number;
@@ -366,6 +368,6 @@ export const loanContractService = {
 			schedule: buildContractSchedule(input.terms, book.revision, reference),
 			terms: input.terms,
 		});
-		return storeBook(book, input.expectedRevision, identity);
+		return storeBook(book, input.expectedRevision, identity, input.description);
 	},
 };

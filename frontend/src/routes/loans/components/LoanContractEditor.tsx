@@ -25,6 +25,7 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/components/ui/Dialog";
+import { FormField } from "@/components/ui/FormField";
 import { FormFieldRow } from "@/components/ui/FormFieldRow";
 import { FormSection } from "@/components/ui/FormSection";
 import { MoneyField } from "@/components/ui/MoneyField";
@@ -32,6 +33,7 @@ import { PercentageField } from "@/components/ui/PercentageField";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { TimeField } from "@/components/ui/TimeField";
 import { CatSpinner } from "@/components/ui/ZaimuLoader";
+import { useDebouncedInput } from "@/hooks/use-debounced-input";
 import { primaryCurrency } from "@/lib/account-assets";
 import { dataService } from "@/lib/dataService";
 import { formatLocalDate, getLocalDateKey } from "@/lib/date";
@@ -142,7 +144,7 @@ export function LoanContractEditor({
 		queryKey: queryKeys.recurring.all(identity!),
 	});
 	const loans = useQuery({
-		enabled: payrollEnabled && !!book,
+		enabled: !!identity && !!book,
 		queryFn: () => dataService.loans.getAll(),
 		queryKey: queryKeys.loans.list(identity!),
 	});
@@ -153,6 +155,13 @@ export function LoanContractEditor({
 		: "";
 	const debtPersonId = debtPersonChoice ?? currentDebtPersonId;
 	const currentLoan = book ? loans.data?.find(row => row.id === book.loanId) : undefined;
+	const currentDescription = currentLoan?.description ?? "";
+	// Edit mode: undefined = untouched, like the purchase fields below.
+	const [descriptionChoice, setDescriptionChoice] = useState<string | undefined>();
+	const [description, setDescription] = useDebouncedInput(
+		descriptionChoice ?? currentDescription,
+		setDescriptionChoice,
+	);
 	const currentStore = currentLoan?.storeName ?? "";
 	const currentTime = currentLoan?.time?.slice(0, 5) ?? "";
 	const currentTags = currentLoan?.tags ?? [];
@@ -221,6 +230,9 @@ export function LoanContractEditor({
 							const terms = submittedLoanTerms(event.currentTarget, effectiveDraft);
 							validateLoanTerms(terms);
 							if (!institutionId) throw new Error("Selecione instituição financeira");
+							// Read from the form: the last keystrokes may still be inside the debounce window.
+							const typed = new FormData(event.currentTarget).get("loan-description");
+							const submittedDescription = typed === null ? undefined : String(typed).trim();
 							setPending(true);
 							if (book && restructure)
 								await loanContractService.restructure(book.loanId, {
@@ -236,6 +248,10 @@ export function LoanContractEditor({
 								});
 							else if (book) {
 								await loanContractService.update(book.loanId, {
+									...(submittedDescription !== undefined &&
+									submittedDescription !== currentDescription
+										? { description: submittedDescription }
+										: {}),
 									expectedRevision: book.revision,
 									institutionId,
 									terms,
@@ -261,6 +277,7 @@ export function LoanContractEditor({
 									).backfilled;
 							} else {
 								const created = await loanContractService.create({
+									...(submittedDescription ? { description: submittedDescription } : {}),
 									disbursementAccountId:
 										disbursementAccountId && !disbursementAccountId.startsWith("link:")
 											? disbursementAccountId
@@ -393,6 +410,22 @@ export function LoanContractEditor({
 										/>
 									))}
 							</FormFieldRow>
+							{!restructure &&
+								(book && loans.isPending ? (
+									<Skeleton className="h-20" />
+								) : (
+									<FormField
+										autoComplete="off"
+										id="loan-description"
+										label="Descrição"
+										maxLength={500}
+										name="loan-description"
+										onChange={event => setDescription(event.currentTarget.value)}
+										placeholder="Ex: Reforma da casa"
+										type="text"
+										value={description}
+									/>
+								))}
 							{payrollEnabled &&
 								(recurrences.isPending || (!!book && loans.isPending) ? (
 									<Skeleton className="h-20" />

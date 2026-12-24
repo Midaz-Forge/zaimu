@@ -122,6 +122,7 @@ export const loanContractsApi = {
 	update: (
 		id: string,
 		input: {
+			description?: string;
 			institutionId: string;
 			terms: LoanContractTerms;
 			expectedRevision: number;
