@@ -106,6 +106,12 @@ jobs:
       build-packages: ${{ needs.detect.outputs.build-packages }}
       frontend: ${{ needs.detect.outputs.frontend }}
 
+  performance:
+    name: Performance
+    needs: detect
+    if: needs.detect.outputs.frontend == 'true'
+    uses: ./.github/workflows/performance.yml
+
   check-types:
     name: Type-check
     needs: detect
