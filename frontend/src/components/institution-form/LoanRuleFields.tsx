@@ -4,7 +4,10 @@ import { CustomSelect } from "@/components/ui/CustomSelect";
 
 const UNSET = { dayCount: "MONTHLY", workingDueDate: false } as const;
 
-/** How the lender computes loan schedules. `loan` stays null (unknown: each contract asks) until a value is chosen. */
+/**
+ * How the lender computes loan schedules. `loan` stays null (unknown: each contract asks) until a value is chosen.
+ * The payment rule is independent, so setting it alone does not decide how the schedule is computed.
+ */
 export function LoanRuleFields({
 	onChange,
 	value,
@@ -38,6 +41,15 @@ export function LoanRuleFields({
 				className="whitespace-nowrap"
 			>
 				Vencimento em dia útil
+			</CheckboxField>
+			<CheckboxField
+				checkboxProps={{
+					checked: value.loanPaymentSameInstitution === true,
+					onCheckedChange: checked =>
+						onChange({ ...value, loanPaymentSameInstitution: checked === true || undefined }),
+				}}
+			>
+				Pagamento só por contas da própria instituição
 			</CheckboxField>
 		</div>
 	);

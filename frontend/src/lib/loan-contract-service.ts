@@ -12,7 +12,6 @@ import {
 	type LoanSimulation,
 	type LoanSimulationInput,
 	outstandingLoanSchedule,
-	recordLoanPayment,
 	restructureLoanContract,
 	reverseLoanReceipt,
 	simulateLoanOperation,
@@ -85,12 +84,20 @@ export function loanPresentation(book: LoanContractBook, previous?: Loan): Loan 
 		userId: previous?.userId ?? useAuthStore.getState().user?.id ?? useAuthStore.getState().guestId,
 	};
 }
+async function payingAccount(id: string, identity: ReturnType<typeof owner>) {
+	const account = await localAccounts.getById(id, identity);
+	if (!account || !["CASH", "CHECKING", "SAVINGS", "INVESTMENT"].includes(account.data.type))
+		throw new Error("Conta indisponível");
+	return account;
+}
 async function storeBook(
 	book: LoanContractBook,
 	expectedRevision: number | null,
 	identity: ReturnType<typeof owner>,
 	description?: string,
 	disbursement?: Transaction,
+	/** undefined keeps the current one. */
+	paymentAccountId?: string | null,
 ) {
 	if (owner() !== identity) throw new SessionChangedError();
 	const existing = await localLoans.getById(book.loanId, identity);
@@ -101,16 +108,15 @@ async function storeBook(
 	const row = loanPresentation(book, existing?.data);
 	row.lender = institution?.name ?? row.lender;
 	if (description !== undefined) row.description = description.trim() || undefined;
+	if (paymentAccountId !== undefined) {
+		if (paymentAccountId) await payingAccount(paymentAccountId, identity);
+		row.paymentAccountId = paymentAccountId;
+	}
 	await commitLocalLoanContract(row, loanBookPaymentRows(book), expectedRevision, identity, disbursement);
 	return book;
 }
 async function booking(book: LoanContractBook, amount: number, date: string, input: LoanBooking) {
-	const account = input.accountId ? await localAccounts.getById(input.accountId, owner()) : null;
-	if (
-		input.accountId &&
-		(!account || !["CASH", "CHECKING", "SAVINGS", "INVESTMENT"].includes(account.data.type))
-	)
-		throw new Error("Conta indisponível");
+	const account = input.accountId ? await payingAccount(input.accountId, owner()) : null;
 	const currency = activeLoanVersion(book).terms.currency;
 	const accountCurrency = account ? (primaryCurrency(account.data) ?? "BRL") : null;
 	const [accountAmount] = await loanAccountAmounts(
@@ -146,6 +152,7 @@ export const loanContractService = {
 		disbursementTransactionId?: string;
 		disbursementAccountId?: string;
 		ownerId?: string;
+		paymentAccountId?: string | null;
 		cashbackAccountId?: string | null;
 		cashbackRate?: number | null;
 		storeName?: string | null;
@@ -203,7 +210,7 @@ export const loanContractService = {
 				throw new Error("Crédito já associado");
 			book.disbursementTransactionId = candidate.id;
 		}
-		return storeBook(book, null, identity, input.description, transaction);
+		return storeBook(book, null, identity, input.description, transaction, input.paymentAccountId);
 	},
 	async execute(id: string, simulation: LoanSimulation, input: LoanBooking) {
 		if (simulation.input.quotedAmount === undefined)
@@ -232,25 +239,6 @@ export const loanContractService = {
 			.filter(item => item.data.loanId === id)
 			.map(item => item.data);
 		return legacyLoanBook(row.data, payments);
-	},
-	async pay(
-		id: string,
-		input: {
-			date: string;
-			amount: number;
-			expectedRevision: number;
-			installmentIds?: string[];
-			booking: LoanBooking;
-		},
-	) {
-		if (!useAuthStore.getState().isGuestMode) return loanContractsApi.pay(id, input);
-		const identity = owner();
-		const book = await this.get(id);
-		const next = recordLoanPayment(book, {
-			...input,
-			...(await booking(book, input.amount, input.date, input.booking)),
-		});
-		return storeBook(next, book.revision, identity);
 	},
 	async restructure(
 		id: string,
@@ -282,6 +270,7 @@ export const loanContractService = {
 		const successor = loanPresentation(pair.successor);
 		successor.description = old?.data.description;
 		successor.lender = institution.name;
+		successor.paymentAccountId = old?.data.paymentAccountId;
 		await commitLocalLoanContracts(
 			[
 				{ expectedRevision: book.revision, loan: source, payments: loanBookPaymentRows(pair.source) },
@@ -338,6 +327,7 @@ export const loanContractService = {
 		input: {
 			description?: string;
 			institutionId: string;
+			paymentAccountId?: string | null;
 			terms: LoanContractTerms;
 			expectedRevision: number;
 		},
@@ -368,6 +358,13 @@ export const loanContractService = {
 			schedule: buildContractSchedule(input.terms, book.revision, reference),
 			terms: input.terms,
 		});
-		return storeBook(book, input.expectedRevision, identity, input.description);
+		return storeBook(
+			book,
+			input.expectedRevision,
+			identity,
+			input.description,
+			undefined,
+			input.paymentAccountId,
+		);
 	},
 };

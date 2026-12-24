@@ -217,7 +217,7 @@ export function LoanContractDialog({
 						<DialogHeader>
 							<DialogTitle>Antecipar ou pagar</DialogTitle>
 							<DialogDescription>
-								Pague um valor, antecipe parcelas ou quite o contrato.
+								Pague ou antecipe as primeiras ou últimas parcelas, ou quite todas.
 							</DialogDescription>
 						</DialogHeader>
 						<DialogBody>

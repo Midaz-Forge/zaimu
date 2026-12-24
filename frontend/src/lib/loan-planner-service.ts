@@ -53,8 +53,11 @@ export const loanPlannerService = {
 			input.accounts.find(row => ["CHECKING", "CASH"].includes(row.type))?.id ??
 			"";
 		input.primaryAccountId = primary;
+		const forecastIds = new Set(input.accounts.map(row => row.id));
+		const assigned = new Map(loans.map(row => [row.id, row.paymentAccountId]));
 		input.loans.forEach(row => {
-			row.paymentAccountId = primary;
+			const accountId = assigned.get(row.book.loanId);
+			row.paymentAccountId = accountId && forecastIds.has(accountId) ? accountId : primary;
 		});
 		input.movements = context.plannerMovements;
 		if (!context.consolidation.forecastAvailable)

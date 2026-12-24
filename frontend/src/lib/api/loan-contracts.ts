@@ -54,6 +54,7 @@ export const loanContractsApi = {
 		disbursementTransactionId?: string;
 		disbursementAccountId?: string;
 		ownerId?: string;
+		paymentAccountId?: string | null;
 		cashbackAccountId?: string | null;
 		cashbackRate?: number | null;
 		storeName?: string | null;
@@ -69,16 +70,6 @@ export const loanContractsApi = {
 		}),
 	get: (id: string) => request<LoanContractBook>("GET", `/loans/${encodeURIComponent(id)}/contract`),
 	indicators: () => request<IndicatorContext>("GET", "/reference-rates/indicators", undefined, false),
-	pay: (
-		id: string,
-		input: {
-			expectedRevision: number;
-			date: string;
-			amount: number;
-			installmentIds?: string[];
-			booking: LoanBooking;
-		},
-	) => request<LoanContractBook>("POST", `/loans/${encodeURIComponent(id)}/receipts`, input),
 	publicInstitutions: () =>
 		request<FinancialInstitution[]>("GET", "/financial-institutions/catalog", undefined, false),
 	restructure: (
@@ -124,6 +115,8 @@ export const loanContractsApi = {
 		input: {
 			description?: string;
 			institutionId: string;
+			/** Omitted keeps the current account; null clears it. */
+			paymentAccountId?: string | null;
 			terms: LoanContractTerms;
 			expectedRevision: number;
 		},

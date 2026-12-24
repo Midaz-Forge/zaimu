@@ -9,15 +9,13 @@ import {
 } from "@zaimu/finance/loan-contract";
 import { useRef, useState } from "react";
 import { LuCalculator, LuCheck } from "react-icons/lu";
-import { sameOwnerRows, useOwnerLabel, writableRows } from "@/components/sharing";
+import { sameOwnerRows, writableRows } from "@/components/sharing";
 import { ActionGroup } from "@/components/ui/ActionGroup";
 import { Button } from "@/components/ui/Button";
 import { CustomSelect } from "@/components/ui/CustomSelect";
 import { DateField } from "@/components/ui/DateField";
 import { FormFieldRow } from "@/components/ui/FormFieldRow";
-import { FormSection } from "@/components/ui/FormSection";
 import { MoneyField } from "@/components/ui/MoneyField";
-import { NumericField } from "@/components/ui/NumericField";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { CatSpinner } from "@/components/ui/ZaimuLoader";
 import { primaryCurrency } from "@/lib/account-assets";
@@ -26,10 +24,12 @@ import { getLocalDateKey } from "@/lib/date";
 import { loanContractService, loanIndicatorContext, loanReference } from "@/lib/loan-contract-service";
 import { queryKeys, useCacheIdentity } from "@/lib/query-cache";
 import { showToast } from "@/stores";
+import { InstallmentCountField } from "./InstallmentCountField";
 import { submittedNumber } from "./loan-contract-form";
 import { formatCurrency } from "./loan-format";
-import { LoanInstallmentRow } from "./LoanInstallmentRow";
-type Operation = "AMOUNT" | "FRONT" | "BACK" | "SELECTED" | "PAYOFF";
+import { LoanPaymentAccountSelect } from "./LoanPaymentAccountSelect";
+import { useLoanPaymentAccounts } from "./use-loan-payment-accounts";
+type Operation = "FRONT" | "BACK";
 
 export function LoanOperationForm({
 	book,
@@ -47,45 +47,41 @@ export function LoanOperationForm({
 	const formRef = useRef<HTMLFormElement>(null);
 	const { terms } = activeLoanVersion(book);
 	const rows = outstandingLoanSchedule(book);
-	const manual = terms.amortization === "MANUAL";
-	const initialMode = initial?.input.mode;
-	const [mode, setMode] = useState<Operation>(
-		!initialMode || initialMode === "REDUCE_TERM" || initialMode === "REDUCE_PAYMENT"
-			? "AMOUNT"
-			: initialMode,
-	);
-	const [effect, setEffect] = useState<"REDUCE_TERM" | "REDUCE_PAYMENT">(
-		initialMode === "REDUCE_PAYMENT" ? "REDUCE_PAYMENT" : "REDUCE_TERM",
-	);
-	// Manual schedules cannot be re-amortized, so a value is recorded as a plain payment.
-	const direct = mode === "AMOUNT" && manual;
+	const [mode, setMode] = useState<Operation>(initial?.input.mode === "BACK" ? "BACK" : "FRONT");
 	const [date, setDate] = useState(initial?.input.date ?? getLocalDateKey());
-	const [count, setCount] = useState(String(initial?.input.count ?? 1));
-	const [amount, setAmount] = useState(initial?.input.amount ? String(initial.input.amount) : "");
+	// Advancing every remaining installment is the payoff.
+	const [count, setCount] = useState(
+		String(
+			initial?.input.mode === "PAYOFF"
+				? rows.length
+				: Math.min(initial?.input.count ?? 1, Math.max(1, rows.length)),
+		),
+	);
 	const [quote, setQuote] = useState("");
-	const [accountId, setAccountId] = useState(initial?.accountId ?? "");
+	const [accountChoice, setAccountChoice] = useState(initial?.accountId);
 	const [actual, setActual] = useState("");
-	const [selected, setSelected] = useState<string[]>(initial?.input.installmentIds ?? []);
 	const [preview, setPreview] = useState<LoanSimulation | null>(null);
 	const [pending, setPending] = useState(false);
 	const [error, setError] = useState("");
-	const ownerLabel = useOwnerLabel();
-	const accounts = useQuery({
+	const accounts = useLoanPaymentAccounts(book.institutionId);
+	const payers = sameOwnerRows(writableRows(accounts.rows), owner);
+	const loans = useQuery({
 		enabled: !!identity,
-		queryFn: () => dataService.accounts.getAll(),
-		queryKey: queryKeys.accounts.list(identity!),
+		queryFn: () => dataService.loans.getAll(),
+		queryKey: queryKeys.loans.list(identity!),
 	});
-	const account = accounts.data?.find(row => row.id === accountId);
-	const byCount = mode === "FRONT" || mode === "BACK";
+	const assigned = loans.data?.find(row => row.id === book.loanId)?.paymentAccountId;
+	// An account the lender's rule excludes is never preselected.
+	const account = payers.find(row => row.id === (accountChoice ?? assigned));
+	const accountId = account?.id ?? "";
 	// Only indexed rates depend on market data; fixed rates are estimated right away.
 	const indexed = !!terms.rate.indicator;
 	const indicators = useQuery({
-		enabled: !!identity && indexed && byCount,
+		enabled: !!identity && indexed,
 		queryFn: loanIndicatorContext,
 		queryKey: queryKeys.loans.indicators(identity!),
 	});
 	const estimate = () => {
-		if (!byCount) return;
 		if (indexed && indicators.isPending) return "Calculando valor previsto...";
 		try {
 			const { amount, discount } = simulateLoanOperation(
@@ -106,8 +102,11 @@ export function LoanOperationForm({
 		setError("");
 		try {
 			const form = formRef.current;
-			const entered = submittedNumber(form, "operation-amount", Number(amount));
 			const quantity = submittedNumber(form, "operation-count", Number(count));
+			if (!Number.isInteger(quantity) || quantity < 1 || quantity > rows.length)
+				throw new Error(
+					rows.length === 1 ? "Resta apenas 1 parcela" : `Informe de 1 a ${rows.length} parcelas`,
+				);
 			const quoted = submittedNumber(form, "operation-quote", Number(quote));
 			const booking = {
 				accountAmount:
@@ -118,17 +117,7 @@ export function LoanOperationForm({
 			if (accountId && primaryCurrency(account) !== terms.currency && booking.accountAmount === null)
 				throw new Error("Informe débito efetivo na moeda da conta");
 			setPending(true);
-			if (direct) {
-				await loanContractService.pay(book.loanId, {
-					amount: entered,
-					booking,
-					date,
-					expectedRevision: book.revision,
-				});
-				await onChanged();
-				setAmount("");
-				showToast("Pagamento registrado", "positive");
-			} else if (execute && preview) {
+			if (execute && preview) {
 				await loanContractService.execute(book.loanId, preview, booking);
 				setPreview(null);
 				await onChanged();
@@ -136,11 +125,9 @@ export function LoanOperationForm({
 			} else
 				setPreview(
 					await loanContractService.simulate(book.loanId, {
-						amount: entered > 0 ? entered : undefined,
 						count: quantity,
 						date,
-						installmentIds: selected,
-						mode: mode === "AMOUNT" ? effect : mode,
+						mode: quantity === rows.length ? "PAYOFF" : mode,
 						quotedAmount: quoted > 0 ? quoted : undefined,
 					}),
 				);
@@ -165,19 +152,16 @@ export function LoanOperationForm({
 		>
 			<FormFieldRow>
 				<CustomSelect
-					label="Operação"
+					label="Pagar ou antecipar"
 					onValueChange={v => {
 						setMode(v as Operation);
 						invalidate();
 					}}
 					options={[
-						{ label: manual ? "Pagar um valor" : "Antecipar um valor", value: "AMOUNT" },
-						{ label: "Antecipar primeiras parcelas", value: "FRONT" },
-						{ label: "Antecipar últimas parcelas", value: "BACK" },
-						{ label: "Escolher parcelas", value: "SELECTED" },
-						{ label: "Todas as parcelas (quitar)", value: "PAYOFF" },
+						{ label: "Primeiras parcelas", value: "FRONT" },
+						{ label: "Últimas parcelas", value: "BACK" },
 					]}
-					placeholder="Ex: Antecipar um valor"
+					placeholder="Ex: Primeiras parcelas"
 					value={mode}
 				/>
 				<DateField
@@ -192,113 +176,39 @@ export function LoanOperationForm({
 					value={date}
 				/>
 			</FormFieldRow>
-			{mode === "AMOUNT" && (
-				<MoneyField
-					currencyCode={terms.currency}
-					id="operation-amount"
-					label={manual ? "Valor pago" : "Valor a antecipar"}
-					onValueChange={v => {
-						setAmount(v);
-						invalidate();
-					}}
-					required
-					value={amount}
-				/>
-			)}
-			{mode === "AMOUNT" && !manual && (
-				<CustomSelect
-					label="Efeito no contrato"
-					onValueChange={v => {
-						setEffect(v as typeof effect);
-						invalidate();
-					}}
-					options={[
-						{ label: "Reduzir prazo", value: "REDUCE_TERM" },
-						{ label: "Reduzir prestação", value: "REDUCE_PAYMENT" },
-					]}
-					placeholder="Ex: Reduzir prazo"
-					value={effect}
-				/>
-			)}
-			{byCount && (
-				<NumericField
-					decimalScale={0}
-					description={estimate()}
-					id="operation-count"
-					label="Quantidade de parcelas"
-					onValueChange={v => {
-						setCount(v);
-						invalidate();
-					}}
-					placeholder="3"
-					required
-					value={count}
-				/>
-			)}
-			{mode === "SELECTED" && (
-				<FormSection
-					defaultExpanded
-					summary={`${selected.length} selecionadas`}
-					title="Parcelas escolhidas"
-				>
-					{rows.map(row => (
-						<LoanInstallmentRow
-							currency={terms.currency}
-							key={row.id}
-							onSelect={checked => {
-								setSelected(old =>
-									checked ? [...old, row.id] : old.filter(id => id !== row.id),
-								);
-								invalidate();
-							}}
-							row={row}
-							selected={selected.includes(row.id)}
-						/>
-					))}
-				</FormSection>
-			)}
-			{!direct && (
-				<MoneyField
-					currencyCode={terms.currency}
-					id="operation-quote"
-					label="Valor confirmado pelo credor"
-					onValueChange={v => {
-						setQuote(v);
-						invalidate();
-					}}
-					value={quote}
-				/>
-			)}
-			{accounts.isPending ? (
+			<InstallmentCountField
+				description={estimate()}
+				id="operation-count"
+				onValueChange={v => {
+					setCount(v);
+					invalidate();
+				}}
+				remaining={rows.length}
+				value={count}
+			/>
+			<MoneyField
+				currencyCode={terms.currency}
+				id="operation-quote"
+				label="Valor confirmado pelo credor"
+				onValueChange={v => {
+					setQuote(v);
+					invalidate();
+				}}
+				value={quote}
+			/>
+			{loans.isPending ? (
 				<Skeleton className="h-20" />
-			) : accounts.isError ? (
-				<p role="alert">
-					Falha ao carregar contas.{" "}
-					<Button onClick={() => void accounts.refetch()} type="button" variant="outline">
-						Tentar novamente
-					</Button>
-				</p>
 			) : (
-				<CustomSelect
-					label="Conta de pagamento"
+				<LoanPaymentAccountSelect
+					accounts={accounts}
 					onValueChange={v => {
-						setAccountId(v);
+						setAccountChoice(v);
 						setActual("");
 					}}
-					options={[
-						{ label: "Sem conta específica", special: true, value: "" },
-						...sameOwnerRows(writableRows(accounts.data ?? []), owner)
-							.filter(row => ["CASH", "CHECKING", "SAVINGS", "INVESTMENT"].includes(row.type))
-							.map(row => ({
-								label: ownerLabel(`${row.name} (${primaryCurrency(row) ?? "BRL"})`, row),
-								value: row.id,
-							})),
-					]}
-					placeholder="Ex: Conta corrente"
-					searchable
+					rows={payers}
 					value={accountId}
 				/>
-			)}{" "}
+			)}
 			{account && (
 				<MoneyField
 					currencyCode={primaryCurrency(account) ?? "BRL"}
@@ -308,7 +218,7 @@ export function LoanOperationForm({
 					required={(primaryCurrency(account) ?? "BRL") !== terms.currency}
 					value={actual}
 				/>
-			)}{" "}
+			)}
 			{preview && (
 				<div className="bg-muted/30 space-y-2 rounded-xl border p-4">
 					<p>
@@ -336,12 +246,14 @@ export function LoanOperationForm({
 			)}
 			<ActionGroup>
 				<Button
-					disabled={pending || accounts.isPending || accounts.isError || !rows.length}
+					disabled={
+						pending || accounts.isPending || accounts.isError || loans.isPending || !rows.length
+					}
 					type="submit"
 					variant="outline"
 				>
-					{direct ? <LuCheck /> : <LuCalculator />}
-					{direct ? "Registrar pagamento" : "Simular"}
+					<LuCalculator />
+					Simular
 				</Button>
 				{preview && (
 					<Button

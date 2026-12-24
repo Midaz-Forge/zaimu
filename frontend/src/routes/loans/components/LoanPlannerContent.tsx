@@ -423,17 +423,20 @@ export function LoanPlannerContent({ snapshot }: { snapshot: LoanPlannerSnapshot
 								<LuSave />
 								Salvar cenário selecionado
 							</Button>
-							{selected.scenario.operations.map((operation, index) => (
-								<Button
-									disabled={stale}
-									key={index}
-									onClick={() => setReview(operation)}
-									variant="outline"
-								>
-									<LuCalculator />
-									Revisar operação {index + 1} no contrato
-								</Button>
-							))}
+							{selected.scenario.operations.map((operation, index) =>
+								// Older saved scenarios may hold operations the contract no longer offers.
+								["FRONT", "BACK", "PAYOFF"].includes(operation.input.mode) ? (
+									<Button
+										disabled={stale}
+										key={index}
+										onClick={() => setReview(operation)}
+										variant="outline"
+									>
+										<LuCalculator />
+										Revisar operação {index + 1} no contrato
+									</Button>
+								) : null,
+							)}
 						</ActionGroup>
 					)}
 				</>

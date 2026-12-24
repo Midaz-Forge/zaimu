@@ -701,6 +701,9 @@ export const dataService = {
 				for (const card of await localCreditCards.getAll())
 					if (card.data.paymentAccountId === id)
 						await localCreditCards.put({ ...card.data, paymentAccountId: null }, card.localId);
+				for (const loan of await localLoans.getAll())
+					if (loan.data.paymentAccountId === id)
+						await localLoans.put({ ...loan.data, paymentAccountId: null }, loan.localId);
 				return;
 			}
 			await deleteFinancialAccountsById({ path: { id } }).then(result => result.data);

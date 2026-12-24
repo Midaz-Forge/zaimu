@@ -1,8 +1,4 @@
-import {
-	activeLoanVersion,
-	type LoanSimulationInput,
-	outstandingLoanSchedule,
-} from "@zaimu/finance/loan-contract";
+import { outstandingLoanSchedule } from "@zaimu/finance/loan-contract";
 import type { PlannerInput, PlannerScenario, PlannerTransfer } from "@zaimu/finance/loan-planner";
 import { useState } from "react";
 import { LuCalculator, LuPlus, LuTrash2 } from "react-icons/lu";
@@ -12,10 +8,9 @@ import { CustomSelect } from "@/components/ui/CustomSelect";
 import { DateField } from "@/components/ui/DateField";
 import { FormFieldRow } from "@/components/ui/FormFieldRow";
 import { FormSection } from "@/components/ui/FormSection";
-import { MoneyField } from "@/components/ui/MoneyField";
 import { NumericField } from "@/components/ui/NumericField";
 import { showToast } from "@/stores";
-import { LoanInstallmentRow } from "./LoanInstallmentRow";
+import { InstallmentCountField } from "./InstallmentCountField";
 import { LoanPlannerTransfers } from "./LoanPlannerTransfers";
 export function LoanPlannerManualScenario({
 	input,
@@ -42,24 +37,24 @@ export function LoanPlannerManualScenario({
 }) {
 	const [loanId, setLoanId] = useState(input.loans[0]?.book.loanId ?? "");
 	const [date, setDate] = useState(input.from);
-	const [mode, setMode] = useState<LoanSimulationInput["mode"]>("BACK");
+	const [mode, setMode] = useState<"FRONT" | "BACK">("BACK");
 	const [count, setCount] = useState("1");
-	const [amount, setAmount] = useState("");
 	const [repetitions, setRepetitions] = useState("1");
 	const [every, setEvery] = useState("1");
-	const [installmentIds, setInstallmentIds] = useState<string[]>([]);
 	const selectedLoan = input.loans.find(row => row.book.loanId === loanId);
+	// Installments due before the operation are paid on schedule first.
+	const remaining = selectedLoan
+		? outstandingLoanSchedule(selectedLoan.book).filter(row => row.dueDate >= date).length
+		: 0;
 	const add = () => {
 		onOperations([
 			...operations,
 			{
 				accountId,
 				input: {
-					amount: Number(amount) > 0 ? Number(amount) : undefined,
 					count: Number(count),
 					date,
-					installmentIds,
-					mode,
+					mode: Number(count) >= remaining ? "PAYOFF" : mode,
 				},
 				loanId,
 				repeatEveryMonths: Number(every),
@@ -76,10 +71,7 @@ export function LoanPlannerManualScenario({
 			<FormFieldRow>
 				<CustomSelect
 					label="Empréstimo"
-					onValueChange={v => {
-						setLoanId(v);
-						setInstallmentIds([]);
-					}}
+					onValueChange={setLoanId}
 					options={input.loans
 						.filter(row => input.eligibleLoanIds?.includes(row.book.loanId))
 						.map(row => ({
@@ -96,12 +88,8 @@ export function LoanPlannerManualScenario({
 					options={[
 						{ label: "Primeiras parcelas", value: "FRONT" },
 						{ label: "Últimas parcelas", value: "BACK" },
-						{ label: "Parcelas escolhidas", value: "SELECTED" },
-						{ label: "Reduzir prazo", value: "REDUCE_TERM" },
-						{ label: "Reduzir prestação", value: "REDUCE_PAYMENT" },
-						{ label: "Quitar", value: "PAYOFF" },
 					]}
-					placeholder="Ex: Quitar"
+					placeholder="Ex: Últimas parcelas"
 					value={mode}
 				/>
 				<DateField
@@ -112,24 +100,13 @@ export function LoanPlannerManualScenario({
 					value={date}
 				/>
 			</FormFieldRow>
+			<InstallmentCountField
+				id="planner-count"
+				onValueChange={setCount}
+				remaining={remaining}
+				value={count}
+			/>
 			<FormFieldRow>
-				<NumericField
-					decimalScale={0}
-					id="planner-count"
-					label="Quantidade de parcelas"
-					onValueChange={setCount}
-					placeholder="6"
-					value={count}
-				/>
-				<MoneyField
-					currencyCode={
-						selectedLoan ? activeLoanVersion(selectedLoan.book).terms.currency : input.currency
-					}
-					id="planner-amount"
-					label="Amortização extra"
-					onValueChange={setAmount}
-					value={amount}
-				/>
 				<NumericField
 					decimalScale={0}
 					id="planner-repetitions"
@@ -147,23 +124,12 @@ export function LoanPlannerManualScenario({
 					value={every}
 				/>
 			</FormFieldRow>
-			{mode === "SELECTED" &&
-				selectedLoan &&
-				outstandingLoanSchedule(selectedLoan.book).map(row => (
-					<LoanInstallmentRow
-						currency={activeLoanVersion(selectedLoan.book).terms.currency}
-						key={row.id}
-						onSelect={checked =>
-							setInstallmentIds(old =>
-								checked ? [...old, row.id] : old.filter(id => id !== row.id),
-							)
-						}
-						row={row}
-						selected={installmentIds.includes(row.id)}
-					/>
-				))}
 			<ActionGroup>
-				<Button disabled={!loanId || !accountId} onClick={add} variant="outline">
+				<Button
+					disabled={!loanId || !accountId || !remaining || !(Number(count) > 0)}
+					onClick={add}
+					variant="outline"
+				>
 					<LuPlus />
 					Adicionar operação
 				</Button>

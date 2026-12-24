@@ -111,8 +111,11 @@ export function cashbackRulesSummary(rules: InstitutionCardRules | null | undefi
 /** One-line summary of the lender's loan conventions. */
 export function loanRulesSummary(rules: InstitutionCardRules | null | undefined) {
 	const loan = rules?.loan;
-	if (!loan) return "Regras desconhecidas: cada contrato informa";
+	const payment = rules?.loanPaymentSameInstitution
+		? ", pagamento só por contas da própria instituição"
+		: "";
+	if (!loan) return `Regras desconhecidas: cada contrato informa${payment}`;
 	return `${loan.dayCount === "ACTUAL_30" ? "Dias corridos (dias ÷ 30)" : "Meses cheios"}${
 		loan.workingDueDate ? ", vencimento em dia útil" : ""
-	}`;
+	}${payment}`;
 }

@@ -10,7 +10,14 @@ import {
 } from "@zaimu/finance/loan-contract";
 import { useState } from "react";
 import { DebtPersonPicker } from "@/components/debts";
-import { CreateForField, ownerKey, rowsOwnedBy, useOwnerLabel } from "@/components/sharing";
+import {
+	CreateForField,
+	ownerKey,
+	rowsOwnedBy,
+	sameOwnerRows,
+	useOwnerLabel,
+	writableRows,
+} from "@/components/sharing";
 import { StorePicker, useStoreTags } from "@/components/stores";
 import { TagPicker } from "@/components/tags";
 import { Button } from "@/components/ui/Button";
@@ -50,6 +57,8 @@ import { submittedLoanTerms, submittedNumber } from "./loan-contract-form";
 import { formatCurrency } from "./loan-format";
 import { payrollRecurrences } from "./loan-payroll";
 import { LoanContractFields } from "./LoanContractFields";
+import { LoanPaymentAccountSelect } from "./LoanPaymentAccountSelect";
+import { useLoanPaymentAccounts } from "./use-loan-payment-accounts";
 export function LoanContractEditor({
 	book,
 	initialTerms,
@@ -172,6 +181,14 @@ export function LoanContractEditor({
 	const shownStore = book ? (storeChoice ?? currentStore) : storeName;
 	const shownTime = book ? (timeChoice ?? currentTime) : purchaseTime;
 	const shownTags = book ? (tagsChoice ?? currentTags) : tags;
+	const paymentAccounts = useLoanPaymentAccounts(institutionId);
+	const payers = book
+		? sameOwnerRows(writableRows(paymentAccounts.rows), currentLoan)
+		: rowsOwnedBy(paymentAccounts.rows, ownerId);
+	// undefined = untouched, "" = none.
+	const [paymentAccountChoice, setPaymentAccountChoice] = useState<string | undefined>();
+	const paymentAccountId =
+		payers.find(row => row.id === (paymentAccountChoice ?? currentLoan?.paymentAccountId))?.id ?? "";
 	const purchaseChanged = storeChoice !== undefined || timeChoice !== undefined || tagsChoice !== undefined;
 	const currentRecurrenceId = book
 		? (loans.data?.find(row => row.id === book.loanId)?.recurrenceId ?? "")
@@ -254,6 +271,9 @@ export function LoanContractEditor({
 										: {}),
 									expectedRevision: book.revision,
 									institutionId,
+									...(paymentAccountChoice === undefined
+										? {}
+										: { paymentAccountId: paymentAccountId || null }),
 									terms,
 								});
 								if (payrollEnabled && purchaseChanged)
@@ -287,6 +307,7 @@ export function LoanContractEditor({
 										: undefined,
 									institutionId,
 									...(ownerId ? { ownerId } : {}),
+									...(paymentAccountId ? { paymentAccountId } : {}),
 									...(storeName ? { storeName } : {}),
 									...(purchaseTime ? { time: purchaseTime } : {}),
 									...(tags.length ? { tags } : {}),
@@ -335,6 +356,7 @@ export function LoanContractEditor({
 										setOwnerId(value);
 										setDebtPersonChoice(undefined);
 										setDisbursementAccountId("");
+										setPaymentAccountChoice(undefined);
 									}}
 									value={ownerId}
 								/>
@@ -468,6 +490,18 @@ export function LoanContractEditor({
 											que a recebe.
 										</p>
 									</div>
+								))}
+							{!restructure &&
+								(book && loans.isPending ? (
+									<Skeleton className="h-20" />
+								) : (
+									<LoanPaymentAccountSelect
+										accounts={paymentAccounts}
+										description="Já vem preenchida ao pagar ou antecipar parcelas."
+										onValueChange={setPaymentAccountChoice}
+										rows={payers}
+										value={paymentAccountId}
+									/>
 								))}
 							{payrollEnabled &&
 								(book && loans.isPending ? (
