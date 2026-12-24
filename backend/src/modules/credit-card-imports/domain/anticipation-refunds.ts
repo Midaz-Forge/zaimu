@@ -56,6 +56,41 @@ function matchesDiscountCredit(anticipation: ImportPurchase, credit: ImportPurch
 	);
 }
 
+/** The only known purchase whose earlier installments plus the anticipated ones add up to exactly the credit. */
+function fullPlanSource(
+	anticipation: ImportPurchase,
+	credit: ImportPurchase,
+	sources: readonly AnticipationRefundSource[],
+) {
+	const pinned = anticipation.reconciledCreditPurchaseId ?? credit.reconciledCreditPurchaseId;
+	const parts = importedAnticipation(anticipation.description)!.length;
+	const matching = sources.filter(source => {
+		const earlier = source.installmentAmountsCents.length - parts;
+		return (
+			(!pinned || source.id === pinned) &&
+			source.installmentAmountsCents.length === anticipation.installments &&
+			earlier >= 0 &&
+			date(source.purchaseDate) === date(anticipation.purchaseDate) &&
+			source.installmentAmountsCents.slice(0, earlier).reduce((sum, cents) => sum + cents, 0) +
+				anticipatedCents(anticipation) ===
+				creditCents(credit)
+		);
+	});
+	return matching.length === 1 ? matching[0] : undefined;
+}
+
+/** A credit naming the store after the purchase date needs the whole plan's exact value as proof. */
+function matchesLaterStoreCredit(
+	anticipation: ImportPurchase,
+	credit: ImportPurchase,
+	sources: readonly AnticipationRefundSource[],
+) {
+	return (
+		date(credit.purchaseDate) > date(anticipation.purchaseDate) &&
+		Boolean(fullPlanSource(anticipation, credit, sources))
+	);
+}
+
 /** Amount comparison classifies compatible operations; unique pairing below prevents guessing. */
 function matchesGenericCredit(anticipation: ImportPurchase, credit: ImportPurchase) {
 	if (
@@ -91,7 +126,8 @@ export function anticipationRefundPairs<T extends ImportPurchase>(
 							(matchesGenericCredit(anticipation, credit) ||
 								(merchant(credit.description).length >= 3 &&
 									merchant(credit.description) === merchant(anticipation.description) &&
-									date(credit.purchaseDate) === date(anticipation.purchaseDate))))),
+									(date(credit.purchaseDate) === date(anticipation.purchaseDate) ||
+										matchesLaterStoreCredit(anticipation, credit, sources)))))),
 			)
 			.map(credit => {
 				const matching = sources.filter(
@@ -115,7 +151,10 @@ export function anticipationRefundPairs<T extends ImportPurchase>(
 						? undefined
 						: matching.length === 1
 							? matching[0]!.id
-							: undefined,
+							: !matchesGenericCredit(anticipation, credit) &&
+								  matchesLaterStoreCredit(anticipation, credit, sources)
+								? fullPlanSource(anticipation, credit, sources)!.id
+								: undefined,
 				};
 			});
 	});

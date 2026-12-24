@@ -402,7 +402,7 @@ async function applyRemote(
 }
 
 /** Records bound to the same local entry follow it when none of them had diverged from it. */
-async function refreshSiblingSnapshots(
+export async function refreshSiblingSnapshots(
 	userId: string,
 	localId: string,
 	before: Record<string, unknown>,

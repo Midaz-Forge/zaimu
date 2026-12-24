@@ -1947,6 +1947,64 @@ describe("bank sync local integration", () => {
 		expect((await state("twin-back")).state).toBe("REVIEW");
 		expect((await state("other-back")).state).toBe("REVIEW");
 	});
+	test("a refund covering a plan the bank anticipated settles it as one operation", async () => {
+		await sql.executeRaw(`WITH inserted_accounts AS (INSERT INTO "FinancialAccount" ("id","userId","type") VALUES ('early-account','owner','CREDIT_CARD') RETURNING "id") INSERT INTO "FinancialAccountAsset" ("financialAccountId","assetCode","balance") VALUES ('early-account','BRL',0);
+   INSERT INTO "CreditCard" ("id","financialAccountId","creditLimit","dueDay","statementDay") VALUES ('early-card','early-account',10000,22,15);`);
+		const target = {
+			...binding,
+			creditCardId: "early-card",
+			financialAccountId: null,
+			remoteAccountId: "remote-early-card",
+		};
+		const bill = { closingDate: "2026-04-15", dueDate: "2026-04-22", id: "early-bill" };
+		const card = (id: string, amount: number, day: string, installment = 1, total = 6) =>
+			normalizeTransaction(
+				{
+					accountId: "remote-early-card",
+					amount,
+					billId: bill.id,
+					counterpartyName: "OLX",
+					date: `2026-04-${day}`,
+					description: "ZP *OLX PEDRO CLEMNETE",
+					id,
+					installmentNumber: installment,
+					provider: "POLP",
+					purchaseDate: `2026-04-${day}`,
+					totalInstallments: total,
+				},
+				true,
+				[bill],
+			);
+		expect(await processRemote(card("early-1", 721.49, "04", 1), target)).toBe("imported");
+		const outcomes = [];
+		for (const number of [2, 3, 4, 5, 6])
+			outcomes.push(await processRemote(card(`early-${number}`, 721.48, "04", number), target));
+		expect(await processRemote(card("early-back", -4328.89, "08", 1, 1), target)).toBe("pending");
+		const { settleMatchedRefunds } = await import("../application/settle-matched-refunds");
+		const settle = () => sql.withRawTransaction(() => settleMatchedRefunds("owner", "early-card"));
+		expect(await settle()).toBe(1);
+		const rows = await sql.queryRaw<{ amount: number; statementDate: string; total: string }>(
+			`SELECT i."amount", s."statementDate"::text, p."totalAmount"::text AS "total" FROM "CreditInstallmentRecord" i JOIN "CreditPurchaseRecord" p ON p."id"=i."purchaseId" JOIN "CreditCardStatement" s ON s."id"=i."statementId" WHERE p."creditCardId"='early-card' ORDER BY i."number"`,
+		);
+		expect(rows.map(row => Number(row.amount))).toEqual([721.49, 721.48, 721.48, 721.48, 721.48, 721.48]);
+		expect(new Set(rows.map(row => row.statementDate))).toEqual(new Set(["2026-04-15"]));
+		expect(Number(rows[0]!.total)).toBe(4328.89);
+		const refunds = await sql.queryRaw<{ amount: string }>(
+			`SELECT f."amount"::text FROM "CreditRefundRecord" f JOIN "CreditPurchaseRecord" p ON p."id"=f."purchaseId" WHERE p."creditCardId"='early-card'`,
+		);
+		expect(refunds.map(row => Number(row.amount))).toEqual([4328.89]);
+		expect(
+			await sql.queryRaw(
+				`SELECT 1 FROM "CreditCardImport" WHERE "creditCardId"='early-card' AND "status"='PENDING' AND EXISTS (SELECT 1 FROM "CreditCardImportItem" i WHERE i."creditCardImportId"="CreditCardImport"."id")`,
+			),
+		).toHaveLength(0);
+		// Reading the same records again changes nothing.
+		for (const number of [2, 6])
+			expect(await processRemote(card(`early-${number}`, 721.48, "04", number), target)).toBe(
+				"unchanged",
+			);
+		expect(await settle()).toBe(0);
+	});
 	test("renaming a store updates synced entries without making them look edited by the user", async () => {
 		const { editStore } = await import("~/modules/stores/application/store-proposals");
 		const { resolveStore } = await import("~/modules/stores/application/resolve-store");

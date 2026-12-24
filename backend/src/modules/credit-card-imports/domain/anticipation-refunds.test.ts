@@ -204,3 +204,22 @@ test("keeps an ambiguous discount separate", () => {
 	const other = { ...discount, externalId: "discount-2" };
 	expect(anticipationRefundPairs([anticipation, discount, other])).toHaveLength(0);
 });
+
+test("pairs a later credit naming the store only against the exact full plan of one purchase", () => {
+	const later = { ...credit, installmentAmount: -150, purchaseDate: "2026-05-04", totalAmount: -150 };
+	const source = {
+		id: "plan",
+		installmentAmountsCents: [5000, 5000, 5000],
+		purchaseDate: "2026-04-30",
+		totalAmount: 150,
+	};
+	expect(anticipationRefundPairs([anticipation, later], [source])).toMatchObject([{ sourceId: "plan" }]);
+	for (const [other, sources] of [
+		[later, []],
+		[later, [source, { ...source, id: "twin" }]],
+		[{ ...later, installmentAmount: -150.01 }, [source]],
+		[{ ...later, description: "OUTRA LOJA" }, [source]],
+		[{ ...later, purchaseDate: "2026-04-29" }, [source]],
+	] as const)
+		expect(anticipationRefundPairs([anticipation, other], sources)).toEqual([]);
+});
