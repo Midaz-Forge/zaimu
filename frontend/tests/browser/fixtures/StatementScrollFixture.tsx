@@ -5,6 +5,7 @@ import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/Dialog";
 import { Tabs } from "@/components/ui/Tabs";
+import { TooltipProvider } from "@/components/ui/Tooltip";
 import { useUrlViewState } from "@/hooks/use-url-view-state";
 import type { CreditCardStatement } from "@/lib/api";
 import { viewString } from "@/lib/view-state";
@@ -71,6 +72,8 @@ router.subscribe("onRendered", () => {
 
 createRoot(document.getElementById("root")!).render(
 	<QueryClientProvider client={new QueryClient()}>
-		<RouterProvider router={router} />
+		<TooltipProvider>
+			<RouterProvider router={router} />
+		</TooltipProvider>
 	</QueryClientProvider>,
 );
