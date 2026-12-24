@@ -5,6 +5,7 @@ import {
 	type LoanSimulation,
 	type LoanSimulationInput,
 	outstandingLoanSchedule,
+	simulateLoanOperation,
 } from "@zaimu/finance/loan-contract";
 import { useRef, useState } from "react";
 import { LuCalculator, LuCheck } from "react-icons/lu";
@@ -22,7 +23,7 @@ import { CatSpinner } from "@/components/ui/ZaimuLoader";
 import { primaryCurrency } from "@/lib/account-assets";
 import { dataService } from "@/lib/dataService";
 import { getLocalDateKey } from "@/lib/date";
-import { loanContractService } from "@/lib/loan-contract-service";
+import { loanContractService, loanIndicatorContext, loanReference } from "@/lib/loan-contract-service";
 import { queryKeys, useCacheIdentity } from "@/lib/query-cache";
 import { showToast } from "@/stores";
 import { submittedNumber } from "./loan-contract-form";
@@ -75,6 +76,30 @@ export function LoanOperationForm({
 		queryKey: queryKeys.accounts.list(identity!),
 	});
 	const account = accounts.data?.find(row => row.id === accountId);
+	const byCount = mode === "FRONT" || mode === "BACK";
+	// Only indexed rates depend on market data; fixed rates are estimated right away.
+	const indexed = !!terms.rate.indicator;
+	const indicators = useQuery({
+		enabled: !!identity && indexed && byCount,
+		queryFn: loanIndicatorContext,
+		queryKey: queryKeys.loans.indicators(identity!),
+	});
+	const estimate = () => {
+		if (!byCount) return;
+		if (indexed && indicators.isPending) return "Calculando valor previsto...";
+		try {
+			const { amount, discount } = simulateLoanOperation(
+				book,
+				{ count: Number(count), date, mode },
+				indicators.data && loanReference(indicators.data),
+			);
+			const saved = discount > 0 ? ` (desconto de ${formatCurrency(discount, terms.currency)})` : "";
+			return `Valor ajustado previsto: ${formatCurrency(amount, terms.currency)}${saved}`;
+		} catch {
+			// Incomplete or out-of-range input has no estimate; "Simular" reports why.
+			return;
+		}
+	};
 	const invalidate = () => setPreview(null);
 	const run = async (execute = false) => {
 		if (!formRef.current || pending) return;
@@ -195,9 +220,10 @@ export function LoanOperationForm({
 					value={effect}
 				/>
 			)}
-			{(mode === "FRONT" || mode === "BACK") && (
+			{byCount && (
 				<NumericField
 					decimalScale={0}
+					description={estimate()}
 					id="operation-count"
 					label="Quantidade de parcelas"
 					onValueChange={v => {

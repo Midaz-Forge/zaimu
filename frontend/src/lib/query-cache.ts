@@ -98,6 +98,7 @@ export const queryKeys = {
 		all: (identity: CacheIdentity) => domainKey(identity, "loans"),
 		earlyPayoff: (identity: CacheIdentity, loanId: string | null, advanceType: string) =>
 			[...scopedKey(identity, "loans"), "early-payoff", loanId, advanceType] as const,
+		indicators: (identity: CacheIdentity) => [...scopedKey(identity, "loans"), "indicators"] as const,
 		list: (identity: CacheIdentity) => [...scopedKey(identity, "loans"), "list"] as const,
 	},
 	recurring: {
