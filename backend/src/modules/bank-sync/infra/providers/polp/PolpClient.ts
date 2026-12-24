@@ -132,7 +132,9 @@ export class PolpClient implements BankSyncProvider {
 		const root = isRaw(body) ? body : {};
 		const inner = isRaw(root.error) ? root.error : isRaw(root.data) ? root.data : {};
 		const pick = (key: string) => text(root[key]) ?? text(inner[key]);
+		// Polp names the conflict in `reason`; the other keys cover undocumented shapes.
 		const code = (
+			pick("reason") ??
 			pick("code") ??
 			pick("error") ??
 			pick("error_code") ??

@@ -160,6 +160,28 @@ describe("PolpClient consents", () => {
 		});
 		expect(await conflict("CONSENT_CREATION_IN_PROGRESS")).toMatchObject({ reason: "IN_PROGRESS" });
 	});
+	test("maps the documented 409 body, which names the conflict in `reason`", async () => {
+		const error = await make(async () =>
+			Response.json(
+				{
+					available_at: "2026-11-13T13:00:00-03:00",
+					consent_id: "consent-9",
+					message: "Já existe um link de autorização gerado há menos de 1 hora.",
+					reason: "AUTHORIZATION_LINK_ACTIVE",
+					status: "AWAITING_AUTHORIZATION",
+				},
+				{ status: 409 },
+			),
+		)
+			.connect(input)
+			.catch(e => e);
+		expect(error).toBeInstanceOf(ConnectionConflict);
+		expect(error).toMatchObject({
+			availableAt: "2026-11-13T13:00:00-03:00",
+			externalId: "consent-9",
+			reason: "LINK_ACTIVE",
+		});
+	});
 	test("unknown 409 surfaces the provider code and logs a masked diagnostic", async () => {
 		const original = console.error;
 		const logs: string[] = [];
