@@ -21,7 +21,7 @@ import {
 	statementCutoffAfter,
 	statementEntryKind,
 } from "@zaimu/finance/credit-card";
-import { assertImportedPurchaseEdit } from "@zaimu/finance/credit-purchase";
+import { assertImportedPurchaseEdit, confirmedPurchaseValue } from "@zaimu/finance/credit-purchase";
 import { cardRuleValues } from "@zaimu/finance/institution-card-rules";
 import { convertFixedSplitAtDate, currencyScale } from "@zaimu/finance/money";
 import { purchaseFeeTotal } from "@zaimu/finance/purchase-fees";
@@ -999,24 +999,21 @@ p."id", p."bookingCurrency", p."totalAmount", p."purchaseDate", p."time", p."ext
 			const update = async (book: CreditBook) => {
 				const p = resolveBookPurchase(book, params.purchaseId);
 				const previousTotal = p.totalAmountCents;
-				assertImportedPurchaseEdit(
-					p.installmentAmountsCents.length,
-					[
-						...new Set([
-							...(p.installmentImportedNumbers ?? []),
-							...book.installments
-								.filter(row => row.purchaseId === p.id && row.hasImportedAmount)
-								.map(row => row.number),
-						]),
-					],
-					{
-						installmentNumber:
-							body.installmentAmount !== undefined
-								? resolveBookInstallment(book, params.purchaseId)?.number
-								: undefined,
-						installments: body.installments,
-					},
-				);
+				const importedNumbers = [
+					...new Set([
+						...(p.installmentImportedNumbers ?? []),
+						...book.installments
+							.filter(row => row.purchaseId === p.id && row.hasImportedAmount)
+							.map(row => row.number),
+					]),
+				];
+				assertImportedPurchaseEdit(p.installmentAmountsCents.length, importedNumbers, {
+					installmentNumber:
+						body.installmentAmount !== undefined
+							? resolveBookInstallment(book, params.purchaseId)?.number
+							: undefined,
+					installments: body.installments,
+				});
 				const moneyChanged =
 					body.totalAmount !== undefined ||
 					body.targetAmount !== undefined ||
@@ -1024,6 +1021,12 @@ p."id", p."bookingCurrency", p."totalAmount", p."purchaseDate", p."time", p."ext
 					body.fees !== undefined ||
 					body.purchaseDate !== undefined ||
 					destinationCardId !== params.id;
+				const confirmed = confirmedPurchaseValue(
+					p,
+					importedNumbers,
+					book.card.currency ?? "BRL",
+					body.currency ?? p.currency ?? targetCurrency,
+				);
 				const money = moneyChanged
 					? await resolveFinancialMoney({
 							amount:
@@ -1040,7 +1043,7 @@ p."id", p."bookingCurrency", p."totalAmount", p."purchaseDate", p."time", p."ext
 							date: body.purchaseDate ?? p.purchaseDate,
 							feeCurrency: targetCurrency,
 							fees: body.fees ?? p.fees ?? [],
-							targetAmount: body.targetAmount ?? undefined,
+							targetAmount: confirmed?.principal ?? body.targetAmount ?? undefined,
 							targetCurrency,
 						})
 					: undefined;
@@ -1062,7 +1065,9 @@ p."id", p."bookingCurrency", p."totalAmount", p."purchaseDate", p."time", p."ext
 					const count = body.installments ?? p.installmentAmountsCents.length;
 					if (money || body.installments !== undefined) {
 						const total = moneyCents(
-							money?.amount ?? p.totalAmountCents / currencyScale(book.card.currency),
+							confirmed?.total ??
+								money?.amount ??
+								p.totalAmountCents / currencyScale(book.card.currency),
 							1,
 							book.card.currency,
 						);

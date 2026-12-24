@@ -1,4 +1,6 @@
 import { calendarCycles, type CardCalendar, statementDueDate } from "./credit-card";
+import { currencyScale, roundMoney } from "./money";
+import { type FeePurchase, purchaseFeeTotal } from "./purchase-fees";
 
 /** Money in normalized purchase records is an integer number of cents. */
 export function assertCents(value: number, minimum = 0) {
@@ -208,4 +210,24 @@ export function assertImportedPurchaseEdit(
 		throw new RangeError("Parcelas sincronizadas não permitem alterar o valor.");
 	if (importedNumbers.length && edit.installments !== undefined && edit.installments !== installmentCount)
 		throw new RangeError("Compras sincronizadas não permitem alterar a quantidade de parcelas.");
+}
+
+/**
+ * With every installment imported, the card currency value is confirmed: a foreign currency only records what the
+ * purchase originally was, so editing it derives the rate from this value instead of quoting it again.
+ */
+export function confirmedPurchaseValue(
+	purchase: Omit<FeePurchase, "bookingCurrency"> & {
+		installmentAmountsCents: readonly number[];
+		totalAmountCents: number;
+	},
+	importedNumbers: readonly number[],
+	bookingCurrency: string,
+	currency: string,
+) {
+	if (currency.toUpperCase() === bookingCurrency.toUpperCase()) return;
+	if (new Set(importedNumbers).size !== purchase.installmentAmountsCents.length) return;
+	const total = purchase.totalAmountCents / currencyScale(bookingCurrency);
+	const fees = purchaseFeeTotal({ ...purchase, bookingCurrency });
+	return { principal: roundMoney(total - fees, bookingCurrency), total };
 }

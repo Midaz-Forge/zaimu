@@ -35,7 +35,11 @@ import {
 	recalculateStatementDueDate,
 	statementCutoffAfter,
 } from "@zaimu/finance/credit-card";
-import { assertImportedPurchaseEdit, distributePurchaseCents } from "@zaimu/finance/credit-purchase";
+import {
+	assertImportedPurchaseEdit,
+	confirmedPurchaseValue,
+	distributePurchaseCents,
+} from "@zaimu/finance/credit-purchase";
 import { countryCurrency } from "@zaimu/finance/currency-preference";
 import { dashboardCardForecasts, isCashFlowRecurrence } from "@zaimu/finance/dashboard-forecasts";
 import { cardRuleValues } from "@zaimu/finance/institution-card-rules";
@@ -2413,6 +2417,22 @@ export const dataService = {
 					? (await localAccounts.getById(targetCard.financialAccountId))?.data
 					: undefined;
 				const targetCurrency = targetCard?.currency ?? primaryCurrency(account) ?? "BRL";
+				const sourceBook = await readLocalCreditBook(cardId);
+				const current = bookPurchase(
+					sourceBook,
+					resolveBookInstallment(sourceBook, purchaseId)?.purchaseId ?? purchaseId,
+				);
+				const confirmed = confirmedPurchaseValue(
+					current,
+					[
+						...(current.installmentImportedNumbers ?? []),
+						...sourceBook.installments
+							.filter(row => row.purchaseId === current.id && row.hasImportedAmount)
+							.map(row => row.number),
+					],
+					sourceBook.card.currency ?? "BRL",
+					data.currency ?? targetCurrency,
+				);
 				money = await convertLocalMoney(
 					data.totalAmount,
 					data.purchaseDate,
@@ -2420,7 +2440,7 @@ export const dataService = {
 					targetCurrency,
 					data.fees ?? [],
 					undefined,
-					{ feeCurrency: targetCurrency, targetAmount: data.targetAmount },
+					{ feeCurrency: targetCurrency, targetAmount: confirmed?.principal ?? data.targetAmount },
 				);
 				data = {
 					...data,
@@ -2431,7 +2451,7 @@ export const dataService = {
 						money.bookingCurrency,
 						(date, from, to) => guestRate(String(date), from, to),
 					),
-					totalAmount: fiatAmount(money.amount, money.bookingCurrency),
+					totalAmount: fiatAmount(confirmed?.total ?? money.amount, money.bookingCurrency),
 				};
 			}
 

@@ -9,7 +9,7 @@ export interface PurchaseFee {
 	type: "FIXED" | "PERCENTAGE";
 }
 
-interface FeePurchase {
+export interface FeePurchase {
 	/** Currency the purchase was made in. */
 	currency?: string | null;
 	/** The card's currency, which the statement is booked in. */

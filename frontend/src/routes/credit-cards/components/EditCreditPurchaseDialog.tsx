@@ -141,6 +141,16 @@ export function EditCreditPurchaseDialog({
 				bookedFees({ ...original, originalAmount: null }, purchase.bookingCurrency ?? "BRL")
 			: purchase.totalAmount -
 				bookedFees({ ...purchase, originalAmount: null }, purchase.bookingCurrency ?? "BRL"));
+	const confirmedBookingCurrency = purchase.bookingCurrency ?? "BRL";
+	/** Card currency value before fees, which synced installments confirm. */
+	const confirmedPrincipal = String(
+		roundMoney(
+			(original
+				? original.totalAmountCents / currencyScale(confirmedBookingCurrency)
+				: purchase.totalAmount) - bookedFees(original ?? purchase, confirmedBookingCurrency),
+			confirmedBookingCurrency,
+		),
+	);
 	const isRefinancing = Boolean(original?.refinancedFromPurchaseId ?? purchase.refinancedFromPurchaseId);
 	const hasRefinancing =
 		isRefinancing ||
@@ -177,6 +187,8 @@ export function EditCreditPurchaseDialog({
 	);
 	const [currencyCode, setCurrencyCode] = useState(purchase.currency ?? "BRL");
 	const isForeignCurrency = currencyCode !== cardCurrency;
+	/** A foreign original amount stays editable: only the card currency value is confirmed. */
+	const amountLocked = isFullySynced && !isForeignCurrency;
 	const currency = createCurrencyFormatter(currencyCode);
 	const cardFormatter = createCurrencyFormatter(cardCurrency);
 	const initialBookedPrincipal = (
@@ -378,7 +390,9 @@ export function EditCreditPurchaseDialog({
 	const submit = async (event: SyntheticEvent<HTMLFormElement>) => {
 		event.preventDefault();
 		const submitted = new FormData(event.currentTarget);
-		const submittedAmount = isFullySynced ? originalAmount : Number(submitted.get("purchaseAmount"));
+		const submittedAmount = amountLocked
+			? Number(confirmedPrincipal)
+			: Number(submitted.get("purchaseAmount"));
 		const submittedInstallments =
 			installmentsLocked || purchase.isStatementCharge
 				? purchase.installments
@@ -470,10 +484,10 @@ export function EditCreditPurchaseDialog({
 								amount={
 									<MoneyField
 										aria-describedby={
-											isFullySynced ? "purchase-amount-confirmed" : undefined
+											amountLocked ? "purchase-amount-confirmed" : undefined
 										}
 										currencyCode={currencyCode}
-										disabled={isFullySynced}
+										disabled={amountLocked}
 										id="credit-purchase-amount"
 										label="Valor total"
 										onValueChange={value => {
@@ -506,13 +520,25 @@ export function EditCreditPurchaseDialog({
 								}
 								currency={
 									<CurrencySelect
-										disabled={isSynced}
+										disabled={isSynced && purchase.isStatementCharge}
 										onValueChange={nextCurrency => {
 											setCurrencyCode(nextCurrency);
 											if (nextCurrency === cardCurrency) {
 												targetAmountEdited.current = true;
 												setTargetAmount("");
 											}
+											if (!installmentsLocked) return;
+											// The confirmed value never becomes the foreign amount: it is asked for.
+											amountEdited.current = true;
+											if (nextCurrency === cardCurrency)
+												return setAmount(confirmedPrincipal);
+											targetAmountEdited.current = true;
+											setTargetAmount(confirmedPrincipal);
+											setAmount(
+												nextCurrency === (original?.currency ?? purchase.currency)
+													? String(originalAmount)
+													: "",
+											);
 										}}
 										value={currencyCode}
 									/>
@@ -591,8 +617,8 @@ export function EditCreditPurchaseDialog({
 												className="text-muted-foreground text-sm"
 												id="purchase-amount-confirmed"
 											>
-												Todas as parcelas estão sincronizadas. O valor total já está
-												confirmado.
+												Todas as parcelas estão sincronizadas. O valor na fatura já
+												está confirmado.
 											</p>
 										) : null}
 										<FinancialFeeFields
@@ -689,6 +715,11 @@ export function EditCreditPurchaseDialog({
 								targetAmount={
 									<PurchaseTargetAmountField
 										date={date}
+										description={
+											isFullySynced
+												? "Valor já confirmado pela instituição."
+												: undefined
+										}
 										disabled={isFullySynced}
 										id="credit-purchase-target-amount"
 										onValueChange={value => {

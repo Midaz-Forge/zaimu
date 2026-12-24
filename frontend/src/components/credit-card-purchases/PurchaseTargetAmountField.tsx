@@ -3,6 +3,7 @@ import { MoneyField } from "@/components/ui/MoneyField";
 
 export function PurchaseTargetAmountField({
 	date,
+	description = "Informe o valor alvo ou deixe vazio para conversão automática.",
 	disabled = false,
 	id,
 	onValueChange,
@@ -13,6 +14,7 @@ export function PurchaseTargetAmountField({
 	value,
 }: {
 	date: string;
+	description?: string;
 	disabled?: boolean;
 	id: string;
 	onValueChange: (value: string) => void;
@@ -34,9 +36,7 @@ export function PurchaseTargetAmountField({
 				rawValueName={rawValueName}
 				value={value}
 			/>
-			<p className="text-muted-foreground text-xs">
-				Informe o valor alvo ou deixe vazio para conversão automática.
-			</p>
+			<p className="text-muted-foreground text-xs">{description}</p>
 			{!disabled ? (
 				<TransactionConversionPreview
 					amount={sourceAmount}
