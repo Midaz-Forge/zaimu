@@ -1,4 +1,5 @@
 import {
+	addBookChargeRefund,
 	anticipableInstallmentNumbers,
 	anticipateBookInstallments,
 	bookRefundPolicyContext,
@@ -16,6 +17,7 @@ import {
 	newBookPurchase,
 	readCreditBook,
 } from "~/modules/creditCards/application/normalized-credit-book";
+import { isStatementCharge } from "~/modules/creditCards/application/normalized-refunds";
 import { normalizeTags } from "~/modules/tags/application/tag-assignments";
 import { HttpException } from "~/shared/errors";
 import { db, executeStatement, queryRaw, queryRows, withRawTransaction } from "~/shared/infra/sql";
@@ -114,6 +116,17 @@ function applyReview(
 	data: StoredReview,
 	source?: PendingSource,
 ) {
+	if (book.charges.some(charge => charge.id === data.purchaseId)) {
+		if (data.anticipate || data.policy === "CANCEL_FUTURE_INSTALLMENTS")
+			throw new HttpException("Encargos não têm parcelas", 400);
+		addBookChargeRefund(book, data.purchaseId!, {
+			amount: Math.abs(Number(item.installmentAmount)),
+			creditDate: data.refundDate ?? new Date(item.purchaseDate).toISOString().slice(0, 10),
+			externalId: item.externalId,
+			time: item.time,
+		});
+		return;
+	}
 	const purchase = source
 		? {
 				description: source.description,
@@ -270,7 +283,9 @@ export async function approveReviewedRefund(
 			(await readCreditBook(userId, imported.creditCardId)).refunds.find(
 				refund => refund.externalId === item.externalId,
 			)?.purchaseId;
-		if (refundedId) await bindReviewedInstallments(item.id, refundedId);
+		// A refunded charge is not a purchase: there are no installments to bind.
+		if (refundedId && !(await isStatementCharge(refundedId)))
+			await bindReviewedInstallments(item.id, refundedId);
 		await cleanupItemTags([item.id]);
 		await executeStatement(
 			db.sql.public.CreditCardImportItem.delete()

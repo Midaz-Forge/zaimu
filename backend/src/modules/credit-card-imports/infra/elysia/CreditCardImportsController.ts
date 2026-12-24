@@ -1,4 +1,4 @@
-import { creditBookEntries } from "@zaimu/finance/credit-book";
+import { chargeRefunds, creditBookEntries } from "@zaimu/finance/credit-book";
 import { importedAnticipation, withImportedAnticipation } from "@zaimu/finance/imported-anticipation";
 import Elysia, { t } from "elysia";
 import { assertCreditCardOwnership, requireEditableOwner, requireUserId } from "~/modules/auth";
@@ -722,6 +722,21 @@ export const CreditCardImportsController = new Elysia({ prefix: "/credit-card-im
 				}));
 			return [
 				...sources,
+				...book.charges
+					.filter(charge => !charge.refundedChargeId)
+					.map(charge => ({
+						description: charge.description,
+						id: charge.id,
+						installments: 1,
+						purchaseDate: charge.chargeDate,
+						refundableAmount:
+							chargeRefunds(book, charge.id).reduce(
+								(sum, refund) => sum + refund.amountCents,
+								charge.amountCents,
+							) / 100,
+						storeName: null,
+						totalAmount: charge.amountCents / 100,
+					})),
 				...book.purchases.map(p => ({
 					description: p.description,
 					id: p.id,

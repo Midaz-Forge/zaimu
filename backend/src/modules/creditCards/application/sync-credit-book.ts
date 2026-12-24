@@ -1,6 +1,8 @@
 import {
 	addBookRefund,
+	type BookCharge,
 	type CreditBook,
+	removeBookCharge,
 	removeBookRefund,
 	resizePurchaseCashback,
 	updateBookRefund,
@@ -14,6 +16,21 @@ import { HttpException } from "~/shared/errors";
 import { withRawTransaction } from "~/shared/infra/sql";
 import { rewardSnapshot } from "./cashback-snapshot";
 import { mutateCreditBook } from "./normalized-credit-book";
+
+/** Only a charge refund is negative, and refunds never exceed the charge they credit. */
+function assertChargeSign(charge: BookCharge, incoming: BookCharge[], stored: BookCharge[]) {
+	const merged = new Map([...stored, ...incoming].map(item => [item.id, item]));
+	const original = merged.get(charge.refundedChargeId ?? "");
+	const valid = charge.refundedChargeId
+		? charge.amountCents < 0 &&
+			original &&
+			!original.refundedChargeId &&
+			[...merged.values()]
+				.filter(item => item.refundedChargeId === original.id)
+				.reduce((sum, item) => sum + item.amountCents, original.amountCents) >= 0
+		: charge.amountCents > 0;
+	if (!valid) throw new HttpException("Reembolso de encargo inválido", 400);
+}
 
 /** Incoming normalized records are merged inside the same card lock as HTTP mutations. */
 export async function syncCreditBook(userId: string, input: CreditBook) {
@@ -77,7 +94,7 @@ export async function syncCreditBook(userId: string, input: CreditBook) {
 			for (const id of input.deletedChargeIds ?? []) {
 				if (input.charges.some(ch => ch.id === id))
 					throw new HttpException("Encargo excluído também enviado no sync", 400);
-				book.charges = book.charges.filter(ch => ch.id !== id);
+				removeBookCharge(book, id);
 			}
 			const statements = new Map(book.statements.map(s => [s.id, s]));
 			for (const s of input.statements) {
@@ -186,6 +203,7 @@ export async function syncCreditBook(userId: string, input: CreditBook) {
 			for (const ch of input.charges) {
 				if (!statements.has(ch.statementId))
 					throw new HttpException("Fatura do encargo inválida", 400);
+				assertChargeSign(ch, input.charges, book.charges);
 				const existing = book.charges.find(old => old.id === ch.id);
 				if (existing) Object.assign(existing, ch);
 				else book.charges.push(ch);

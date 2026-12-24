@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
 	addAnticipatedBookRefund,
+	addBookChargeRefund,
 	addBookRefund,
 	anticipateBookInstallments,
 	bookRefinancingLinks,
@@ -18,6 +19,7 @@ import {
 	newBookPurchase,
 	refinanceBookPurchase,
 	refundDebtAmounts,
+	removeBookCharge,
 	removeBookPurchase,
 	removeBookRefund,
 	replayCreditBook,
@@ -26,6 +28,7 @@ import {
 	synchronizeBookRefinancing,
 	synchronizeImportedStatementDates,
 	updateBookCharge,
+	updateBookChargeRefund,
 	updateBookPurchaseDate,
 	updateBookRefund,
 	updateBookStatementDates,
@@ -1340,6 +1343,40 @@ describe("statement charges", () => {
 		});
 		return book;
 	};
+
+	test("an undue charge is credited back up to its value", () => {
+		const book = chargeBook(null);
+		const refund = addBookChargeRefund(book, "charge", { amount: 4, creditDate: "2026-02-05" });
+		expect(refund.amountCents).toBe(-400);
+		expect(refund.statementId).not.toBe(book.charges[0]!.statementId);
+		const entries = creditBookEntries(book);
+		expect(entries.find(entry => entry.id === "charge")).toMatchObject({
+			isReimbursed: false,
+			refundableAmount: 6,
+			refundedAmount: 4,
+		});
+		expect(entries.find(entry => entry.id === refund.id)).toMatchObject({
+			installmentAmount: -4,
+			isRefund: true,
+			refundOfPurchaseId: "charge",
+		});
+		expect(() => addBookChargeRefund(book, "charge", { amount: 7 })).toThrow("saldo");
+		expect(() => addBookChargeRefund(book, refund.id, {})).toThrow("Encargo não encontrado");
+		expect(() => updateBookCharge(book, book.charges[0]!, { totalAmount: 3 })).toThrow("reembolsado");
+		updateBookChargeRefund(book, "charge", refund.id, { amount: 10 });
+		expect(creditBookEntries(book).find(entry => entry.id === "charge")?.isReimbursed).toBe(true);
+		expect(removeBookCharge(book, "charge")).toEqual(["charge", refund.id]);
+		expect(book.charges).toEqual([]);
+	});
+
+	test("the bank credit confirms an equal manual refund instead of doubling it", () => {
+		const book = chargeBook("external");
+		const manual = addBookChargeRefund(book, "charge", { amount: 10 });
+		const imported = addBookChargeRefund(book, "charge", { amount: 10, externalId: "credit" });
+		expect(imported).toBe(manual);
+		expect(addBookChargeRefund(book, "charge", { amount: 10, externalId: "credit" })).toBe(manual);
+		expect(book.charges).toHaveLength(2);
+	});
 
 	test("entries name their card", () => {
 		expect(creditBookEntries(chargeBook(null))[0]?.creditCardId).toBe("card");

@@ -447,6 +447,36 @@ describe("normalized refund transactions", () => {
 				)
 			).rows.map(row => ({ amount: Number(row.amount), number: row.number })),
 		).toEqual([{ amount: 120, number: 1 }]);
+		const chargeResponse = await request(`/credit-cards/${context.cardId}/purchases`, "POST", {
+			description: "Juros indevidos",
+			isStatementCharge: true,
+			purchaseDate: "2024-09-05",
+			totalAmount: 15,
+		});
+		expect(chargeResponse.status).toBe(200);
+		const [charge] = (await chargeResponse.json()) as { id: string }[];
+		const chargeRefunds = `/credit-cards/${context.cardId}/purchases/${charge!.id}/refunds`;
+		const credited = await request(chargeRefunds, "POST", { amount: 15, purchaseDate: "2024-09-10" });
+		expect(credited.status).toBe(200);
+		const chargeRefund = (await credited.json()) as { id: string; installmentAmount: number };
+		expect(chargeRefund.installmentAmount).toBe(-15);
+		expect((await request(chargeRefunds, "POST", { amount: 1 })).status).toBeGreaterThanOrEqual(400);
+		expect(
+			(
+				await client.query(
+					`SELECT "isRefund","installmentAmount","refundOfPurchaseId" FROM "CreditEntry" WHERE "id"=$1`,
+					[chargeRefund.id],
+				)
+			).rows.map(row => ({ ...row, installmentAmount: Number(row.installmentAmount) })),
+		).toEqual([{ installmentAmount: -15, isRefund: true, refundOfPurchaseId: charge!.id }]);
+		expect((await request("/credit-cards")).status).toBe(200);
+		expect(
+			(await request(`/credit-cards/${context.cardId}/purchases/${charge!.id}`, "DELETE")).status,
+		).toBe(200);
+		expect(
+			(await client.query(`SELECT "id" FROM "CreditStatementCharge" WHERE "id"=$1`, [chargeRefund.id]))
+				.rows,
+		).toEqual([]);
 		const first = await request(
 			`/credit-cards/${context.cardId}/purchases/${purchase!.id}/refunds`,
 			"POST",

@@ -3,6 +3,7 @@ import {
 	bookPurchase,
 	bookRefinancingLinks,
 	changeBookCalendar,
+	chargeCents,
 	type CreditBook,
 	creditBookEntries,
 	materializeBookInstallments,
@@ -118,12 +119,13 @@ export async function loadCreditBook(
 	return {
 		card,
 		charges: charges.map(row => ({
-			amountCents: moneyCents(Number(row.amount), 1, card.currency),
+			amountCents: chargeCents(Number(row.amount), card.currency),
 			chargeDate: date(row.chargeDate),
 			description: String(row.description),
 			externalId: row.externalId as string | null,
 			id: String(row.id),
 			isSettled: Boolean(row.isSettled),
+			refundedChargeId: (row.refundedChargeId as string | null) ?? null,
 			settledByPurchaseId: row.settledByPurchaseId as string | null,
 			statementId: String(row.statementId),
 			time: row.time as string | null,
@@ -720,7 +722,9 @@ export async function saveCreditBook(
 				userId: book.debtUserId ?? book.card.userId,
 			});
 	}
-	for (const ch of delta.charges) {
+	for (const ch of delta.charges.toSorted(
+		(a, b) => Number(Boolean(a.refundedChargeId)) - Number(Boolean(b.refundedChargeId)),
+	)) {
 		await upsertMoney(
 			query,
 			"CreditStatementCharge",
@@ -734,6 +738,7 @@ export async function saveCreditBook(
 				"externalId",
 				"isSettled",
 				"settledByPurchaseId",
+				"refundedChargeId",
 			],
 			[
 				ch.id,
@@ -745,6 +750,7 @@ export async function saveCreditBook(
 				ch.externalId,
 				ch.isSettled,
 				ch.settledByPurchaseId,
+				ch.refundedChargeId ?? null,
 			],
 		);
 		await upsertMoney(query, "CreditEntryReference", ["id", "chargeId"], [ch.id, ch.id]);
@@ -1044,7 +1050,15 @@ export async function presentCreditBook(
 		}
 		book = {
 			...book,
-			charges: book.charges.filter(ch => requestedIds.has(ch.id)),
+			// A charge and its refunds present each other, so the whole family is read together.
+			charges: book.charges.filter(
+				ch =>
+					requestedIds.has(ch.id) ||
+					requestedIds.has(ch.refundedChargeId ?? "") ||
+					book.charges.some(
+						other => requestedIds.has(other.id) && other.refundedChargeId === ch.id,
+					),
+			),
 			installments: book.installments.filter(i => selectedPurchaseIds.has(i.purchaseId)),
 			purchases: book.purchases.filter(p => selectedPurchaseIds.has(p.id)),
 			refunds: book.refunds.filter(r => selectedPurchaseIds.has(r.purchaseId)),

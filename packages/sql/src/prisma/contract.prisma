@@ -1357,6 +1357,9 @@ namespace public {
     settledByPurchaseId Varchar(36)?
     settledByPurchase CreditPurchaseRecord? @relation("SettledCharges", fields: [settledByPurchaseId], references: [id], onDelete: SetNull, onUpdate: Cascade, map: "CreditStatementCharge_settledByPurchaseId_fkey", index: false)
     entryReference CreditEntryReference? @relation("EntryCharge")
+    refundedChargeId Varchar(36)?
+    refundedCharge CreditStatementCharge? @relation("ChargeRefunds", fields: [refundedChargeId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "CreditStatementCharge_refundedChargeId_fkey", index: false)
+    refunds     CreditStatementCharge[] @relation("ChargeRefunds")
     isSettled   Boolean @default(false)
     createdAt   TimestampJsDate(3) @default(now())
     updatedAt   TimestampJsDate(3) @default(now())
@@ -1364,6 +1367,7 @@ namespace public {
 
 
     @@index([statementId, chargeDate], map: "CreditStatementCharge_statement_date_idx")
+    @@index([refundedChargeId], map: "CreditStatementCharge_refunded_charge_idx")
     @@map("CreditStatementCharge")
   }
 

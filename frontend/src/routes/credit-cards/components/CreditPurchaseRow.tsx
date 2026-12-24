@@ -67,7 +67,7 @@ export function CreditPurchaseRow({
 		<CreditPurchaseListItem
 			actions={
 				<>
-					{!purchase.isRefund && !purchase.isStatementCharge ? (
+					{!purchase.isRefund ? (
 						<Tooltip>
 							<TooltipTrigger asChild>
 								<Button

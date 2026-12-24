@@ -1,5 +1,11 @@
 import { forecastCardPayments, recurringCardPaymentAmounts } from "@zaimu/finance/card-forecast";
-import { type BookPurchase, type CreditBook, moneyCents, replayCreditBook } from "@zaimu/finance/credit-book";
+import {
+	type BookPurchase,
+	chargeCents,
+	type CreditBook,
+	moneyCents,
+	replayCreditBook,
+} from "@zaimu/finance/credit-book";
 import type { RecurrenceDefinition } from "@zaimu/finance/recurrence";
 import {
 	projectRecurrenceCreditBook,
@@ -106,6 +112,7 @@ const chargeColumns = [
 	"externalId",
 	"id",
 	"isSettled",
+	"refundedChargeId",
 	"settledByPurchaseId",
 	"statementId",
 	"time",
@@ -267,12 +274,13 @@ export function replayOverviewStatements(
 				workingDueDate: Boolean(card.workingDueDate),
 			},
 			charges: (chargesByCard.get(card.id) ?? []).map(row => ({
-				amountCents: moneyCents(Number(row.amount), 1, card.currency),
+				amountCents: chargeCents(Number(row.amount), card.currency),
 				chargeDate: asDateKey(row.chargeDate),
 				description: String(row.description),
 				externalId: row.externalId as string | null,
 				id: String(row.id),
 				isSettled: Boolean(row.isSettled),
+				refundedChargeId: (row.refundedChargeId as string | null) ?? null,
 				settledByPurchaseId: row.settledByPurchaseId as string | null,
 				statementId: String(row.statementId),
 				time: row.time as string | null,

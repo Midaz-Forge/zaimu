@@ -796,7 +796,7 @@ export async function cleanupItemTags(itemIds: string[]) {
 	);
 	for (const { reviewItemId: itemId } of reviews) {
 		const [target] = await queryRaw<{ id: string; kind: "PURCHASE" | "CHARGE" | "REFUND" }>(
-			`SELECT e."id", CASE WHEN e."isRefund" THEN 'REFUND' WHEN e."isStatementCharge" THEN 'CHARGE' ELSE 'PURCHASE' END AS "kind" FROM "CreditCardImportItem" i JOIN "CreditCardImport" b ON b."id"=i."creditCardImportId" JOIN "CreditEntry" e ON e."creditCardId"=b."creditCardId" AND e."externalId"=i."externalId" WHERE i."id"=$1 LIMIT 1`,
+			`SELECT e."id", CASE WHEN e."isStatementCharge" THEN 'CHARGE' WHEN e."isRefund" THEN 'REFUND' ELSE 'PURCHASE' END AS "kind" FROM "CreditCardImportItem" i JOIN "CreditCardImport" b ON b."id"=i."creditCardImportId" JOIN "CreditEntry" e ON e."creditCardId"=b."creditCardId" AND e."externalId"=i."externalId" WHERE i."id"=$1 LIMIT 1`,
 			[itemId],
 		);
 		if (target) await settleExternalReview(itemId, target.kind, target.id);

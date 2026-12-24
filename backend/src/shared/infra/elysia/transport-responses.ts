@@ -123,6 +123,7 @@ export const transportResponses = {
 				externalId: t.Union([t.Null(), t.String()]),
 				id: t.String(),
 				isSettled: t.Boolean(),
+				refundedChargeId: t.Optional(t.Union([t.Null(), t.String()])),
 				settledByPurchaseId: t.Union([t.Null(), t.String()]),
 				statementId: t.String(),
 				time: t.Union([t.Null(), t.String()]),

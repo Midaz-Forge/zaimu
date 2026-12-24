@@ -84,12 +84,14 @@ export const CreditBookDTO = t.Object({
 	}),
 	charges: t.Array(
 		t.Object({
-			amountCents: t.Integer({ minimum: 1 }),
+			// Negative on a charge refund.
+			amountCents: t.Integer(),
 			chargeDate: DateKey,
 			description: t.String({ maxLength: 500 }),
 			externalId: t.Nullable(t.String()),
 			id: Id,
 			isSettled: t.Boolean(),
+			refundedChargeId: t.Optional(NullableId),
 			settledByPurchaseId: NullableId,
 			statementId: Id,
 			time: t.Nullable(t.String()),

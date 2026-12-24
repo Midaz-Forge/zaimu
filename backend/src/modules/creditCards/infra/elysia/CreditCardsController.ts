@@ -5,6 +5,7 @@ import {
 	ensureBookStatement,
 	moneyCents,
 	refinanceBookPurchase,
+	removeBookCharge,
 	removeBookPurchase,
 	removeBookRefund,
 	resizePurchaseCashback,
@@ -59,9 +60,13 @@ import {
 	transferCreditBookPurchase,
 } from "~/modules/creditCards/application/normalized-credit-book";
 import {
+	createChargeRefund,
 	createNormalizedRefund,
+	deleteChargeRefund,
 	deleteNormalizedRefund,
+	editChargeRefund,
 	editNormalizedRefund,
+	isStatementCharge,
 } from "~/modules/creditCards/application/normalized-refunds";
 import {
 	confirmSuggestedPayment,
@@ -904,7 +909,10 @@ p."id", p."bookingCurrency", p."totalAmount", p."purchaseDate", p."time", p."ext
 		"/:id/purchases/:purchaseId/refunds",
 		async ({ params, body, request }) => {
 			const userId = await editableCardOwner(params.id, await requireUserId(request));
-			const refund = await createNormalizedRefund(
+			const create = (await isStatementCharge(params.purchaseId))
+				? createChargeRefund
+				: createNormalizedRefund;
+			const refund = await create(
 				{ cardId: params.id, purchaseId: params.purchaseId, userId },
 				{
 					amount: body.amount,
@@ -937,16 +945,15 @@ p."id", p."bookingCurrency", p."totalAmount", p."purchaseDate", p."time", p."ext
 		"/:id/purchases/:purchaseId/refunds/:refundId",
 		async ({ params, body, request }) => {
 			const userId = await editableCardOwner(params.id, await requireUserId(request));
-			await editNormalizedRefund(
-				{ cardId: params.id, purchaseId: params.purchaseId, userId },
-				params.refundId,
-				{
-					amount: body.amount,
-					canceledInstallmentNumbers: body.canceledInstallmentNumbers,
-					creditDate: body.purchaseDate,
-					debtSplitRule: body.debtSplitRule,
-				},
-			);
+			const edit = (await isStatementCharge(params.purchaseId))
+				? editChargeRefund
+				: editNormalizedRefund;
+			await edit({ cardId: params.id, purchaseId: params.purchaseId, userId }, params.refundId, {
+				amount: body.amount,
+				canceledInstallmentNumbers: body.canceledInstallmentNumbers,
+				creditDate: body.purchaseDate,
+				debtSplitRule: body.debtSplitRule,
+			});
 			return (
 				await presentCreditBook(
 					await readCreditBook(userId, params.id, false),
@@ -970,7 +977,10 @@ p."id", p."bookingCurrency", p."totalAmount", p."purchaseDate", p."time", p."ext
 	.delete(
 		"/:id/purchases/:purchaseId/refunds/:refundId",
 		async ({ params, request }) => {
-			await deleteNormalizedRefund(
+			const remove = (await isStatementCharge(params.purchaseId))
+				? deleteChargeRefund
+				: deleteNormalizedRefund;
+			await remove(
 				{
 					cardId: params.id,
 					purchaseId: params.purchaseId,
@@ -1181,7 +1191,7 @@ p."id", p."bookingCurrency", p."totalAmount", p."purchaseDate", p."time", p."ext
 				}
 				const charge = book.charges.find(ch => ch.id === params.purchaseId);
 				if (charge) {
-					book.charges = book.charges.filter(ch => ch.id !== charge.id);
+					removeBookCharge(book, charge.id);
 					return;
 				}
 				removeBookPurchase(book, params.purchaseId);

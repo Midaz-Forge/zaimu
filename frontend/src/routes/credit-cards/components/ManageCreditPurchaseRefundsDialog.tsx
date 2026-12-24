@@ -43,10 +43,12 @@ export function ManageCreditPurchaseRefundsDialog({
 	const identity = useCacheIdentity();
 	const cardId = purchase.creditCardId;
 	const bookQuery = useQuery({
-		enabled: open && Boolean(cardId) && Boolean(identity),
+		// A charge row already carries its refunds; only purchases need the card's book.
+		enabled: open && !purchase.isStatementCharge && Boolean(cardId) && Boolean(identity),
 		queryFn: () => dataService.creditCards.getBook(cardId!),
 		queryKey: queryKeys.creditCards.book(identity!, cardId!),
 	});
+	const target = purchase.isStatementCharge ? "encargo" : "compra";
 	const purchaseId = purchase.purchaseId ?? purchase.refundOfPurchaseId ?? purchase.id;
 	const book = bookQuery.data;
 	const currencyCode = book?.card.currency ?? purchase.bookingCurrency ?? "BRL";
@@ -55,7 +57,7 @@ export function ManageCreditPurchaseRefundsDialog({
 	const effects = new Map(
 		(book ? creditBookEffects(book, "9999-12-31") : []).map(effect => [effect.refundId, effect]),
 	);
-	const refunds = (book?.refunds ?? [])
+	const purchaseRefunds = (book?.refunds ?? [])
 		.filter(refund => refund.purchaseId === purchaseId && !refund.deletedAt)
 		.map(refund => ({
 			amount: refund.amountCents / scale,
@@ -66,23 +68,26 @@ export function ManageCreditPurchaseRefundsDialog({
 			id: refund.id,
 			policy: refund.policy,
 		}));
+	const refunds = purchase.isStatementCharge ? (purchase.refunds ?? []) : purchaseRefunds;
 	const totalAmount = book?.purchases.find(item => item.id === purchaseId)?.totalAmountCents ?? 0;
-	const remainingAmount =
-		totalAmount - refunds.reduce((sum, refund) => sum + Math.round(refund.amount * scale), 0);
+	const remainingAmount = purchase.isStatementCharge
+		? Math.round((purchase.refundableAmount ?? 0) * scale)
+		: totalAmount - refunds.reduce((sum, refund) => sum + Math.round(refund.amount * scale), 0);
+	const loading = !purchase.isStatementCharge && bookQuery.isPending;
 	return (
 		<Dialog onOpenChange={onOpenChange} open={open}>
 			<DialogContent className="sm:max-w-lg">
 				<DialogHeader>
 					<DialogTitle>Gerenciar reembolsos</DialogTitle>
 					<DialogDescription>
-						{purchaseName ? `Reembolsos de ${purchaseName}.` : "Reembolsos desta compra."} Edite,
-						exclua ou registre um novo reembolso.
+						{purchaseName ? `Reembolsos de ${purchaseName}.` : "Reembolsos deste lançamento."}{" "}
+						Edite, exclua ou registre um novo reembolso.
 					</DialogDescription>
 				</DialogHeader>
 				<DialogBody>
 					<div>
 						<div className="space-y-3 pr-3">
-							{bookQuery.isPending ? (
+							{loading ? (
 								[0, 1, 2].map(key => <Skeleton className="h-24 rounded-xl" key={key} />)
 							) : bookQuery.isError ? (
 								<div className="space-y-3">
@@ -97,7 +102,8 @@ export function ManageCreditPurchaseRefundsDialog({
 								</div>
 							) : refunds.length === 0 ? (
 								<p className="text-muted-foreground text-sm">
-									Nenhum reembolso registrado para esta compra.
+									Nenhum reembolso registrado para {target === "compra" ? "esta" : "este"}{" "}
+									{target}.
 								</p>
 							) : (
 								refunds.map(refund => (
@@ -160,10 +166,7 @@ export function ManageCreditPurchaseRefundsDialog({
 					</Button>
 					<Button
 						disabled={
-							bookQuery.isPending ||
-							bookQuery.isError ||
-							remainingAmount <= 0 ||
-							pendingRefundIds.size > 0
+							loading || bookQuery.isError || remainingAmount <= 0 || pendingRefundIds.size > 0
 						}
 						onClick={onAdd}
 					>

@@ -37,6 +37,7 @@ import { showToast } from "@/stores";
 import { AnticipateCreditPurchaseDialog } from "./AnticipateCreditPurchaseDialog";
 import { AssociateCreditPurchaseFeeDialog } from "./AssociateCreditPurchaseFeeDialog";
 import { CardAdjustmentForm } from "./CardAdjustmentForm";
+import { ChargeRefundDialog } from "./ChargeRefundDialog";
 import { groupInstallmentEntries, isVisibleStatementPurchase } from "./credit-card-statement-purchases";
 import { getCreditCardStatementStatus } from "./credit-card-statement-status";
 import { CreditCardPaymentRow } from "./CreditCardPaymentRow";
@@ -290,6 +291,33 @@ export function CreditCardStatementDetails({
 	const deletePaymentById = (paymentId: string) => async () => {
 		await deletePayment.mutateAsync(paymentId);
 	};
+	const closeRefundDialog = (open: boolean) => {
+		if (!open) {
+			setRefundingPurchase(null);
+			setRecoveredAction(null);
+		}
+	};
+	const submitRefund = async (data: Parameters<typeof dataService.creditCards.refundPurchase>[2]) => {
+		const purchase = refundingPurchase!;
+		const purchaseId = purchase.purchaseId ?? purchase.refundOfPurchaseId ?? purchase.id;
+		backgroundAction(
+			{ action: "refund", cardId: card.id, data, purchase, statement },
+			() => setRefundingPurchase(null),
+			() =>
+				purchase.isRefund
+					? dataService.creditCards.updateRefund(card.id, purchaseId, purchase.id, {
+							amount: data.amount ?? Math.abs(purchase.totalAmount),
+							canceledInstallmentNumbers: data.canceledInstallmentNumbers,
+							date: data.date ?? purchase.purchaseDate.slice(0, 10),
+							debtSplitRule: data.debtSplitRule,
+						})
+					: dataService.creditCards.refundPurchase(card.id, purchaseId, data),
+		);
+	};
+	const managedEntry = entries.find(
+		entry => entry.kind === "purchase" && entry.purchase.id === managingRefunds?.id,
+	);
+	const managedPurchase = managedEntry?.kind === "purchase" ? managedEntry.purchase : managingRefunds;
 	const renderPurchaseRow = (entry: PurchaseEntry, compact: boolean) => (
 		<CreditPurchaseRow
 			anticipateDisabled={
@@ -806,7 +834,7 @@ export function CreditCardStatementDetails({
 				<ManageCreditPurchaseRefundsDialog
 					onAdd={() => {
 						setRecoveredAction(null);
-						setRefundingPurchase(managingRefunds);
+						setRefundingPurchase(managedPurchase);
 					}}
 					onDelete={async id => {
 						await deleteRefund({
@@ -838,50 +866,50 @@ export function CreditCardStatementDetails({
 								.map(refund => refund.id),
 						])
 					}
-					purchase={managingRefunds}
+					purchase={managedPurchase!}
 				/>
 			)}
-			{refundingPurchase && (
-				<RefundCreditPurchaseDialog
-					initialValues={recoveredAction?.action === "refund" ? recoveredAction.data : undefined}
-					key={refundingPurchase.id}
-					onDelete={
-						refundingPurchase.isRefund
-							? async () => {
-									await deleteRefund(refundingPurchase);
-								}
-							: undefined
-					}
-					onOpenChange={open => {
-						if (!open) {
-							setRefundingPurchase(null);
-							setRecoveredAction(null);
+			{refundingPurchase &&
+				(refundingPurchase.isStatementCharge ? (
+					<ChargeRefundDialog
+						initialValues={
+							recoveredAction?.action === "refund" ? recoveredAction.data : undefined
 						}
-					}}
-					onSubmit={async data => {
-						const purchase = refundingPurchase;
-						const purchaseId = purchase.purchaseId ?? purchase.refundOfPurchaseId ?? purchase.id;
-						backgroundAction(
-							{ action: "refund", cardId: card.id, data, purchase, statement },
-							() => setRefundingPurchase(null),
-							() =>
-								purchase.isRefund
-									? dataService.creditCards.updateRefund(card.id, purchaseId, purchase.id, {
-											amount: data.amount ?? Math.abs(purchase.totalAmount),
-											canceledInstallmentNumbers: data.canceledInstallmentNumbers,
-											date: data.date ?? purchase.purchaseDate.slice(0, 10),
-											debtSplitRule: data.debtSplitRule,
-										})
-									: dataService.creditCards.refundPurchase(card.id, purchaseId, data),
-						);
-					}}
-					open
-					pending={rowPending(refundingPurchase)}
-					purchase={refundingPurchase}
-					refund={refundingPurchase.isRefund ? refundingPurchase.refund : undefined}
-					refundId={refundingPurchase.isRefund ? refundingPurchase.id : undefined}
-				/>
-			)}
+						key={refundingPurchase.id}
+						onDelete={
+							refundingPurchase.isRefund
+								? async () => {
+										await deleteRefund(refundingPurchase);
+									}
+								: undefined
+						}
+						onOpenChange={closeRefundDialog}
+						onSubmit={submitRefund}
+						pending={rowPending(refundingPurchase)}
+						purchase={refundingPurchase}
+					/>
+				) : (
+					<RefundCreditPurchaseDialog
+						initialValues={
+							recoveredAction?.action === "refund" ? recoveredAction.data : undefined
+						}
+						key={refundingPurchase.id}
+						onDelete={
+							refundingPurchase.isRefund
+								? async () => {
+										await deleteRefund(refundingPurchase);
+									}
+								: undefined
+						}
+						onOpenChange={closeRefundDialog}
+						onSubmit={submitRefund}
+						open
+						pending={rowPending(refundingPurchase)}
+						purchase={refundingPurchase}
+						refund={refundingPurchase.isRefund ? refundingPurchase.refund : undefined}
+						refundId={refundingPurchase.isRefund ? refundingPurchase.id : undefined}
+					/>
+				))}
 		</TabsContent>
 	);
 }

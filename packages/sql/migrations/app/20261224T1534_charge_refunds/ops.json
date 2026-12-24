@@ -1,0 +1,204 @@
+[
+  {
+    "id": "column.public.CreditStatementCharge.refundedChargeId",
+    "label": "Add column \"refundedChargeId\" to \"CreditStatementCharge\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "refundedChargeId",
+        "table": "CreditStatementCharge"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"refundedChargeId\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "CreditStatementCharge",
+          "refundedChargeId"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"refundedChargeId\" on \"CreditStatementCharge\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"refundedChargeId\"",
+        "sql": "ALTER TABLE \"public\".\"CreditStatementCharge\" ADD COLUMN \"refundedChargeId\" character varying(36)"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"refundedChargeId\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "CreditStatementCharge",
+          "refundedChargeId"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"refundedChargeId\" on \"CreditStatementCharge\""
+        }
+      },
+      {
+        "description": "verify column \"refundedChargeId\" has type \"character varying(36)\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "CreditStatementCharge",
+          "refundedChargeId",
+          "character varying(36)"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.CreditStatementCharge.CreditStatementCharge_refunded_charge_idx",
+    "label": "Create index \"CreditStatementCharge_refunded_charge_idx\" on \"CreditStatementCharge\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "CreditStatementCharge_refunded_charge_idx",
+        "table": "CreditStatementCharge"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"CreditStatementCharge_refunded_charge_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"CreditStatementCharge_refunded_charge_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"CreditStatementCharge_refunded_charge_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"CreditStatementCharge_refunded_charge_idx\"",
+        "sql": "CREATE INDEX \"CreditStatementCharge_refunded_charge_idx\" ON \"public\".\"CreditStatementCharge\" (\"refundedChargeId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"CreditStatementCharge_refunded_charge_idx\" exists on \"CreditStatementCharge\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"CreditStatementCharge_refunded_charge_idx\"",
+          "i",
+          "I",
+          "\"public\".\"CreditStatementCharge\"",
+          "btree",
+          "[\"refundedChargeId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.CreditStatementCharge.CreditStatementCharge_refundedChargeId_fkey",
+    "label": "Add foreign key \"CreditStatementCharge_refundedChargeId_fkey\" on \"CreditStatementCharge\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "CreditStatementCharge_refundedChargeId_fkey",
+        "table": "CreditStatementCharge"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"CreditStatementCharge_refundedChargeId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "CreditStatementCharge_refundedChargeId_fkey",
+          "public",
+          "\"public\".\"CreditStatementCharge\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"CreditStatementCharge_refundedChargeId_fkey\" on \"CreditStatementCharge\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"CreditStatementCharge_refundedChargeId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"CreditStatementCharge\"\nADD CONSTRAINT \"CreditStatementCharge_refundedChargeId_fkey\"\nFOREIGN KEY (\"refundedChargeId\")\nREFERENCES \"public\".\"CreditStatementCharge\" (\"id\")\nON DELETE CASCADE\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"CreditStatementCharge_refundedChargeId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "CreditStatementCharge_refundedChargeId_fkey",
+          "public",
+          "\"public\".\"CreditStatementCharge\"",
+          "f",
+          "[\"refundedChargeId\"]",
+          "\"public\".\"CreditStatementCharge\"",
+          "[\"id\"]",
+          "c",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "creditCharge.signedRefundAmounts",
+    "label": "Only charge refunds are negative",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres"
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "Replace the positive amount check with a sign check",
+        "sql": "ALTER TABLE public.\"CreditStatementCharge\"\n\tDROP CONSTRAINT \"CreditStatementCharge_amount_positive\",\n\tADD CONSTRAINT \"CreditStatementCharge_amount_sign\"\n\t\tCHECK (CASE WHEN \"refundedChargeId\" IS NULL THEN amount > 0 ELSE amount < 0 END);\n"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "The sign check exists",
+        "sql": "SELECT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'CreditStatementCharge_amount_sign') AS result"
+      }
+    ]
+  },
+  {
+    "id": "credit.entryViewWithChargeRefunds",
+    "label": "Report charge refunds as refunds in CreditEntry",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres"
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "Replace CreditEntry",
+        "sql": "CREATE OR REPLACE VIEW public.\"CreditEntry\" AS  SELECT i.id,\n    p.id AS \"purchaseId\",\n    'INSTALLMENT'::text AS \"entryKind\",\n    p.\"userId\",\n    p.\"creditCardId\",\n    i.\"statementId\",\n    p.description,\n    p.\"storeName\",\n    p.\"purchaseDate\",\n    i.\"occurrenceDate\",\n    p.\"time\",\n    p.\"totalAmount\",\n    ( SELECT count(*)::smallint AS count\n           FROM \"CreditInstallmentPlan\" plan\n          WHERE plan.\"purchaseId\"::text = p.id::text) AS installments,\n    i.number AS \"currentInstallment\",\n    i.amount AS \"installmentAmount\",\n    i.\"hasImportedAmount\",\n        CASE\n            WHEN i.id::text = p.id::text THEN NULL::character varying\n            ELSE p.id\n        END AS \"parentId\",\n    false AS \"isRefund\",\n    false AS \"isStatementCharge\",\n    NULL::character varying AS \"refundOfPurchaseId\",\n    i.\"isSettled\",\n    i.\"settledByPurchaseId\",\n    p.\"refinancingFeeAmount\",\n        CASE\n            WHEN i.id::text = p.id::text THEN p.\"cashbackAccountId\"\n            ELSE NULL::character varying\n        END AS \"cashbackAccountId\",\n        CASE\n            WHEN i.id::text = p.id::text THEN p.\"cashbackAmount\"\n            ELSE NULL::numeric\n        END AS \"cashbackAmount\",\n    p.\"cashbackYieldPeriod\",\n    p.\"cashbackYieldReferencePercentage\",\n    p.\"cashbackYieldReferenceRate\",\n    p.\"recurrenceId\",\n    p.\"recurrenceOccurrenceDate\",\n    p.\"externalId\",\n    i.\"createdAt\",\n    GREATEST(i.\"updatedAt\", p.\"updatedAt\") AS \"updatedAt\"\n   FROM \"CreditInstallmentRecord\" i\n     JOIN \"CreditPurchaseRecord\" p ON p.id::text = i.\"purchaseId\"::text\n     JOIN \"CreditCardStatement\" s ON s.id::text = i.\"statementId\"::text\n  WHERE NOT (EXISTS ( SELECT 1\n           FROM \"CreditRefundEffect\" r\n             JOIN \"CreditCardStatement\" rs ON rs.id::text = r.\"statementId\"::text\n          WHERE r.\"purchaseId\"::text = p.id::text AND r.\"canceledAmount\" > 0::numeric AND s.\"statementDate\" > rs.\"statementDate\" AND NOT i.\"isSettled\" AND i.\"settledByPurchaseId\" IS NULL))\nUNION ALL\n SELECT r.id,\n    p.id AS \"purchaseId\",\n    'REFUND'::text AS \"entryKind\",\n    p.\"userId\",\n    p.\"creditCardId\",\n    r.\"statementId\",\n    p.description,\n    p.\"storeName\",\n    r.\"creditDate\" AS \"purchaseDate\",\n    r.\"creditDate\" AS \"occurrenceDate\",\n    r.\"time\",\n    - r.amount AS \"totalAmount\",\n    1::smallint AS installments,\n    1::smallint AS \"currentInstallment\",\n    - (r.amount - r.\"canceledAmount\") AS \"installmentAmount\",\n    r.\"externalId\" IS NOT NULL AS \"hasImportedAmount\",\n    NULL::character varying AS \"parentId\",\n    true AS \"isRefund\",\n    false AS \"isStatementCharge\",\n    p.id AS \"refundOfPurchaseId\",\n    false AS \"isSettled\",\n    NULL::character varying AS \"settledByPurchaseId\",\n    NULL::numeric AS \"refinancingFeeAmount\",\n    NULL::character varying AS \"cashbackAccountId\",\n    NULL::numeric AS \"cashbackAmount\",\n    p.\"cashbackYieldPeriod\",\n    p.\"cashbackYieldReferencePercentage\",\n    p.\"cashbackYieldReferenceRate\",\n    NULL::character varying AS \"recurrenceId\",\n    NULL::date AS \"recurrenceOccurrenceDate\",\n    r.\"externalId\",\n    r.\"createdAt\",\n    GREATEST(r.\"updatedAt\", p.\"updatedAt\") AS \"updatedAt\"\n   FROM \"CreditRefundEffect\" r\n     JOIN \"CreditPurchaseRecord\" p ON p.id::text = r.\"purchaseId\"::text\nUNION ALL\n SELECT ch.id,\n    NULL::character varying AS \"purchaseId\",\n    'CHARGE'::text AS \"entryKind\",\n    a.\"userId\",\n    s.\"creditCardId\",\n    ch.\"statementId\",\n    ch.description,\n    NULL::character varying AS \"storeName\",\n    ch.\"chargeDate\" AS \"purchaseDate\",\n    ch.\"chargeDate\" AS \"occurrenceDate\",\n    ch.\"time\",\n    ch.amount AS \"totalAmount\",\n    1::smallint AS installments,\n    1::smallint AS \"currentInstallment\",\n    ch.amount AS \"installmentAmount\",\n    ch.\"externalId\" IS NOT NULL AS \"hasImportedAmount\",\n    NULL::character varying AS \"parentId\",\n    ch.\"refundedChargeId\" IS NOT NULL AS \"isRefund\",\n    true AS \"isStatementCharge\",\n    ch.\"refundedChargeId\"::character varying AS \"refundOfPurchaseId\",\n    ch.\"isSettled\",\n    ch.\"settledByPurchaseId\",\n    NULL::numeric AS \"refinancingFeeAmount\",\n    NULL::character varying AS \"cashbackAccountId\",\n    NULL::numeric AS \"cashbackAmount\",\n    NULL::\"CashbackYieldPeriod\" AS \"cashbackYieldPeriod\",\n    NULL::numeric AS \"cashbackYieldReferencePercentage\",\n    NULL::numeric AS \"cashbackYieldReferenceRate\",\n    NULL::character varying AS \"recurrenceId\",\n    NULL::date AS \"recurrenceOccurrenceDate\",\n    ch.\"externalId\",\n    ch.\"createdAt\",\n    ch.\"updatedAt\"\n   FROM \"CreditStatementCharge\" ch\n     JOIN \"CreditCardStatement\" s ON s.id::text = ch.\"statementId\"::text\n     JOIN \"CreditCard\" c ON c.id::text = s.\"creditCardId\"::text\n     JOIN \"FinancialAccount\" a ON a.id::text = c.\"financialAccountId\"::text;\n"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "CreditEntry reads refundedChargeId",
+        "sql": "SELECT pg_get_viewdef('public.\"CreditEntry\"') LIKE '%refundedChargeId%' AS result"
+      }
+    ]
+  }
+]

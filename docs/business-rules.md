@@ -204,6 +204,8 @@ A compra concentra valor total original, estabelecimento, categoria e tags. Parc
 
 Compras feitas na data de fechamento do cartão entram na fatura seguinte. A regra também vale quando o fechamento configurado cai no último dia de um mês mais curto; compras anteriores ao fechamento permanecem na fatura corrente.
 
+Juros e encargos da fatura também admitem reembolso, por exemplo em cobrança indevida. O reembolso é um crédito simples, ligado ao encargo, na fatura da data informada: sem parcelas, política ou rateio. Admite vários parciais até o valor do encargo, e um crédito importado do banco de mesmo valor confirma o reembolso manual em vez de duplicá-lo. Excluir o encargo exclui seus reembolsos.
+
 Uma compra admite vários reembolsos parciais. Restituições manuais podem superar o total original; validação em centavos e reconstrução de faturas, saldos, recompensas e dívidas ocorrem na mesma transação, conforme a regra de crédito excedente abaixo. Edição mantém o ID do reembolso, inclusive em faturas pagas. Exclusão conserva histórico e impede recriação por sincronização desatualizada.
 
 Em compra rateada, cada reembolso pode ter rateio próprio, com o mesmo formato do rateio da compra (valores fixos, percentuais ou cotas, com ou sem a sua parte). Por padrão o reembolso é inteiro da pessoa escolhida, mas pode ser dividido entre várias pessoas e você, quando um item dela e um seu são reembolsados juntos. Só as pessoas informadas têm a dívida abatida, e o rateio não pode distribuir mais que o valor reembolsado nem incluir quem não dividiu a compra. Sem rateio próprio, o reembolso abate as dívidas proporcionalmente à parte original de cada pessoa. Editar o reembolso reajusta os eventos de dívida existentes, e excluí-lo os zera.

@@ -2,6 +2,7 @@ import { accountShortfalls as accountShortfallsFor } from "@zaimu/finance/accoun
 import { comparisonIntervals } from "@zaimu/finance/comparison-periods";
 import {
 	addAnticipatedBookRefund,
+	addBookChargeRefund,
 	addBookRefund,
 	anticipateBookInstallments,
 	bookPurchase,
@@ -18,6 +19,7 @@ import {
 	refinanceBookPurchase,
 	refundDebtAmounts,
 	refundPaymentPlacement,
+	removeBookCharge,
 	removeBookPurchase,
 	removeBookRefund,
 	replayCreditBook,
@@ -26,6 +28,7 @@ import {
 	setBookPurchaseStatement,
 	setBookStatementAmount,
 	updateBookCharge,
+	updateBookChargeRefund,
 	updateBookPurchaseDate,
 	updateBookRefund,
 	updateBookStatementDates,
@@ -1883,8 +1886,8 @@ export const dataService = {
 					return;
 				}
 				if (book.charges.some(ch => ch.id === purchaseId)) {
-					book.deletedChargeIds = [...new Set([...(book.deletedChargeIds ?? []), purchaseId])];
-					book.charges = book.charges.filter(ch => ch.id !== purchaseId);
+					const removed = removeBookCharge(book, purchaseId);
+					book.deletedChargeIds = [...new Set([...(book.deletedChargeIds ?? []), ...removed])];
 					return;
 				}
 				removeBookPurchase(book, purchaseId);
@@ -2289,6 +2292,8 @@ export const dataService = {
 					path: { id: cardId, purchaseId },
 				}).then(result => result.data);
 			const refund = await mutateLocalCreditBook(cardId, book => {
+				if (book.charges.some(charge => charge.id === purchaseId))
+					return addBookChargeRefund(book, purchaseId, { amount: data.amount, creditDate: date });
 				const id = resolveBookInstallment(book, purchaseId)?.purchaseId ?? purchaseId;
 				return data.anticipate
 					? addAnticipatedBookRefund(book, id, { amount: data.amount, creditDate: date })
@@ -2634,14 +2639,19 @@ export const dataService = {
 					},
 					path: { id: cardId, purchaseId, refundId },
 				}).then(result => result.data);
-			await mutateLocalCreditBook(cardId, book =>
-				updateBookRefund(book, purchaseId, refundId, {
+			await mutateLocalCreditBook(cardId, book => {
+				if (book.charges.some(charge => charge.id === purchaseId))
+					return updateBookChargeRefund(book, purchaseId, refundId, {
+						amount: data.amount,
+						creditDate: data.date,
+					});
+				return updateBookRefund(book, purchaseId, refundId, {
 					amount: data.amount,
 					canceledInstallmentNumbers: data.canceledInstallmentNumbers,
 					creditDate: data.date,
 					debtSplitRule: data.debtSplitRule,
-				}),
-			);
+				});
+			});
 			return toPurchasePresentation(
 				creditBookEntries(await readLocalCreditBook(cardId)).find(row => row.id === refundId)!,
 			);

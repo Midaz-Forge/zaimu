@@ -107,6 +107,8 @@ export interface BookCharge {
 	externalId: string | null;
 	isSettled: boolean;
 	settledByPurchaseId: string | null;
+	/** Set on a refund of a charge: its amount is negative and it credits this other charge. */
+	refundedChargeId?: string | null;
 }
 
 export interface BookStatement {
@@ -204,12 +206,18 @@ export function bookPurchase(book: CreditBook, id: string) {
 	return purchase;
 }
 
+/** Stored charge amounts are signed: a charge refund is a negative charge. */
+export function chargeCents(amount: number, currency = "BRL") {
+	return Math.sign(amount) * moneyCents(Math.abs(amount), 1, currency);
+}
+
 /** Statement charges are not purchases: only their text, value, date and time can change. */
 export function updateBookCharge(
 	book: CreditBook,
 	charge: BookCharge,
 	changes: { description?: string; purchaseDate?: string; time?: string | null; totalAmount?: number },
 ) {
+	if (charge.refundedChargeId) throw new RangeError("Edite o reembolso pelo encargo original");
 	const amountCents =
 		changes.totalAmount === undefined
 			? charge.amountCents
@@ -218,6 +226,8 @@ export function updateBookCharge(
 	const moved = chargeDate !== charge.chargeDate;
 	if (charge.externalId && (moved || amountCents !== charge.amountCents))
 		throw new RangeError("Encargos sincronizados não permitem alterar o valor nem a data");
+	const refundedCents = charge.amountCents - refundableChargeCents(book, charge);
+	if (amountCents < refundedCents) throw new RangeError("O valor não pode ser menor que o já reembolsado");
 	if (changes.description !== undefined) {
 		if (statementEntryKind(changes.description) === "BALANCE")
 			throw new RangeError("Saldo anterior é calculado automaticamente");
@@ -229,6 +239,111 @@ export function updateBookCharge(
 		charge.chargeDate = chargeDate;
 		charge.statementId = ensureBookStatement(book, chargeDate).id;
 	}
+}
+
+/** Positive total already credited back by these charge refunds. */
+function refundedChargeCents(refunds: BookCharge[]) {
+	return sumCents(refunds.map(refund => -refund.amountCents));
+}
+
+export function chargeRefunds(book: Pick<CreditBook, "charges">, chargeId: string) {
+	return book.charges.filter(charge => charge.refundedChargeId === chargeId);
+}
+
+/** What is still left to refund of a charge, ignoring the refund being edited. */
+function refundableChargeCents(book: CreditBook, charge: BookCharge, editedRefundId?: string) {
+	return (
+		charge.amountCents -
+		refundedChargeCents(chargeRefunds(book, charge.id).filter(refund => refund.id !== editedRefundId))
+	);
+}
+
+function refundedCharge(book: CreditBook, chargeId: string) {
+	const charge = book.charges.find(item => item.id === chargeId);
+	if (!charge || charge.refundedChargeId) throw new RangeError("Encargo não encontrado");
+	return charge;
+}
+
+function chargeRefundCents(book: CreditBook, amount: number | undefined, available: number) {
+	const cents = amount === undefined ? available : moneyCents(amount, 1, book.card.currency);
+	if (cents <= 0 || cents > available) throw new RangeError("O reembolso excede o saldo do encargo");
+	return cents;
+}
+
+/**
+ * Credits back a statement charge (undue interest, a fee reversed by the bank) on the statement of the
+ * credit date. A bank credit confirms an equal manual refund instead of crediting it twice.
+ */
+export function addBookChargeRefund(
+	book: CreditBook,
+	chargeId: string,
+	input: { amount?: number; creditDate?: string; externalId?: string | null; time?: string | null },
+) {
+	const charge = refundedCharge(book, chargeId);
+	const creditDate = input.creditDate ?? charge.chargeDate;
+	if (creditDate < charge.chargeDate) throw new RangeError("O reembolso não pode ser anterior ao encargo");
+	if (input.externalId) {
+		const refunds = chargeRefunds(book, charge.id);
+		const imported = refunds.find(refund => refund.externalId === input.externalId);
+		if (imported) return imported;
+		const manual = refunds.find(
+			refund =>
+				!refund.externalId &&
+				input.amount !== undefined &&
+				-refund.amountCents === moneyCents(input.amount, 1, book.card.currency),
+		);
+		if (manual) {
+			manual.externalId = input.externalId;
+			return manual;
+		}
+	}
+	const refund: BookCharge = {
+		amountCents: -chargeRefundCents(book, input.amount, refundableChargeCents(book, charge)),
+		chargeDate: creditDate,
+		description: charge.description,
+		externalId: input.externalId ?? null,
+		id: crypto.randomUUID(),
+		isSettled: false,
+		refundedChargeId: charge.id,
+		settledByPurchaseId: null,
+		statementId: ensureBookStatement(book, creditDate).id,
+		time: input.time ?? null,
+	};
+	book.charges.push(refund);
+	return refund;
+}
+
+export function updateBookChargeRefund(
+	book: CreditBook,
+	chargeId: string,
+	refundId: string,
+	changes: { amount?: number; creditDate?: string },
+) {
+	const charge = refundedCharge(book, chargeId);
+	const refund = chargeRefunds(book, charge.id).find(item => item.id === refundId);
+	if (!refund) throw new RangeError("Reembolso não encontrado");
+	const amountCents =
+		changes.amount === undefined
+			? refund.amountCents
+			: -chargeRefundCents(book, changes.amount, refundableChargeCents(book, charge, refund.id));
+	const creditDate = changes.creditDate ?? refund.chargeDate;
+	const moved = creditDate !== refund.chargeDate;
+	if (refund.externalId && (moved || amountCents !== refund.amountCents))
+		throw new RangeError("Reembolsos sincronizados não permitem alterar o valor nem a data");
+	if (creditDate < charge.chargeDate) throw new RangeError("O reembolso não pode ser anterior ao encargo");
+	refund.amountCents = amountCents;
+	if (moved) {
+		refund.chargeDate = creditDate;
+		refund.statementId = ensureBookStatement(book, creditDate).id;
+	}
+	return refund;
+}
+
+/** Removes a charge or a charge refund; a removed charge takes its refunds with it. */
+export function removeBookCharge(book: CreditBook, chargeId: string) {
+	const removed = [chargeId, ...chargeRefunds(book, chargeId).map(refund => refund.id)];
+	book.charges = book.charges.filter(charge => !removed.includes(charge.id));
+	return removed;
 }
 
 export function activePurchaseRefunds(book: CreditBook, purchaseId: string) {
@@ -714,12 +829,11 @@ export function replayCreditBook(book: CreditBook, asOf = currentDateKey(), plan
 	const statements = statementCycles(
 		plan.statements.map(statement => ({
 			...statement,
+			// Signed: refunds of charges are negative.
 			chargesAmount:
-				sumCents(
-					book.charges
-						.filter(charge => charge.statementId === statement.id && !charge.isSettled)
-						.map(charge => charge.amountCents),
-				) / currencyScale(book.card.currency),
+				book.charges
+					.filter(charge => charge.statementId === statement.id && !charge.isSettled)
+					.reduce((sum, charge) => sum + charge.amountCents, 0) / currencyScale(book.card.currency),
 		})),
 		book.card,
 		book.payments,
@@ -1209,39 +1323,57 @@ export function creditBookEntries(book: CreditBook, includeForecasts = true) {
 				updatedAt: refund.updatedAt,
 			};
 		});
-	const charges = book.charges.map(charge => ({
-		creditCardId: book.card.id,
-		currentInstallment: 1,
-		description: charge.description,
-		entryKind: "CHARGE" as const,
-		hasImportedAmount: Boolean(charge.externalId),
-		hasRefund: false,
-		id: charge.id,
-		installmentAmount: charge.amountCents / currencyScale(book.card.currency),
-		installments: 1,
-		isForecast: false,
-		isFullySynced: Boolean(charge.externalId),
-		isRefund: false,
-		isReimbursed: false,
-		isSettled: charge.isSettled,
-		isStatementCharge: true,
-		isSynced: Boolean(charge.externalId),
-		occurrenceDate: charge.chargeDate,
-		parentId: undefined,
-		purchaseDate: charge.chargeDate,
-		purchaseId: null,
-		refund: undefined,
-		refundableAmount: 0,
-		refundedAmount: 0,
-		refundOfPurchaseId: null,
-		refunds: [],
-		settledByPurchaseId: charge.settledByPurchaseId,
-		statementId: charge.statementId,
-		storeName: null,
-		tags: [],
-		time: charge.time,
-		totalAmount: charge.amountCents / currencyScale(book.card.currency),
-	}));
+	const refundsByCharge = Map.groupBy(
+		book.charges.filter(charge => charge.refundedChargeId),
+		charge => charge.refundedChargeId!,
+	);
+	const scale = currencyScale(book.card.currency);
+	const chargeRefund = (refund: BookCharge) => ({
+		amount: -refund.amountCents / scale,
+		canceledAmount: 0,
+		creditAmount: -refund.amountCents / scale,
+		date: refund.chargeDate,
+		id: refund.id,
+		policy: "KEEP_INSTALLMENTS" as const,
+	});
+	const charges = book.charges.map(charge => {
+		const isRefund = Boolean(charge.refundedChargeId);
+		const refunds = (refundsByCharge.get(charge.id) ?? []).map(chargeRefund);
+		const refundedCents = refundedChargeCents(refundsByCharge.get(charge.id) ?? []);
+		return {
+			creditCardId: book.card.id,
+			currentInstallment: 1,
+			description: charge.description,
+			entryKind: "CHARGE" as const,
+			hasImportedAmount: Boolean(charge.externalId),
+			hasRefund: refunds.length > 0,
+			id: charge.id,
+			installmentAmount: charge.amountCents / currencyScale(book.card.currency),
+			installments: 1,
+			isForecast: false,
+			isFullySynced: Boolean(charge.externalId),
+			isRefund,
+			isReimbursed: refunds.length > 0 && refundedCents >= charge.amountCents,
+			isSettled: charge.isSettled,
+			isStatementCharge: true,
+			isSynced: Boolean(charge.externalId),
+			occurrenceDate: charge.chargeDate,
+			parentId: undefined,
+			purchaseDate: charge.chargeDate,
+			purchaseId: charge.refundedChargeId ?? null,
+			refund: isRefund ? chargeRefund(charge) : refunds.length === 1 ? refunds[0] : undefined,
+			refundableAmount: isRefund ? 0 : (charge.amountCents - refundedCents) / scale,
+			refundedAmount: refundedCents / scale,
+			refundOfPurchaseId: charge.refundedChargeId ?? null,
+			refunds,
+			settledByPurchaseId: charge.settledByPurchaseId,
+			statementId: charge.statementId,
+			storeName: null,
+			tags: [],
+			time: charge.time,
+			totalAmount: charge.amountCents / currencyScale(book.card.currency),
+		};
+	});
 	return [...entries, ...refunds, ...charges].map(entry => ({
 		...entry,
 		bookingCurrency: book.card.currency ?? "BRL",

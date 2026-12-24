@@ -111,3 +111,8 @@ test("only purchases with remaining installments offer anticipation", () => {
 	expect(render({ currentInstallment: 2 })).toContain('aria-label="Antecipar parcelas de Amazon"');
 	expect(render({ currentInstallment: 11 })).not.toContain("Antecipar parcelas de");
 });
+
+test("statement charges offer refunds, and their refunds do not", () => {
+	expect(render({ isStatementCharge: true })).toContain('aria-label="Gerenciar reembolsos de Amazon"');
+	expect(render({ isRefund: true, isStatementCharge: true })).not.toContain("Gerenciar reembolsos");
+});
