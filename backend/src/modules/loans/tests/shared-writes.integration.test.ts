@@ -115,7 +115,7 @@ describe("shared loan writes", () => {
 				[`${id}-acc`, userId],
 			);
 			await queryRaw(
-				`INSERT INTO "Recurrence" ("id","userId","name","amount","type","movement","startDate","destinationFinancialAccountId","updatedAt") VALUES ($1,$2,'Salário',100,'MONTHLY','INCOME','2026-01-01',$3,now())`,
+				`INSERT INTO "Recurrence" ("id","userId","name","amount","unit","movement","startDate","destinationFinancialAccountId","updatedAt") VALUES ($1,$2,'Salário',100,'MONTH','INCOME','2026-01-01',$3,now())`,
 				[id, userId, `${id}-acc`],
 			);
 		}
