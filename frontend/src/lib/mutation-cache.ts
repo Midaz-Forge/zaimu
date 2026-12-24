@@ -55,8 +55,9 @@ export const mutationCacheMeta = (...cacheOperations: MutationOperation[]): Muta
 });
 
 function queryCurrency(key: readonly unknown[]): string | undefined {
-	const hasCurrency = key[2] === "dashboard" || (key[2] === "budgets" && key[3] === "summary");
-	return hasCurrency && typeof key[4] === "string" ? key[4] : undefined;
+	// Both keys carry the view scope before their kind: [..., domain, scope, kind, currency, parameters].
+	const hasCurrency = key[2] === "dashboard" || (key[2] === "budgets" && key[4] === "summary");
+	return hasCurrency && typeof key[5] === "string" ? key[5] : undefined;
 }
 
 /** Install once per client. Success runs after the mutation's persisted work resolves. */

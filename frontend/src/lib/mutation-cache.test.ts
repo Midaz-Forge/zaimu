@@ -79,8 +79,8 @@ describe("mutation cache policies", () => {
 		configureMutationInvalidation(client, { currency: () => "BRL", identity: () => identity });
 		const first = queryKeys.dashboard.detail(identity, {});
 		// Explicit currency tuples preserve the same dashboard key dimensions.
-		const brl = [first[0], first[1], first[2], first[3], "BRL", first[5]];
-		const usd = [first[0], first[1], first[2], first[3], "USD", first[5]];
+		const brl = [first[0], first[1], first[2], first[3], first[4], "BRL", first[6]];
+		const usd = [first[0], first[1], first[2], first[3], first[4], "USD", first[6]];
 		const other = queryKeys.accounts.list("user:second");
 		for (const key of [brl, usd, other]) client.setQueryData(key, []);
 		await client
