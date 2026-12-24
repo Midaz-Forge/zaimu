@@ -9,6 +9,7 @@ import {
 	useOwnerLabel,
 	writableRows,
 } from "@/components/sharing";
+import { StorePicker } from "@/components/stores";
 import { TagPicker } from "@/components/tags";
 import { ChoiceGroup } from "@/components/ui/ChoiceGroup";
 import { DateField } from "@/components/ui/DateField";
@@ -31,6 +32,7 @@ import { BudgetFormFooter } from "./BudgetFormFooter";
 
 const INDEPENDENT = "none";
 const sourceHints: Partial<Record<MonthlyBudget["source"], string>> = {
+	STORE: "Despesas da loja escolhida abatem este orçamento.",
 	UNCATEGORIZED: "Apenas para organização, sem conciliação automática de despesas.",
 };
 
@@ -66,6 +68,7 @@ export function BudgetDialog({
 					parentBudgetId: item.parentBudgetId ?? null,
 					source: item.source,
 					startMonth: item.startMonth,
+					storeName: item.storeName,
 					tag: item.tag,
 				}
 			: {
@@ -77,6 +80,7 @@ export function BudgetDialog({
 					parentBudgetId: null,
 					source: "UNCATEGORIZED",
 					startMonth: month,
+					storeName: null,
 					tag: null,
 				},
 	);
@@ -90,8 +94,10 @@ export function BudgetDialog({
 	);
 	const planOwner = item ? ownerKey(item) : ownerId;
 	const isTaken = (candidate: MonthlyBudgetInput) => isBudgetTaken(budgets, candidate, planOwner, item?.id);
-	// A tag plan without a tag yet has nothing to collide with.
-	const unavailable = (draft.source !== "TAG" || draft.tag !== null) && isTaken(draft);
+	// A tag or store plan without its target yet has nothing to collide with.
+	const incomplete =
+		(draft.source === "TAG" && !draft.tag) || (draft.source === "STORE" && !draft.storeName);
+	const unavailable = !incomplete && isTaken(draft);
 	const sources = budgetSourceOrder.filter(
 		source =>
 			source !== "STATEMENTS" ||
@@ -152,7 +158,7 @@ export function BudgetDialog({
 									kind="BUDGET"
 									onValueChange={value => {
 										setOwnerId(value);
-										change({ parentBudgetId: null, tag: null });
+										change({ parentBudgetId: null, storeName: null, tag: null });
 									}}
 									value={ownerId}
 								/>
@@ -174,7 +180,7 @@ export function BudgetDialog({
 								disabled={pending}
 								label="Categoria de planejamento"
 								layout="chips"
-								onValueChange={source => change({ source, tag: null })}
+								onValueChange={source => change({ source, storeName: null, tag: null })}
 								options={sources.map(source => ({ ...budgetSources[source], value: source }))}
 								required
 								value={draft.source}
@@ -211,6 +217,15 @@ export function BudgetDialog({
 									required
 									single
 									value={draft.tag ? [draft.tag] : []}
+								/>
+							)}
+							{draft.source === "STORE" && (
+								<StorePicker
+									appearance="flow"
+									disabled={pending}
+									onValueChange={storeName => change({ storeName: storeName || null })}
+									required
+									value={draft.storeName ?? ""}
 								/>
 							)}
 							<BudgetChipPicker
@@ -289,7 +304,7 @@ export function BudgetDialog({
 						</div>
 					</DialogBody>
 					<BudgetFormFooter
-						blocked={unavailable || !draft.startMonth || (draft.source === "TAG" && !draft.tag)}
+						blocked={unavailable || incomplete || !draft.startMonth}
 						onDiscard={onClose}
 						pending={pending}
 					/>

@@ -36,6 +36,7 @@ import {
 	localAccounts,
 	localCreditBooks,
 	localLoanPayments,
+	localLoans,
 	localMeta,
 	localRecurrenceOccurrences,
 	localTransactions,
@@ -266,6 +267,7 @@ export async function getGuestDashboardFinancialContext(
 		Omit<ForecastMovement, "date"> & {
 			date: Date;
 			description?: string | null;
+			storeName?: string | null;
 			tags?: readonly string[];
 			yieldIncome?: boolean;
 			label?: string;
@@ -290,6 +292,7 @@ export async function getGuestDashboardFinancialContext(
 					destinationAccountId: recurrence.destinationFinancialAccountId,
 					originAccountId: recurrence.originFinancialAccountId,
 					recurring: true,
+					storeName: recurrence.storeName,
 					tags: recurrence.tags,
 					...(recurrence.movement === "CARD_PAYMENT"
 						? {
@@ -343,6 +346,9 @@ export async function getGuestDashboardFinancialContext(
 				type: "EXPENSE",
 			});
 	}
+	const loanStores = new Map(
+		(planner ? [] : await localLoans.getAll()).map(({ data }) => [data.id, data.storeName]),
+	);
 	for (const { data: payment } of planner ? [] : paymentRows) {
 		const date = new Date(`${payment.dueDate.slice(0, 10)}T12:00:00`);
 		if (!payment.paidDate && date >= projectionStart && date <= through)
@@ -350,6 +356,7 @@ export async function getGuestDashboardFinancialContext(
 				amount: payment.totalPaid,
 				currency: payment.currency ?? "BRL",
 				date,
+				storeName: loanStores.get(payment.loanId),
 				type: "EXPENSE",
 			});
 	}
@@ -388,6 +395,7 @@ export async function getGuestDashboardFinancialContext(
 			amount: string | number;
 			date: Date;
 			description?: string | null;
+			storeName?: string | null;
 			tags?: readonly string[];
 			yieldIncome?: boolean;
 		}
@@ -442,6 +450,7 @@ export async function getGuestDashboardFinancialContext(
 					originAccountId: item.originFinancialAccountId,
 					recurring: Boolean(item.recurrenceId),
 					recurringAmount: recurringPayments.get(item.id),
+					storeName: item.storeName,
 					tags: item.tags,
 					type: item.type as "INCOME" | "EXPENSE" | "TRANSFER",
 				})),
@@ -497,6 +506,7 @@ export async function getGuestDashboardFinancialContext(
 		Omit<ForecastMovement, "date"> & {
 			date: Date;
 			description?: string | null;
+			storeName?: string | null;
 			tags?: readonly string[];
 			yieldIncome?: boolean;
 			label?: string;

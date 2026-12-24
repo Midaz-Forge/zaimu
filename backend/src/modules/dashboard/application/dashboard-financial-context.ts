@@ -62,6 +62,7 @@ export function dashboardFinancialContext(
 			description?: string;
 			/** Display name of rows without a description; never used to match budgets. */
 			label?: string;
+			storeName?: string | null;
 			tags?: readonly string[];
 			yieldIncome?: boolean;
 		}
@@ -81,6 +82,7 @@ export function dashboardFinancialContext(
 					destinationAccountId: recurrence.destinationFinancialAccountId,
 					originAccountId: recurrence.originFinancialAccountId,
 					recurring: true,
+					storeName: recurrence.storeName,
 					tags: recurrence.tags,
 					...(recurrence.movement === "CARD_PAYMENT"
 						? {
@@ -106,6 +108,7 @@ export function dashboardFinancialContext(
 			currency: payment.currency ?? "BRL",
 			date: payment.dueDate,
 			label: `Empréstimo - ${payment.lender}`,
+			storeName: payment.storeName,
 			tags: payment.tags,
 			type: "EXPENSE",
 		});

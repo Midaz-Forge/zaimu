@@ -404,3 +404,25 @@ test("a match title reconciles every description containing it, also in adjusted
 		[200],
 	);
 });
+
+test("store plans match cash expenses of their store, never card payments", () => {
+	const market: MonthlyBudget = {
+		...invoice,
+		id: "market",
+		source: "STORE",
+		storeName: "Mercado São José",
+	};
+	const row = { amount: 40, currency: "BRL", date: "2026-10-10", type: "EXPENSE" };
+	const summary = monthlyBudgetSummary({
+		budgets: [market],
+		commitments: [
+			{ ...row, id: "a", storeName: " mercado  SÃO josé " },
+			{ ...row, cardPayment: true, id: "b", storeName: "Mercado São José" },
+			{ ...row, id: "c", storeName: "Outra loja" },
+			{ ...row, id: "d", storeName: "Mercado São José", type: "INCOME" },
+		],
+		month: "2026-10",
+	});
+	expect(summary.items[0]?.knownAmount).toBe(40);
+	expect(sameBudgetPlan(market, { ...market, storeName: "Outra loja" })).toBe(false);
+});

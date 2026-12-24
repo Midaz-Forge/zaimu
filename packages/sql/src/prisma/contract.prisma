@@ -744,6 +744,7 @@ namespace public {
     source Varchar(16)
     tag Varchar(50)?
     matchTitle Varchar(100)?
+    storeName Varchar(200)?
     parentBudgetId Varchar(36)?
     amount Numeric(20, 6)
     currency Varchar(3)

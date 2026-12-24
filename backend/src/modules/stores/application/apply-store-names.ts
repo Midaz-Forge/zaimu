@@ -10,6 +10,7 @@ const NAMED_ROWS = [
 	{ snapshot: { id: "reviewItemId", key: "review" }, table: "CreditCardImportItem" },
 	{ snapshot: null, table: "Recurrence" },
 	{ snapshot: null, table: "Loan" },
+	{ snapshot: null, table: "MonthlyBudget" },
 ] as const;
 
 /**

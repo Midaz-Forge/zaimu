@@ -3,10 +3,11 @@ import { currencyScale, roundMoney, toMinorUnits } from "./money";
 export interface MonthlyBudget {
 	id: string;
 	name: string;
-	source: "TAG" | "STATEMENTS" | "CUSTOM" | "RESERVE" | "UNCATEGORIZED";
+	source: "TAG" | "STORE" | "STATEMENTS" | "CUSTOM" | "RESERVE" | "UNCATEGORIZED";
 	tag: string | null;
 	/** Title envelopes only: matches descriptions containing it, instead of equal to the name. */
 	matchTitle?: string | null;
+	storeName?: string | null;
 	parentBudgetId?: string | null;
 	amount: number;
 	currency: string;
@@ -17,12 +18,13 @@ export interface MonthlyBudget {
  * Title expenses and savings reserves use their name as their planning identity; unnamed title
  * expenses use their match title. */
 export function sameBudgetPlan(
-	a: Pick<MonthlyBudget, "source" | "tag" | "currency" | "name" | "matchTitle">,
-	b: Pick<MonthlyBudget, "source" | "tag" | "currency" | "name" | "matchTitle">,
+	a: Pick<MonthlyBudget, "source" | "tag" | "storeName" | "currency" | "name" | "matchTitle">,
+	b: Pick<MonthlyBudget, "source" | "tag" | "storeName" | "currency" | "name" | "matchTitle">,
 ) {
 	return (
 		a.source === b.source &&
 		a.tag === b.tag &&
+		(a.storeName ?? null) === (b.storeName ?? null) &&
 		a.currency === b.currency &&
 		(!["CUSTOM", "RESERVE", "UNCATEGORIZED"].includes(a.source) || a.name === b.name) &&
 		(a.source !== "CUSTOM" || Boolean(a.name) || (a.matchTitle ?? null) === (b.matchTitle ?? null))
@@ -38,9 +40,13 @@ export interface BudgetCommitment {
 	currency: string;
 	date: string;
 	tags?: readonly string[];
+	storeName?: string | null;
 	cardPayment?: boolean;
 	type: string;
 }
+/** Store names compare the way the catalog keeps them unique. */
+const storeKey = (name: string | null | undefined) =>
+	name?.normalize("NFKC").trim().replace(/\s+/gu, " ").toLocaleLowerCase("pt-BR") ?? "";
 /** Title envelopes match cash expenses and transfers, never incoming money. */
 export function matchesBudgetCommitment(budget: MonthlyBudget, row: BudgetCommitment) {
 	if (budget.source === "CUSTOM") {
@@ -53,9 +59,13 @@ export function matchesBudgetCommitment(budget: MonthlyBudget, row: BudgetCommit
 			: description === budget.name.trim().toLocaleLowerCase("pt-BR");
 	}
 	if (row.type !== "EXPENSE") return false;
-	return budget.source === "STATEMENTS"
-		? Boolean(row.cardPayment)
-		: budget.source === "TAG" && !row.cardPayment && Boolean(row.tags?.includes(budget.tag ?? ""));
+	if (budget.source === "STATEMENTS") return Boolean(row.cardPayment);
+	if (row.cardPayment) return false;
+	if (budget.source === "STORE") {
+		const store = storeKey(budget.storeName);
+		return Boolean(store) && storeKey(row.storeName) === store;
+	}
+	return budget.source === "TAG" && Boolean(row.tags?.includes(budget.tag ?? ""));
 }
 export interface MonthlyBudgetItem extends MonthlyBudget {
 	plannedAmount: number;

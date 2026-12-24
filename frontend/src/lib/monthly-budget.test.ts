@@ -9,6 +9,7 @@ const input: MonthlyBudgetInput & { amount: number } = {
 	name: "Faturas",
 	source: "STATEMENTS",
 	startMonth: "2026-10",
+	storeName: null,
 	tag: null,
 };
 

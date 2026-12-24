@@ -2,6 +2,7 @@ import { validateBudgetHierarchy } from "@zaimu/finance/monthly-budget";
 import type { ViewContext } from "~/modules/auth/view-context";
 import { assertSupportedCurrency } from "~/modules/currencies/application/currency-defaults";
 import { accessSql, budgetScopeSql, scopeValues } from "~/modules/sharing/application/shared-scope";
+import { resolveStore } from "~/modules/stores/application/resolve-store";
 import { normalizeTagText } from "~/modules/tags/application/tag-text";
 import { HttpException } from "~/shared/errors";
 import { db, numeric, param, queryFirst, queryRaw, queryRows, withRawTransaction } from "~/shared/infra/sql";
@@ -22,6 +23,9 @@ type BudgetRow = Omit<MonthlyBudgetReturn, "amount" | "createdAt" | "updatedAt" 
 const budgetTag = (body: { tag?: string | null }) => (body.tag ? normalizeTagText(body.tag) || null : null);
 const budgetMatchTitle = (body: { source: string; matchTitle?: string | null }) =>
 	body.source === "CUSTOM" ? body.matchTitle?.trim() || null : null;
+/** The catalog name the plan belongs to, so a renamed or merged name keeps matching its entries. */
+const budgetStore = async (userId: string, body: { storeName?: string | null }) =>
+	body.storeName ? ((await resolveStore(userId, body.storeName))?.name ?? null) : null;
 const columns = [
 	"id",
 	"userId",
@@ -29,6 +33,7 @@ const columns = [
 	"source",
 	"tag",
 	"matchTitle",
+	"storeName",
 	"parentBudgetId",
 	"amount",
 	"currency",
@@ -77,6 +82,7 @@ export async function listViewMonthlyBudgets(
 export async function validateMonthlyBudget(body: MonthlyBudgetBody, userId: string, id?: string) {
 	validateMonthlyBudgetFields(body);
 	await lockUserBudgets(userId);
+	const storeName = await budgetStore(userId, body);
 	if (body.source !== "CUSTOM") {
 		const name = body.name.trim();
 		const newEnd = body.endMonth ?? null;
@@ -89,6 +95,7 @@ export async function validateMonthlyBudget(body: MonthlyBudgetBody, userId: str
 						fn.eq(f.source, body.source),
 						fn.eq(f.currency, body.currency),
 						fn.eq(f.tag, budgetTag(body)),
+						fn.eq(f.storeName, storeName),
 						...(id ? [fn.ne(f.id, id)] : []),
 						// RESERVE and UNCATEGORIZED budgets only collide when the name matches; other sources ignore it.
 						...(body.source === "RESERVE" || body.source === "UNCATEGORIZED"
@@ -112,6 +119,7 @@ export async function validateMonthlyBudget(body: MonthlyBudgetBody, userId: str
 				...body,
 				amount: body.amount ?? 0,
 				endMonth: body.endMonth ?? null,
+				storeName,
 				tag: budgetTag(body),
 			},
 			id,
@@ -135,6 +143,7 @@ async function saveMonthlyBudgetInTransaction(userId: string, body: MonthlyBudge
 		parentBudgetId: body.parentBudgetId ?? null,
 		source: body.source,
 		startMonth: body.startMonth,
+		storeName: await budgetStore(userId, body),
 		tag: budgetTag(body),
 	};
 	const [row] = id
@@ -156,6 +165,7 @@ async function saveMonthlyBudgetInTransaction(userId: string, body: MonthlyBudge
 						parentBudgetId: varchar(values.parentBudgetId),
 						source: varchar(values.source),
 						startMonth: varchar(values.startMonth),
+						storeName: varchar(values.storeName),
 						tag: varchar(values.tag),
 						updatedAt: fn.raw`clock_timestamp()`.returns("pg/timestamp-date@1"),
 					};
@@ -209,7 +219,7 @@ export async function syncMonthlyBudget(userId: string, entity: typeof SyncMonth
 					entity.id,
 					userId,
 					entity.name,
-					entity.source === "TAG" ? "CUSTOM" : entity.source,
+					entity.source === "TAG" || entity.source === "STORE" ? "CUSTOM" : entity.source,
 					entity.amount,
 					entity.currency,
 					entity.startMonth,
@@ -224,7 +234,7 @@ export async function syncMonthlyBudget(userId: string, entity: typeof SyncMonth
 	}
 	await validateMonthlyBudget(entity, userId);
 	await queryRaw(
-		'INSERT INTO "MonthlyBudget" ("id","userId","name","source","tag","amount","currency","startMonth","endMonth","parentBudgetId","matchTitle") VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) ON CONFLICT ("id") DO NOTHING',
+		'INSERT INTO "MonthlyBudget" ("id","userId","name","source","tag","amount","currency","startMonth","endMonth","parentBudgetId","matchTitle","storeName") VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) ON CONFLICT ("id") DO NOTHING',
 		[
 			entity.id,
 			userId,
@@ -237,6 +247,7 @@ export async function syncMonthlyBudget(userId: string, entity: typeof SyncMonth
 			entity.endMonth,
 			entity.parentBudgetId ?? null,
 			budgetMatchTitle(entity),
+			await budgetStore(userId, entity),
 		],
 	);
 }

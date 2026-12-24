@@ -63,6 +63,7 @@ export function BudgetAdjustmentForm({
 							parentBudgetId: item.parentBudgetId ?? null,
 							source: item.source,
 							startMonth: month,
+							storeName: item.storeName,
 							tag: item.tag,
 						},
 						adjustment?.id,

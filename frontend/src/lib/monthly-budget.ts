@@ -15,7 +15,7 @@ export type MonthlyBudgetInput = Omit<
 export function validateMonthlyBudget(input: MonthlyBudgetInput): MonthlyBudgetInput & { amount: number } {
 	const month = /^\d{4}-(0[1-9]|1[0-2])$/;
 	if (input.name.trim().length > 100) throw new Error("Informe um nome de até 100 caracteres.");
-	if (!["TAG", "STATEMENTS", "CUSTOM", "RESERVE", "UNCATEGORIZED"].includes(input.source))
+	if (!["TAG", "STORE", "STATEMENTS", "CUSTOM", "RESERVE", "UNCATEGORIZED"].includes(input.source))
 		throw new Error("Selecione uma origem válida.");
 	const amount = input.amount ?? 0;
 	if (!Number.isFinite(amount) || amount < 0 || (input.source !== "UNCATEGORIZED" && amount === 0))
@@ -28,11 +28,14 @@ export function validateMonthlyBudget(input: MonthlyBudgetInput): MonthlyBudgetI
 	const tag = input.tag === null || input.tag === undefined ? "" : normalizeTag(input.tag);
 	if (input.source === "TAG" && !tag) throw new Error("Selecione uma tag.");
 	if (tag.length > MAX_TAG_LENGTH) throw new Error("A tag deve ter até 50 caracteres.");
+	const storeName = input.storeName?.normalize("NFKC").trim().replace(/\s+/gu, " ") ?? "";
+	if (input.source === "STORE" && !storeName) throw new Error("Selecione uma loja.");
 	return {
 		...input,
 		amount,
 		matchTitle: input.source === "CUSTOM" ? input.matchTitle?.trim() || null : null,
 		name: input.name.trim(),
+		storeName: input.source === "STORE" ? storeName : null,
 		tag: input.source === "TAG" ? tag : null,
 	};
 }

@@ -12,12 +12,14 @@ export const MonthlyBudgetBody = t.Object({
 	parentBudgetId: t.Optional(t.Nullable(t.String({ maxLength: 36, minLength: 1 }))),
 	source: t.Union([
 		t.Literal("TAG"),
+		t.Literal("STORE"),
 		t.Literal("STATEMENTS"),
 		t.Literal("CUSTOM"),
 		t.Literal("RESERVE"),
 		t.Literal("UNCATEGORIZED"),
 	]),
 	startMonth: Month,
+	storeName: t.Optional(t.Nullable(t.String({ maxLength: 200 }))),
 	tag: t.Optional(t.Nullable(TagText)),
 });
 export type MonthlyBudgetBody = typeof MonthlyBudgetBody.static;

@@ -72,6 +72,7 @@ export function budgetDraftError(draft: MonthlyBudgetInput): string | undefined 
 	if (draft.endMonth && draft.endMonth < draft.startMonth)
 		return "Fim deve ser igual ou posterior ao início.";
 	if (draft.source === "TAG" && !draft.tag) return "Selecione uma etiqueta.";
+	if (draft.source === "STORE" && !draft.storeName) return "Selecione uma loja.";
 	return undefined;
 }
 
