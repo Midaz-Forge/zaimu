@@ -27,7 +27,7 @@ export function ActionNotice({
 	if (layout === "card")
 		return (
 			<section
-				className="relative isolate flex shrink-0 basis-[272px] snap-start flex-col gap-3 overflow-hidden rounded-[20px] border border-white/10 p-3.5 text-[#f4f4f8] backdrop-blur-[40px] backdrop-saturate-150 sm:gap-3.5 sm:p-4"
+				className="relative isolate flex shrink-0 basis-[272px] snap-start flex-col gap-3 overflow-hidden rounded-[20px] border border-white/10 p-3.5 text-[#f4f4f8] sm:gap-3.5 sm:p-4"
 				style={
 					{
 						...toneStyle,
@@ -60,7 +60,7 @@ export function ActionNotice({
 		);
 	return (
 		<section
-			className="relative isolate overflow-hidden rounded-[20px] border border-white/12 px-4 py-3.5 text-[#f4f4f8] backdrop-blur-2xl backdrop-saturate-150 sm:px-5"
+			className="relative isolate overflow-hidden rounded-[20px] border border-white/12 px-4 py-3.5 text-[#f4f4f8] sm:px-5"
 			style={
 				{
 					...toneStyle,

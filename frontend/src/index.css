@@ -664,24 +664,6 @@
 		transform: none;
 	}
 }
-@keyframes zDrift1 {
-	0%,
-	100% {
-		transform: translate(0, 0) scale(1);
-	}
-	50% {
-		transform: translate(60px, 40px) scale(1.12);
-	}
-}
-@keyframes zDrift2 {
-	0%,
-	100% {
-		transform: translate(0, 0) scale(1);
-	}
-	50% {
-		transform: translate(-50px, 30px) scale(0.92);
-	}
-}
 @keyframes zDraw {
 	from {
 		stroke-dashoffset: 1;
@@ -719,13 +701,10 @@
 		transform: scale(1);
 	}
 }
+/* Sweep of a band 40% as wide as its button, starting outside it; `transform` keeps it off the layout. */
 @keyframes zSheen {
-	0%,
-	70% {
-		left: -60%;
-	}
-	100% {
-		left: 130%;
+	to {
+		transform: translateX(475%);
 	}
 }
 @keyframes zPulse {

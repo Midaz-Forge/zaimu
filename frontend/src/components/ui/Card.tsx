@@ -16,7 +16,7 @@ function Card({
 			className={cn(
 				"group/card bg-card text-card-foreground flex flex-col gap-(--card-spacing) overflow-hidden rounded-[28px] border border-white/7 py-(--card-spacing) text-sm shadow-[inset_0_1px_0_rgba(255,255,255,.08),0_24px_50px_-32px_rgba(0,0,0,.95)] [--card-spacing:--spacing(6)] has-[>img:first-child]:pt-0 data-[size=sm]:[--card-spacing:--spacing(4)] *:[img:first-child]:rounded-t-xl *:[img:last-child]:rounded-b-xl",
 				variant === "glass" &&
-					"border-white/8 bg-[linear-gradient(180deg,rgba(255,255,255,.055),rgba(255,255,255,.018))] backdrop-blur-[32px] backdrop-saturate-150",
+					"border-white/8 bg-[linear-gradient(180deg,rgba(255,255,255,.055),rgba(255,255,255,.018))]",
 				className,
 			)}
 			data-size={size}

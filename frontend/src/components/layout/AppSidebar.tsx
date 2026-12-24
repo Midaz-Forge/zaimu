@@ -52,7 +52,6 @@ export function AppSidebar() {
 	return (
 		<aside
 			style={{
-				backdropFilter: "blur(24px)",
 				background: "rgba(10,10,14,.55)",
 				borderRight: "1px solid rgba(255,255,255,.07)",
 				boxSizing: "border-box",
@@ -63,7 +62,6 @@ export function AppSidebar() {
 				overflow: "hidden",
 				padding: "24px 16px 16px",
 				position: "relative",
-				WebkitBackdropFilter: "blur(24px)",
 				zIndex: 2,
 			}}
 		>

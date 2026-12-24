@@ -39,7 +39,7 @@ export function DashboardHeader({ firstName, onNewTransaction }: DashboardHeader
 						aria-hidden="true"
 						className="absolute top-0 bottom-0 left-[-60%] w-[40%]"
 						style={{
-							animation: "zSheen 5s ease-in-out infinite",
+							animation: "zSheen 1.5s ease-in-out .6s 1",
 							background:
 								"linear-gradient(100deg,transparent,rgba(255,255,255,.25),transparent)",
 						}}

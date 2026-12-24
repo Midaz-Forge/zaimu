@@ -18,7 +18,7 @@ import { TransactionsListRow } from "./TransactionsListRow";
 
 /** Glass card holding one day: its header, then the visible rows and the hidden or future groups. */
 const statementDayClass =
-	"overflow-hidden rounded-[20px] border border-white/7 bg-[linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.018))] shadow-[inset_0_1px_0_rgba(255,255,255,.07),0_20px_44px_-30px_rgba(0,0,0,.95)] backdrop-blur-[40px] sm:rounded-[22px]";
+	"overflow-hidden rounded-[20px] border border-white/7 bg-[linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.018))] shadow-[inset_0_1px_0_rgba(255,255,255,.07),0_20px_44px_-30px_rgba(0,0,0,.95)] sm:rounded-[22px]";
 const visibleRowsClass = "divide-y divide-white/6";
 const collapsedRowsClass = "divide-y divide-white/6 bg-black/14";
 

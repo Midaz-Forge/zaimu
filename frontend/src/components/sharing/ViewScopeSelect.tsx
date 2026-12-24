@@ -46,7 +46,7 @@ export function ViewScopeSelect({ mobile = false }: { mobile?: boolean }) {
 				<button
 					aria-label="Visualização"
 					className={cn(
-						"flex h-11 cursor-pointer items-center gap-2 rounded-2xl border px-3.5 text-[13px] leading-[normal] backdrop-blur-lg transition-[border-color,background] duration-250",
+						"flex h-11 cursor-pointer items-center gap-2 rounded-2xl border px-3.5 text-[13px] leading-[normal] transition-[border-color,background] duration-250",
 						open
 							? "border-[oklch(0.7_0.18_285/.5)] bg-[oklch(0.6_0.2_285/.12)]"
 							: "border-white/10 bg-white/4 hover:border-white/25",

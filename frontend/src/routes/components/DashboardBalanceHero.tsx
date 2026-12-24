@@ -45,7 +45,6 @@ export function DashboardBalanceHero({
 			aria-busy={loading}
 			style={{
 				animation: dashboardEntrance(0.1, 0.7),
-				backdropFilter: "blur(32px) saturate(1.6)",
 				background: "linear-gradient(160deg,rgba(255,255,255,.08),rgba(255,255,255,.025) 60%)",
 				border: "1px solid rgba(255,255,255,.1)",
 				borderRadius: 28,
@@ -59,7 +58,6 @@ export function DashboardBalanceHero({
 				overflow: "hidden",
 				padding: mobile ? 20 : 26,
 				position: "relative",
-				WebkitBackdropFilter: "blur(32px) saturate(1.6)",
 			}}
 		>
 			<div
@@ -254,7 +252,7 @@ function QuickAction({
 	const content = (
 		<>
 			<span
-				className="flex size-12 items-center justify-center rounded-2xl border backdrop-blur-[12px]"
+				className="flex size-12 items-center justify-center rounded-2xl border"
 				style={{ background: "rgba(255,255,255,.12)", borderColor: "rgba(255,255,255,.18)" }}
 			>
 				{children}

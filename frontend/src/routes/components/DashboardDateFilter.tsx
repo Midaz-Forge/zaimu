@@ -45,7 +45,7 @@ export function DashboardDateFilter({ mobile = false, onChange, value }: Dashboa
 	return (
 		<div
 			aria-label="Período"
-			className="relative grid max-w-full [scrollbar-width:none] grid-cols-4 gap-0 overflow-x-auto rounded-2xl border border-white/8 bg-white/4 p-1 leading-[normal] backdrop-blur-lg"
+			className="relative grid max-w-full [scrollbar-width:none] grid-cols-4 gap-0 overflow-x-auto rounded-2xl border border-white/8 bg-white/4 p-1 leading-[normal]"
 			role="tablist"
 			style={{ boxSizing: "border-box", width: mobile ? "100%" : 460 }}
 		>
