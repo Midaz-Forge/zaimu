@@ -18,7 +18,6 @@ import { assertBalanceAccountOwnership, requireUserId } from "~/modules/auth";
 import { requireEditableOwner, resolveCreateOwner } from "~/modules/auth/ownership";
 import { ownView, requireViewContext, type ViewContext } from "~/modules/auth/view-context";
 import { getCurrencyRate } from "~/modules/currencies/infra/currency-exchange";
-import { backfillLinkedLoan } from "~/modules/recurring/application/backfill-linked-loan";
 import { enqueueAccountYieldRecalculation } from "~/modules/reference-rates/application/reference-rate-jobs";
 import { viewCacheParameters } from "~/modules/sharing/application/shared-scope";
 import { replaceEntityTags, tagEntityType } from "~/modules/tags/application/tag-assignments";
@@ -33,6 +32,7 @@ import {
 	withRawTransaction,
 } from "~/shared/infra/sql";
 import { deleteLoan } from "../../application/delete-loan";
+import { linkLoanRecurrence } from "../../application/link-loan-recurrence";
 import {
 	insertLoanBook,
 	loadLoanBook,
@@ -49,7 +49,6 @@ import {
 } from "../../application/loan-payment-transactions";
 import { loanPlannerContext } from "../../application/loan-planner-context";
 import { assertLoanPurchaseInput } from "../../application/loan-purchase";
-import { setLoanRecurrence } from "../../application/loan-recurrence";
 import { associateTransactionWithLoan } from "../../application/loan-transaction-association";
 import {
 	LoanBookingDTO,
@@ -435,14 +434,10 @@ export const LoanContractsController = new Elysia({ detail: { tags: ["Loans"] },
 	.patch(
 		"/:id/recurrence",
 		async ({ params, body, request }) => {
-			const userId = await requireUserId(request);
-			const backfilled = await withRawTransaction(async () => {
-				await setLoanRecurrence(userId, params.id, body.recurrenceId);
-				// Linking posts the payments the salary already covered, unless explicitly declined.
-				return body.recurrenceId && body.backfill !== false
-					? backfillLinkedLoan(userId, params.id)
-					: 0;
-			});
+			const actorId = await requireUserId(request);
+			const backfilled = await withRawTransaction(() =>
+				linkLoanRecurrence(actorId, params.id, body.recurrenceId, body.backfill),
+			);
 			return { backfilled, recurrenceId: body.recurrenceId };
 		},
 		{

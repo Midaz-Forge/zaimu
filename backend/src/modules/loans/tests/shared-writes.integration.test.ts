@@ -4,6 +4,7 @@ import { requireEditableOwner, resolveCreateOwner } from "~/modules/auth/ownersh
 import { closeDatabase, queryRaw } from "~/shared/infra/sql";
 import { installContractFixture } from "../../../../../packages/sql/tests/contract-fixture";
 import { requireFixtureUrl } from "../../../../../scripts/testing/fixture";
+import { linkLoanRecurrence } from "../application/link-loan-recurrence";
 
 const url = requireFixtureUrl("DATABASE_URL");
 const owner = "lnw-owner",
@@ -102,6 +103,42 @@ describe("shared loan writes", () => {
 	test("unrelated users cannot resolve or write", async () => {
 		await expect(requireEditableOwner("Loan", "lnw-existing", stranger)).rejects.toThrow();
 		await expect(asActor(stranger, client => insertRow(client, "lnw-stranger", owner))).rejects.toThrow();
+	});
+
+	test("EDIT recipient links only the owner's visible recurrences", async () => {
+		for (const [id, userId] of [
+			["lnw-salary", owner],
+			["lnw-editor-salary", editor],
+		]) {
+			await queryRaw(
+				`INSERT INTO "FinancialAccount" ("id","userId","type","updatedAt") VALUES ($1,$2,'CHECKING',now())`,
+				[`${id}-acc`, userId],
+			);
+			await queryRaw(
+				`INSERT INTO "Recurrence" ("id","userId","name","amount","type","movement","startDate","destinationFinancialAccountId","updatedAt") VALUES ($1,$2,'Salário',100,'MONTHLY','INCOME','2026-01-01',$3,now())`,
+				[id, userId, `${id}-acc`],
+			);
+		}
+		const linked = async () =>
+			(
+				await queryRaw<{ recurrenceId: string | null }>(
+					`SELECT "recurrenceId" FROM "Loan" WHERE "id"='lnw-existing'`,
+				)
+			)[0]?.recurrenceId;
+		const link = (recurrenceId: string | null) =>
+			linkLoanRecurrence(editor, "lnw-existing", recurrenceId, false);
+
+		// The share covers loans only, so the owner's salary is not the recipient's to pick.
+		await expect(link("lnw-salary")).rejects.toThrow("Recorrência não encontrada");
+		await queryRaw(
+			`INSERT INTO "DataShareRule" ("id","shareId","scope","permission","resourceType") VALUES ('lnw-rule-recurring','lnw-share-edit','RESOURCE_TYPE','VIEW','RECURRING')`,
+		);
+		await expect(link("lnw-editor-salary")).rejects.toThrow("Recorrência não encontrada");
+		await link("lnw-salary");
+		expect(await linked()).toBe("lnw-salary");
+		await link(null);
+		expect(await linked()).toBeNull();
+		await expect(linkLoanRecurrence(viewer, "lnw-existing", null)).rejects.toThrow("somente de leitura");
 	});
 
 	test("own writes are unchanged", async () => {
