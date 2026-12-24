@@ -130,6 +130,7 @@
 		"backend/src/modules/credit-card-imports/domain/anticipation-refunds.test.ts",
 		"backend/src/modules/credit-card-imports/domain/bulk-approval.test.ts",
 		"backend/src/modules/credit-card-imports/domain/confirmed-import-roots.test.ts",
+		"backend/src/modules/credit-card-imports/domain/credit-card-import-exact-match.test.ts",
 		"backend/src/modules/credit-card-imports/domain/credit-card-import-identity.test.ts",
 		"backend/src/modules/credit-card-imports/domain/credit-card-import-reconciliation.test.ts",
 		"backend/src/modules/credit-card-imports/domain/edited-installment-amount.test.ts",

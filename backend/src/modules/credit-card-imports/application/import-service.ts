@@ -47,6 +47,7 @@ import { affectedImportMonths } from "../domain/affected-import-months";
 import { anticipationRefundPairs } from "../domain/anticipation-refunds";
 import { canBulkApprovePurchase } from "../domain/bulk-approval";
 import {
+	findExactPurchaseMatch,
 	isPotentialPurchaseRefinancing,
 	matchesExistingCreditPurchase,
 	matchesPlaceholderOriginal,
@@ -214,7 +215,10 @@ export async function getPotentialDuplicates(
 									!candidate.settledByPurchaseId &&
 									isPotentialPurchaseRefinancing(item, candidate))),
 		);
-		if (matches.length) result.set(item.id, matches);
+		if (!matches.length) continue;
+		// Listed first, so the review dialog preselects it.
+		const exact = findExactPurchaseMatch(item, matches);
+		result.set(item.id, exact ? [exact, ...matches.filter(candidate => candidate !== exact)] : matches);
 	}
 	return result;
 }
@@ -252,9 +256,18 @@ async function reconcileUniquePurchases(userId: string, importId: string, credit
 					).map(row => row.claim)
 				: [],
 		);
+		// An exact candidate wins over the merely compatible ones.
+		const contenders = new Map(
+			items.flatMap(item => {
+				const candidates = duplicates.get(item.id);
+				if (!candidates) return [];
+				const exact = findExactPurchaseMatch(item, candidates);
+				return [[item.id, exact ? [exact] : candidates] as const];
+			}),
+		);
 		let reconciled = 0;
 		for (const [itemId, candidate] of uniquePurchaseMatches(
-			duplicates,
+			contenders,
 			(itemId, candidate) => {
 				const item = items.find(item => item.id === itemId)!;
 				return (

@@ -109,6 +109,28 @@ export function isPotentialPurchaseRefinancing(
 	);
 }
 
+/**
+ * The only candidate that is the imported purchase itself: same name, day, time (when both have one), plan and
+ * total. The installment value is not compared, because only one installment carries the division remainder.
+ */
+export function findExactPurchaseMatch<T extends ExistingPurchaseShape & { time?: null | string }>(
+	item: ImportedPurchaseShape & { time?: null | string },
+	candidates: readonly T[],
+) {
+	const name = (value: string) =>
+		value.normalize("NFKC").trim().replace(/\s+/gu, " ").toLocaleLowerCase("pt-BR");
+	const exact = candidates.filter(
+		candidate =>
+			candidate.installments === item.installments &&
+			candidate.existingInstallments <= item.installments &&
+			Math.round(Number(candidate.totalAmount) * 100) === Math.round(Number(item.totalAmount) * 100) &&
+			dateKey(candidate.purchaseDate) === dateKey(item.purchaseDate) &&
+			(!item.time || !candidate.time || item.time.slice(0, 5) === candidate.time.slice(0, 5)) &&
+			name(candidate.description) === name(item.description),
+	);
+	return exact.length === 1 ? exact[0] : undefined;
+}
+
 /** Editing an import requires explicit field selection before linking it. */
 export function requiresPurchaseReconciliation(item: { createdAt: Date | string; updatedAt: Date | string }) {
 	return new Date(item.updatedAt).getTime() > new Date(item.createdAt).getTime();
