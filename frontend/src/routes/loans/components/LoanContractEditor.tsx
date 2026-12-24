@@ -46,6 +46,7 @@ import { useAuthStore } from "@/stores/auth";
 import { useCurrencyStore } from "@/stores/currency";
 import { submittedLoanTerms, submittedNumber } from "./loan-contract-form";
 import { formatCurrency } from "./loan-format";
+import { payrollRecurrences } from "./loan-payroll";
 import { LoanContractFields } from "./LoanContractFields";
 export function LoanContractEditor({
 	book,
@@ -166,7 +167,12 @@ export function LoanContractEditor({
 	const currentRecurrenceId = book
 		? (loans.data?.find(row => row.id === book.loanId)?.recurrenceId ?? "")
 		: "";
-	const recurrenceId = recurrenceChoice ?? currentRecurrenceId;
+	const payrollOptions = payrollRecurrences(recurrences.data ?? [], draft.startDate, currentRecurrenceId);
+	// A choice that a later start date ruled out falls back to the saved link.
+	const recurrenceId =
+		recurrenceChoice === "" || payrollOptions.some(row => row.id === recurrenceChoice)
+			? recurrenceChoice!
+			: currentRecurrenceId;
 	const linkChanged = recurrenceId !== currentRecurrenceId;
 	const backfill = backfillChoice ?? linkChanged;
 	const transactions = useQuery({
@@ -401,17 +407,10 @@ export function LoanContractEditor({
 													special: true,
 													value: "",
 												},
-												...(recurrences.data ?? [])
-													.filter(
-														row =>
-															row.movement === "INCOME" &&
-															row.isActive &&
-															!!row.destinationFinancialAccountId,
-													)
-													.map(row => ({
-														label: `${row.name} - ${formatCurrency(row.amount, row.currency ?? "BRL")}`,
-														value: row.id,
-													})),
+												...payrollOptions.map(row => ({
+													label: `${row.name} - ${formatCurrency(row.amount, row.currency ?? "BRL")}`,
+													value: row.id,
+												})),
 											]}
 											placeholder="Ex: Salário"
 											searchable
