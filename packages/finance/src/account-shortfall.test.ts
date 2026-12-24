@@ -13,7 +13,17 @@ describe("accountShortfalls", () => {
 				{ amount: 150, date: "2026-12-28", destinationAccountId: "a", type: "INCOME" },
 			],
 		});
-		expect(row).toEqual({ accountId: "a", date: "2026-12-20", lowestBalance: -200, shortfall: 50 });
+		expect(row).toEqual({
+			accountId: "a",
+			date: "2026-12-20",
+			lowestBalance: -200,
+			movements: [
+				{ amount: -300, balance: -200, date: "2026-12-20", type: "EXPENSE" },
+				{ amount: 150, balance: -50, date: "2026-12-28", type: "INCOME" },
+			],
+			openingBalance: 100,
+			shortfall: 50,
+		});
 		expect(
 			accountShortfalls({
 				...base,
@@ -46,7 +56,7 @@ describe("accountShortfalls", () => {
 				},
 			],
 		});
-		expect(rows).toEqual([
+		expect(rows).toMatchObject([
 			{ accountId: "a", date: "2026-12-18", lowestBalance: -70.005, shortfall: 70.01 },
 		]);
 	});
@@ -68,6 +78,16 @@ describe("accountShortfalls", () => {
 				{ amount: 90, date: "2026-12-19", originAccountId: "a", type: "EXPENSE" },
 			],
 		});
-		expect(rows).toEqual([{ accountId: "a", date: "2026-12-19", lowestBalance: -10, shortfall: 10 }]);
+		expect(rows).toMatchObject([
+			{
+				accountId: "a",
+				date: "2026-12-19",
+				movements: [
+					{ amount: 80, balance: 80, type: "TRANSFER" },
+					{ amount: -90, balance: -10, type: "EXPENSE" },
+				],
+				shortfall: 10,
+			},
+		]);
 	});
 });

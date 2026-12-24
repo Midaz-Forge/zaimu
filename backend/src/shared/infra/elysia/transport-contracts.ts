@@ -1052,6 +1052,16 @@ export const DashboardReturn = t.Object({
 				accountId: t.String(),
 				date: t.String(),
 				lowestBalance: t.Number(),
+				movements: t.Array(
+					t.Object({
+						amount: t.Number(),
+						balance: t.Number(),
+						date: t.String(),
+						name: t.Optional(t.String()),
+						type: t.Union([t.Literal("EXPENSE"), t.Literal("INCOME"), t.Literal("TRANSFER")]),
+					}),
+				),
+				openingBalance: t.Number(),
 				shortfall: t.Number(),
 			}),
 		),

@@ -12,6 +12,7 @@ import {
 	recurrenceNeedsConfiguration,
 	recurrencePeriodStart,
 } from "@zaimu/finance/recurrence";
+import { cardStatementLabel, shortfallMovementName } from "@zaimu/finance/shortfall-labels";
 import { endOfMonth } from "date-fns";
 import { dateKey } from "./dashboard-calculations";
 import type { DashboardCurrencyContext } from "./dashboard-currency-context";
@@ -59,6 +60,8 @@ export function dashboardFinancialContext(
 		Omit<ForecastMovement, "date"> & {
 			date: Date;
 			description?: string;
+			/** Display name of rows without a description; never used to match budgets. */
+			label?: string;
 			tags?: readonly string[];
 			yieldIncome?: boolean;
 		}
@@ -102,6 +105,7 @@ export function dashboardFinancialContext(
 			amount: Number(payment.totalPaid),
 			currency: payment.currency ?? "BRL",
 			date: payment.dueDate,
+			label: `Empréstimo - ${payment.lender}`,
 			tags: payment.tags,
 			type: "EXPENSE",
 		});
@@ -115,6 +119,7 @@ export function dashboardFinancialContext(
 				cardPayment: true,
 				currency: cardsById.get(statement.creditCardId)?.currency ?? "BRL",
 				date: statement.dueDate,
+				label: cardStatementLabel(cardsById.get(statement.creditCardId)),
 				originAccountId:
 					cardsById.get(statement.creditCardId)?.paymentAccountId ??
 					accounts.find(account => account.isDefaultForStatements && !account.isHidden)?.id ??
@@ -174,6 +179,7 @@ export function dashboardFinancialContext(
 			const row = {
 				...movement,
 				date: new Date(`${movement.date}T12:00:00`),
+				label: loaded.monthlyBudgets?.find(budget => budget.id === movement.budgetId)?.name,
 				type: "EXPENSE" as const,
 			};
 			projectedMovements.push(row);
@@ -389,6 +395,7 @@ export function dashboardFinancialContext(
 						date: dateKey(row.date),
 						destinationAccountId: row.destinationAccountId,
 						id: row.id,
+						name: shortfallMovementName(row),
 						originAccountId: row.originAccountId,
 						type: row.type,
 						yieldIncome: row.yieldIncome,

@@ -64,6 +64,7 @@ import {
 	shiftRecurrenceDate,
 } from "@zaimu/finance/recurrence";
 import { listedRecurrenceStatements } from "@zaimu/finance/recurrence-projection";
+import { shortfallMovementName } from "@zaimu/finance/shortfall-labels";
 import { transactionPageDates } from "@zaimu/finance/transaction-page-dates";
 import type { CashbackProgramBody } from "@/components/cashback/program-input";
 import {
@@ -2933,6 +2934,7 @@ export const dataService = {
 									date: dateKey(item.date),
 									destinationAccountId: item.destinationAccountId,
 									id: item.id,
+									name: shortfallMovementName(item),
 									originAccountId: item.originAccountId,
 									type: item.type,
 									yieldIncome: item.yieldIncome,

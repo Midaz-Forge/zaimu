@@ -11,9 +11,19 @@ export interface ShortfallMovement {
 	date: string;
 	destinationAccountId?: null | string;
 	id?: string;
+	name?: string;
 	originAccountId?: null | string;
 	type: "EXPENSE" | "INCOME" | "TRANSFER";
 	yieldIncome?: boolean;
+}
+
+/** A movement as it hits one account: signed amount and the projected balance right after it. */
+export interface ShortfallEntry {
+	amount: number;
+	balance: number;
+	date: string;
+	name?: string;
+	type: ShortfallMovement["type"];
 }
 
 export interface AccountShortfall {
@@ -22,6 +32,10 @@ export interface AccountShortfall {
 	date: string;
 	/** Lowest projected balance until the end of the window. */
 	lowestBalance: number;
+	/** Every movement of the window on this account, in the order applied. */
+	movements: ShortfallEntry[];
+	/** Balance before the first movement. */
+	openingBalance: number;
 	/** Amount missing to honour everything due in the window, net of later inflows, rounded up to cents. */
 	shortfall: number;
 }
@@ -43,11 +57,13 @@ export function accountShortfalls(input: {
 	const balances = new Map(input.accounts.map(account => [account.id, account.balance]));
 	const lowest = new Map(input.accounts.map(account => [account.id, account.balance]));
 	const firstNegative = new Map<string, string>();
-	const apply = (id: null | string | undefined, delta: number, date: string) => {
+	const entries = new Map<string, ShortfallEntry[]>(input.accounts.map(account => [account.id, []]));
+	const apply = (id: null | string | undefined, delta: number, { date, name, type }: ShortfallMovement) => {
 		const target = id && balances.has(id) ? id : input.fallbackAccountId;
 		if (!target || !balances.has(target) || !delta) return;
 		const next = (balances.get(target) ?? 0) + delta;
 		balances.set(target, next);
+		entries.get(target)?.push({ amount: delta, balance: next, date, name, type });
 		if (next < (lowest.get(target) ?? 0)) lowest.set(target, next);
 		if (next < 0 && !firstNegative.has(target)) firstNegative.set(target, date);
 	};
@@ -60,14 +76,14 @@ export function accountShortfalls(input: {
 				(a.id ?? "").localeCompare(b.id ?? ""),
 		);
 	for (const item of ordered) {
-		if (item.type === "INCOME") apply(item.destinationAccountId, item.amount, item.date);
-		else if (item.type === "EXPENSE") apply(item.originAccountId, -item.amount, item.date);
+		if (item.type === "INCOME") apply(item.destinationAccountId, item.amount, item);
+		else if (item.type === "EXPENSE") apply(item.originAccountId, -item.amount, item);
 		else {
 			// Only transfers between tracked accounts move cash here; the untracked side is outside the window.
 			if (item.originAccountId && balances.has(item.originAccountId))
-				apply(item.originAccountId, -item.amount, item.date);
+				apply(item.originAccountId, -item.amount, item);
 			if (item.destinationAccountId && balances.has(item.destinationAccountId))
-				apply(item.destinationAccountId, item.amount, item.date);
+				apply(item.destinationAccountId, item.amount, item);
 		}
 	}
 	return input.accounts.flatMap(account => {
@@ -80,6 +96,8 @@ export function accountShortfalls(input: {
 						accountId: account.id,
 						date,
 						lowestBalance: low,
+						movements: entries.get(account.id) ?? [],
+						openingBalance: account.balance,
 						shortfall: Math.ceil(-end * 100 - 1e-6) / 100,
 					},
 				]

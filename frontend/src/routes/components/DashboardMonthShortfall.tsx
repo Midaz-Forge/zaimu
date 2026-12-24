@@ -1,5 +1,7 @@
-import { LuArrowLeftRight, LuTriangleAlert } from "react-icons/lu";
+import { useState } from "react";
+import { LuArrowLeftRight, LuList, LuTriangleAlert } from "react-icons/lu";
 import type { FlowCarry } from "@/components/transactions/NewTransactionDialog/TransactionFlow";
+import { ActionGroup } from "@/components/ui/ActionGroup";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Chip } from "@/components/ui/Chip";
@@ -8,6 +10,7 @@ import { formatLocalDate } from "@/lib/date";
 import { getFinancialAccountSummaryName } from "@/lib/financial-account";
 import { createCurrencyFormatter } from "@/lib/format-currency";
 import { dashboardColors, dashboardEntrance } from "./dashboard-motion";
+import { DashboardShortfallDialog } from "./DashboardShortfallDialog";
 
 interface DashboardMonthShortfallProps {
 	accounts: Dashboard["accounts"];
@@ -27,6 +30,8 @@ export function DashboardMonthShortfall({
 	shortfalls,
 }: DashboardMonthShortfallProps) {
 	const currency = createCurrencyFormatter(currencyCode);
+	const [detailsId, setDetailsId] = useState<null | string>(null);
+	const details = shortfalls.find(row => row.accountId === detailsId);
 	const nameOf = (id: string) => {
 		const account = accounts.find(item => item.id === id);
 		return account
@@ -93,25 +98,44 @@ export function DashboardMonthShortfall({
 								{formatLocalDate(row.date)}
 							</p>
 						</div>
-						<Button
-							onClick={() =>
-								onTransfer({
-									amount: row.shortfall.toFixed(2),
-									currency: currencyCode,
-									destinationFinancialAccountId: row.accountId,
-									originFinancialAccountId: "",
-								})
-							}
-							size="md"
-							type="button"
-							variant="outline"
-						>
-							<LuArrowLeftRight aria-hidden="true" size={14} />
-							Transferir {currency.format(row.shortfall)}
-						</Button>
+						<ActionGroup>
+							<Button
+								onClick={() => setDetailsId(row.accountId)}
+								size="md"
+								type="button"
+								variant="outline"
+							>
+								<LuList aria-hidden="true" size={14} />
+								Ver lançamentos
+							</Button>
+							<Button
+								onClick={() =>
+									onTransfer({
+										amount: row.shortfall.toFixed(2),
+										currency: currencyCode,
+										destinationFinancialAccountId: row.accountId,
+										originFinancialAccountId: "",
+									})
+								}
+								size="md"
+								type="button"
+								variant="outline"
+							>
+								<LuArrowLeftRight aria-hidden="true" size={14} />
+								Transferir {currency.format(row.shortfall)}
+							</Button>
+						</ActionGroup>
 					</div>
 				))}
 			</div>
+			{details ? (
+				<DashboardShortfallDialog
+					accountName={nameOf(details.accountId)}
+					currencyCode={currencyCode}
+					onClose={() => setDetailsId(null)}
+					shortfall={details}
+				/>
+			) : null}
 		</Card>
 	);
 }

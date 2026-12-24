@@ -19,6 +19,7 @@ import {
 	recurrencePeriodStart,
 } from "@zaimu/finance/recurrence";
 import { pendingRecurrenceDates, projectRecurrenceCreditBook } from "@zaimu/finance/recurrence-projection";
+import { cardStatementLabel } from "@zaimu/finance/shortfall-labels";
 import { addDays, format, startOfDay } from "date-fns";
 import { assetsByCode, fiatAssets, primaryCurrency } from "./account-assets";
 import type { DashboardPeriod, FinancialAccountYield } from "./api";
@@ -267,6 +268,7 @@ export async function getGuestDashboardFinancialContext(
 			description?: string | null;
 			tags?: readonly string[];
 			yieldIncome?: boolean;
+			label?: string;
 		}
 	> = [];
 	for (const recurrence of recurrences) {
@@ -315,6 +317,14 @@ export async function getGuestDashboardFinancialContext(
 				cardPayment: true,
 				currency: cards.find(card => card.id === statement.creditCardId)?.currency ?? "BRL",
 				date,
+				label: cardStatementLabel({
+					institutionName: accounts.find(
+						account =>
+							account.id ===
+							cards.find(card => card.id === statement.creditCardId)?.financialAccountId,
+					)?.institution?.name,
+					name: cards.find(card => card.id === statement.creditCardId)?.accountName,
+				}),
 				originAccountId:
 					cards.find(card => card.id === statement.creditCardId)?.paymentAccountId ??
 					accounts.find(
@@ -489,6 +499,7 @@ export async function getGuestDashboardFinancialContext(
 			description?: string | null;
 			tags?: readonly string[];
 			yieldIncome?: boolean;
+			label?: string;
 		}
 	> = await Promise.all(
 		nativeMovements.map(async row => {
@@ -659,7 +670,12 @@ export async function getGuestDashboardFinancialContext(
 			from: key(projectionStart),
 			through: key(through),
 		}))
-			movements.push({ ...row, date: new Date(`${row.date}T12:00:00`), type: "EXPENSE" });
+			movements.push({
+				...row,
+				date: new Date(`${row.date}T12:00:00`),
+				label: budgets.find(budget => budget.id === row.budgetId)?.name,
+				type: "EXPENSE",
+			});
 	const plannerMovements = movements
 		.filter(row => key(row.date) > key(today))
 		.map(row => ({ ...row, date: key(row.date) }));

@@ -26,6 +26,7 @@
 		"./dashboard-forecasts": "./src/dashboard-forecasts.ts",
 		"./daily-forecast": "./src/daily-forecast.ts",
 		"./account-shortfall": "./src/account-shortfall.ts",
+		"./shortfall-labels": "./src/shortfall-labels.ts",
 		"./projected-yield": "./src/projected-yield.ts",
 		"./card-forecast": "./src/card-forecast.ts",
 		"./monthly-budget": "./src/monthly-budget.ts",
