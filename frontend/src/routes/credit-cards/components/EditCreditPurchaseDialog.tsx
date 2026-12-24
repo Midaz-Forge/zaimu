@@ -42,6 +42,7 @@ import { resolvePurchaseStatement } from "@/lib/purchase-statement-choices";
 import { queryKeys, useCacheIdentity } from "@/lib/query-cache";
 import { applyRecurrenceLink, type RecurrenceLinkChange } from "@/lib/recurrence-link";
 import { getUpdatedStoreName } from "@/lib/store-name";
+import { EditStatementChargeDialog } from "./EditStatementChargeDialog";
 
 /** Fees in the card's currency, derived from the purchase's own fees and rate. */
 const bookedFees = (
@@ -54,7 +55,7 @@ const bookedFees = (
 	bookingCurrency: string,
 ) => purchaseFeeTotal({ ...source, bookingCurrency });
 
-interface CreditPurchaseDetailsUpdate {
+export interface CreditPurchaseDetailsUpdate {
 	creditCardId?: string;
 	description: string;
 	debtSplit?: DebtSplitInput | null;
@@ -299,6 +300,16 @@ export function EditCreditPurchaseDialog({
 		: totalAmount;
 	const bookedTotal = roundMoney(bookedPrincipal + feesTotal, cardCurrency);
 	const installments = Number.parseInt(count, 10);
+	if (purchase.isStatementCharge)
+		return (
+			<EditStatementChargeDialog
+				charge={purchase}
+				onOpenChange={onOpenChange}
+				onSubmit={onSubmit}
+				open={open}
+				pending={pending}
+			/>
+		);
 	if (purchase.parentId)
 		return (
 			<Dialog onOpenChange={onOpenChange} open={open}>
@@ -348,7 +359,7 @@ export function EditCreditPurchaseDialog({
 				</GlassDialogContent>
 			</Dialog>
 		);
-	if (sourceCardId && !purchase.isStatementCharge && !canonical.data)
+	if (sourceCardId && !canonical.data)
 		return (
 			<Dialog onOpenChange={onOpenChange} open={open}>
 				<GlassDialogContent>
@@ -393,10 +404,9 @@ export function EditCreditPurchaseDialog({
 		const submittedAmount = amountLocked
 			? Number(confirmedPrincipal)
 			: Number(submitted.get("purchaseAmount"));
-		const submittedInstallments =
-			installmentsLocked || purchase.isStatementCharge
-				? purchase.installments
-				: Number(submitted.get("credit-purchase-installments"));
+		const submittedInstallments = installmentsLocked
+			? purchase.installments
+			: Number(submitted.get("credit-purchase-installments"));
 		const rawTargetAmount = isForeignCurrency
 			? String(submitted.get("purchaseTargetAmount") ?? "").trim()
 			: "";
@@ -424,7 +434,7 @@ export function EditCreditPurchaseDialog({
 		const operation = onSubmit({
 			creditCardId: selectedCardId,
 			currency: currencyCode,
-			debtSplit: isDebt && !purchase.isStatementCharge ? debtSplit : null,
+			debtSplit: isDebt ? debtSplit : null,
 			description: `${isRefinancing ? "Parcelamento - " : ""}${description.trim()}`,
 			fees,
 			installments: submittedInstallments,
@@ -500,7 +510,7 @@ export function EditCreditPurchaseDialog({
 									/>
 								}
 								card={
-									!purchase.isStatementCharge && sourceCardId ? (
+									sourceCardId ? (
 										<CustomSelect
 											disabled={
 												cardLocked ||
@@ -520,7 +530,6 @@ export function EditCreditPurchaseDialog({
 								}
 								currency={
 									<CurrencySelect
-										disabled={isSynced && purchase.isStatementCharge}
 										onValueChange={nextCurrency => {
 											setCurrencyCode(nextCurrency);
 											if (nextCurrency === cardCurrency) {
@@ -568,7 +577,6 @@ export function EditCreditPurchaseDialog({
 										<CheckboxField
 											checkboxProps={{
 												checked: isDebt,
-												disabled: purchase.isStatementCharge,
 												id: "edit-purchase-is-debt",
 												onCheckedChange: checked => {
 													setIsDebt(checked === true);
@@ -644,7 +652,7 @@ export function EditCreditPurchaseDialog({
 												? "Compras sincronizadas não permitem alterar a quantidade de parcelas."
 												: undefined
 										}
-										disabled={installmentsLocked || purchase.isStatementCharge}
+										disabled={installmentsLocked}
 										id="credit-purchase-installments"
 										inputMode="numeric"
 										label="Total de parcelas"
@@ -659,7 +667,7 @@ export function EditCreditPurchaseDialog({
 									/>
 								}
 								statement={
-									selectedCard && !purchase.isStatementCharge ? (
+									selectedCard ? (
 										<PurchaseStatementField
 											disabled={installmentsLocked}
 											onValueChange={setStatementPick}
@@ -747,25 +755,23 @@ export function EditCreditPurchaseDialog({
 									/>
 								}
 							/>
-							{!purchase.isRefund &&
-								!purchase.isStatementCharge &&
-								!purchase.refinancedFromPurchaseId && (
-									<RecurrenceLinkField
-										current={
-											purchase.recurrenceId
-												? {
-														date: purchase.recurrenceOccurrenceDate,
-														recurrenceId: purchase.recurrenceId,
-													}
-												: null
-										}
-										date={purchase.purchaseDate}
-										disabled={pending}
-										onChange={setRecurrenceChange}
-										target={{ ...purchase, id: purchaseRecordId, kind: "PURCHASE" }}
-										value={recurrenceChange}
-									/>
-								)}
+							{!purchase.isRefund && !purchase.refinancedFromPurchaseId && (
+								<RecurrenceLinkField
+									current={
+										purchase.recurrenceId
+											? {
+													date: purchase.recurrenceOccurrenceDate,
+													recurrenceId: purchase.recurrenceId,
+												}
+											: null
+									}
+									date={purchase.purchaseDate}
+									disabled={pending}
+									onChange={setRecurrenceChange}
+									target={{ ...purchase, id: purchaseRecordId, kind: "PURCHASE" }}
+									value={recurrenceChange}
+								/>
+							)}
 						</div>
 					</DialogBody>
 					<GlassDialogFooter>

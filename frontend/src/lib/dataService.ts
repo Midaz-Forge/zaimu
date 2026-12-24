@@ -25,6 +25,7 @@ import {
 	resolveBookInstallment,
 	setBookPurchaseStatement,
 	setBookStatementAmount,
+	updateBookCharge,
 	updateBookPurchaseDate,
 	updateBookRefund,
 	updateBookStatementDates,
@@ -2408,6 +2409,20 @@ export const dataService = {
 								},
 					path: { id: cardId, purchaseId },
 				}).then(result => result.data);
+			}
+			const charges = (await readLocalCreditBook(cardId)).charges;
+			if (!("installmentAmount" in data) && charges.some(charge => charge.id === purchaseId)) {
+				const changes = data;
+				await mutateLocalCreditBook(cardId, book =>
+					updateBookCharge(
+						book,
+						book.charges.find(charge => charge.id === purchaseId)!,
+						changes,
+					),
+				);
+				return toPurchasePresentation(
+					creditBookEntries(await readLocalCreditBook(cardId)).find(row => row.id === purchaseId)!,
+				);
 			}
 			const destinationCardId = "creditCardId" in data ? (data.creditCardId ?? cardId) : cardId;
 			let money: Awaited<ReturnType<typeof convertLocalMoney>> | undefined;

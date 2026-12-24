@@ -11,6 +11,7 @@ import {
 	resolveBookInstallment,
 	setBookPurchaseStatement,
 	setBookStatementAmount,
+	updateBookCharge,
 	updateBookPurchaseDate,
 	updateBookStatementDates,
 } from "@zaimu/finance/credit-book";
@@ -997,6 +998,11 @@ p."id", p."bookingCurrency", p."totalAmount", p."purchaseDate", p."time", p."ext
 			}
 			const targetCurrency = await creditCardCurrency(destinationCardId);
 			const update = async (book: CreditBook) => {
+				const charge = book.charges.find(ch => ch.id === params.purchaseId);
+				if (charge) {
+					updateBookCharge(book, charge, body);
+					return;
+				}
 				const p = resolveBookPurchase(book, params.purchaseId);
 				const previousTotal = p.totalAmountCents;
 				const importedNumbers = [

@@ -25,6 +25,7 @@ import {
 	resolveBookInstallment,
 	synchronizeBookRefinancing,
 	synchronizeImportedStatementDates,
+	updateBookCharge,
 	updateBookPurchaseDate,
 	updateBookRefund,
 	updateBookStatementDates,
@@ -1321,4 +1322,54 @@ test("excess refunds never reverse more than the original cashback", () => {
 	addBookRefund(book, purchase.id, { amount: 301, creditDate: "2025-01-10" });
 	addBookRefund(book, purchase.id, { amount: 1, creditDate: "2025-01-11" });
 	expect(creditBookRewards(book).map(row => row.cashbackAmount)).toEqual([30, -30, -0]);
+});
+
+describe("statement charges", () => {
+	const chargeBook = (externalId: string | null) => {
+		const book = emptyBook();
+		book.charges.push({
+			amountCents: 1000,
+			chargeDate: "2026-01-05",
+			description: "IOF",
+			externalId,
+			id: "charge",
+			isSettled: false,
+			settledByPurchaseId: null,
+			statementId: ensureBookStatement(book, "2026-01-05").id,
+			time: null,
+		});
+		return book;
+	};
+
+	test("entries name their card", () => {
+		expect(creditBookEntries(chargeBook(null))[0]?.creditCardId).toBe("card");
+	});
+
+	test("editing a manual charge changes it and moves it to the statement of its new date", () => {
+		const book = chargeBook(null);
+		const charge = book.charges[0]!;
+		const previousStatement = charge.statementId;
+		updateBookCharge(book, charge, {
+			description: "Juros",
+			purchaseDate: "2026-03-05",
+			time: "14:30",
+			totalAmount: 12.5,
+		});
+		expect(charge).toMatchObject({
+			amountCents: 1250,
+			chargeDate: "2026-03-05",
+			description: "Juros",
+			time: "14:30",
+		});
+		expect(charge.statementId).not.toBe(previousStatement);
+	});
+
+	test("a synced charge keeps the confirmed value and date", () => {
+		const book = chargeBook("external");
+		const charge = book.charges[0]!;
+		updateBookCharge(book, charge, { description: "IOF internacional", totalAmount: 10 });
+		expect(charge.description).toBe("IOF internacional");
+		expect(() => updateBookCharge(book, charge, { totalAmount: 11 })).toThrow("sincronizados");
+		expect(() => updateBookCharge(book, charge, { purchaseDate: "2026-02-05" })).toThrow("sincronizados");
+	});
 });

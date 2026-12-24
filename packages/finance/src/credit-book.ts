@@ -15,6 +15,7 @@ import {
 	paymentStatementDates,
 	statementCycles,
 	statementDueDate,
+	statementEntryKind,
 	toCents,
 } from "./credit-card";
 import {
@@ -201,6 +202,33 @@ export function bookPurchase(book: CreditBook, id: string) {
 	const purchase = book.purchases.find(p => p.id === id);
 	if (!purchase) throw new RangeError("Compra não encontrada");
 	return purchase;
+}
+
+/** Statement charges are not purchases: only their text, value, date and time can change. */
+export function updateBookCharge(
+	book: CreditBook,
+	charge: BookCharge,
+	changes: { description?: string; purchaseDate?: string; time?: string | null; totalAmount?: number },
+) {
+	const amountCents =
+		changes.totalAmount === undefined
+			? charge.amountCents
+			: moneyCents(changes.totalAmount, 1, book.card.currency);
+	const chargeDate = changes.purchaseDate ?? charge.chargeDate;
+	const moved = chargeDate !== charge.chargeDate;
+	if (charge.externalId && (moved || amountCents !== charge.amountCents))
+		throw new RangeError("Encargos sincronizados não permitem alterar o valor nem a data");
+	if (changes.description !== undefined) {
+		if (statementEntryKind(changes.description) === "BALANCE")
+			throw new RangeError("Saldo anterior é calculado automaticamente");
+		charge.description = changes.description;
+	}
+	if (changes.time !== undefined) charge.time = changes.time;
+	charge.amountCents = amountCents;
+	if (moved) {
+		charge.chargeDate = chargeDate;
+		charge.statementId = ensureBookStatement(book, chargeDate).id;
+	}
 }
 
 export function activePurchaseRefunds(book: CreditBook, purchaseId: string) {
@@ -1182,6 +1210,7 @@ export function creditBookEntries(book: CreditBook, includeForecasts = true) {
 			};
 		});
 	const charges = book.charges.map(charge => ({
+		creditCardId: book.card.id,
 		currentInstallment: 1,
 		description: charge.description,
 		entryKind: "CHARGE" as const,
