@@ -16,6 +16,7 @@ import { formatLocalDate, formatLocalTime } from "@/lib/date";
 import { formatDebtSplitBadge } from "@/lib/debt-split";
 import { createCurrencyFormatter } from "@/lib/format-currency";
 import { getTransactionTitle } from "@/lib/transaction-title";
+import { getTransferDirection } from "@/lib/transfer-direction";
 import { cn } from "@/lib/utils";
 import { StatementRow, StatementRowActions } from "../StatementRow";
 import { StatementRowTile } from "../StatementRowTile";
@@ -72,14 +73,7 @@ export function TransactionListItem({
 			value,
 		);
 	const isCreditCardPurchase = transaction.source === "CREDIT_CARD";
-	const transferDirection =
-		transaction.type !== "TRANSFER" || !perspectiveAccountId
-			? undefined
-			: transaction.destinationFinancialAccountId === perspectiveAccountId
-				? "INCOME"
-				: transaction.originFinancialAccountId === perspectiveAccountId
-					? "EXPENSE"
-					: undefined;
+	const transferDirection = getTransferDirection(transaction, perspectiveAccountId);
 	const displayType = transferDirection ?? transaction.type;
 	const amountPrefix =
 		Number(transaction.amount) === 0
