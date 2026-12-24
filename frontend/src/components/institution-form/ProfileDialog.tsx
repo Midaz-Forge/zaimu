@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/Dialog";
 import { FormSection } from "@/components/ui/FormSection";
 import { CardRulesSection } from "./CardRulesSection";
+import { CashbackRulesSection } from "./CashbackRulesSection";
 import { LoanRulesSection } from "./LoanRulesSection";
 import { ProfilePolicies } from "./ProfilePolicies";
 import type { ExistingProfile, InstitutionFormState } from "./types";
@@ -102,6 +103,7 @@ export function ProfileDialog({
 									rules={rules ?? defaultCardRules}
 								/>
 							)}
+							<CashbackRulesSection disabled={disabled} onChange={setRules} rules={rules} />
 							<LoanRulesSection disabled={disabled} onChange={setRules} rules={rules} />
 						</>
 					) : (

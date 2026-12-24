@@ -99,22 +99,21 @@ export function InstitutionCardRuleFields({
 								checkboxProps={{
 									checked: !reward.assetCode,
 									onCheckedChange: checked =>
-										setReward({ assetCode: checked === true ? undefined : "BTC" }),
+										setReward({ assetCode: checked === true ? undefined : "BRL" }),
 								}}
 							>
 								Receber cashback na moeda do cartão
 							</CheckboxField>
 							{reward.assetCode && (
 								<CurrencySelect
-									allowCrypto
-									label="Ativo do cashback"
+									label="Moeda do cashback"
 									onValueChange={assetCode => setReward({ assetCode })}
 									value={reward.assetCode}
 								/>
 							)}
 							<p className="text-muted-foreground text-xs">
-								O cashback em outro ativo usa a cotação da data da compra. O saldo permanece
-								nesse ativo.
+								O cashback em outra moeda usa a cotação da data da compra. Para receber em
+								criptomoeda, crie uma regra em "Cashback por loja e pagamento".
 							</p>
 						</div>
 					)}

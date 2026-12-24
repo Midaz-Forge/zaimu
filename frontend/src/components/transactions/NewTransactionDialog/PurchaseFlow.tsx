@@ -2,8 +2,16 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { roundMoney } from "@zaimu/finance/money";
 import { useEffect, useRef, useState } from "react";
-import { LuCoins, LuHandCoins, LuReceipt } from "react-icons/lu";
+import { LuCoins, LuHandCoins, LuPercent, LuReceipt } from "react-icons/lu";
 import { AiEntryField } from "@/components/ai/AiEntryField";
+import {
+	type CashbackProgramDraft,
+	CashbackProgramFields,
+	emptyProgram,
+	programBody,
+	programProblem,
+	useCashbackAvailable,
+} from "@/components/cashback";
 import { PurchaseStatementField, PurchaseTargetAmountField } from "@/components/credit-card-purchases";
 import { FinancialFeeFields } from "@/components/currency";
 import { DebtSplitEditor } from "@/components/debts";
@@ -94,6 +102,8 @@ export function PurchaseFlow({
 		participants: [{ debtPersonId: "", shares: 1 }],
 	});
 	const [recurrenceChange, setRecurrenceChange] = useState<RecurrenceLinkChange>(undefined);
+	const [program, setProgram] = useState<CashbackProgramDraft | null>(null);
+	const cashbackAvailable = useCashbackAvailable();
 	const [tried, setTried] = useState(false);
 
 	const cards = cardsQuery.data ?? [];
@@ -138,6 +148,9 @@ export function PurchaseFlow({
 	const debtAmount = bookedTotal ?? total;
 	const installmentCount = isStatementCharge ? 1 : installments;
 	const debtOn = isDebt && !isStatementCharge;
+	// The program belongs to the buyer: a purchase on someone else's card has none.
+	const cashbackOffered = cashbackAvailable && !isStatementCharge && (card?.access ?? "OWNER") === "OWNER";
+	const cashbackOn = cashbackOffered && program !== null;
 	const cardLabel = card ? ownerLabel(getCreditCardDisplayName(card), card) : "";
 
 	const requirements: [string, boolean][] = [
@@ -156,6 +169,7 @@ export function PurchaseFlow({
 					boolean,
 				][])
 			: []),
+		...(cashbackOn ? ([["cashback", !programProblem(program)]] as [string, boolean][]) : []),
 	];
 	const missing = requirements.filter(([, ok]) => !ok).map(([name]) => name);
 	const canSave = missing.length === 0;
@@ -166,7 +180,11 @@ export function PurchaseFlow({
 	const steps = [
 		{ done: baseReady && !targetAmountInvalid, label: "Compra", required: true },
 		{ done: Boolean(description.trim() || storeName || tags.length), label: "Detalhes", required: false },
-		{ done: Boolean(isStatementCharge || feeList.length || debtOn), label: "Extras", required: false },
+		{
+			done: Boolean(isStatementCharge || feeList.length || debtOn || cashbackOn),
+			label: "Extras",
+			required: false,
+		},
 	];
 
 	const purchase = useMutation({
@@ -191,6 +209,7 @@ export function PurchaseFlow({
 		purchase.mutate({
 			cardId: card.id,
 			data: {
+				cashback: cashbackOn ? [programBody(program)] : undefined,
 				currency: currencyCode,
 				debtSplit: debtOn ? { ...debtSplit, currency: debtCurrency } : undefined,
 				description: description.trim(),
@@ -430,6 +449,30 @@ export function PurchaseFlow({
 							currencyCode={cardCurrency}
 							fees={fees}
 							onChange={setFees}
+						/>
+					</div>
+				) : null}
+				{cashbackOffered ? (
+					<ToggleTile
+						checked={cashbackOn}
+						color="#34d399"
+						description="Méliuz e outros, além das regras da instituição"
+						icon={LuPercent}
+						label="Cashback de programa"
+						onCheckedChange={checked => setProgram(checked ? emptyProgram : null)}
+					/>
+				) : null}
+				{cashbackOn && program ? (
+					<div
+						className="rounded-2xl border border-white/7 bg-white/2 p-3"
+						style={{ animation: "zcFade .3s ease" }}
+					>
+						<CashbackProgramFields
+							appearance="flow"
+							currency={cardCurrency}
+							error={tried ? programProblem(program) : null}
+							onChange={setProgram}
+							value={program}
 						/>
 					</div>
 				) : null}

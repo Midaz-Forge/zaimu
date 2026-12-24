@@ -3,6 +3,7 @@ import { currencyScale, roundMoney } from "@zaimu/finance/money";
 import { purchaseFeeTotal } from "@zaimu/finance/purchase-fees";
 import { type SyntheticEvent, useEffect, useId, useRef, useState } from "react";
 import { LuCheck, LuPencil, LuUndo2 } from "react-icons/lu";
+import { PurchaseCashbackSection } from "@/components/cashback";
 import {
 	PurchaseFormLayout,
 	PurchaseStatementField,
@@ -772,6 +773,14 @@ export function EditCreditPurchaseDialog({
 									value={recurrenceChange}
 								/>
 							)}
+							{!purchase.isRefund &&
+								!purchase.refinancedFromPurchaseId &&
+								((selectedCard ?? currentCard)?.access ?? "OWNER") === "OWNER" && (
+									<PurchaseCashbackSection
+										currency={cardCurrency}
+										source={{ creditPurchaseId: purchaseRecordId }}
+									/>
+								)}
 						</div>
 					</DialogBody>
 					<GlassDialogFooter>

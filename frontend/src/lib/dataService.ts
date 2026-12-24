@@ -65,6 +65,7 @@ import {
 } from "@zaimu/finance/recurrence";
 import { listedRecurrenceStatements } from "@zaimu/finance/recurrence-projection";
 import { transactionPageDates } from "@zaimu/finance/transaction-page-dates";
+import type { CashbackProgramBody } from "@/components/cashback/program-input";
 import {
 	deleteBalanceAdjustmentsById,
 	deleteCreditCardImportsById,
@@ -1615,6 +1616,8 @@ export const dataService = {
 		async addPurchase(
 			cardId: string,
 			data: {
+				/** Connected accounts only: visitors have no cashback programs. */
+				cashback?: CashbackProgramBody[];
 				isStatementCharge?: boolean;
 				debtSplit?: DebtSplitInput;
 				description?: string;
@@ -4474,6 +4477,8 @@ export const dataService = {
 		},
 		async create(
 			data: Omit<Transaction, "createdAt" | "debtSplit" | "id"> & {
+				/** Connected accounts only: visitors have no cashback programs. */
+				cashback?: CashbackProgramBody[];
 				debtSplit?: DebtSplitInput;
 				matchDebtEventId?: string;
 			},

@@ -39,7 +39,12 @@ export function NotificationList({
 										onNavigate?.();
 										void navigate({ to: "/settings/sharing" });
 									}
-								: null;
+								: item.type === "CASHBACK_DUE"
+									? () => {
+											onNavigate?.();
+											void navigate({ to: "/transactions" });
+										}
+									: null;
 				return (
 					<article className="grid gap-2 rounded-xl border p-3" key={item.id}>
 						<p className={item.readAt ? "text-sm" : "text-sm font-semibold"}>

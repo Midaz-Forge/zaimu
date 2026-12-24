@@ -1,8 +1,10 @@
 export interface NotificationPayload {
 	connectionId?: string;
 	event?: string;
+	name?: string;
 	proposalId?: string;
 	reason?: string | null;
+	rewardId?: string;
 	shareId?: string;
 	status?: string;
 	transferId?: string;
@@ -35,6 +37,8 @@ const transferEvents: Record<string, string> = {
 export function notificationText(type: string, payload: NotificationPayload) {
 	const result = reviewResults[payload.status ?? ""] ?? "Revisada";
 	switch (type) {
+		case "CASHBACK_DUE":
+			return `O cashback${payload.name ? ` de ${payload.name}` : ""} já caiu?`;
 		case "INSTITUTION_REVIEW":
 			return "Proposta institucional aguarda revisão";
 		case "NETWORK_REVIEW":

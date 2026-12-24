@@ -7,6 +7,7 @@ import {
 } from "@tanstack/react-query";
 import { useCallback, useMemo, useState } from "react";
 import { LuArrowLeftRight, LuEye, LuFileUp } from "react-icons/lu";
+import { CashbackDrafts } from "@/components/cashback";
 import { PendingNotices } from "@/components/pending-notices";
 import { ImportTransactionsDialog, TransactionImportReviewDialog } from "@/components/transaction-imports";
 import { EditTransactionDialog, TransactionsList } from "@/components/transactions";
@@ -423,6 +424,8 @@ export function TransactionsPage() {
 				onClear={clearFilters}
 				transactions={transactions}
 			/>
+
+			<CashbackDrafts />
 
 			<TransactionsList
 				dailyEndingBalances={dailyEndingBalances}

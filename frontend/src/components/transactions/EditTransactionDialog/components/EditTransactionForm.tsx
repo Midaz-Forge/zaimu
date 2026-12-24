@@ -3,6 +3,7 @@ import { decimalToUnits } from "@zaimu/finance/asset-amount";
 import { isCryptoAsset } from "@zaimu/finance/money";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { LuCheck, LuPencil } from "react-icons/lu";
+import { PurchaseCashbackSection } from "@/components/cashback";
 import { DebtSplitEditor } from "@/components/debts";
 import { RecurrenceLinkField } from "@/components/recurrences";
 import { ownerKey, useOwnerLabel, writableRows } from "@/components/sharing";
@@ -750,6 +751,14 @@ export function EditTransactionForm({
 								value={recurrenceChange}
 							/>
 						)}
+						{transaction.type === "EXPENSE" &&
+							!transaction.paymentCreditCardId &&
+							(transaction.access ?? "OWNER") === "OWNER" && (
+								<PurchaseCashbackSection
+									currency={transaction.bookingCurrency ?? "BRL"}
+									source={{ transactionId: transaction.id }}
+								/>
+							)}
 					</div>
 				</DialogBody>
 				<GlassDialogFooter>

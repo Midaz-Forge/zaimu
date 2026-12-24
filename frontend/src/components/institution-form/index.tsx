@@ -1,4 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { cashbackRulesProblem } from "@zaimu/finance/cashback-rules";
+import { isCryptoAsset } from "@zaimu/finance/money";
 import { type ReactNode, useState } from "react";
 import { LuSend } from "react-icons/lu";
 import { Button } from "@/components/ui/Button";
@@ -11,6 +13,7 @@ import { useCacheIdentity } from "@/lib/query-cache";
 import { showToast } from "@/stores";
 import { AccountTypesSection } from "./AccountTypesSection";
 import { CardRulesSection } from "./CardRulesSection";
+import { CashbackRulesSection } from "./CashbackRulesSection";
 import { CountriesSection } from "./CountriesSection";
 import { IdentitySection } from "./IdentitySection";
 import { InvoiceSection } from "./InvoiceSection";
@@ -104,6 +107,14 @@ export function InstitutionForm({
 				state.newProfiles.some(profile => invalidCardRules(profile.rules)))
 		)
 			return "Revise as regras de cartão: informe valores positivos para recompensa e conversão.";
+		for (const rules of [
+			state.rules,
+			...Object.values(state.profileRules),
+			...state.newProfiles.map(profile => profile.rules),
+		]) {
+			const problem = cashbackRulesProblem(rules, isCryptoAsset);
+			if (problem) return `${problem}.`;
+		}
 		const duplicate = duplicateProfileName(state, profiles);
 		if (duplicate) return `Já existe um perfil chamado ${duplicate}.`;
 		return "";
@@ -187,6 +198,11 @@ export function InstitutionForm({
 								/>
 							</>
 						)}
+						<CashbackRulesSection
+							disabled={pending}
+							onChange={rules => patch({ rules })}
+							rules={state.rules}
+						/>
 						<LoanRulesSection
 							disabled={pending}
 							onChange={rules => patch({ rules })}

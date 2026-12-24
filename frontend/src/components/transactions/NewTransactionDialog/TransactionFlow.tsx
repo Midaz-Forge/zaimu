@@ -2,7 +2,15 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { decimalToUnits } from "@zaimu/finance/asset-amount";
 import { isCryptoAsset } from "@zaimu/finance/money";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { LuArrowUpDown, LuCoins, LuEyeOff, LuHandCoins, LuTriangleAlert } from "react-icons/lu";
+import { LuArrowUpDown, LuCoins, LuEyeOff, LuHandCoins, LuPercent, LuTriangleAlert } from "react-icons/lu";
+import {
+	type CashbackProgramDraft,
+	CashbackProgramFields,
+	emptyProgram,
+	programBody,
+	programProblem,
+	useCashbackAvailable,
+} from "@/components/cashback";
 import { FinancialFeeFields } from "@/components/currency";
 import { DebtSplitEditor } from "@/components/debts";
 import { NetworkPicker } from "@/components/network-suggestions";
@@ -120,6 +128,7 @@ const initialDraft = (kind: CashKind, account?: FinancialAccount, carry?: FlowCa
 type Draft = ReturnType<typeof initialDraft>;
 
 interface CreateInput {
+	cashback?: CashbackProgramDraft;
 	debtSplit: DebtSplitInput;
 	description: string;
 	draft: Draft;
@@ -161,6 +170,8 @@ export function TransactionFlow({
 	}, [onCarryChange, rawDraft]);
 	const currencyExplicit = useRef(false);
 	const effectiveCurrency = useCurrencyStore(state => state.currency);
+	const [program, setProgram] = useState<CashbackProgramDraft | null>(null);
+	const cashbackAvailable = useCashbackAvailable();
 	const [tried, setTried] = useState(false);
 	const [feesOn, setFeesOn] = useState(false);
 	const [isDebt, setIsDebt] = useState(false);
@@ -303,6 +314,14 @@ export function TransactionFlow({
 	const debtOn = isDebt && showDebt && !debtBlocked;
 	const showFees = kind !== "YIELD" && sides.feeAssetKind !== null;
 	const feeList = showFees ? draft.fees : [];
+	const cashbackOffered =
+		cashbackAvailable &&
+		kind === "EXPENSE" &&
+		!draft.paymentCreditCardId &&
+		!loanId &&
+		!isCryptoAsset(draft.currency) &&
+		(originAccount?.access ?? "OWNER") === "OWNER";
+	const cashbackOn = cashbackOffered && program !== null;
 	const accountLabel = (id: string) => {
 		const item = findAccount(id);
 		return item ? ownerLabel(getFinancialAccountOptionLabel(item), item) : "";
@@ -356,11 +375,12 @@ export function TransactionFlow({
 					boolean,
 				][])
 			: []),
+		...(cashbackOn ? ([["cashback", !programProblem(program)]] as [string, boolean][]) : []),
 		...(sidesMessage ? ([["ativos compatíveis", false]] as [string, boolean][]) : []),
 	];
 	const missing = requirements.filter(([, ok]) => !ok).map(([name]) => name);
 	// The fee and debt checks belong to the "Extras" step, so they do not keep the first step open.
-	const EXTRA_REQUIREMENTS = new Set(["rateio", "taxas"]);
+	const EXTRA_REQUIREMENTS = new Set(["cashback", "rateio", "taxas"]);
 	const canSave = missing.length === 0;
 	const baseReady = requirements.slice(0, kind === "TRANSFER" ? 3 : 2).every(([, ok]) => ok);
 	const amountText = draft.amount
@@ -382,7 +402,9 @@ export function TransactionFlow({
 			? []
 			: [
 					{
-						done: Boolean(feeList.length || debtOn || draft.paymentCreditCardId || loanId),
+						done: Boolean(
+							feeList.length || debtOn || cashbackOn || draft.paymentCreditCardId || loanId,
+						),
 						label: "Extras",
 						required: false,
 					},
@@ -392,6 +414,7 @@ export function TransactionFlow({
 	const create = useMutation({
 		meta: { cacheOperations: ["yield", "transaction", "recurring"] },
 		mutationFn: async ({
+			cashback,
 			debtSplit,
 			description,
 			draft,
@@ -434,6 +457,7 @@ export function TransactionFlow({
 										: originFinancialAccountId),
 							),
 						) ?? draft.currency),
+				cashback: cashback ? [programBody(cashback)] : undefined,
 				currency: draft.currency,
 				date: draft.date,
 				debtSplit: debtOn ? debtSplit : undefined,
@@ -496,6 +520,7 @@ export function TransactionFlow({
 			return;
 		}
 		create.mutate({
+			cashback: cashbackOn ? program : undefined,
 			debtSplit,
 			description,
 			draft: { ...draft, fees: feeList },
@@ -998,6 +1023,30 @@ export function TransactionFlow({
 							</div>
 						) : null}
 					</>
+				) : null}
+				{cashbackOffered ? (
+					<ToggleTile
+						checked={cashbackOn}
+						color="#34d399"
+						description="Méliuz e outros, além das regras da instituição"
+						icon={LuPercent}
+						label="Cashback de programa"
+						onCheckedChange={checked => setProgram(checked ? emptyProgram : null)}
+					/>
+				) : null}
+				{cashbackOn && program ? (
+					<div
+						className="rounded-2xl border border-white/7 bg-white/2 p-3"
+						style={{ animation: "zcFade .3s ease" }}
+					>
+						<CashbackProgramFields
+							appearance="flow"
+							currency={draft.currency}
+							error={tried ? programProblem(program) : null}
+							onChange={setProgram}
+							value={program}
+						/>
+					</div>
 				) : null}
 				{showDebt ? (
 					<>

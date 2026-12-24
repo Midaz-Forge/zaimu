@@ -23,6 +23,7 @@ export const everyDomainOperations = [
 const operationsByAggregate: Record<string, CacheOperations> = {
 	account: ["account"],
 	accountTransfer: ["accountTransfer"],
+	cashbackDue: ["notification"],
 	creditCard: ["creditCard"],
 	creditCardImport: ["statement"],
 	dataShare: ["dataShare"],

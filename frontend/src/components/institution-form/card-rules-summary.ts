@@ -1,3 +1,4 @@
+import type { CashbackDestinationType, CashbackPaymentScope } from "@zaimu/finance/cashback-rules";
 import type { InstitutionCardRules } from "@zaimu/finance/institution-card-rules";
 
 export interface RuleLine {
@@ -6,6 +7,20 @@ export interface RuleLine {
 }
 
 const percent = (value: number) => `${String(value).replace(".", ",")}%`;
+
+export const cashbackScopeLabels: Record<CashbackPaymentScope, string> = {
+	ANY: "Qualquer pagamento",
+	INSTITUTION: "Cartão ou conta da instituição",
+	INSTITUTION_ACCOUNT: "Conta da instituição (Pix, débito ou saldo)",
+	INSTITUTION_CARD: "Cartão de crédito da instituição",
+};
+export const cashbackDestinationLabels: Record<CashbackDestinationType, string> = {
+	CASH: "Dinheiro",
+	CHECKING: "Conta corrente",
+	CRYPTO: "Cripto",
+	REWARDS: "Cashback",
+	SAVINGS: "Poupança",
+};
 
 /** Readable label/value lines of card rules, used by the form summary and the review diff. */
 export function describeCardRules(rules: InstitutionCardRules | null | undefined): RuleLine[] {
@@ -31,6 +46,17 @@ export function describeCardRules(rules: InstitutionCardRules | null | undefined
 			value: loanRulesSummary(rules),
 		},
 	];
+	for (const rule of rules?.cashbackRules ?? [])
+		lines.push({
+			label: `Cashback: ${rule.name || "sem nome"}`,
+			value: [
+				`${percent(rule.rate)}${rule.cumulative ? " acumulativo" : ""}`,
+				rule.stores.length ? rule.stores.join(", ") : "todas as lojas",
+				cashbackScopeLabels[rule.paymentScope],
+				`${cashbackDestinationLabels[rule.destinationType]} em ${rule.assetCode ?? "moeda da compra"}`,
+				rule.estimatedDays === null ? "na hora" : `em ${rule.estimatedDays} dias, após confirmação`,
+			].join(" - "),
+		});
 	if (!reward) {
 		lines.push({ label: "Recompensa", value: "Nenhuma" });
 		return lines;
@@ -65,6 +91,14 @@ export function cardRulesSummary(rules: InstitutionCardRules | null | undefined)
 	const lines = describeCardRules(rules);
 	const reward = lines.find(line => line.label === "Recompensa")?.value ?? "Nenhuma";
 	return `${reward} - ${lines[0].value.toLowerCase()}`;
+}
+
+/** One-line summary of the cashback rules by store and payment method. */
+export function cashbackRulesSummary(rules: InstitutionCardRules | null | undefined) {
+	const list = rules?.cashbackRules ?? [];
+	return list.length
+		? list.map(rule => `${rule.name || "Sem nome"} ${percent(rule.rate)}`).join(", ")
+		: "Nenhuma regra";
 }
 
 /** One-line summary of the lender's loan conventions. */
