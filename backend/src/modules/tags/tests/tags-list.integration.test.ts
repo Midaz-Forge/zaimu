@@ -15,7 +15,7 @@ mock.module("~/modules/auth", () => ({
 
 mock.module("~/modules/auth/session", () => ({ requireUserId: async () => "a" }));
 
-const { listTagRows } = await import("../infra/elysia/TagsController");
+const { listTagRows, ownerTagView } = await import("../infra/elysia/TagsController");
 
 describe("tag catalog", () => {
 	beforeAll(async () => {
@@ -66,6 +66,14 @@ describe("tag catalog", () => {
 
 	test("includes tags created by a live budget or a recurrence", async () => {
 		expect(names(await listTagRows(ownView("c"), "", undefined, 50))).toEqual(["Card", "Rent"]);
+	});
+
+	test("naming an owner keeps only that owner's tags", async () => {
+		expect(names(await listTagRows(ownerTagView("a", "a"), "cafe", undefined, 50, "a"))).toEqual([
+			"Café Central",
+		]);
+		// Without an accepted share there is nothing of the other user to list.
+		expect(await listTagRows(ownerTagView("a", "b"), "", undefined, 50, "b")).toEqual([]);
 	});
 
 	test("search ignores case and accents", async () => {
