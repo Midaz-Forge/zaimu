@@ -66,7 +66,8 @@ await ensureReferenceRateBootstrapJobs();
 await enqueueDailyReferenceRateFetches();
 await enqueueDailyAccountYieldRecalculations();
 await deliverNotifications();
-await settleCashback();
+// Retried on every tick: a failure here (a migration still running, for example) must not keep the worker down.
+void settleCashback().catch(error => console.error("Cashback settlement failed", error));
 await recoverBankSyncRuns();
 await recoverImportFiles();
 await recoverHistoryCollections();
