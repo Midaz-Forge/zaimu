@@ -13,6 +13,7 @@ import { DebtPersonPicker } from "@/components/debts";
 import {
 	CreateForField,
 	isReadOnly,
+	type Ownable,
 	ownerKey,
 	rowsOwnedBy,
 	sameOwnerRows,
@@ -210,7 +211,9 @@ export function LoanContractEditor({
 	const currentRecurrenceId = currentLoan?.recurrenceId ?? "";
 	const payrollOptions = payrollRecurrences(
 		(recurrences.data ?? []).filter(
-			row => ownerKey(row) === formOwnerId && (!isReadOnly(row) || row.id === currentRecurrenceId),
+			row =>
+				ownerKey(row) === formOwnerId &&
+				(!isReadOnly(row as Ownable) || row.id === currentRecurrenceId),
 		),
 		draft.startDate,
 		currentRecurrenceId,
@@ -475,7 +478,7 @@ export function LoanContractEditor({
 													special: true,
 													value: "",
 												},
-											...payrollOptions.map(row => ({
+												...payrollOptions.map(row => ({
 													label: `${row.name} - ${formatCurrency(row.amount, row.currency ?? "BRL")}`,
 													value: row.id,
 												})),
