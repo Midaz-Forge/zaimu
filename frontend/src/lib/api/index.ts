@@ -10,3 +10,4 @@ export * from "./loan-contracts";
 export * from "./reserved-institutions";
 
 export * from "./ai";
+export * from "./owner-view";

@@ -4330,7 +4330,7 @@ export const dataService = {
 
 	// ============== TAGS ==============
 	tags: {
-		async getPage(options: CatalogPageOptions = {}): Promise<TagPage> {
+		async getPage(options: CatalogPageOptions & { ownerId?: string } = {}): Promise<TagPage> {
 			if (isGuestMode()) return localTagPage(await localTagTexts(), getUserId(), options);
 
 			return getTags({ query: options }).then(result => result.data);

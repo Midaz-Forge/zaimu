@@ -15,7 +15,7 @@ import {
 } from "react-icons/lu";
 import { AiEntryField } from "@/components/ai/AiEntryField";
 import { CurrencySelect } from "@/components/currency/CurrencySelect";
-import { CreateForField, rowsOwnedBy } from "@/components/sharing";
+import { CreateForField, ownerKey, rowsOwnedBy } from "@/components/sharing";
 import { Button } from "@/components/ui/Button";
 import { CheckboxField } from "@/components/ui/CheckboxField";
 import { ChoiceGroup } from "@/components/ui/ChoiceGroup";
@@ -210,6 +210,13 @@ export function CreateRecurringDialog({
 				? { ...next, startDate: normalizeRecurrenceStartDate(next.unit, next.startDate) }
 				: next;
 		});
+	/** Whose records the form's pickers offer; `""` is the user, undefined while the record is unknown. */
+	const formOwnerId =
+		!recurrence && !resumeRecurrenceId
+			? (draft.ownerId ?? "")
+			: recurrence
+				? ownerKey(recurrence)
+				: undefined;
 	// "Descrever com IA" only pre-fills the form; the recurrence is saved by the normal submit.
 	const applyAiEntry = (values: AiEntryValues) => {
 		if (values.amount) amountEntered.current = true;
@@ -254,12 +261,23 @@ export function CreateRecurringDialog({
 			if (movement === "CARD_PURCHASE" && values.creditCardId) next.creditCardId = values.creditCardId;
 			return next;
 		});
+		// The assistant only knows the user's own records, which another owner's recurrence cannot use.
+		if (draft.ownerId) {
+			setDraft(current => ({
+				...current,
+				creditCardId: "",
+				destinationFinancialAccountId: "",
+				originFinancialAccountId: "",
+			}));
+			return;
+		}
 		if (values.debtSplit && !["TRANSFER", "CARD_PAYMENT"].includes(movement)) {
 			setDebtEnabled(true);
 			setDebtSplit(values.debtSplit);
 		}
 	};
 	const pickAiCandidate = (slot: AiEntrySlot, candidate: AiEntryCandidate) => {
+		if (draft.ownerId) return;
 		const personIndex = debtPersonIndex(slot);
 		if (personIndex !== null) {
 			setDebtSplit(current => setDebtParticipant(current, personIndex, candidate.id));
@@ -459,19 +477,26 @@ export function CreateRecurringDialog({
 										<CreateForField
 											disabled={completedWrite}
 											kind="RECURRENCE"
-											onValueChange={ownerId =>
-												setDraft(current =>
-													(current.ownerId ?? "") === ownerId
-														? current
-														: {
-																...current,
-																creditCardId: "",
-																destinationFinancialAccountId: "",
-																originFinancialAccountId: "",
-																ownerId,
-															},
-												)
-											}
+											onValueChange={ownerId => {
+												if ((draft.ownerId ?? "") === ownerId) return;
+												setDebtEnabled(false);
+												setDebtSplit(debtSplitToInput(undefined));
+												setDraft(current => ({
+													...current,
+													creditCardId: "",
+													// A default taken from one owner's account does not carry over.
+													currency:
+														current.amount ||
+														amountEntered.current ||
+														current.currencyExplicit
+															? current.currency
+															: effectiveCurrency,
+													destinationFinancialAccountId: "",
+													originFinancialAccountId: "",
+													ownerId,
+													tags: [],
+												}));
+											}}
 											value={draft.ownerId ?? ""}
 										/>
 									)}
@@ -542,7 +567,7 @@ export function CreateRecurringDialog({
 										accounts={accounts.data ?? []}
 										disabled={completedWrite}
 										draft={draft}
-										ownerId={creating ? (draft.ownerId ?? "") : undefined}
+										ownerId={formOwnerId}
 										set={set}
 									/>
 									{draft.movement === "CARD_PURCHASE" && (
@@ -573,6 +598,7 @@ export function CreateRecurringDialog({
 										disabled={completedWrite}
 										draft={draft}
 										isNew={!recurrence}
+										ownerId={formOwnerId}
 										set={set}
 										setDebtEnabled={setDebtEnabled}
 										setDebtSplit={setDebtSplit}

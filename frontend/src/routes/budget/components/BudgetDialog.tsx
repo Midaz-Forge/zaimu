@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import { budgetGroupKey, groupBudgets, isMonthlyAdjustment } from "@zaimu/finance/monthly-budget";
 import { useState } from "react";
 import { LuLayers, LuPencil, LuTriangleAlert, LuWallet } from "react-icons/lu";
@@ -18,7 +19,9 @@ import { glassDialogBody, GlassDialogContent, GlassDialogHeader } from "@/compon
 import { Input } from "@/components/ui/Input";
 import { Label } from "@/components/ui/Label";
 import { useDebouncedInput } from "@/hooks/use-debounced-input";
+import { ownerView } from "@/lib/api";
 import type { MonthlyBudget, MonthlyBudgetInput } from "@/lib/monthly-budget-service";
+import { queryKeys, useCacheIdentity } from "@/lib/query-cache";
 import { cn } from "@/lib/utils";
 import { useCurrencyStore } from "@/stores/currency";
 import { budgetLabel, budgetSourceOrder, budgetSources } from "./budget-display";
@@ -38,7 +41,7 @@ const sourceHints: Partial<Record<MonthlyBudget["source"], string>> = {
 
 /** Creates or edits a plan of the general budget. */
 export function BudgetDialog({
-	budgets = [],
+	budgets: viewBudgets = [],
 	item,
 	month,
 	onClose,
@@ -56,6 +59,14 @@ export function BudgetDialog({
 	const creating = !item;
 	const [ownerId, setOwnerId] = useState("");
 	const [error, setError] = useState<string>();
+	const identity = useCacheIdentity();
+	// The page's list follows the chosen view, which may leave out the owner the plan is created for.
+	const ownerBudgets = useQuery({
+		enabled: !!identity && !!ownerId,
+		queryFn: () => ownerView.budgets(ownerId),
+		queryKey: [...queryKeys.budgets.list(identity!), "owner", ownerId],
+	});
+	const budgets = ownerId ? (ownerBudgets.data ?? []) : viewBudgets;
 	const currency = useCurrencyStore(state => state.currency);
 	const [draft, setDraft] = useState<MonthlyBudgetInput>(() =>
 		item
@@ -234,6 +245,7 @@ export function BudgetDialog({
 									isUnavailable={tag => isTaken({ ...draft, tag })}
 									label="Etiqueta"
 									onValueChange={([tag]) => change({ tag: tag ?? null })}
+									ownerId={planOwner}
 									required
 									single
 									value={draft.tag ? [draft.tag] : []}

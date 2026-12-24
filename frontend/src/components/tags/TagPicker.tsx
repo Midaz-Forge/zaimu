@@ -22,6 +22,7 @@ import type { TagPage } from "@/lib/api";
 import { dataService } from "@/lib/dataService";
 import { queryKeys, useCacheIdentity } from "@/lib/query-cache";
 import { cn } from "@/lib/utils";
+import { useAuthStore } from "@/stores/auth";
 import { AiTagSuggestionsPanel, FlowTagRow, SelectedTags, type TagAiContext } from "./components";
 import { addTagText, maxTagLength, maxTagsPerRecord, normalizeTagText } from "./tag-text";
 
@@ -32,6 +33,7 @@ export function TagPicker({
 	isUnavailable,
 	label = "Tags",
 	onValueChange,
+	ownerId,
 	required = false,
 	single = false,
 	value,
@@ -45,6 +47,8 @@ export function TagPicker({
 	isUnavailable?: (tag: string) => boolean;
 	label?: string;
 	onValueChange: (tags: string[]) => void;
+	/** Lists only one owner's tags (`""` for the user); absent keeps every tag of the current view. */
+	ownerId?: string;
 	required?: boolean;
 	/** One tag only: picking or creating replaces the current one and closes the list. */
 	single?: boolean;
@@ -52,6 +56,8 @@ export function TagPicker({
 }) {
 	const flow = appearance === "flow";
 	const identity = useCacheIdentity();
+	const userId = useAuthStore(state => state.user?.id);
+	const tagOwnerId = ownerId === undefined ? undefined : ownerId || userId;
 	const [open, setOpen] = useState(false);
 	const [search, setSearch] = useState("");
 	const [searchInput, setSearchInput] = useDebouncedInput(search, setSearch);
@@ -65,8 +71,9 @@ export function TagPicker({
 		enabled: open && identity !== null,
 		getNextPageParam: page => (page.hasMore ? (page.nextCursor ?? undefined) : undefined),
 		initialPageParam: undefined as string | undefined,
-		queryFn: ({ pageParam }) => dataService.tags.getPage({ cursor: pageParam, limit: 50, search }),
-		queryKey: [...queryKeys.tags.list(identity!), { search }],
+		queryFn: ({ pageParam }) =>
+			dataService.tags.getPage({ cursor: pageParam, limit: 50, ownerId: tagOwnerId, search }),
+		queryKey: [...queryKeys.tags.list(identity!), { ownerId: tagOwnerId, search }],
 	});
 	const selectedKeys = new Set(value.map(tag => tag.toLocaleLowerCase("pt-BR")));
 	const suggestions = [

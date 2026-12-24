@@ -14,7 +14,12 @@ import { pickTaxModes, resolveTaxModes } from "@zaimu/finance/yield-tax";
 import { type SyntheticEvent, useState } from "react";
 import { LuEye, LuEyeOff, LuPencil, LuPlus, LuTrash2 } from "react-icons/lu";
 import { currencyLabel, CurrencySelect } from "@/components/currency";
-import { AccountNicknameField, CreateForField, useAccountNicknameDraft } from "@/components/sharing";
+import {
+	AccountNicknameField,
+	CreateForField,
+	ownerKey,
+	useAccountNicknameDraft,
+} from "@/components/sharing";
 import { Button } from "@/components/ui/Button";
 import { CheckboxField } from "@/components/ui/CheckboxField";
 import { ConfirmActionButton } from "@/components/ui/ConfirmActionButton";
@@ -782,7 +787,7 @@ export function CreateFinancialAccountDialog({
 								enabled={paymentSuggestionsEnabled}
 								onEnabledChange={setPaymentSuggestionsEnabled}
 								onPayerChange={setPaymentAccountId}
-								ownerId={account ? undefined : ownerId}
+								ownerId={account ? ownerKey(account) : ownerId}
 								payer={paymentAccountId}
 							/>
 						)}

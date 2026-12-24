@@ -13,6 +13,7 @@ export function RecurrenceOptionalFields({
 	setDebtSplit,
 	disabled,
 	isNew,
+	ownerId,
 }: {
 	draft: UnifiedRecurringDraft;
 	set: <K extends keyof UnifiedRecurringDraft>(key: K, value: UnifiedRecurringDraft[K]) => void;
@@ -23,6 +24,8 @@ export function RecurrenceOptionalFields({
 	disabled: boolean;
 	/** A new recurrence also takes the tags of its store. */
 	isNew: boolean;
+	/** Whose tags and debt people are offered (`""` for the user). */
+	ownerId?: string;
 }) {
 	const withStoreTags = useStoreTags();
 	const debtAllowed = !["TRANSFER", "CARD_PAYMENT"].includes(draft.movement);
@@ -45,6 +48,7 @@ export function RecurrenceOptionalFields({
 						appearance="flow"
 						disabled={disabled}
 						onValueChange={value => set("tags", value)}
+						ownerId={ownerId}
 						value={draft.tags}
 					/>
 				</div>
@@ -66,6 +70,7 @@ export function RecurrenceOptionalFields({
 								amount={Number(draft.amount) || 0}
 								disabled={disabled}
 								onChange={setDebtSplit}
+								ownerId={ownerId || undefined}
 								value={debtSplit}
 							/>
 							<p className="text-muted-foreground text-xs">

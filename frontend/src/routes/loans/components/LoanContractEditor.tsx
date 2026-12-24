@@ -43,6 +43,7 @@ import { TimeField } from "@/components/ui/TimeField";
 import { CatSpinner } from "@/components/ui/ZaimuLoader";
 import { useDebouncedInput } from "@/hooks/use-debounced-input";
 import { primaryCurrency } from "@/lib/account-assets";
+import { ownerView } from "@/lib/api";
 import { dataService } from "@/lib/dataService";
 import { formatLocalDate, getLocalDateKey } from "@/lib/date";
 import {
@@ -148,11 +149,6 @@ export function LoanContractEditor({
 		: null;
 	const effectiveDraft = lenderLoanRules ? { ...draft, ...lenderLoanRules } : draft;
 	const payrollEnabled = !!identity && !restructure && !useAuthStore.getState().isGuestMode;
-	const recurrences = useQuery({
-		enabled: payrollEnabled,
-		queryFn: () => dataService.recurrences.getAll(),
-		queryKey: queryKeys.recurring.all(identity!),
-	});
 	const loans = useQuery({
 		enabled: !!identity && !!book,
 		queryFn: () => dataService.loans.getAll(),
@@ -170,6 +166,16 @@ export function LoanContractEditor({
 	const [paymentAccountChoice, setPaymentAccountChoice] = useState<string | undefined>();
 	// Every picker offers the records of whoever owns the loan; `""` is the signed-in user.
 	const formOwnerId = book ? ownerKey(currentLoan) : ownerId;
+	const recurrences = useQuery({
+		enabled: payrollEnabled,
+		queryFn: () => (formOwnerId ? ownerView.recurrences(formOwnerId) : dataService.recurrences.getAll()),
+		queryKey: [...queryKeys.recurring.all(identity!), "owner", formOwnerId],
+	});
+	const transactions = useQuery({
+		enabled: !!identity && !book,
+		queryFn: () => (ownerId ? ownerView.transactions(ownerId) : dataService.transactions.getAll()),
+		queryKey: [...queryKeys.loans.all(identity!), "available-disbursements", ownerId],
+	});
 	const changeOwner = (value: string) => {
 		setOwnerId(value);
 		if (!institutionsUsableBy(institutions.data ?? [], value).some(row => row.id === institutionId))
@@ -180,6 +186,7 @@ export function LoanContractEditor({
 		setDisbursementAccountId("");
 		setCashbackAccountId("");
 		setPaymentAccountChoice(undefined);
+		setTags([]);
 	};
 	const currentDebtPersonId = currentLoan?.debtPersonId ?? "";
 	const debtPersonId = debtPersonChoice ?? currentDebtPersonId;
@@ -215,11 +222,6 @@ export function LoanContractEditor({
 			: currentRecurrenceId;
 	const linkChanged = recurrenceId !== currentRecurrenceId;
 	const backfill = backfillChoice ?? linkChanged;
-	const transactions = useQuery({
-		enabled: !!identity && !book,
-		queryFn: () => dataService.transactions.getAll(),
-		queryKey: [...queryKeys.loans.all(identity!), "available-disbursements"],
-	});
 	const ownerLabel = useOwnerLabel();
 	const accounts = useQuery({
 		enabled: !!identity && !book,
@@ -554,6 +556,7 @@ export function LoanContractEditor({
 										/>
 										<TagPicker
 											onValueChange={book ? setTagsChoice : setTags}
+											ownerId={formOwnerId}
 											value={shownTags}
 										/>
 									</FormFieldRow>
