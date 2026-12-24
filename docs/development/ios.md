@@ -24,7 +24,9 @@ The image holds Swift 6.4, Rust with `aarch64-apple-ios`, xtool 2.0.0-beta.5 and
 `tauri-xtool` generator: Tauri has no `ios` subcommand on Linux, so it wraps the Rust static library, Tauri's Swift
 API and the plugins' Swift packages in a SwiftPM package that xtool builds.
 
-The SDK and any Apple credentials live only in the local `zaimu-ios-state` volume. Never bake them into the image,
+`setup`, `sdk` and `auth` are needed once per machine, not per project: the image, the SDK and any Apple credentials
+are shared through the local `xtool-state` volume, and only the Rust target directory is separate per project.
+Deleting the `.xip` after `sdk` is fine. They live only in that volume. Never bake them into the image,
 upload them to a shared cache or commit them: Xcode's license forbids redistributing the SDK.
 
 ## Installing (sideload)

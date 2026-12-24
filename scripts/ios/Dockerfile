@@ -27,5 +27,8 @@ RUN git init -q /tmp/tbc \
 ENV RUSTUP_HOME=/opt/rustup CARGO_HOME=/opt/cargo PATH=/opt/cargo/bin:$PATH
 RUN curl -fsSL https://sh.rustup.rs | sh -s -- -y --no-modify-path --profile minimal --target aarch64-apple-ios
 
+# xtool resolves the home directory from passwd and ignores HOME: without this, the SDK and the credentials are
+# written inside the throwaway container instead of the volume.
+RUN sed -i 's|^\(root:.*\):/root:|\1:/state:|' /etc/passwd && grep -q '^root:.*:/state:' /etc/passwd
 ENV HOME=/state
 WORKDIR /work

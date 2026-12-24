@@ -64,3 +64,6 @@ next-env.d.ts
 
 # Decrypted SOPS output: only *.enc.* files are committed (docs/development/secrets.md)
 *.dec.*
+
+# Apple SDK archives: large, and their license forbids redistribution
+*.xip

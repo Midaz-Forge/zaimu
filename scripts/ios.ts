@@ -10,14 +10,16 @@
  *   bun ios package               generate the SwiftPM package only (no SDK needed, for validation)
  *   bun ios xtool <args...>       run any other xtool command
  *
- * Credentials and the SDK stay in the local Docker volume, never in the image or the repository.
+ * The image, the SDK and the credentials are machine-wide (shared by every project that uses this script); they
+ * stay in the local Docker volume, never in the image or the repository.
  */
-import { dirname, resolve } from "node:path";
+import { basename, dirname, resolve } from "node:path";
 import { parseEnv } from "node:util";
 
-const IMAGE = "zaimu-ios-toolchain";
-const VOLUME = "zaimu-ios-state";
+const VOLUME = "xtool-state";
 const root = resolve(import.meta.dir, "..");
+// Tagged by content, so projects on different toolchain versions do not overwrite each other's image.
+const IMAGE = `xtool-toolchain:${Bun.hash(await Bun.file(resolve(root, "scripts/ios/Dockerfile")).text()).toString(16)}`;
 
 async function docker(args: string[]) {
 	const process = Bun.spawn(["docker", ...args], {
@@ -54,6 +56,8 @@ function container(command: string[], mounts: string[] = []) {
 		`${VOLUME}:/state`,
 		"-v",
 		`${root}:/work`,
+		"-e",
+		`PROJECT=${basename(root)}`,
 		...mounts.flatMap(mount => ["-v", mount]),
 		IMAGE,
 		...command,

@@ -6,13 +6,13 @@ mode=$1
 project=/work/frontend
 out=$project/src-tauri/out/ios
 xcode=/state/.config/xtool/components/xcode/Xcode.app
-export CARGO_HOME=/state/cargo CARGO_TARGET_DIR=/state/target
+export CARGO_HOME=/state/cargo CARGO_TARGET_DIR=/state/target/$PROJECT
 
 if [[ $mode == build ]]; then
 	[[ -d $xcode/Contents/Developer ]] || { echo "Apple SDK missing: run bun ios sdk <Xcode.xip>" >&2; exit 1; }
 	tauri-xtool rust --project-dir "$project" --target-dir "$CARGO_TARGET_DIR" \
-		--sdk-bundle "$xcode/Contents" --output-env /state/rust.env
-	source /state/rust.env
+		--sdk-bundle "$xcode/Contents" --output-env /tmp/rust.env
+	source /tmp/rust.env
 else
 	# Placeholders: enough to lay out the package and have SwiftPM parse its manifest.
 	TAU_XTOOL_STATICLIB=/tmp/libapp.a TAU_XTOOL_NATIVE_LIBS=/tmp/native-libs.txt
