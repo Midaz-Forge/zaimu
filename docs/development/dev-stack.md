@@ -14,6 +14,9 @@
 `packages/sql/src/prisma` restarts only `prepare` (`scripts/dev-migration-watch.sh`), which repeats the steps; the services reload
 the new contract through their own watchers.
 
+`backend` and `worker` restart on source changes (`bun --watch`). Bun does not watch files that a plugin's `onLoad` delivers,
+so the instrumentation plugin watches `src`, `shared` and `packages/*/src` itself (`packages/observability/src/plugin.ts`).
+
 ## What `bun run dev:up` does
 
 1. **Updates the dependencies** to the newest _patch_ releases of every workspace and commits them as
