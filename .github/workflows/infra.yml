@@ -39,25 +39,27 @@ jobs:
       AWS_ENDPOINT_URL_S3: ${{ vars.R2_ENDPOINT }}
     steps:
       - uses: actions/checkout@v4
-      - name: Load SOPS secrets
-        # Fork pull requests get no secrets, so there is no key to decrypt with.
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-        uses: ./.github/actions/sops-env
-        with:
-          environment: staging
-          age-key: ${{ secrets.SOPS_AGE_KEY_STAGING }}
-      - uses: oven-sh/setup-bun@v2
-      - uses: opentofu/setup-opentofu@v1
-        with: { tofu_version: 1.10.x }
-      - run: bun install --frozen-lockfile
-      # Through Turbo so the SQL contract and generated clients the export reads are produced first.
-      - run: bun turbo run export --filter backend --env-mode=loose
-      - run: tofu fmt -check -recursive
-        working-directory: infra
-      - uses: aws-actions/configure-aws-credentials@v4
-        with:
-          role-to-assume: ${{ vars.INFRA_ROLE_ARN }}
-          aws-region: ${{ vars.AWS_REGION }}
+      - parallel:
+          - name: Load SOPS secrets
+            # Fork pull requests get no secrets, so there is no key to decrypt with.
+            if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+            uses: ./.github/actions/sops-env
+            with:
+              environment: staging
+              age-key: ${{ secrets.SOPS_AGE_KEY_STAGING }}
+          - name: Set up Bun and install dependencies
+            uses: ./.github/actions/setup-bun
+          - uses: opentofu/setup-opentofu@v1
+            with: { tofu_version: 1.10.x }
+      - parallel:
+          # Through Turbo so the SQL contract and generated clients the export reads are produced first.
+          - run: bun turbo run export --filter backend --env-mode=loose
+          - run: tofu fmt -check -recursive
+            working-directory: infra
+          - uses: aws-actions/configure-aws-credentials@v4
+            with:
+              role-to-assume: ${{ vars.INFRA_ROLE_ARN }}
+              aws-region: ${{ vars.AWS_REGION }}
       - name: Init
         working-directory: infra/cloud/envs/staging
         run: >-
@@ -98,21 +100,23 @@ jobs:
       AWS_ENDPOINT_URL_S3: ${{ vars.R2_ENDPOINT }}
     steps:
       - uses: actions/checkout@v4
-      - name: Load SOPS secrets
-        uses: ./.github/actions/sops-env
-        with:
-          environment: prod
-          age-key: ${{ secrets.SOPS_AGE_KEY_PRODUCTION }}
-      - uses: oven-sh/setup-bun@v2
-      - uses: opentofu/setup-opentofu@v1
-        with: { tofu_version: 1.10.x }
-      - run: bun install --frozen-lockfile
-      # Through Turbo so the SQL contract and generated clients the export reads are produced first.
-      - run: bun turbo run export --filter backend --env-mode=loose
-      - uses: aws-actions/configure-aws-credentials@v4
-        with:
-          role-to-assume: ${{ vars.INFRA_ROLE_ARN }}
-          aws-region: ${{ vars.AWS_REGION }}
+      - parallel:
+          - name: Load SOPS secrets
+            uses: ./.github/actions/sops-env
+            with:
+              environment: prod
+              age-key: ${{ secrets.SOPS_AGE_KEY_PRODUCTION }}
+          - name: Set up Bun and install dependencies
+            uses: ./.github/actions/setup-bun
+          - uses: opentofu/setup-opentofu@v1
+            with: { tofu_version: 1.10.x }
+      - parallel:
+          # Through Turbo so the SQL contract and generated clients the export reads are produced first.
+          - run: bun turbo run export --filter backend --env-mode=loose
+          - uses: aws-actions/configure-aws-credentials@v4
+            with:
+              role-to-assume: ${{ vars.INFRA_ROLE_ARN }}
+              aws-region: ${{ vars.AWS_REGION }}
       - name: Init
         working-directory: infra/cloud/envs/prod
         run: >-

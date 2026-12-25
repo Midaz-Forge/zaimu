@@ -32,13 +32,16 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      # GRAFANA_URL and the optional GRAFANA_FOLDER_UID come from .github/vars/staging.env; GRAFANA_TOKEN is a SOPS secret:
-      # a Grafana service account token with the Editor role, created once by hand.
-      - name: Load SOPS secrets
-        uses: ./.github/actions/sops-env
-        with:
-          environment: staging
-          age-key: ${{ secrets.SOPS_AGE_KEY_STAGING }}
+      - parallel:
+          # GRAFANA_URL and the optional GRAFANA_FOLDER_UID come from .github/vars/staging.env; GRAFANA_TOKEN is a SOPS secret:
+          # a Grafana service account token with the Editor role, created once by hand.
+          - name: Load SOPS secrets
+            uses: ./.github/actions/sops-env
+            with:
+              environment: staging
+              age-key: ${{ secrets.SOPS_AGE_KEY_STAGING }}
+          - uses: opentofu/setup-opentofu@v1
+            with: { tofu_version: 1.10.x }
       - name: Check configuration
         id: gate
         run: |
@@ -48,21 +51,19 @@ jobs:
           else
             echo "enabled=true" >> "$GITHUB_OUTPUT"
           fi
-      - uses: opentofu/setup-opentofu@v1
-        if: steps.gate.outputs.enabled == 'true'
-        with: { tofu_version: 1.10.x }
-      - name: Format
-        if: steps.gate.outputs.enabled == 'true'
-        run: tofu fmt -check -recursive infra/cloud/grafana
-      - name: Init
-        if: steps.gate.outputs.enabled == 'true'
-        working-directory: infra/cloud/grafana
-        env:
-          AWS_ENDPOINT_URL_S3: ${{ vars.R2_ENDPOINT }}
-        run: >-
-          tofu init -input=false -backend-config="bucket=${{ vars.TOFU_STATE_BUCKET }}"
-          -backend-config="access_key=${{ secrets.R2_ACCESS_KEY_ID }}"
-          -backend-config="secret_key=${{ secrets.R2_SECRET_ACCESS_KEY }}"
+      - parallel:
+          - name: Format
+            if: steps.gate.outputs.enabled == 'true'
+            run: tofu fmt -check -recursive infra/cloud/grafana
+          - name: Init
+            if: steps.gate.outputs.enabled == 'true'
+            working-directory: infra/cloud/grafana
+            env:
+              AWS_ENDPOINT_URL_S3: ${{ vars.R2_ENDPOINT }}
+            run: >-
+              tofu init -input=false -backend-config="bucket=${{ vars.TOFU_STATE_BUCKET }}"
+              -backend-config="access_key=${{ secrets.R2_ACCESS_KEY_ID }}"
+              -backend-config="secret_key=${{ secrets.R2_SECRET_ACCESS_KEY }}"
       - name: Validate
         if: steps.gate.outputs.enabled == 'true'
         working-directory: infra/cloud/grafana

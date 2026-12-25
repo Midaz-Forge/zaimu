@@ -21,13 +21,14 @@ jobs:
         with:
           install: "true"
 
-      # Generated code (API client, SQL contract) is not committed, and `bun run` does not go through Turbo.
-      - name: Generate sources
-        run: bunx turbo run export generate --filter="frontend..."
+      - parallel:
+          # Generated code (API client, SQL contract) is not committed, and `bun run` does not go through Turbo.
+          - name: Generate sources
+            run: bunx turbo run export generate --filter="frontend..."
 
-      - name: Install Chromium
-        working-directory: frontend
-        run: bunx --no-install playwright install --with-deps chromium
+          - name: Install Chromium
+            working-directory: frontend
+            run: bunx --no-install playwright install --with-deps chromium
 
       - name: Run the performance budgets
         run: bun run --filter frontend test:performance

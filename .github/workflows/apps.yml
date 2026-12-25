@@ -123,9 +123,51 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ env.SOURCE_SHA }}
-      - uses: ./.github/actions/setup-bun
+      # Independent preparation runs in the background while the ordered chains (JDK before the Android SDK; toolchain,
+      # Rust cache and cargo-xwin, which share ~/.cargo) run in the foreground.
+      - name: Set up Bun and install dependencies
+        background: true
+        uses: ./.github/actions/setup-bun
         with:
-          install: "false"
+          ignore-scripts: "true"
+      - name: Load SOPS secrets
+        background: true
+        uses: ./.github/actions/sops-env
+        with:
+          environment: ${{ inputs.channel == 'stable' && 'prod' || 'staging' }}
+          age-key: ${{ inputs.channel == 'stable' && secrets.SOPS_AGE_KEY_PRODUCTION || secrets.SOPS_AGE_KEY_STAGING }}
+      - name: Linux native dependencies
+        background: true
+        if: matrix.platform == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+      # Windows installers are cross-compiled on Linux (billed 1x, Windows is 2x).
+      - name: Windows cross-compile toolchain
+        background: true
+        if: matrix.platform == 'windows'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends nsis lld llvm clang
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        background: true
+        if: matrix.kind == 'android'
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ matrix.variant.slug }}-${{ hashFiles('frontend/src-tauri/Cargo.lock', 'frontend/src-tauri/gen/android/**/*.gradle*', 'frontend/src-tauri/gen/android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-${{ matrix.variant.slug }}-
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        if: matrix.kind == 'android'
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
+        background: true
+        if: matrix.kind == 'android'
+        with:
+          packages: platform-tools
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
         with:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
@@ -135,17 +177,6 @@ jobs:
           workspaces: frontend/src-tauri -> target
           key: ${{ matrix.platform }}${{ matrix.variant.suffix }}
           cache-on-failure: true
-      - name: Linux native dependencies
-        if: matrix.platform == 'linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
-      # Windows installers are cross-compiled on Linux (billed 1x, Windows is 2x).
-      - name: Windows cross-compile toolchain
-        if: matrix.platform == 'windows'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends nsis lld llvm clang
       - name: Cache cargo-xwin and Windows SDK
         id: xwin-cache
         if: matrix.platform == 'windows'
@@ -158,30 +189,8 @@ jobs:
       - name: Install cargo-xwin
         if: matrix.platform == 'windows' && steps.xwin-cache.outputs.cache-hit != 'true'
         run: cargo install --locked cargo-xwin --version "$CARGO_XWIN_VERSION"
-      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
-        if: matrix.kind == 'android'
-        with:
-          distribution: temurin
-          java-version: "17"
-      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
-        if: matrix.kind == 'android'
-        with:
-          packages: platform-tools
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        if: matrix.kind == 'android'
-        with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-          key: gradle-${{ matrix.variant.slug }}-${{ hashFiles('frontend/src-tauri/Cargo.lock', 'frontend/src-tauri/gen/android/**/*.gradle*', 'frontend/src-tauri/gen/android/gradle/wrapper/gradle-wrapper.properties') }}
-          restore-keys: gradle-${{ matrix.variant.slug }}-
-      - name: Load SOPS secrets
-        uses: ./.github/actions/sops-env
-        with:
-          environment: ${{ inputs.channel == 'stable' && 'prod' || 'staging' }}
-          age-key: ${{ inputs.channel == 'stable' && secrets.SOPS_AGE_KEY_PRODUCTION || secrets.SOPS_AGE_KEY_STAGING }}
-      - name: Install workspace dependencies
-        run: bun install --frozen-lockfile --ignore-scripts
+      - name: Wait for the background preparation
+        wait-all:
       - name: Build web assets and generated contracts
         run: |
           mkdir -p backend/static
@@ -306,21 +315,22 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ env.SOURCE_SHA }}
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with:
-          name: app-android${{ matrix.variant.suffix }}
-          path: android
+      - parallel:
+          - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+            with:
+              name: app-android${{ matrix.variant.suffix }}
+              path: android
+          - name: Load SOPS secrets
+            uses: ./.github/actions/sops-env
+            with:
+              environment: ${{ inputs.channel == 'stable' && 'prod' || 'staging' }}
+              age-key: ${{ inputs.channel == 'stable' && secrets.SOPS_AGE_KEY_PRODUCTION || secrets.SOPS_AGE_KEY_STAGING }}
       - name: Verify the signed store bundle
         id: verify
         env:
           EXPECTED_VERSION: ${{ needs.plan.outputs.version }}
           EXPECTED_VARIANT: ${{ matrix.variant.slug }}
         run: python .github/scripts/verify-play.py
-      - name: Load SOPS secrets
-        uses: ./.github/actions/sops-env
-        with:
-          environment: ${{ inputs.channel == 'stable' && 'prod' || 'staging' }}
-          age-key: ${{ inputs.channel == 'stable' && secrets.SOPS_AGE_KEY_PRODUCTION || secrets.SOPS_AGE_KEY_STAGING }}
       - uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1
         with:
           serviceAccountJsonPlainText: ${{ env.PLAY_SERVICE_ACCOUNT_JSON }}

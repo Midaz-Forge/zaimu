@@ -24,10 +24,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - name: Set up Bun
+      # The dependency install and the service images are independent chains: the install runs in the background.
+      - name: Set up Bun and install dependencies
+        id: dependencies
+        background: true
         uses: ./.github/actions/setup-bun
-        with:
-          install: "false"
 
       # Service images are cached as a tarball instead of being pulled on every job.
       - name: Restore service images
@@ -38,27 +39,25 @@ jobs:
           path: ~/docker-images.tar
           key: docker-images-postgres16-valkey-rabbitmq-v1
 
-      # Dependency install and image preparation are independent: run them side by side.
-      - name: Install dependencies and prepare service images
+      - name: Prepare service images
+        if: matrix.category != 'unit'
         env:
-          CATEGORY: ${{ matrix.category }}
           IMAGES_CACHED: ${{ steps.images.outputs.cache-hit }}
         run: |
-          bun install --frozen-lockfile &
-          install_pid=$!
-          if [ "$CATEGORY" != "unit" ]; then
-            if [ "$IMAGES_CACHED" = "true" ]; then
-              docker load -i ~/docker-images.tar
-            else
-              pids=()
-              for image in postgres:16 valkey/valkey:latest rabbitmq:latest; do
-                docker pull "$image" & pids+=($!)
-              done
-              wait "${pids[@]}"
-              docker save -o ~/docker-images.tar postgres:16 valkey/valkey:latest rabbitmq:latest
-            fi
+          if [ "$IMAGES_CACHED" = "true" ]; then
+            docker load -i ~/docker-images.tar
+          else
+            # Pulls stay in one step: the tarball is written only once every image is here.
+            pids=()
+            for image in postgres:16 valkey/valkey:latest rabbitmq:latest; do
+              docker pull "$image" & pids+=($!)
+            done
+            for pid in "${pids[@]}"; do wait "$pid"; done
+            docker save -o ~/docker-images.tar postgres:16 valkey/valkey:latest rabbitmq:latest
           fi
-          wait "$install_pid"
+
+      - name: Wait for the dependencies
+        wait: dependencies
 
       - name: Check shared runner types and failure regressions
         if: matrix.package == 'backend' && matrix.category == 'unit'

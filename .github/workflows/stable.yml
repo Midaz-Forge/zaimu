@@ -52,18 +52,19 @@ jobs:
             exit 1
           fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
-      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Plan images
-        id: plan
-        env:
-          TASKS: "{}"
-          TARGET: all
-        run: python .github/scripts/plan-cd.py
+      - parallel:
+          - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+          - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+            with:
+              registry: ghcr.io
+              username: ${{ github.actor }}
+              password: ${{ secrets.GITHUB_TOKEN }}
+          - name: Plan images
+            id: plan
+            env:
+              TASKS: "{}"
+              TARGET: all
+            run: python .github/scripts/plan-cd.py
       - name: Require the main images of this commit
         id: images
         env:
@@ -136,12 +137,13 @@ jobs:
       contents: read
       packages: write
     steps:
-      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
-      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+      - parallel:
+          - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+          - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+            with:
+              registry: ghcr.io
+              username: ${{ github.actor }}
+              password: ${{ secrets.GITHUB_TOKEN }}
       - name: Promote the main images
         env:
           IMAGES: ${{ join(fromJSON(needs.verify.outputs.images), ' ') }}
