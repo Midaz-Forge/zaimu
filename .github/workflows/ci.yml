@@ -36,7 +36,7 @@ concurrency:
 
 jobs:
   detect:
-    name: Detect affected
+    name: Detect affected packages
     # Planning only: the 1-vCPU runner costs a third of ubuntu-latest and is plenty here.
     runs-on: ubuntu-slim
     timeout-minutes: 10

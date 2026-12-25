@@ -13,8 +13,8 @@ permissions:
 
 jobs:
   # A job whose matrix is empty fails the whole run instead of being skipped, so each matrix job is guarded.
-  check-types:
-    name: ${{ matrix.package }}
+  packages:
+    name: ${{ matrix.package }} (types)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:

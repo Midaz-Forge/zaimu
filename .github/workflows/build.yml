@@ -17,8 +17,8 @@ permissions:
 jobs:
   # On main the Docker image builds of backend and frontend compile them anyway: building them here too
   # would only spend the minutes twice.
-  build:
-    name: ${{ matrix.package }}
+  packages:
+    name: ${{ matrix.package }} (build)
     if: inputs.build-packages != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -37,7 +37,7 @@ jobs:
 
   # Pull requests only: on main the nightly app builds in apps.yml are the real Android build.
   android:
-    name: frontend (Android)
+    name: frontend (Android build)
     if: github.event_name == 'pull_request' && inputs.frontend == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45

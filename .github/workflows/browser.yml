@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   scenarios:
-    name: frontend scenarios
+    name: frontend (browser scenarios)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

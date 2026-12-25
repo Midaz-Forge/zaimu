@@ -12,8 +12,8 @@ permissions:
   contents: read
 
 jobs:
-  images:
-    name: ${{ matrix.service }}${{ matrix.variant.suffix }}${{ !matrix.build && ' (retag)' || '' }}
+  services:
+    name: ${{ matrix.service }}${{ matrix.variant.suffix }} (${{ matrix.build && 'image' || 'image retag' }})
     runs-on: ubuntu-latest
     timeout-minutes: ${{ matrix.build && 90 || 10 }}
     permissions:

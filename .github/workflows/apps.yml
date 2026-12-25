@@ -90,8 +90,8 @@ jobs:
                   raise SystemExit('Version already published; bump native version and create a new tag')
           PYTHON
 
-  native:
-    name: App / ${{ matrix.platform }}${{ matrix.variant.suffix }}
+  platforms:
+    name: ${{ matrix.platform }}${{ matrix.variant.suffix }} (app build)
     needs: plan
     if: needs.plan.outputs.matrix != '[]'
     runs-on: ${{ matrix.runner }}
@@ -202,7 +202,7 @@ jobs:
 
   release:
     name: Publish ${{ needs.plan.outputs.channel }} app release
-    needs: [plan, native]
+    needs: [plan, platforms]
     if: needs.plan.outputs.publish == 'true'
     runs-on: ubuntu-slim
     timeout-minutes: 15
@@ -286,7 +286,7 @@ jobs:
   # The Play bundle comes from this same run and is uploaded right after the release: nothing to
   # promote later, and no artifact can expire before it is used. Nightly -> `beta` track (Google Play's name for open testing), stable -> `production`
   # (add required reviewers to the `google-play-production` environment to gate it).
-  play:
+  bundles:
     name: Google Play${{ matrix.variant.suffix }} / ${{ needs.plan.outputs.track }}
     needs: [plan, release]
     if: needs.plan.outputs.publish == 'true' && needs.plan.outputs.android != '[]'
@@ -338,7 +338,7 @@ jobs:
 
   summary:
     name: App delivery summary
-    needs: [plan, native, release, play]
+    needs: [plan, platforms, release, bundles]
     if: always() && needs.plan.result != 'skipped'
     runs-on: ubuntu-slim
     timeout-minutes: 5
@@ -346,9 +346,9 @@ jobs:
       - name: Build and publication status
         env:
           PLAN: ${{ needs.plan.result }}
-          BUILDS: ${{ needs.native.result }}
+          BUILDS: ${{ needs.platforms.result }}
           RELEASE: ${{ needs.release.result }}
-          PLAY: ${{ needs.play.result }}
+          PLAY: ${{ needs.bundles.result }}
           VERSION: ${{ needs.plan.outputs.version }}
           CHANNEL: ${{ needs.plan.outputs.channel }}
         run: |
