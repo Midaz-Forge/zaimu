@@ -40,6 +40,8 @@ export function NumericField({
 			<NumericFormat
 				allowNegative={false}
 				autoComplete="off"
+				// Very narrow fields give up side padding instead of clipping the value.
+				className="px-[min(0.875rem,15%)]"
 				customInput={Input}
 				decimalScale={decimalScale}
 				decimalSeparator=","
