@@ -118,6 +118,14 @@ export function LoanContractEditor({
 						totalInstallments: 12,
 					},
 	);
+	// A blank contract follows the currency detected after it opened, until it has a principal or a chosen one.
+	const [currencyPinned, setCurrencyPinned] = useState(!!book || !!initialTerms);
+	if (!currencyPinned && draft.currency !== currency) setDraft({ ...draft, currency });
+	const changeTerms = (next: LoanContractTerms) => {
+		if (next.currency !== draft.currency || next.principalAmount !== draft.principalAmount)
+			setCurrencyPinned(true);
+		setDraft(next);
+	};
 	const [institutionId, setInstitutionId] = useState(book?.institutionId ?? "");
 	const [ownerId, setOwnerId] = useState("");
 	const [disbursementAccountId, setDisbursementAccountId] = useState("");
@@ -617,7 +625,7 @@ export function LoanContractEditor({
 							)}
 							<LoanContractFields
 								hideCounting={!!lenderLoanRules}
-								onChange={setDraft}
+								onChange={changeTerms}
 								value={effectiveDraft}
 							/>
 							{pending && (
