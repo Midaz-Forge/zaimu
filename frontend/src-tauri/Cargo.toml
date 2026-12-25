@@ -24,3 +24,18 @@ tauri-plugin-deep-link = "2"
 tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
 tauri-plugin-process = "2"
 tauri-plugin-updater = "2"
+
+# Small binaries in every build (unstripped Android libraries made a 460 MB universal APK).
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+
+[profile.dev]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+# rustc rejects LTO together with incremental compilation.
+incremental = false

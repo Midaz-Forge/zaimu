@@ -181,7 +181,9 @@ android {
             "storeFile": str(key_path), "password": password,
             "keyAlias": alias, "storeType": "PKCS12"}.items()) + "\n", encoding="utf-8")
         props.chmod(0o600)
-        tauri("android", "build", "--apk", "--aab", "--ci", "--config", str(ci_config))
+        # One APK per architecture; the Play bundle stays whole (Play splits it per device) so it is built apart.
+        tauri("android", "build", "--apk", "--split-per-abi", "--ci", "--config", str(ci_config))
+        tauri("android", "build", "--aab", "--ci", "--config", str(ci_config))
         collect("gen/android/app/build/outputs/apk/**/*-release.apk")
         store = output / "store"
         store.mkdir()

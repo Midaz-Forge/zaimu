@@ -17,6 +17,7 @@
 		"dev:down": "bun scripts/dev-up.ts down",
 		"dev:frontend": "bun -F frontend tauri dev",
 		"tauri:devserver": "bun run --cwd frontend tauri:devserver",
+		"tauri:android:build": "bun run --cwd frontend tauri:android:build",
 		"dev:up": "bun scripts/dev-up.ts up",
 		"format": "bun fmt",
 		"ios": "bun scripts/ios.ts",

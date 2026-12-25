@@ -17,6 +17,7 @@
 		"tauri:devserver": "sops-run dev.enc.env -- bun ../scripts/tauri-devserver.ts",
 		"tauri:build": "bun run links:generate --strict && tauri build --config src-tauri/tauri.links.conf.json",
 		"tauri:android": "tauri android dev",
+		"tauri:android:build": "bun --env-file=../.github/vars/prod.env run tauri android build --apk --split-per-abi",
 		"tauri:ios": "tauri ios dev",
 		"test:browser": "playwright test --config playwright.browser.config.ts",
 		"test:performance": "playwright test --config playwright.performance-budgets.config.ts",
