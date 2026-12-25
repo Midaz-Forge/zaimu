@@ -257,8 +257,8 @@ Without these, manual build-only runs create debug APKs; every publishing run (n
 stable) fails preflight.
 Signed releases publish one APK per architecture (`--split-per-abi`; phones use `arm64`) and one unsplit AAB, which
 Play splits per device. For a local release build against the
-production API run `bun run tauri:android:build` (unsigned without `gen/android/keystore.properties`). The size settings of every build
-(debug included, which therefore has no native symbols) are the Cargo profiles in `frontend/src-tauri/Cargo.toml`.
+production API run `bun run tauri:android:build` (unsigned without `gen/android/keystore.properties`). Releases are optimized for size and
+dev builds for build speed: see the Cargo profiles in `frontend/src-tauri/Cargo.toml`.
 
 Generated Android projects are initialized after applying branding. Signing files
 are temporary and removed with an `always()` step.
