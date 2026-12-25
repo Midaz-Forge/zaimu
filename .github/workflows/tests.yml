@@ -7,6 +7,9 @@ on:
       test-matrix:
         type: string
         required: true
+      test-durations:
+        type: string
+        required: true
 
 permissions:
   contents: read
@@ -76,4 +79,17 @@ jobs:
           PACKAGE: ${{ matrix.package }}
           CATEGORY: ${{ matrix.category }}
           SHARD: ${{ matrix.shard }}
+          TEST_DURATIONS: ${{ inputs.test-durations }}
+          TEST_DURATIONS_OUT: ${{ runner.temp }}/durations/${{ strategy.job-index }}.json
         run: bun run --filter "$PACKAGE" "test:$CATEGORY" ${SHARD:+"--shard=$SHARD"}
+
+      # nightly.yml merges these into the timings the next runs are balanced with.
+      - name: Upload the measured timings
+        if: matrix.category != 'unit' && github.event_name != 'pull_request'
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: measured-durations-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/durations/
+          retention-days: 1
+          overwrite: true

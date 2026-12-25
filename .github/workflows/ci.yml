@@ -26,6 +26,7 @@ jobs:
     uses: ./.github/workflows/checks.yml
     with:
       test-matrix: ${{ needs.detect.outputs.test-matrix }}
+      test-durations: ${{ needs.detect.outputs.test-durations }}
       build-packages: ${{ needs.detect.outputs.build-packages }}
       type-packages: ${{ needs.detect.outputs.type-packages }}
       frontend: ${{ needs.detect.outputs.frontend }}

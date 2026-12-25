@@ -3,16 +3,17 @@
  * Turns the affected packages (TASKS, from scripts/affected-packages.ts) into the CI matrices, written to GITHUB_OUTPUT.
  * Runs without installed dependencies: import only runtime modules and repository files.
  *
- * Environment: TASKS (JSON), EVENT (GitHub event).
+ * Environment: TASKS (JSON), TEST_DURATIONS (JSON, from scripts/test-durations.ts; optional), EVENT (GitHub event).
  */
 import { appendFileSync } from "node:fs";
+import { currentDurations } from "./testing/durations";
 import { shardCount } from "./testing/shards";
-import durations from "./testing/test-durations.json";
 import manifest from "./testing/test-manifest.json";
 
 const { EVENT, GITHUB_OUTPUT, TASKS } = process.env;
 if (!TASKS || !GITHUB_OUTPUT) throw new Error("TASKS and GITHUB_OUTPUT are required");
 const tasks: Record<string, string[]> = JSON.parse(TASKS);
+const durations = currentDurations();
 const testFiles: Record<string, string[]> = manifest;
 
 /** Unit tests share one process; only suites of the disposable runner can be split. */

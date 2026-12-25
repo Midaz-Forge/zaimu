@@ -8,6 +8,9 @@ on:
       test-matrix:
         type: string
         required: true
+      test-durations:
+        type: string
+        required: true
       build-packages:
         type: string
         required: true
@@ -53,6 +56,7 @@ jobs:
     uses: ./.github/workflows/tests.yml
     with:
       test-matrix: ${{ inputs.test-matrix }}
+      test-durations: ${{ inputs.test-durations }}
 
   # One verdict for the whole set. stable.yml looks this job up by name ("CI / Passed") in the commit's nightly run.
   passed:

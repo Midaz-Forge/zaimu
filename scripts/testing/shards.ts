@@ -1,7 +1,7 @@
+import type { Durations } from "./durations";
+
 /** Seconds a shard's test files should take: just below the browser scenarios, the next longest CI job. */
 export const SHARD_TARGET_SECONDS = 150;
-
-type Durations = Record<string, number>;
 
 /** Files without a recorded duration weigh the median of the recorded ones (1 second when there are none). */
 function weigh(files: string[], durations: Durations) {

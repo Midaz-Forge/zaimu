@@ -54,9 +54,43 @@ jobs:
     uses: ./.github/workflows/checks.yml
     with:
       test-matrix: ${{ needs.detect.outputs.test-matrix }}
+      test-durations: ${{ needs.detect.outputs.test-durations }}
       build-packages: ${{ needs.detect.outputs.build-packages }}
       type-packages: ${{ needs.detect.outputs.type-packages }}
       frontend: ${{ needs.detect.outputs.frontend }}
+
+  # Every passing run republishes the timings, measured or carried forward, so the shards rebalance on their own and
+  # the artifact never expires while the pipeline is in use. Best effort: without it the committed timings are used.
+  test-durations:
+    name: Publish test timings
+    needs: [detect, ci]
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - parallel:
+          - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+            with:
+              bun-version-file: package.json
+          - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+            with:
+              pattern: measured-durations-*
+              path: measured
+              merge-multiple: true
+      - name: Merge the measured timings
+        env:
+          TEST_DURATIONS: ${{ needs.detect.outputs.test-durations }}
+        run: |
+          mkdir -p measured
+          bun scripts/test-durations.ts merge measured test-durations.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: test-durations
+          path: test-durations.json
+          if-no-files-found: error
+          retention-days: 90
+          overwrite: true
 
   # ---- Images ----
 

@@ -1,49 +1,64 @@
 #!/usr/bin/env bun
 /**
- * Refreshes scripts/testing/test-durations.json, which balances the CI shards, from the logs of a nightly run.
+ * Test timings that balance the CI shards. Every nightly run that passes CI publishes them as the `test-durations` artifact
+ * and the next runs start from it; scripts/testing/test-durations.json is only the fallback. Read-only on GitHub.
+ * Runs without installed dependencies.
  *
- * Usage: bun run test:durations [run-id]   (default: the latest successful nightly run; read-only on GitHub)
+ * Usage:
+ *   bun scripts/test-durations.ts latest               print the newest timings (the fallback when unavailable)
+ *   bun scripts/test-durations.ts merge <dir> <out>    add the timings measured in <dir>/*.json to TEST_DURATIONS
+ *   bun run test:durations                             refresh the committed fallback
  */
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import durations from "./testing/test-durations.json";
-import manifest from "./testing/test-manifest.json";
+import { Glob } from "bun";
+import { currentDurations, mergeDurations } from "./testing/durations";
+import committed from "./testing/test-durations.json";
 
 async function gh(...args: string[]) {
-	const process = Bun.spawn(["gh", ...args], { stderr: "inherit", stdout: "pipe" });
+	const process = Bun.spawn(["gh", ...args], { stderr: "inherit", stdout: "pipe", timeout: 30_000 });
 	const output = await new Response(process.stdout).text();
-	if (await process.exited) throw new Error(`gh ${args.join(" ")} failed`);
+	if (await process.exited) throw new Error(`gh ${args[0]} ${args[1]} failed`);
 	return output.trim();
 }
 
-const run =
-	process.argv[2] ??
-	(await gh(
-		...["run", "list", "--workflow", "nightly.yml", "--status", "success", "--limit", "1"],
-		...["--json", "databaseId", "--jq", ".[0].databaseId"],
-	));
-if (!/^\d+$/.test(run)) throw new Error(`Invalid run id "${run}"`);
-const jobs = await gh(
-	...["api", "--paginate", `repos/{owner}/{repo}/actions/runs/${run}/jobs?per_page=100`, "--jq"],
-	'.jobs[] | select(.name | test("\\\\((integration|e2e) tests")) | .id',
-);
-const logs = await Promise.all(
-	jobs
-		.split("\n")
-		.filter(Boolean)
-		.map(id => gh("api", "--allow-escape-sequences", `repos/{owner}/{repo}/actions/jobs/${id}/logs`)),
-);
-const recorded = Object.fromEntries(
-	logs.flatMap(log =>
-		[...log.matchAll(/Suite duration: (\S+) ([\d.]+)s/g)].map(match => [match[1]!, Number(match[2])]),
-	),
-);
-if (!Object.keys(recorded).length) throw new Error(`Run ${run} recorded no test durations`);
-const classified = new Set(Object.values(manifest).flat());
-const merged = Object.entries({ ...durations, ...recorded })
-	.filter(([file]) => classified.has(file))
-	.sort(([a], [b]) => (a < b ? -1 : 1));
-await Bun.write(
-	join(import.meta.dir, "testing/test-durations.json"),
-	`${JSON.stringify(Object.fromEntries(merged), null, "\t")}\n`,
-);
-console.log(`Recorded ${Object.keys(recorded).length} durations from run ${run}.`);
+/** Only artifacts of this repository's own `main`: a fork may also name its branch `main`. */
+async function published() {
+	const run = await gh(
+		...["api", "repos/{owner}/{repo}/actions/artifacts?name=test-durations&per_page=100", "--jq"],
+		`[.artifacts[] | select((.expired | not) and .workflow_run.head_branch == "main"
+			and .workflow_run.head_repository_id == .workflow_run.repository_id)]
+			| max_by(.created_at) | .workflow_run.id // empty`,
+	);
+	if (!run) throw new Error("No nightly run has published test timings yet");
+	const directory = await mkdtemp(join(tmpdir(), "zaimu-durations-"));
+	try {
+		await gh("run", "download", run, "--name", "test-durations", "--dir", directory);
+		return await Bun.file(join(directory, "test-durations.json")).json();
+	} finally {
+		await rm(directory, { force: true, recursive: true });
+	}
+}
+
+const [command, ...args] = process.argv.slice(2);
+if (command === "latest") {
+	const newest = await published().catch(error => {
+		console.error(`::notice::Using the committed test timings: ${error.message}`);
+		return {};
+	});
+	console.log(JSON.stringify(mergeDurations(committed, newest)));
+} else if (command === "merge" && args.length === 2) {
+	const [directory, output] = args as [string, string];
+	const files = await Array.fromAsync(new Glob("**/*.json").scan({ absolute: true, cwd: directory }));
+	const measured = await Promise.all(files.map(file => Bun.file(file).json()));
+	await Bun.write(output, JSON.stringify(mergeDurations(currentDurations(), ...measured)));
+	console.log(`Merged the timings of ${files.length} test jobs.`);
+} else if (command === "refresh") {
+	const merged = mergeDurations(committed, await published());
+	await Bun.write(
+		join(import.meta.dir, "testing/test-durations.json"),
+		`${JSON.stringify(merged, null, "\t")}\n`,
+	);
+	console.log(`Refreshed ${Object.keys(merged).length} timings.`);
+} else throw new Error("Usage: bun scripts/test-durations.ts <latest | merge <dir> <out> | refresh>");

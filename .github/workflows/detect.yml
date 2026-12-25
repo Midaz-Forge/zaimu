@@ -10,6 +10,9 @@ on:
       test-matrix:
         description: Test jobs, with the slow suites split into shards.
         value: ${{ jobs.detect.outputs.test-matrix }}
+      test-durations:
+        description: Test timings that balance the shards; every shard must split with this same copy.
+        value: ${{ jobs.detect.outputs.test-durations }}
       build-packages:
         description: Packages to build.
         value: ${{ jobs.detect.outputs.build-packages }}
@@ -34,6 +37,7 @@ jobs:
     outputs:
       tasks: ${{ steps.affected.outputs.tasks }}
       test-matrix: ${{ steps.plan.outputs.matrix }}
+      test-durations: ${{ steps.durations.outputs.durations }}
       build-packages: ${{ steps.plan.outputs.build }}
       type-packages: ${{ steps.plan.outputs.types }}
       frontend: ${{ steps.plan.outputs.frontend }}
@@ -69,17 +73,27 @@ jobs:
         with:
           bun-version-file: package.json
 
-      - name: Compute affected packages
-        id: affected
-        env:
-          BASE_SHA: ${{ steps.base.outputs.sha }}
-        run: |
-          tasks=$(bun scripts/affected-packages.ts "$BASE_SHA" check-types build test:unit test:integration test:e2e)
-          echo "tasks=$tasks" >> "$GITHUB_OUTPUT"
+      - parallel:
+          - name: Compute affected packages
+            id: affected
+            env:
+              BASE_SHA: ${{ steps.base.outputs.sha }}
+            run: |
+              tasks=$(bun scripts/affected-packages.ts "$BASE_SHA" check-types build test:unit test:integration test:e2e)
+              echo "tasks=$tasks" >> "$GITHUB_OUTPUT"
+
+          - name: Load the latest test timings
+            id: durations
+            env:
+              GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+            run: |
+              durations=$(bun scripts/test-durations.ts latest)
+              echo "durations=$durations" >> "$GITHUB_OUTPUT"
 
       - name: Plan the jobs
         id: plan
         env:
           TASKS: ${{ steps.affected.outputs.tasks }}
+          TEST_DURATIONS: ${{ steps.durations.outputs.durations }}
           EVENT: ${{ github.event_name }}
         run: bun scripts/ci-plan.ts

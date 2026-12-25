@@ -2,10 +2,10 @@ import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { RedisClient, SQL } from "bun";
+import { currentDurations, type Durations } from "./testing/durations";
 import { migrateSchema, needsMigratedSchema } from "./testing/prepare-schema";
 import { parseShard, splitIntoShards } from "./testing/shards";
 import { suiteDatabases } from "./testing/suite-databases";
-import durations from "./testing/test-durations.json";
 import manifest from "./testing/test-manifest.json";
 import {
 	assertCompleteReport,
@@ -170,6 +170,7 @@ try {
 		.filter(([key]) => key.startsWith(`${target}:`))
 		.flatMap(([, paths]) => paths);
 	assertTestClassification(discovered, classified);
+	const durations = currentDurations();
 	const selected = Object.entries(manifest)
 		.filter(
 			([key]) => key.startsWith(`${target}:`) && (category === "all" || key.endsWith(`:${category}`)),
@@ -342,6 +343,7 @@ try {
 		},
 	});
 	let index = 0;
+	const measured: Durations = {};
 	for (const [key, paths] of selected) {
 		const groups = key.endsWith(":unit") ? (paths.length ? [paths] : []) : paths.map(file => [file]);
 		for (const group of groups) {
@@ -387,13 +389,13 @@ try {
 			// --changed legitimately selects nothing when no test depends on the modified files.
 			if (args.includes("--changed") && !/<testcase\b/.test(xml)) continue;
 			assertCompleteReport(xml, group.join(", "));
-			// Read back by scripts/test-durations.ts to balance the CI shards.
 			if (group.length === 1)
-				console.log(
-					`Suite duration: ${group[0]} ${((performance.now() - startedAt) / 1000).toFixed(1)}s`,
-				);
+				measured[group[0]!] = Number(((performance.now() - startedAt) / 1000).toFixed(1));
 		}
 	}
+	// CI collects these to balance the shards of the next runs (scripts/test-durations.ts).
+	if (process.env.TEST_DURATIONS_OUT)
+		await Bun.write(process.env.TEST_DURATIONS_OUT, JSON.stringify(measured));
 } catch (error) {
 	console.error(error);
 	process.exitCode = interrupted ? 130 : 1;
