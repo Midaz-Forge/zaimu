@@ -273,7 +273,10 @@ test("Pending bank contracts are imported, ported and paid from the bank sync sc
 	expect(errors).toEqual([]);
 });
 
-test("An advance is registered without simulating or informing the creditor's value", async ({ context }) => {
+test("An advance is registered without simulating or informing the creditor's value", async ({
+	context,
+	baseURL,
+}) => {
 	await context.routeWebSocket("**", socket => socket.close());
 	const book = createLoanContract("loan-new", "bank", {
 		amortization: "PRICE",
@@ -294,7 +297,7 @@ test("An advance is registered without simulating or informing the creditor's va
 		const request = route.request();
 		const url = new URL(request.url());
 		const path = url.pathname.replace(/^\/api(?=\/)/, "").replace(/(?<=.)\/$/, "");
-		if (url.origin === TARGET_URL) return route.continue();
+		if (url.origin === baseURL) return route.continue();
 		if (
 			!["127.0.0.1", "localhost"].includes(url.hostname) &&
 			!["fetch", "xhr"].includes(request.resourceType())
@@ -333,8 +336,10 @@ test("An advance is registered without simulating or informing the creditor's va
 	const open = async (width: number, height: number, suffix: string) => {
 		const page = await context.newPage();
 		await page.setViewportSize({ height, width });
-		await page.goto(`${TARGET_URL}/loans?loan=loan-new`, { waitUntil: "commit" });
-		await page.getByRole("button", { name: "Ações da tela" }).click();
+		await page.goto(`${baseURL}/loans?loan=loan-new`, { waitUntil: "commit" });
+		// The list behind has its own action button, rendered before the contract dialog opens.
+		const contract = page.getByRole("dialog", { name: "Contrato do empréstimo" });
+		await contract.getByRole("button", { name: "Ações da tela" }).click();
 		await page.getByText("Antecipar ou pagar", { exact: true }).last().click();
 		const register = page.getByRole("button", { name: "Registrar antecipação" });
 		await expect(register).toBeEnabled();
