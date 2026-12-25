@@ -21,6 +21,7 @@ import { getCurrencyRate } from "~/modules/currencies/infra/currency-exchange";
 import { enqueueAccountYieldRecalculation } from "~/modules/reference-rates/application/reference-rate-jobs";
 import { viewCacheParameters } from "~/modules/sharing/application/shared-scope";
 import { replaceEntityTags, tagEntityType } from "~/modules/tags/application/tag-assignments";
+import { userFinancialDate } from "~/shared/application/financial-date";
 import { HttpException } from "~/shared/errors";
 import { distributedCache } from "~/shared/infra/cache";
 import {
@@ -323,7 +324,8 @@ export const LoanContractsController = new Elysia({ detail: { tags: ["Loans"] },
 		"/:id/contract",
 		async ({ params, body, request }) => {
 			const userId = await requireEditableOwner("Loan", params.id, await requireUserId(request));
-			const effectiveDate = businessNow().toISOString().slice(0, 10);
+			// The owner's calendar day: a UTC day ahead would reject operations dated today.
+			const effectiveDate = await userFinancialDate(userId);
 			const context = await loanReferenceContext(effectiveDate);
 			return withRawTransaction(async () => {
 				const book = await loadLoanBook(userId, params.id, true);
