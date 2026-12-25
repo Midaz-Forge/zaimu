@@ -1,7 +1,6 @@
 import { expect, test } from "@playwright/test";
 import type { BankLoan } from "../../src/lib/api";
 
-const TARGET_URL = process.env.BANK_SYNC_BROWSER_URL ?? "http://127.0.0.1:55441";
 const SHOTS = process.env.BANK_LOANS_SCREENSHOTS ?? "/tmp/zaimu-bank-loans";
 const base: BankLoan = {
 	candidateLoanIds: [],
@@ -47,7 +46,10 @@ const local = (id: string, description: string) => ({
 	userId: "owner",
 });
 
-test("Pending bank contracts are imported, ported and paid from the bank sync screen", async ({ page }) => {
+test("Pending bank contracts are imported, ported and paid from the bank sync screen", async ({
+	page,
+	baseURL,
+}) => {
 	await page.routeWebSocket("**", socket => socket.close());
 	const errors: string[] = [];
 	page.on("pageerror", error => errors.push(error.message));
@@ -101,7 +103,7 @@ test("Pending bank contracts are imported, ported and paid from the bank sync sc
 		const request = route.request();
 		const url = new URL(request.url());
 		const path = url.pathname.replace(/^\/api(?=\/)/, "").replace(/(?<=.)\/$/, "");
-		if (url.origin === TARGET_URL) return route.continue();
+		if (url.origin === baseURL) return route.continue();
 		if (
 			!["127.0.0.1", "localhost"].includes(url.hostname) &&
 			!["fetch", "xhr"].includes(request.resourceType())
@@ -195,7 +197,7 @@ test("Pending bank contracts are imported, ported and paid from the bank sync sc
 	const row = (name: string) =>
 		page.getByRole("article").filter({ has: page.getByText(name, { exact: true }) });
 	const open = async () => {
-		await page.goto(`${TARGET_URL}/settings/bank-sync`, { waitUntil: "commit" });
+		await page.goto(`${baseURL}/settings/bank-sync`, { waitUntil: "commit" });
 		await expect(page.getByRole("heading", { name: "Empréstimos e financiamentos" })).toBeVisible();
 	};
 	await open();
@@ -260,12 +262,12 @@ test("Pending bank contracts are imported, ported and paid from the bank sync sc
 	await expect(page.getByText("contratos sem pendências")).toBeVisible();
 
 	loans = [{ ...base, id: "payroll", payroll: true, reason: "RECURRENCE" }];
-	await page.goto(`${TARGET_URL}/loans`, { waitUntil: "commit" });
+	await page.goto(`${baseURL}/loans`, { waitUntil: "commit" });
 	await expect(page.getByText("1 contrato do seu banco precisa de você.")).toBeVisible();
 	await page.screenshot({ path: `${SHOTS}-notice.png` });
 	await page.setViewportSize({ height: 844, width: 390 });
 	await page.screenshot({ path: `${SHOTS}-notice-mobile.png` });
 	await page.getByRole("link", { name: "Resolver" }).click();
-	await expect(page).toHaveURL(`${TARGET_URL}/settings/bank-sync`);
+	await expect(page).toHaveURL(`${baseURL}/settings/bank-sync`);
 	expect(errors).toEqual([]);
 });

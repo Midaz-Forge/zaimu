@@ -84,22 +84,36 @@ for (const dialogWidth of [390, 1280]) {
 			else await route.abort();
 		});
 		await page.goto("/tests/browser/fixtures/import-files.html?dialog");
-		await page.locator('input[type="file"]').setInputFiles(
-			["good.pdf", "bad.pdf"].map(name => ({
-				buffer: Buffer.from("%PDF-1.4"),
-				mimeType: "application/pdf",
-				name,
-			})),
-		);
-		await page.getByRole("button", { exact: true, name: "Importar extrato" }).click();
-		await expect(page.getByRole("status")).toContainText("Processando arquivos");
+		const pdfs = (...names: string[]) =>
+			names.map(name => ({ buffer: Buffer.from("%PDF-1.4"), mimeType: "application/pdf", name }));
+		const dialog = page.getByRole("dialog", { name: "Importar extrato" });
+		const submit = dialog.getByRole("button", { exact: true, name: "Importar extrato" });
+		await page.locator('input[type="file"]').setInputFiles(pdfs("good.pdf", "bad.pdf"));
+		await submit.click();
+		// The import runs in the background: the dialog closes and a toast reports the progress.
+		await expect(dialog).toHaveCount(0);
+		await expect(page.getByText("Importação de extratos: 0 de 2")).toBeVisible();
 		await page.screenshot({ path: `/tmp/zaimu-import-dialog-${dialogWidth}-processing.png` });
-		await expect(page.getByRole("alert")).toContainText("bad.pdf: PDF inválido");
-		await expect(page.getByRole("button", { name: "Remover good.pdf" })).toHaveCount(0);
+		await expect(page.getByText("Importação de extratos: 1 importado(s), 1 com erro.")).toBeVisible();
+		await page.getByRole("button", { name: "Ver erros" }).click();
+		const errors = page.getByRole("dialog", { name: "Erros na importação" });
+		await expect(errors.getByRole("listitem")).toHaveCount(1);
+		await expect(errors.getByRole("listitem")).toContainText("bad.pdf");
+		await expect(errors.getByRole("listitem")).toContainText("PDF inválido");
+		await expect(errors).not.toContainText("good.pdf");
 		await page.screenshot({ path: `/tmp/zaimu-import-dialog-${dialogWidth}-partial.png` });
-		await page.getByRole("button", { exact: true, name: "Importar extrato" }).click();
+		await errors.getByRole("button", { exact: true, name: "Fechar" }).first().click();
+		await expect(errors).toHaveCount(0);
+		// Retrying: the dialog starts empty, so only the failed PDF is selected and sent again.
+		await page.getByRole("button", { name: "Abrir importação" }).click();
+		await expect(dialog.getByRole("listitem")).toHaveCount(0);
+		await page.locator('input[type="file"]').setInputFiles(pdfs("bad.pdf"));
+		await submit.click();
 		await expect.poll(() => uploads).toBe(2);
 		expect(submitted[1]).toContain('filename="bad.pdf"');
 		expect(submitted[1]).not.toContain('filename="good.pdf"');
+		await expect(
+			page.getByText("Importação concluída. Revise cada arquivo antes de aprovar."),
+		).toBeVisible();
 	});
 }

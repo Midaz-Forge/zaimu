@@ -1,4 +1,11 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Locator, test } from "@playwright/test";
+
+/** Percentage fields take digits from the right: erase the prefilled ones, then type the new ones. */
+async function typePercentage(field: Locator, digits: string) {
+	await field.click();
+	for (let index = 0; index < 6; index++) await field.press("Backspace");
+	await field.pressSequentially(digits);
+}
 
 for (const width of [1280, 390]) {
 	for (const editing of [false, true]) {
@@ -6,15 +13,15 @@ for (const width of [1280, 390]) {
 			page,
 		}) => {
 			await page.setViewportSize({ height: 1000, width });
+			// The calendar opens on the current month and the prefill follows today.
+			await page.clock.setFixedTime(new Date("2026-02-15T12:00:00"));
 			await page.route("**/*", async route => {
 				const url = new URL(route.request().url());
-				if (url.pathname.includes("/financial-institutions/fixture/profiles"))
-					return route.fulfill({ json: [{ id: "standard", isDefault: true, name: "Padrão" }] });
 				if (url.pathname.includes("/financial-institutions/fixture/policies"))
 					return route.fulfill({
 						json: [
 							{
-								countryCode: "BR",
+								countryCode: null,
 								currency: null,
 								effectiveDate: "2026-01-01",
 								profileId: "standard",
@@ -30,28 +37,50 @@ for (const width of [1280, 390]) {
 			await page.goto("/tests/browser/fixtures/yield-editor.html", { waitUntil: "domcontentloaded" });
 			if (editing) await page.getByRole("button", { name: /01\/01\/2026/ }).click();
 			const rate = page.getByRole("textbox", { exact: true, name: "Taxa fixa" });
-			await rate.fill("2,5");
-			await page.getByLabel("Alíquota fixa", { exact: true }).fill("17");
-			await page.getByRole("textbox", { exact: true, name: "Vigente desde" }).fill("01/01/2020");
-			await page.getByRole("textbox", { exact: true, name: "Vigente desde" }).press("Tab");
-			await expect(rate).toHaveValue(/2[,.]5/);
-			await expect(page.getByLabel("Alíquota fixa", { exact: true })).toHaveValue(/17/);
+			const taxRate = page.getByLabel("Alíquota fixa", { exact: true });
+			await typePercentage(rate, "250");
+			await typePercentage(taxRate, "1700");
+
+			// Move the start back to 01/01/2025, keeping the period open-ended.
+			const periodTrigger = page.getByText("Período de vigência").locator("..").getByRole("button");
+			const calendar = page.getByRole("dialog", { name: "Selecionar período" });
+			await periodTrigger.click();
+			if (editing) {
+				await calendar.getByRole("button", { name: "Limpar" }).click();
+				await expect(calendar).toBeHidden();
+				await periodTrigger.click();
+			}
+			for (let index = 0; index < 13; index++)
+				await calendar.getByRole("button", { name: "Mês anterior" }).click();
+			await expect(calendar.getByText("Janeiro 2025")).toBeVisible();
+			await calendar.getByRole("button", { exact: true, name: "1 de Janeiro" }).click();
+			await calendar.getByRole("button", { name: "Aplicar" }).click();
+			await expect(calendar).toBeHidden();
+
+			await expect(rate).toHaveValue("2,50%");
+			await expect(taxRate).toHaveValue("17,00%");
 			await expect(page.getByRole("button", { name: /01\/01\/2026/ })).toHaveAttribute(
 				"aria-pressed",
 				String(editing),
 			);
 			await page.screenshot({ fullPage: true, path: `/tmp/zaimu-yield-editor-${width}.png` });
-			await page.getByRole("button", { name: /Salvar|Enviar/ }).click();
+			await page.getByRole("button", { exact: true, name: "Salvar" }).click();
 			await expect
 				.poll(() =>
-					page.evaluate(() => (window as unknown as { submittedPolicy?: unknown }).submittedPolicy),
+					page.evaluate(() => (window as unknown as { submittedDrafts?: unknown }).submittedDrafts),
 				)
-				.toMatchObject({
-					replacesEffectiveDate: editing ? "2026-01-01" : undefined,
-					requestedEffectiveDate: "2020-01-01",
-					rules: [{ yieldFixedRate: 2.5 }],
-					yieldTaxRate: 17,
-				});
+				.toMatchObject([
+					{
+						policy: {
+							effectiveUntil: undefined,
+							replacesEffectiveDate: editing ? "2026-01-01" : undefined,
+							requestedEffectiveDate: "2025-01-01",
+							rules: [{ yieldFixedRate: 2.5 }],
+							yieldTaxRate: 17,
+						},
+						profileId: "standard",
+					},
+				]);
 		});
 	}
 }

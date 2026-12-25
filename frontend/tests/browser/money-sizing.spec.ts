@@ -24,10 +24,18 @@ for (const width of [320, 375, 640, 768, 1024, 1280, 1690]) {
 				const canvas = document.createElement("canvas").getContext("2d")!;
 				canvas.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
 				const available =
-					input.clientWidth - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight);
-				if (canvas.measureText(input.value).width > available + 1) errors.push(`${input.id}: clipped value`);
+					input.clientWidth -
+					Number.parseFloat(style.paddingLeft) -
+					Number.parseFloat(style.paddingRight);
+				if (canvas.measureText(input.value).width > available + 1)
+					errors.push(`${input.id}: clipped value`);
 			}
-			for (const amount of document.querySelectorAll("[role=group] p.font-bold")) {
+			const amounts = [...document.querySelectorAll<HTMLElement>("[role=region] span")].filter(
+				element => !element.childElementCount && element.textContent?.includes("R$"),
+			);
+			// Income, expenses and projected balance: an outdated selector must not skip the checks below.
+			if (amounts.length !== 3) errors.push(`Expected 3 dashboard amounts, found ${amounts.length}`);
+			for (const amount of amounts) {
 				const range = document.createRange();
 				range.selectNodeContents(amount);
 				if (range.getBoundingClientRect().width > amount.clientWidth + 1)

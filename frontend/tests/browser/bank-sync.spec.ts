@@ -2,8 +2,8 @@ import { expect, test } from "@playwright/test";
 import type { BankSyncSyncStatus } from "../../src/lib/api";
 import type { BankSyncConnectionSummary } from "../../src/routes/settings/bank-sync/components/types";
 
-const TARGET_URL = process.env.BANK_SYNC_BROWSER_URL ?? "http://127.0.0.1:55441";
 test("Bank sync connection flow, bindings, review, return triggers and disconnect on desktop/mobile", async ({
+	baseURL,
 	page,
 }) => {
 	await page.routeWebSocket("**", socket => socket.close());
@@ -53,7 +53,7 @@ test("Bank sync connection flow, bindings, review, return triggers and disconnec
 		const req = route.request(),
 			url = new URL(req.url()),
 			path = url.pathname.replace(/^\/api(?=\/)/, "");
-		if (url.origin === TARGET_URL) return route.continue();
+		if (url.origin === baseURL!) return route.continue();
 		// No outbound requests: all API responses mocked locally, external assets blocked.
 		if (
 			!["127.0.0.1", "localhost"].includes(url.hostname) &&
@@ -206,12 +206,12 @@ test("Bank sync connection flow, bindings, review, return triggers and disconnec
 				statementDate: "2026-02-01",
 				status: "PENDING",
 			};
-		else if (path === "/transaction-imports/review")
+		else if (decodeURIComponent(path) === "/transaction-imports/bank-sync:local")
 			data = {
 				fileName: "Sincronização bancária - revisão",
 				financialAccountId: "local",
 				hasMore: false,
-				id: "review",
+				id: "bank-sync:local",
 				items: [
 					{
 						amount: 100,
@@ -241,7 +241,7 @@ test("Bank sync connection flow, bindings, review, return triggers and disconnec
 			};
 		return route.fulfill({ body: JSON.stringify(data), contentType: "application/json", status: 200 });
 	});
-	await page.goto(`${TARGET_URL}/settings/bank-sync`, { waitUntil: "commit" });
+	await page.goto(`${baseURL!}/settings/bank-sync`, { waitUntil: "commit" });
 	await expect(page.getByRole("heading", { exact: true, name: "Sincronização bancária" })).toBeVisible();
 	await expect(page.getByRole("heading", { name: "Conectar banco" })).toBeVisible();
 	await page.getByRole("button", { name: "Banco empresarial" }).click();
@@ -312,10 +312,18 @@ test("Bank sync connection flow, bindings, review, return triggers and disconnec
 		startedAt: "2026-10-03T00:00:00Z",
 		status: "COMPLETED",
 	};
-	reviews = [{ count: 1, importId: "review", kind: "TRANSACTION" }];
+	reviews = [
+		{
+			count: 1,
+			financialAccountId: "local",
+			importIds: ["review"],
+			kind: "TRANSACTION",
+			name: "Conta local",
+		},
+	];
 	await page.getByRole("button", { name: "Buscar agora" }).click();
 	await expect(page.getByText("9 importados", { exact: true })).toBeVisible();
-	await page.getByRole("button", { name: "Revisar 1 registro" }).click();
+	await page.getByRole("button", { name: "Revisar conta Conta local (1 registro)" }).click();
 	await expect(page.getByRole("dialog")).toBeVisible();
 	await page.getByRole("button", { exact: true, name: "Editar" }).click();
 	const paymentDialog = page.getByRole("dialog").last();
@@ -325,9 +333,17 @@ test("Bank sync connection flow, bindings, review, return triggers and disconnec
 	await expect(paymentDialog.getByRole("button", { exact: true, name: "Salvar" })).toBeEnabled();
 	await paymentDialog.getByRole("button", { exact: true, name: "Descartar" }).click();
 	await page.keyboard.press("Escape");
-	reviews = [{ count: 1, importId: "card-review", kind: "PURCHASE" }];
+	reviews = [
+		{
+			count: 1,
+			financialAccountId: "card-account",
+			importIds: ["card-review"],
+			kind: "PURCHASE",
+			name: "Cartão local",
+		},
+	];
 	await page.getByRole("button", { name: "Buscar agora" }).click();
-	await page.getByRole("button", { name: "Revisar 1 registro" }).click();
+	await page.getByRole("button", { name: "Revisar cartão Cartão local (1 registro)" }).click();
 	await page.getByRole("button", { exact: true, name: "Editar" }).click();
 	const purchaseDialog = page.getByRole("dialog").last();
 	await expect(purchaseDialog.getByText("Complete os campos obrigatórios", { exact: false })).toBeVisible();
@@ -369,7 +385,7 @@ test("Bank sync connection flow, bindings, review, return triggers and disconnec
 	await expect(
 		page.getByText("Muitas solicitações. Aguarde um instante e tente novamente.", { exact: false }),
 	).toBeVisible();
-	await expect(page).toHaveURL(`${TARGET_URL}/settings/bank-sync`);
+	await expect(page).toHaveURL(`${baseURL!}/settings/bank-sync`);
 	await page.getByRole("button", { exact: true, name: "Desconectar sincronização" }).click();
 	await page
 		.getByRole("button", {

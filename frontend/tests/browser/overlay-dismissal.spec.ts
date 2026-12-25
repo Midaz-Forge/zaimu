@@ -21,16 +21,28 @@ test("mobile actions open a dialog that stays open after the menu closes", async
 	await expect(dialog).toBeVisible();
 });
 
-test("keyboard action keeps focus inside the opened dialog", async ({ page }) => {
-	const trigger = page.getByRole("button", { exact: true, name: "Ações da tela" });
-	await trigger.focus();
-	await page.keyboard.press("Enter");
-	await page.getByRole("button", { exact: true, name: "New purchase" }).focus();
-	await page.keyboard.press("Enter");
-	const dialog = page.getByRole("dialog", { exact: true, name: "Invoice" });
-	await expect(dialog).toBeVisible();
-	await expect(dialog.getByRole("button", { name: "Edit purchase" })).toBeFocused();
-});
+// Below 640px the dialog is a bottom sheet that takes focus itself, so no field opens the mobile keyboard;
+// wider screens focus the first control.
+for (const width of [390, 1280]) {
+	test(`keyboard action keeps focus inside the opened dialog at ${width}px`, async ({ page }) => {
+		await page.setViewportSize({ height: 844, width });
+		const trigger = page.getByRole("button", { exact: true, name: "Ações da tela" });
+		await trigger.focus();
+		await page.keyboard.press("Enter");
+		await page.getByRole("button", { exact: true, name: "New purchase" }).focus();
+		await page.keyboard.press("Enter");
+		const dialog = page.getByRole("dialog", { exact: true, name: "Invoice" });
+		await expect(dialog).toBeVisible();
+		// The menu is gone before focus is checked, so it cannot take focus back afterwards.
+		await expect(page.getByRole("button", { exact: true, name: "New purchase" })).toHaveCount(0);
+		const first = dialog.getByRole("button", { name: "Edit purchase" });
+		if (width < 640) {
+			await expect(dialog).toBeFocused();
+			await page.keyboard.press("Tab");
+		}
+		await expect(first).toBeFocused();
+	});
+}
 
 test.describe("touch actions", () => {
 	test.use({ hasTouch: true });

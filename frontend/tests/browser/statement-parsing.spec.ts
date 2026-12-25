@@ -1,4 +1,16 @@
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { expect, test } from "@playwright/test";
+
+// PDF.js ships this Helvetica-compatible font. Embedding it makes the page render (and so the OCR read it) the
+// same everywhere, instead of through whatever the machine substitutes for a non-embedded Helvetica.
+const embeddedFont = readFileSync(
+	createRequire(import.meta.url).resolve("pdfjs-dist/standard_fonts/LiberationSans-Regular.ttf"),
+).toString("latin1");
+/** Helvetica advance widths for character codes 32 to 126; the accented letters above are all 556 wide here. */
+const asciiWidths =
+	"278 278 355 556 556 889 667 191 333 333 389 584 278 333 278 278 556 556 556 556 556 556 556 556 556 556 278 278 584 584 584 556 1015 667 667 722 722 667 611 778 722 278 500 667 556 833 722 778 667 778 722 667 611 722 667 944 667 667 611 278 278 278 469 556 333 556 556 500 556 556 278 556 556 222 222 500 222 833 556 556 556 556 333 500 278 556 500 722 500 500 500 334 260 334 584";
+const widths = `${asciiWidths}${" 556".repeat(255 - 126)}`;
 
 /** Minimal single-page PDF whose text layer is the given lines, one per row. */
 function pdfWithLines(lines: string[]) {
@@ -36,14 +48,17 @@ function pdfWithBrokenFont(plain: string[], broken: string[]) {
 	const toUnicode = `/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /Adobe-Identity-UCS def /CMapType 2 def 1 begincodespacerange <00> <FF> endcodespacerange ${alphabet.length} beginbfchar ${alphabet.map(char => `<${char.charCodeAt(0).toString(16).padStart(2, "0")}> <${hex(shuffle.get(char)!)}>`).join(" ")} endbfchar endcmap CMapName currentdict /CMap defineresource pop end end`;
 	const escape = (line: string) => line.replace(/[\\()]/g, "\\$&");
 	const stream = `BT /F1 14 Tf 20 TL 40 800 Td ${plain.map(line => `(${escape(line)}) Tj T*`).join(" ")} /F2 14 Tf ${broken.map(line => `(${escape(line)}) Tj T*`).join(" ")} ET`;
+	const font = `/Type /Font /Subtype /TrueType /BaseFont /LiberationSans /Encoding /WinAnsiEncoding /FirstChar 32 /LastChar 255 /Widths [${widths}] /FontDescriptor 8 0 R`;
 	const objects = [
 		"<< /Type /Catalog /Pages 2 0 R >>",
 		"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
 		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> >>",
 		`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
-		"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
-		"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding /ToUnicode 7 0 R >>",
+		`<< ${font} >>`,
+		`<< ${font} /ToUnicode 7 0 R >>`,
 		`<< /Length ${toUnicode.length} >>\nstream\n${toUnicode}\nendstream`,
+		"<< /Type /FontDescriptor /FontName /LiberationSans /Flags 32 /FontBBox [-544 -303 1302 980] /ItalicAngle 0 /Ascent 905 /Descent -212 /CapHeight 729 /StemV 80 /FontFile2 9 0 R >>",
+		`<< /Length ${embeddedFont.length} /Length1 ${embeddedFont.length} >>\nstream\n${embeddedFont}\nendstream`,
 	];
 	let body = "%PDF-1.4\n";
 	const offsets = objects.map((object, index) => {

@@ -3,7 +3,6 @@ import { FormFieldRow } from "@/components/ui/FormFieldRow";
 import { Input } from "@/components/ui/Input";
 import { MoneyField } from "@/components/ui/MoneyField";
 import { NumericField } from "@/components/ui/NumericField";
-import { DashboardPeriodFlowCard } from "@/routes/components/DashboardPeriodFlowCard";
 import { DashboardProjectedCashFlowCard } from "@/routes/components/DashboardProjectedCashFlowCard";
 import "@/index.css";
 
@@ -34,13 +33,6 @@ function MoneySizingFixture() {
 				<MoneyField id="expense" label="Despesa" onValueChange={() => {}} value="100000" />
 				<MoneyField id="refund" label="Estorno" onValueChange={() => {}} value="-100000" />
 			</FormFieldRow>
-			<DashboardPeriodFlowCard
-				expenses={100000}
-				income={100000}
-				net={-100000}
-				recurringExpenses={99999.99}
-				recurringIncome={99999.99}
-			/>
 			<DashboardProjectedCashFlowCard expenses={100000} income={100000} net={-100000} />
 		</main>
 	);

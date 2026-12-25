@@ -1,5 +1,8 @@
 import { expect, test } from "@playwright/test";
 
+// The shell replaces every screen with a retry state when the calendar response is malformed.
+const yieldCalendar = { countries: [], coverage: [] };
+
 test("guest location, travel confirmation, persisted preference and direct mobile inheritance", async ({
 	page,
 	baseURL,
@@ -16,6 +19,7 @@ test("guest location, travel confirmation, persisted preference and direct mobil
 		if (url.hostname === "ipapi.co") data = { country_code: "JP" };
 		else if (url.pathname.includes("get-session")) data = null;
 		else if (url.pathname.endsWith("/currencies")) data = ["USD", "BRL", "JPY", "KWD"];
+		else if (url.pathname.endsWith("/yield-calendar")) data = yieldCalendar;
 		return route.fulfill({ body: JSON.stringify(data), contentType: "application/json", status: 200 });
 	});
 	await page.addInitScript(() =>
@@ -24,7 +28,7 @@ test("guest location, travel confirmation, persisted preference and direct mobil
 			JSON.stringify({ state: { guestId: "guest_browser_currency", isGuestMode: true }, version: 0 }),
 		),
 	);
-	await page.goto(`${TARGET_URL}/settings`);
+	await page.goto(`${TARGET_URL}/settings/preferences`);
 	await page.getByText("Moeda padrão", { exact: true }).first().waitFor();
 	await expect(
 		page.getByText("Moeda usada em novos cadastros e totais: JPY.", { exact: false }),
@@ -40,7 +44,9 @@ test("guest location, travel confirmation, persisted preference and direct mobil
 	await expect(page.getByText("Sua preferência está em BRL.", { exact: false })).toBeVisible();
 	await page.getByRole("button", { exact: true, name: "Trocar moeda" }).click();
 	await page.getByRole("button", { exact: true, name: "Confirmar troca" }).click();
-	await page.goto(`${TARGET_URL}/settings`);
+	// Leaving before the preference is stored would abort the write.
+	await expect(page.getByText("Moeda padrão alterada para JPY", { exact: true })).toBeVisible();
+	await page.goto(`${TARGET_URL}/settings/preferences`);
 	await expect(
 		page.getByText("Moeda usada em novos cadastros e totais: JPY.", { exact: false }),
 	).toBeVisible();
@@ -48,12 +54,16 @@ test("guest location, travel confirmation, persisted preference and direct mobil
 	await page.setViewportSize({ height: 844, width: 390 });
 	await page.goto(`${TARGET_URL}/debts`);
 	await page.getByText("Nenhuma dívida cadastrada", { exact: true }).waitFor();
-	await page.getByRole("button", { name: "Adicionar lançamento" }).click();
+	await page.getByRole("button", { exact: true, name: "Ações da tela" }).click();
+	await page.getByRole("button", { exact: true, name: "Adicionar lançamento" }).click();
 	await page.getByRole("dialog").waitFor();
 
-	await expect(page.getByRole("combobox", { exact: true, name: "Moeda" })).toContainText("JPY", {
-		timeout: 30000,
-	});
+	await expect(page.getByRole("combobox", { exact: true, name: "Moeda" })).toContainText(
+		"JP¥ - Iene japonês",
+		{
+			timeout: 30000,
+		},
+	);
 
 	expect(errors).toEqual([]);
 });
@@ -76,6 +86,7 @@ test("empty loan follows delayed detection and an entered principal keeps its de
 			data = { country_code: "JP" };
 		} else if (url.pathname.includes("get-session")) data = null;
 		else if (url.pathname.endsWith("/currencies")) data = ["USD", "BRL", "JPY", "KWD"];
+		else if (url.pathname.endsWith("/yield-calendar")) data = yieldCalendar;
 		return route.fulfill({ body: JSON.stringify(data), contentType: "application/json", status: 200 });
 	});
 	await page.addInitScript(() =>
@@ -85,18 +96,20 @@ test("empty loan follows delayed detection and an entered principal keeps its de
 		),
 	);
 	await page.goto(`${baseURL}/loans`, { waitUntil: "domcontentloaded" });
-	await page.getByRole("button", { exact: true, name: "Adicionar" }).click();
+	await page.getByRole("button", { exact: true, name: "Ações da tela" }).click();
+	await page.getByRole("button", { exact: true, name: "Adicionar empréstimo" }).click();
 	const currency = page.getByRole("combobox", { exact: true, name: "Moeda" });
-	await expect(currency).toContainText("USD");
+	await expect(currency).toContainText("US$ - Dólar americano");
 	release();
-	await expect(currency).toContainText("JPY");
-	await page.locator("input[name=principalAmount]").fill("123");
-	await expect(page.locator("input[name=principalAmount]")).toHaveValue("JPY 123");
+	await expect(currency).toContainText("JP¥ - Iene japonês");
+	const principal = page.locator("input#loan-principal");
+	await principal.fill("123");
+	await expect(principal).toHaveValue("￥123");
 	await currency.click();
 	await page.getByRole("option", { name: /KWD/ }).click();
 	await expect(currency).toContainText("KWD");
-	await page.locator("input[name=principalAmount]").fill("123,456");
-	await expect(page.locator("input[name=principalAmount]")).toHaveValue("KWD 123,456");
+	await principal.fill("123,456");
+	await expect(principal).toHaveValue("KWD\u00a0123,456");
 });
 
 test("dashboard waits for BRL preference instead of issuing provisional USD demand", async ({
@@ -121,7 +134,12 @@ test("dashboard waits for BRL preference instead of issuing provisional USD dema
 		if (url.pathname.includes("get-session"))
 			data = {
 				session: { expiresAt: "2099-01-01T00:00:00Z", id: "session", userId: "currency_owner" },
-				user: { email: "currency@example.test", emailVerified: true, id: "currency_owner", name: "Teste" },
+				user: {
+					email: "currency@example.test",
+					emailVerified: true,
+					id: "currency_owner",
+					name: "Teste",
+				},
 			};
 		else if (url.pathname.startsWith("/currency-preferences")) {
 			preferenceRequested();
@@ -129,13 +147,22 @@ test("dashboard waits for BRL preference instead of issuing provisional USD dema
 			data = { preferredCurrency: "BRL" };
 		} else if (url.hostname === "ipapi.co") data = { country_code: "BR" };
 		else if (url.pathname.endsWith("/currencies")) data = ["USD", "BRL"];
+		else if (url.pathname.endsWith("/yield-calendar")) data = yieldCalendar;
+		else if (url.pathname.startsWith("/bank-sync"))
+			// The root shell observes bank sync for signed-in users on every screen.
+			data = { connections: [], country: "BR", lastQueriedAt: null, providers: [] };
 		else if (url.pathname.startsWith("/dashboard")) {
 			requests.push({ currency: route.request().headers()["x-currency"], path: url.pathname });
 			data = url.pathname.includes("comparison")
 				? []
 				: {
 						accounts: [],
-						consolidation: { forecastAvailable: true, histories: [], publishedDates: {}, unavailable: false },
+						consolidation: {
+							forecastAvailable: true,
+							histories: [],
+							publishedDates: {},
+							unavailable: false,
+						},
 						creditCards: [],
 						currency: "BRL",
 						forecasts: [],
@@ -166,11 +193,13 @@ test("currency names follow Portuguese and reopening scrolls to selection", asyn
 	await page.route("**/*", route => {
 		const url = new URL(route.request().url());
 		if (url.origin === baseURL) return route.continue();
-		const data = url.pathname.endsWith("/currencies")
-			? Intl.supportedValuesOf("currency")
-			: url.hostname === "ipapi.co"
-				? { country_code: "BR" }
-				: null;
+		const data = url.pathname.endsWith("/yield-calendar")
+			? yieldCalendar
+			: url.pathname.endsWith("/currencies")
+				? Intl.supportedValuesOf("currency")
+				: url.hostname === "ipapi.co"
+					? { country_code: "BR" }
+					: null;
 		return route.fulfill({ body: JSON.stringify(data), contentType: "application/json" });
 	});
 	await page.addInitScript(() => {
@@ -180,7 +209,7 @@ test("currency names follow Portuguese and reopening scrolls to selection", asyn
 			JSON.stringify({ state: { guestId: "guest_currency_selector", isGuestMode: true }, version: 0 }),
 		);
 	});
-	await page.goto(`${baseURL}/settings`);
+	await page.goto(`${baseURL}/settings/preferences`);
 	const select = page.getByRole("combobox", { exact: true, name: "Moeda padrão" });
 	await select.click();
 	await expect(page.getByRole("option", { exact: true, name: "BRL - Real brasileiro" })).toBeAttached();

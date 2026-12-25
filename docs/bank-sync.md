@@ -98,7 +98,7 @@ Respostas Polp são simuladas; nenhuma chamada real é feita. O sandbox Polp só
 
 ```sh
 bun test packages/polp-api/src backend/src/modules/bank-sync/domain backend/src/modules/bank-sync/infra
-bun run --cwd frontend test:bank-sync
+bun run --cwd frontend test:browser bank-sync.spec.ts
 ```
 
 Teste de integração em `backend/src/modules/bank-sync/tests/` usa banco descartável; teste de navegador usa Playwright com API simulada.
