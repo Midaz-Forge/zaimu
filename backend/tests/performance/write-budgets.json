@@ -111,7 +111,7 @@
 	"recurrenceReplay:replay": 54,
 	"statementImport:delete": 9,
 	"statementImport:parse": 40,
-	"statementImport:review": 15,
+	"statementImport:review": 16,
 	"statementImportDuplicates:delete": 9,
 	"statementImportDuplicates:parse": 46,
 	"statementImportDuplicates:review": 18,
