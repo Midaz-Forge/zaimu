@@ -5,7 +5,6 @@ import {
 	type LoanSimulation,
 	type LoanSimulationInput,
 	outstandingLoanSchedule,
-	simulateLoanOperation,
 } from "@zaimu/finance/loan-contract";
 import { useRef, useState } from "react";
 import { LuCalculator, LuCheck } from "react-icons/lu";
@@ -26,6 +25,7 @@ import { queryKeys, useCacheIdentity } from "@/lib/query-cache";
 import { showToast } from "@/stores";
 import { InstallmentCountField } from "./InstallmentCountField";
 import { submittedNumber } from "./loan-contract-form";
+import { loanEstimate, needsAccountDebit } from "./loan-estimate";
 import { formatCurrency } from "./loan-format";
 import { LoanPaymentAccountSelect } from "./LoanPaymentAccountSelect";
 import { useLoanPaymentAccounts } from "./use-loan-payment-accounts";
@@ -81,21 +81,6 @@ export function LoanOperationForm({
 		queryFn: loanIndicatorContext,
 		queryKey: queryKeys.loans.indicators(identity!),
 	});
-	const estimate = () => {
-		if (indexed && indicators.isPending) return "Calculando valor previsto...";
-		try {
-			const { amount, discount } = simulateLoanOperation(
-				book,
-				{ count: Number(count), date, mode },
-				indicators.data && loanReference(indicators.data),
-			);
-			const saved = discount > 0 ? ` (desconto de ${formatCurrency(discount, terms.currency)})` : "";
-			return `Valor ajustado previsto: ${formatCurrency(amount, terms.currency)}${saved}`;
-		} catch {
-			// Incomplete or out-of-range input has no estimate; "Simular" reports why.
-			return;
-		}
-	};
 	const invalidate = () => setPreview(null);
 	const run = async (execute = false) => {
 		if (!formRef.current || pending) return;
@@ -177,7 +162,15 @@ export function LoanOperationForm({
 				/>
 			</FormFieldRow>
 			<InstallmentCountField
-				description={estimate()}
+				description={
+					indexed && indicators.isPending
+						? "Calculando valor previsto..."
+						: loanEstimate(
+								book,
+								{ count: Number(count), date, mode },
+								indicators.data && loanReference(indicators.data),
+							)
+				}
 				id="operation-count"
 				onValueChange={v => {
 					setCount(v);
@@ -209,13 +202,13 @@ export function LoanOperationForm({
 					value={accountId}
 				/>
 			)}
-			{account && (
+			{account && needsAccountDebit(primaryCurrency(account), terms.currency) && (
 				<MoneyField
 					currencyCode={primaryCurrency(account) ?? "BRL"}
 					id="operation-actual"
 					label="Débito efetivo na conta"
 					onValueChange={setActual}
-					required={(primaryCurrency(account) ?? "BRL") !== terms.currency}
+					required
 					value={actual}
 				/>
 			)}
