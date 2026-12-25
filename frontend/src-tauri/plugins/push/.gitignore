@@ -1,2 +1,4 @@
 target/
 Cargo.lock
+# Tauri API copied into the plugin by mobile builds
+.tauri/
