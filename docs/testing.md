@@ -19,13 +19,17 @@ Arquivos estão classificados explicitamente em `scripts/testing/test-manifest.j
 
 Execução direta de testes que exigem serviços falha sem fixture validada do runner. Use o comando do pacote em vez de configurar URLs de bancos ou brokers compartilhados. Nunca aplique fixtures em ambientes de desenvolvimento ou produção.
 
-Hooks executam somente unitários backend com cobertura, além das verificações de tipos e formatação existentes. Alterações no runner também verificam `scripts/tsconfig.json`. CI executa cada categoria dos pacotes afetados, sem secrets de banco ou restrição por branch. Jobs CI preparam imagens locais antes de chamar o mesmo runner; migrações são verificadas pela suíte SQL descartável.
+O pre-commit executa os unitários backend afetados e os testes dos pacotes `finance`, `observability` e `polp-api` alterados, além das verificações de tipos e formatação. Alterações no runner também verificam `scripts/tsconfig.json`. CI executa unitários, integrações e E2E dos pacotes afetados em pull requests e em cada push na `main`; o release stable repete integrações e E2E de todos os pacotes. CI roda as categorias sem secrets de banco ou restrição por branch. Jobs CI preparam imagens locais antes de chamar o mesmo runner; migrações são verificadas pela suíte SQL descartável.
 
 ## Verificação local - 08/10/2026
 
 `bun run test` passou com 403 testes: 364 backend, 28 SQL e 11 regressões do runner. Zero falhas, skips ou testes pendentes. Migrações CLI percorreram as 27 etapas em cópias temporárias; E2E SQL verificou precisão monetária e views finais.
 
 Uma execução completa e uma execução backend de integração passaram simultaneamente (403 e 44 testes), com containers, bancos, Redis e RabbitMQ exclusivos. Nenhum container de teste permaneceu após conclusão. Regressões verificaram Docker/imagem ausentes, timeout, interrupção, destinos externos, classificação incompleta e relatório ignorado. Hooks normais, tipos de backend/SQL/runner e build backend passaram. SQL não define tarefa de build; emissão do contrato passou no grafo de build afetado.
+
+## Navegador
+
+`bun run --filter frontend test:browser` executa os cenários funcionais de `frontend/tests/browser` em Chromium headless, com um único servidor Vite e requisições externas interceptadas; `test:browser toasts.spec.ts` roda um arquivo e `--headed` abre a janela. O CI roda a suíte quando o frontend é afetado. Exige `bunx playwright install chromium` (ou `BROWSER_CHROMIUM_PATH`).
 
 ## Performance do frontend
 

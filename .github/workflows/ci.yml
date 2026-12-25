@@ -6,11 +6,11 @@ on:
   workflow_call:
     inputs:
       tests:
-        description: Space-separated test categories to run (unit, integration, e2e), or `none`. Pull requests and nightly run only unit.
+        description: Space-separated test categories to run (unit, integration, e2e), or `none`.
         type: string
-        default: unit
+        default: unit integration e2e
       checks:
-        description: Run type-check and build. Disabled by the stable release, which only runs tests.
+        description: Run type-check, build, performance budgets and browser scenarios. Disabled by the stable release, which only runs integration and E2E.
         type: boolean
         default: true
       full:
@@ -91,9 +91,10 @@ jobs:
         env:
           TASKS: ${{ steps.affected.outputs.tasks }}
           EVENT: ${{ github.event_name }}
-          # Pull requests have no inputs: they run unit tests only, like nightly. Integration and E2E belong to the stable release.
-          CATEGORIES: ${{ inputs.tests || 'unit' }}
-          CHECKS: ${{ inputs.checks != false }}
+          # Pull requests have no inputs: every category and check runs, as on a main push.
+          CATEGORIES: ${{ inputs.tests || 'unit integration e2e' }}
+          # A missing input compares equal to false in expressions, so pull requests are named explicitly.
+          CHECKS: ${{ github.event_name == 'pull_request' || inputs.checks }}
         run: |
           node -e 'const tasks = JSON.parse(process.env.TASKS); const categories = process.env.CATEGORIES.split(/\s+/); const checks = process.env.CHECKS === "true"; const matrix = ["unit", "integration", "e2e"].filter(category => categories.includes(category)).flatMap(category => (tasks[`test:${category}`] ?? []).map(pkg => ({ package: pkg, category }))); const out = require("fs"); const built = checks ? tasks.build ?? [] : []; const types = checks ? tasks["check-types"] ?? [] : []; const imaged = ["backend", "frontend"]; out.appendFileSync(process.env.GITHUB_OUTPUT, `matrix=${JSON.stringify(matrix)}\nfrontend=${built.includes("frontend")}\ntypes=${JSON.stringify(types)}\nbuild=${JSON.stringify(process.env.EVENT === "pull_request" ? built : built.filter(pkg => !imaged.includes(pkg)))}\n`);'
 
@@ -111,6 +112,12 @@ jobs:
     needs: detect
     if: needs.detect.outputs.frontend == 'true'
     uses: ./.github/workflows/performance.yml
+
+  browser:
+    name: Browser
+    needs: detect
+    if: needs.detect.outputs.frontend == 'true'
+    uses: ./.github/workflows/browser.yml
 
   check-types:
     name: Type-check

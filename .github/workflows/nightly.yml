@@ -47,9 +47,6 @@ jobs:
       contents: read
       actions: read
     uses: ./.github/workflows/ci.yml
-    # Unit tests gate publishing; integration and E2E run on the stable release.
-    with:
-      tests: unit
 
   # ---- Images ----
 

@@ -31,7 +31,7 @@
 		"test:unit": "bun run scripts/test-runner.ts backend unit && bun run scripts/test-runner.ts sql unit",
 		"test:integration": "bun run scripts/test-runner.ts backend integration && bun run scripts/test-runner.ts sql integration",
 		"test:e2e": "bun run scripts/test-runner.ts backend e2e && bun run scripts/test-runner.ts sql e2e",
-		"test:runner": "bun test scripts/testing --timeout 45000",
+		"test:runner": "bun test scripts/testing scripts/tests scripts/agent-hooks --timeout 45000",
 		"format:check": "bun fmt --check",
 		"lint": "bun run lint:biome . && bun run lint:eslint .",
 		"lint:biome": "bunx biome check --formatter-enabled=false --diagnostic-level=error",

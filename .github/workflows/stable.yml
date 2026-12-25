@@ -79,7 +79,7 @@ jobs:
           done
           echo "images=$(jq -cn --arg images "$images" '$images | split("\n")')" >> "$GITHUB_OUTPUT"
 
-  # Integration and E2E run only here, on every package that has them (not diffed against nightly), before anything is released.
+  # Main pushes test the affected packages only: the release runs integration and E2E again on every package that has them.
   tests:
     name: Integration and E2E tests
     needs: verify

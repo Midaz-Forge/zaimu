@@ -71,7 +71,7 @@ if (packages.length) {
 	if (check.exitCode !== 0) process.exit(check.exitCode);
 }
 if (shared || paths.some(path => path.startsWith("backend/src/"))) {
-	const test = Bun.spawnSync(["bun", "run", "test:unit", "--changed", "--coverage"], {
+	const test = Bun.spawnSync(["bun", "run", "test:unit", "--changed"], {
 		cwd: "backend",
 		stderr: "inherit",
 		stdout: "inherit",
@@ -82,6 +82,7 @@ if (shared || paths.some(path => path.startsWith("backend/src/"))) {
 for (const [staged, directory] of [
 	[observability, "packages/observability/src"],
 	[polpApi, "packages/polp-api/src"],
+	[finance, "packages/finance/src"],
 ] as const) {
 	if (!staged) continue;
 	const test = Bun.spawnSync(["bun", "test", directory], { stderr: "inherit", stdout: "inherit" });

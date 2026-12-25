@@ -1,0 +1,33 @@
+name: Browser
+
+# Called by ci.yml when the frontend (or something it depends on) is affected.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  scenarios:
+    name: frontend scenarios
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Set up Bun
+        uses: ./.github/actions/setup-bun
+        with:
+          install: "true"
+
+      # Generated code (API client, SQL contract) is not committed, and `bun run` does not go through Turbo.
+      - name: Generate sources
+        run: bunx turbo run export generate --filter="frontend..."
+
+      - name: Install Chromium
+        working-directory: frontend
+        run: bunx --no-install playwright install --with-deps chromium
+
+      - name: Run the browser scenarios
+        run: bun run --filter frontend test:browser
