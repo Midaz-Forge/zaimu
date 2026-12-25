@@ -1563,6 +1563,7 @@ export const dataService = {
 				refundableAmount: number;
 				installments: number;
 				storeName?: string | null;
+				storeItemIds?: string[];
 			}>
 		> {
 			if (isGuestMode()) throw new Error("Conecte sua conta para revisar reembolsos.");

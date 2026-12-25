@@ -2115,6 +2115,21 @@ describe("bank sync local integration", () => {
 		expect(await settle()).toBe(0);
 		expect((await state("twin-back")).state).toBe("REVIEW");
 		expect((await state("other-back")).state).toBe("REVIEW");
+		// The review offers each refund only the purchases of its store, by CNPJ or known name.
+		const { refundItemsByStore } = await import("../application/refund-stores");
+		const [review] = await sql.queryRaw<{ id: string; storeName: string }>(
+			`SELECT "id","storeName" FROM "CreditCardImportItem" WHERE "description"='ESTORNO partial'`,
+		);
+		const purchases = await sql.queryRaw<{ id: string; storeName: string | null; description: string }>(
+			`SELECT "id","storeName","description" FROM "CreditPurchaseRecord" WHERE "creditCardId"='refund-card' AND "description" IN ('AZUL*buy','AZUL*other')`,
+		);
+		const bought = purchases.find(row => row.description === "AZUL*buy")!;
+		const elsewhere = { id: "elsewhere", storeName: "Outra" };
+		const renamed = { ...bought, storeName: "Nome do usuario" };
+		const offered = await refundItemsByStore("owner", [review], [renamed, elsewhere]);
+		expect(offered.get(bought.id)).toEqual([review.id]);
+		expect(offered.get("elsewhere")).toEqual([]);
+		expect((await refundItemsByStore("owner", [{ ...review, storeName: null }], [bought])).size).toBe(0);
 	});
 	test("a refund covering a plan the bank anticipated settles it as one operation", async () => {
 		await sql.executeRaw(`WITH inserted_accounts AS (INSERT INTO "FinancialAccount" ("id","userId","type") VALUES ('early-account','owner','CREDIT_CARD') RETURNING "id") INSERT INTO "FinancialAccountAsset" ("financialAccountId","assetCode","balance") VALUES ('early-account','BRL',0);

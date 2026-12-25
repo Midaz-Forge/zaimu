@@ -20,7 +20,22 @@ export interface RefundablePurchase {
 	totalCents: number;
 }
 
-const sameStore = (refund: MatchableRefund, purchase: RefundablePurchase) =>
+/** Names a refund's store goes by: the one on the record and those of the stores holding its CNPJ. */
+export const refundStoreNames = (
+	storeName: string | null,
+	taxId: string | null,
+	stores: readonly { name: string; taxId: string }[],
+) =>
+	new Set([
+		...(storeName ? [normalizeStoreName(storeName).normalizedName] : []),
+		...stores.filter(store => store.taxId === taxId).map(store => store.name),
+	]);
+
+/** The same company by CNPJ (branches included) or a purchase store the refund's store goes by. */
+export const isRefundStore = (
+	refund: Pick<MatchableRefund, "storeNames" | "taxId">,
+	purchase: Pick<RefundablePurchase, "storeName" | "taxId">,
+) =>
 	Boolean(
 		(refund.taxId && purchase.taxId && cnpjRoot(refund.taxId) === cnpjRoot(purchase.taxId)) ||
 		(purchase.storeName && refund.storeNames.has(normalizeStoreName(purchase.storeName).normalizedName)),
@@ -42,7 +57,7 @@ export function matchRefundPurchases(
 				purchase.totalCents === refund.amountCents &&
 				purchase.refundableCents >= refund.amountCents &&
 				purchase.date <= refund.date &&
-				sameStore(refund, purchase),
+				isRefundStore(refund, purchase),
 		);
 		for (const { id } of candidates) claims.set(id, (claims.get(id) ?? 0) + 1);
 		if (candidates.length === 1 && !candidates[0].pending)

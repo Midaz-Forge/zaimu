@@ -2,6 +2,7 @@ import { chargeRefunds, creditBookEntries } from "@zaimu/finance/credit-book";
 import { importedAnticipation, withImportedAnticipation } from "@zaimu/finance/imported-anticipation";
 import Elysia, { t } from "elysia";
 import { assertCreditCardOwnership, requireEditableOwner, requireUserId } from "~/modules/auth";
+import { refundItemsByStore } from "~/modules/bank-sync/application/refund-stores";
 import { readCreditBook } from "~/modules/creditCards/application/normalized-credit-book";
 import { getDebtSplitInput, replaceDebtSplit } from "~/modules/debts/application/debt-splits";
 import { ApproveImportItemBody } from "~/modules/recurring/infra/elysia/RecurrenceDTO";
@@ -700,6 +701,8 @@ export const CreditCardImportsController = new Elysia({ prefix: "/credit-card-im
 				[params.id],
 			);
 			const refundItems = await queryRaw<{
+				id: string;
+				storeName: string | null;
 				reconciledCreditPurchaseId: string | null;
 				installmentAmount: string;
 				purchaseDate: Date;
@@ -720,7 +723,7 @@ export const CreditCardImportsController = new Elysia({ prefix: "/credit-card-im
 					storeName: p.storeName,
 					totalAmount: Number(p.totalAmount),
 				}));
-			return [
+			const rows = [
 				...sources,
 				...book.charges
 					.filter(charge => !charge.refundedChargeId)
@@ -769,6 +772,16 @@ export const CreditCardImportsController = new Elysia({ prefix: "/credit-card-im
 					totalAmount: p.totalAmountCents / 100,
 				})),
 			];
+			const storeItems = await refundItemsByStore(
+				userId,
+				refundItems,
+				rows.map(row => ({
+					id: row.id,
+					itemId: row.id.startsWith("pending:") ? row.id.slice("pending:".length) : undefined,
+					storeName: row.storeName,
+				})),
+			);
+			return rows.map(row => ({ ...row, storeItemIds: storeItems.get(row.id) ?? [] }));
 		},
 		{ detail: { operationId: "getCreditCardImportsByIdRefundSources" } },
 	)

@@ -1,15 +1,15 @@
 import { isImportedAnticipationDiscount } from "@zaimu/finance/credit-refund";
 import { importedAnticipation, withoutImportedAnticipation } from "@zaimu/finance/imported-anticipation";
+import { purchaseStoreTaxIds, storesByTaxId } from "~/modules/bank-sync/application/refund-stores";
 import {
 	approveItems,
 	normalizePendingCardImport,
 } from "~/modules/credit-card-imports/application/import-service";
 import { approveReviewedRefund } from "~/modules/credit-card-imports/application/refund-review";
 import { readCreditBook } from "~/modules/creditCards/application/normalized-credit-book";
-import { normalizeStoreName } from "~/modules/stores/domain/normalize-store-name";
 import { HttpException } from "~/shared/errors";
 import { executeRaw, queryRaw } from "~/shared/infra/sql";
-import { matchRefundPurchases } from "../domain/refund-purchase-match";
+import { matchRefundPurchases, refundStoreNames } from "../domain/refund-purchase-match";
 
 interface CardDraft extends Record<string, unknown> {
 	amount: string;
@@ -97,15 +97,9 @@ export async function settleCardReviews(userId: string, creditCardId: string) {
 			!importedAnticipation(draft.description),
 	);
 	if (!refunds.length) return settled;
-	const [stores, purchaseTaxIds, pending, book] = [
-		await queryRaw<{ name: string; taxId: string }>(
-			`SELECT t."taxId", n."normalizedName" AS "name" FROM "StoreTaxId" t JOIN "Store" n ON n."id"=t."storeId" OR n."mergedIntoId"=t."storeId" WHERE t."taxId"=ANY($1::text[])`,
-			[refunds.flatMap(draft => draft.taxId ?? [])],
-		),
-		await queryRaw<{ purchaseId: string; taxId: string }>(
-			`SELECT DISTINCT ON ("localId") "localId" AS "purchaseId", "snapshot"->>'storeTaxId' AS "taxId" FROM "BankSyncRecord" WHERE "userId"=$1 AND "localKind"='PURCHASE' AND "state"='APPLIED' AND "snapshot"->>'storeTaxId' IS NOT NULL ORDER BY "localId", "updatedAt" DESC`,
-			[userId],
-		),
+	const [stores, taxIdOf, pending, book] = [
+		await storesByTaxId(refunds.flatMap(draft => draft.taxId ?? [])),
+		await purchaseStoreTaxIds(userId),
 		await queryRaw<{
 			date: string;
 			id: string;
@@ -120,7 +114,6 @@ export async function settleCardReviews(userId: string, creditCardId: string) {
 		),
 		await readCreditBook(userId, creditCardId),
 	];
-	const taxIdOf = new Map(purchaseTaxIds.map(row => [row.purchaseId, row.taxId]));
 	const refundedCents = new Map<string, number>();
 	for (const refund of book.refunds)
 		if (!refund.deletedAt)
@@ -133,10 +126,7 @@ export async function settleCardReviews(userId: string, creditCardId: string) {
 			amountCents: cents(draft.amount),
 			date: draft.date,
 			id: draft.id,
-			storeNames: new Set([
-				...(draft.storeName ? [normalizeStoreName(draft.storeName).normalizedName] : []),
-				...stores.filter(store => store.taxId === draft.taxId).map(store => store.name),
-			]),
+			storeNames: refundStoreNames(draft.storeName, draft.taxId, stores),
 			taxId: draft.taxId,
 		})),
 		[

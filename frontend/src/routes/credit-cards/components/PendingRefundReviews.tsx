@@ -59,7 +59,8 @@ export function PendingRefundReviews({ cardId, count }: { cardId: string; count:
 				<RefundImportReviewDialog
 					action="approve"
 					cardId={cardId}
-					item={{ ...selected.original, reconciledCreditPurchaseId: null }}
+					// Legacy entries are not bank sync, and the card book names no purchase store to filter by.
+					item={{ ...selected.original, reconciledCreditPurchaseId: null, storeName: null }}
 					key={selected.id}
 					loadSources={async () => {
 						const book = await dataService.creditCards.getBook(cardId);

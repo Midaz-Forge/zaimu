@@ -215,3 +215,24 @@ test("manual refund choices exclude later purchases, including pending sources a
 		expect(matchingRefundSource({ ...refund, description }, [after])).toBeUndefined();
 	}
 });
+
+test("a refund naming its store takes only that store's purchases; file refunds take any", () => {
+	const refund = { ...item, description: "Estorno", id: "refund", storeName: "Cantina" };
+	const same = { ...source, id: "same", storeName: "CANTINA" };
+	const other = { ...source, id: "other", storeName: "Mercado" };
+	const unnamed = { ...source, id: "unnamed" };
+	const sources = [same, other, unnamed];
+	expect(eligibleRefundSources(refund, sources)).toEqual([same]);
+	expect(matchingRefundSource(refund, sources)?.id).toBe("same");
+	expect(eligibleRefundSources({ ...refund, storeName: null }, sources)).toEqual(sources);
+	expect(eligibleRefundSources({ ...refund, reconciledCreditPurchaseId: "other" }, sources)).toEqual([
+		same,
+		other,
+	]);
+	// The server's answer (CNPJ, known names) wins over comparing names here.
+	const byServer = [
+		{ ...other, storeItemIds: ["refund"] },
+		{ ...same, storeItemIds: [] },
+	];
+	expect(eligibleRefundSources(refund, byServer).map(row => row.id)).toEqual(["other"]);
+});

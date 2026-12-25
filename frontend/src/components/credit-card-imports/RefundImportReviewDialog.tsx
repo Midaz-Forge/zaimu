@@ -54,6 +54,7 @@ export function RefundImportReviewDialog({
 	item: Pick<
 		CreditCardImportItem,
 		| "description"
+		| "id"
 		| "installmentAmount"
 		| "purchaseDate"
 		| "reconciledCreditPurchaseId"
@@ -110,8 +111,12 @@ export function RefundImportReviewDialog({
 		queryFn: () => dataService.creditCards.getBook(cardId),
 		queryKey: queryKeys.creditCards.book(identity!, cardId),
 	});
+	const matchable = {
+		...item,
+		reconciledCreditPurchaseId: initialData?.purchaseId ?? item.reconciledCreditPurchaseId,
+	};
 	const eligibleSources = eligibleRefundSources(
-		item,
+		matchable,
 		(sources.data ?? []).map(source => ({
 			...source,
 			installmentAmountsCents:
@@ -126,7 +131,7 @@ export function RefundImportReviewDialog({
 					: undefined),
 		})),
 	);
-	const suggested = matchingRefundSource(item, eligibleSources);
+	const suggested = matchingRefundSource(matchable, eligibleSources);
 	const sourceId = eligibleSources.some(source => source.id === chosenSourceId)
 		? chosenSourceId
 		: suggested?.id || "";
