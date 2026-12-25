@@ -155,7 +155,12 @@ export const RecurringController = new Elysia({ prefix: "/recurring" })
 	.post(
 		"/:id/associate",
 		async ({ request, params, body }) =>
-			associateRecurrence(await editableOwner(request, params.id), params.id, body),
+			associateRecurrence(
+				await editableOwner(request, params.id),
+				params.id,
+				body,
+				await requireUserId(request),
+			),
 		{
 			body: AssociateRecurrenceBody,
 			params,
@@ -165,7 +170,12 @@ export const RecurringController = new Elysia({ prefix: "/recurring" })
 	.post(
 		"/:id/disassociate",
 		async ({ request, params, body }) =>
-			disassociateRecurrence(await editableOwner(request, params.id), params.id, body),
+			disassociateRecurrence(
+				await editableOwner(request, params.id),
+				params.id,
+				body,
+				await requireUserId(request),
+			),
 		{
 			body: DisassociateRecurrenceBody,
 			params,

@@ -6,6 +6,7 @@ import {
 	recurrencePeriodStart,
 	validateRecurrenceAssociation,
 } from "@zaimu/finance/recurrence";
+import { requireEditableOwner } from "~/modules/auth/ownership";
 import { payLinkedLoans } from "~/modules/loans/application/loan-recurrence";
 import { deleteTransactionsById } from "~/modules/transactions/application/delete-linked-transactions";
 import { HttpException } from "~/shared/errors";
@@ -27,7 +28,12 @@ async function getOccurrenceOnDate(recurrenceId: string, date: string) {
 }
 
 /** Reserve the same key as materialization while keeping every existing financial reference. */
-export async function associateRecurrence(userId: string, id: string, body: AssociateRecurrenceBody) {
+export async function associateRecurrence(
+	userId: string,
+	id: string,
+	body: AssociateRecurrenceBody,
+	actorId = userId,
+) {
 	return withRawTransaction(async query => {
 		const recurrence = await getStoredRecurrence(userId, id, true);
 		let input = body;
@@ -80,6 +86,9 @@ export async function associateRecurrence(userId: string, id: string, body: Asso
 			[input.recordId, userId],
 		);
 		if (!row) throw new HttpException("Lançamento não encontrado.", 404);
+		// Editing the recurrence does not grant editing every record of its owner.
+		if (actorId !== userId)
+			await requireEditableOwner(table, row.id, actorId, "Lançamento não encontrado.");
 		if (body.coverUnit && !coveredDates.length) {
 			// Replaying the same coverage is a no-op; anything else has no open occurrence left to settle.
 			if (
@@ -149,7 +158,12 @@ export async function associateRecurrence(userId: string, id: string, body: Asso
 }
 
 /** Unlinks a record from its recurrence and frees the period so it can be generated or associated again. */
-export async function disassociateRecurrence(userId: string, id: string, input: DisassociateRecurrenceBody) {
+export async function disassociateRecurrence(
+	userId: string,
+	id: string,
+	input: DisassociateRecurrenceBody,
+	actorId = userId,
+) {
 	return withRawTransaction(async query => {
 		const recurrence = await getStoredRecurrence(userId, id, true);
 		const purchase = input.kind === "PURCHASE";
@@ -162,6 +176,9 @@ export async function disassociateRecurrence(userId: string, id: string, input: 
 			[input.recordId, userId],
 		);
 		if (!row) throw new HttpException("Lançamento não encontrado.", 404);
+		// Editing the recurrence does not grant editing every record of its owner.
+		if (actorId !== userId)
+			await requireEditableOwner(table, row.id, actorId, "Lançamento não encontrado.");
 		if (row.recurrenceId !== id)
 			throw new HttpException("Lançamento não está associado a esta recorrência.", 409);
 		await query(

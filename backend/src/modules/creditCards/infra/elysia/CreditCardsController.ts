@@ -265,12 +265,13 @@ export const CreditCardsController = new Elysia({ prefix: "/credit-cards" })
 	)
 	.post(
 		"/:id/payment-suggestions/confirm",
-		async ({ params, body, request }) =>
-			confirmSuggestedPayment(
-				await editableCardOwner(params.id, await requireUserId(request)),
-				params.id,
-				body,
-			),
+		async ({ params, body, request }) => {
+			const actorId = await requireUserId(request);
+			const ownerId = await editableCardOwner(params.id, actorId);
+			// Editing the card does not grant debiting an account of the owner that was not shared.
+			if (actorId !== ownerId) await assertBalanceAccountOwnership(body.financialAccountId, actorId);
+			return confirmSuggestedPayment(ownerId, params.id, body);
+		},
 		{
 			body: ConfirmPaymentSuggestionDTO,
 			detail: { operationId: "postCreditCardsByIdPaymentSuggestionsConfirm" },

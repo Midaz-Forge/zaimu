@@ -59,11 +59,12 @@ const isDebtEventCursor = (value: unknown): value is DebtEventCursor => {
 };
 
 /** People of `ownerId` the actor may use in a debt split: their own, or those of someone who shares data with EDIT. */
-async function requireDebtOwner(actorId: string, ownerId: string) {
+async function requireDebtOwner(actorId: string, ownerId: string, write = false) {
 	if (ownerId === actorId) return ownerId;
+	// Listing is also open to an "everything" rule, which exposes the ledger; creating needs EDIT.
 	const shared = await queryRaw(
-		`SELECT 1 FROM "DataShare" WHERE "ownerId"=$1 AND "recipientId"=$2 AND "status"='ACCEPTED'`,
-		[ownerId, actorId],
+		`SELECT 1 FROM "DataShare" share JOIN "DataShareRule" rule ON rule."shareId"=share."id" WHERE share."ownerId"=$1 AND share."recipientId"=$2 AND share."status"='ACCEPTED' AND (rule."permission"='EDIT' OR (NOT $3::boolean AND rule."scope"='ALL')) LIMIT 1`,
+		[ownerId, actorId, write],
 	);
 	if (!shared.length) throw new HttpException("Compartilhamento não encontrado", 404);
 	return ownerId;
@@ -742,7 +743,7 @@ export const DebtsController = new Elysia({ prefix: "/debts" })
 		"/owners/:ownerId/people",
 		async ({ body, params, request }) => {
 			const person = await findOrCreatePerson(
-				await requireDebtOwner(await requireUserId(request), params.ownerId),
+				await requireDebtOwner(await requireUserId(request), params.ownerId, true),
 				body.name,
 			);
 			return { id: person.id, name: person.name };

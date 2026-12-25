@@ -24,11 +24,12 @@ export const ownView = (actorId: string): ViewContext => ({
 	ownerIds: [actorId],
 });
 
-/** View of a single record: the actor's own data plus that of the record's owner, when it is someone else. */
-export const recordView = (actorId: string, ownerId: string): ViewContext =>
-	ownerId === actorId
-		? ownView(actorId)
-		: { actorId, includeShared: true, key: `view:${ownerId}`, ownerIds: [actorId, ownerId] };
+/** `view` widened to the owner of a record the actor reached directly, whatever view was chosen on screen. */
+export const viewIncluding = (view: ViewContext, ownerId: string): ViewContext => {
+	if (view.ownerIds.includes(ownerId)) return view;
+	const ownerIds = [...view.ownerIds, ownerId];
+	return { ...view, includeShared: true, key: `view:${ownerIds.slice(1).join(",")}`, ownerIds };
+};
 
 async function resolveView(request: Request): Promise<ViewContext> {
 	const actorId = await requireUserId(request);

@@ -1,5 +1,6 @@
 import { HttpException } from "~/shared/errors";
 import { db, queryFirst, queryRaw } from "~/shared/infra/sql";
+import { type ViewContext, viewIncluding } from "./view-context";
 
 /** Physical tables whose rows can be reached through data sharing rules. */
 export type SharedEntity =
@@ -38,6 +39,12 @@ export const requireEditableOwner = async (
 	if (access.access === "VIEW")
 		throw new HttpException("Você tem acesso somente de leitura a este item compartilhado.", 403);
 	return access.ownerId;
+};
+
+/** `view` widened to the owner of a row the actor can see, so direct reads of it ignore the chosen view. */
+export const recordViewOf = async (view: ViewContext, entity: SharedEntity, id: string) => {
+	const access = await resolveAccess(entity, id, view.actorId);
+	return access ? viewIncluding(view, access.ownerId) : view;
 };
 
 /** Owner of a row the actor may read (own or shared); 404 otherwise. */

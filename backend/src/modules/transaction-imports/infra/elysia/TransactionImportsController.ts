@@ -877,6 +877,16 @@ async function discardImport(userId: string, importId: string) {
 
 const { file: _fileSchema, ...batchUploadProperties } = CreateTransactionImportBody.properties;
 
+/** Imports stay with the account's owner: they are outside data sharing. */
+async function assertImportableAccount(accountId: string, userId: string) {
+	await assertBalanceAccountOwnership(accountId, userId);
+	const [own] = await queryRaw(`SELECT 1 FROM "FinancialAccount" WHERE "id"=$1 AND "userId"=$2`, [
+		accountId,
+		userId,
+	]);
+	if (!own) throw new HttpException("Importação é exclusiva do dono da conta", 403);
+}
+
 export const TransactionImportsController = new Elysia({ prefix: "/transaction-imports" })
 	.onTransform(async ({ body, params, request }) => {
 		rejectLegacyFinancialFields(body);
@@ -948,7 +958,7 @@ export const TransactionImportsController = new Elysia({ prefix: "/transaction-i
 		"/batch",
 		async ({ body, request }) => {
 			const userId = await requireUserId(request);
-			await assertBalanceAccountOwnership(body.financialAccountId, userId);
+			await assertImportableAccount(body.financialAccountId, userId);
 			return enqueueImportBatch(userId, "account", body.financialAccountId, body.files, {
 				provider: body.provider,
 			});
@@ -965,7 +975,7 @@ export const TransactionImportsController = new Elysia({ prefix: "/transaction-i
 		"/",
 		async ({ body, request }) => {
 			const userId = await requireUserId(request);
-			await assertBalanceAccountOwnership(body.financialAccountId, userId);
+			await assertImportableAccount(body.financialAccountId, userId);
 			const result = await createUploadedTransactionImport(userId, body);
 			return {
 				...result,

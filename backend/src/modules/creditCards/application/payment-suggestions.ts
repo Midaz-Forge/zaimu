@@ -26,7 +26,8 @@ LEFT JOIN "FinancialInstitution" i ON i."id"=a."institutionId"
 LEFT JOIN "FinancialAccount" s ON s."userId"=a."userId" AND s."isDefaultForStatements" AND NOT s."isHidden" AND s."type" IN ('CHECKING','CASH','SAVINGS','INVESTMENT')
 LEFT JOIN "FinancialAccount" p ON p."userId"=a."userId" AND p."isPrimary" AND NOT p."isHidden" AND p."type" IN ('CHECKING','CASH')
 JOIN "FinancialAccount" payer ON payer."id"=COALESCE(c."paymentAccountId",s."id",p."id") AND payer."userId"=a."userId" AND NOT payer."isHidden"
-WHERE ${accountIdScopeSql(view, 'c."financialAccountId"', { actor: "$1", owners: "$2" })} AND NOT a."isHidden" AND c."paymentSuggestionsEnabled"`,
+WHERE ${accountIdScopeSql(view, 'c."financialAccountId"', { actor: "$1", owners: "$2" })} AND NOT a."isHidden" AND c."paymentSuggestionsEnabled"
+AND (a."userId"=$1 OR public.zaimu_shared_access($1,'CreditCard',to_jsonb(c)))`,
 		[...scopeValues(view)],
 	);
 	return (

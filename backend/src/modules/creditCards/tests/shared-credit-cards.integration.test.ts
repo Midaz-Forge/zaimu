@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { installBusinessClock } from "@zaimu/finance/time-zone";
 import { Client } from "pg";
 import { ownView, type ViewContext } from "~/modules/auth/view-context";
 import { closeDatabase, queryRaw } from "~/shared/infra/sql";
@@ -55,6 +56,8 @@ beforeAll(async () => {
 	await client.query(
 		`INSERT INTO "DataShareRule" ("id","shareId","scope","entityType","entityId","permission") VALUES ('shared-cards-rule','shared-cards-share','ENTITY','FINANCIAL_ACCOUNT','shared-card-account','VIEW'),('shared-cards-rule-payer','shared-cards-share','ENTITY','FINANCIAL_ACCOUNT','shared-card-payer','VIEW')`,
 	);
+	await client.query(`UPDATE "CreditCard" SET "paymentSuggestionsEnabled"=true`);
+	await client.query(`UPDATE "FinancialAccount" SET "isHidden"=false`);
 	await client.end();
 	credit = await import("../application/normalized-credit-book");
 	overview = await import("../application/credit-overview");
@@ -112,11 +115,14 @@ describe("shared credit cards", () => {
 			expect(entry.ownerId).toBe(owner);
 			expect(entry.access).toBe("OWNER");
 		}
-		expect(
-			(await suggestions.getPaymentSuggestions(recipient, view)).every(
-				row => row.financialAccountId === "shared-card-payer",
-			),
-		).toBe(true);
+		// Once the statement closes, only who may write to the card is asked to confirm its payment.
+		const restoreClock = installBusinessClock(() => new Date("2027-01-15T12:00:00Z"));
+		try {
+			expect(await suggestions.getPaymentSuggestions(owner)).not.toEqual([]);
+			expect(await suggestions.getPaymentSuggestions(recipient, view)).toEqual([]);
+		} finally {
+			restoreClock();
+		}
 	});
 
 	test("revoked shares fall back to the own view", async () => {

@@ -622,7 +622,8 @@ const LegacyLoansController = new Elysia({ detail: { tags: ["Loans"] }, prefix: 
 		"/:id/payments/:installmentNumber/pay",
 		async ({ params, body, request }) => {
 			// Owner of the loan: the actor, or the owner who shared it with EDIT permission.
-			const userId = await requireEditableOwner("Loan", params.id, await requireUserId(request));
+			const actorId = await requireUserId(request);
+			const userId = await requireEditableOwner("Loan", params.id, actorId);
 			return withRawTransaction(async () => {
 				await assertDirectOwnership("Loan", params.id, userId);
 				await queryRows(
@@ -640,8 +641,11 @@ const LegacyLoansController = new Elysia({ detail: { tags: ["Loans"] }, prefix: 
 				);
 				if (versioned?.contractBook)
 					throw new HttpException("Use os pagamentos do contrato atualizado", 409);
-				if (body.financialAccountId)
+				if (body.financialAccountId) {
 					await assertBalanceAccountOwnership(body.financialAccountId, userId);
+					if (actorId !== userId)
+						await assertBalanceAccountOwnership(body.financialAccountId, actorId);
+				}
 				const payment = await queryFirst(
 					db.sql.public.LoanPayment.select(...loanPaymentColumns)
 						.where((fields, functions) =>
@@ -734,7 +738,8 @@ const LegacyLoansController = new Elysia({ detail: { tags: ["Loans"] }, prefix: 
 		"/:id/advance",
 		async ({ params, body, request }) => {
 			// Owner of the loan: the actor, or the owner who shared it with EDIT permission.
-			const userId = await requireEditableOwner("Loan", params.id, await requireUserId(request));
+			const actorId = await requireUserId(request);
+			const userId = await requireEditableOwner("Loan", params.id, actorId);
 			return withRawTransaction(async () => {
 				await assertDirectOwnership("Loan", params.id, userId);
 				await queryRows(
@@ -752,8 +757,11 @@ const LegacyLoansController = new Elysia({ detail: { tags: ["Loans"] }, prefix: 
 				);
 				if (versioned?.contractBook)
 					throw new HttpException("Use os pagamentos do contrato atualizado", 409);
-				if (body.financialAccountId)
+				if (body.financialAccountId) {
 					await assertBalanceAccountOwnership(body.financialAccountId, userId);
+					if (actorId !== userId)
+						await assertBalanceAccountOwnership(body.financialAccountId, actorId);
+				}
 				const loan = await queryFirst(
 					db.sql.public.Loan.select("id", "currency")
 						.where((fields, functions) => functions.eq(fields.id, params.id))

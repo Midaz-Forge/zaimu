@@ -16,7 +16,7 @@ import { Elysia, t } from "elysia";
 import { assertFiatHolding, resolveAccountAsset } from "~/modules/accounts/application/account-assets";
 import { assertBalanceAccountOwnership, requireUserId } from "~/modules/auth";
 import { requireEditableOwner, requireVisibleOwner, resolveCreateOwner } from "~/modules/auth/ownership";
-import { recordView, requireViewContext, type ViewContext } from "~/modules/auth/view-context";
+import { ownView, requireViewContext, type ViewContext, viewIncluding } from "~/modules/auth/view-context";
 import { getCurrencyRate } from "~/modules/currencies/infra/currency-exchange";
 import { enqueueAccountYieldRecalculation } from "~/modules/reference-rates/application/reference-rate-jobs";
 import { viewCacheParameters } from "~/modules/sharing/application/shared-scope";
@@ -74,8 +74,13 @@ const booking = async (
 	amount: number,
 	date: string,
 	body: typeof LoanBookingDTO.static,
+	actorId: string,
 ) => {
-	if (body.accountId) await assertBalanceAccountOwnership(body.accountId, userId);
+	if (body.accountId) {
+		await assertBalanceAccountOwnership(body.accountId, userId);
+		// Access to the loan never grants debiting an account of the owner that was not shared for editing.
+		if (actorId !== userId) await assertBalanceAccountOwnership(body.accountId, actorId);
+	}
 	const accountCurrency = body.accountId
 		? (await resolveAccountAsset(body.accountId, undefined, { fiatOnly: true, userId })).assetCode
 		: null;
@@ -511,7 +516,7 @@ export const LoanContractsController = new Elysia({ detail: { tags: ["Loans"] },
 				"Empréstimo não encontrado",
 			);
 			const book = structuredClone(
-				(await cachedLoanBook(recordView(actorId, ownerId), params.id)).value,
+				(await cachedLoanBook(viewIncluding(ownView(actorId), ownerId), params.id)).value,
 			);
 			const context = await loanReferenceContext(businessNow().toISOString().slice(0, 10));
 			return simulateLoanOperation(book, body, context.reference);
@@ -521,7 +526,8 @@ export const LoanContractsController = new Elysia({ detail: { tags: ["Loans"] },
 	.post(
 		"/:id/execute",
 		async ({ params, body, request }) => {
-			const userId = await requireEditableOwner("Loan", params.id, await requireUserId(request));
+			const actorId = await requireUserId(request);
+			const userId = await requireEditableOwner("Loan", params.id, actorId);
 			const context = await loanReferenceContext(businessNow().toISOString().slice(0, 10));
 			return withRawTransaction(async () => {
 				const book = await loadLoanBook(userId, params.id, true);
@@ -531,6 +537,7 @@ export const LoanContractsController = new Elysia({ detail: { tags: ["Loans"] },
 					body.simulation.amount,
 					body.simulation.input.date,
 					body.booking,
+					actorId,
 				);
 				if (body.simulation.input.quotedAmount === undefined)
 					throw new HttpException("Informe o valor real", 400);
@@ -562,7 +569,8 @@ export const LoanContractsController = new Elysia({ detail: { tags: ["Loans"] },
 	.post(
 		"/:id/receipts",
 		async ({ params, body, request }) => {
-			const userId = await requireEditableOwner("Loan", params.id, await requireUserId(request));
+			const actorId = await requireUserId(request);
+			const userId = await requireEditableOwner("Loan", params.id, actorId);
 			return withRawTransaction(async () => {
 				const book = await loadLoanBook(userId, params.id, true);
 				const payment = await booking(
@@ -571,6 +579,7 @@ export const LoanContractsController = new Elysia({ detail: { tags: ["Loans"] },
 					body.amount,
 					body.date,
 					body.booking,
+					actorId,
 				);
 				const next = recordLoanPayment(book, {
 					...payment,

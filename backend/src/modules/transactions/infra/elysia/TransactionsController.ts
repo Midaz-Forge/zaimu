@@ -9,7 +9,7 @@ import {
 	isPointsAccount,
 	requireUserId,
 } from "~/modules/auth";
-import { requireEditableOwner, resolveCreateOwner } from "~/modules/auth/ownership";
+import { recordViewOf, requireEditableOwner, resolveCreateOwner } from "~/modules/auth/ownership";
 import { requireViewContext, type ViewContext } from "~/modules/auth/view-context";
 import { recalculateStatementPayments } from "~/modules/creditCards/application/statement-payments";
 import {
@@ -598,15 +598,18 @@ export const TransactionsController = new Elysia({
 				"transactions:list",
 				viewCacheParameters(view, { format: 7, ...query }),
 				async () => {
-					const check = (table: "FinancialAccount", id: string) =>
-						view.includeShared
-							? assertVisible(view, table, id)
-							: assertDirectOwnership(table, id, userId);
-					if (query.financialAccountId) await check("FinancialAccount", query.financialAccountId);
+					// The statement of a shared account follows the access to it, whatever view is chosen.
+					const scope = query.financialAccountId
+						? await recordViewOf(view, "FinancialAccount", query.financialAccountId)
+						: view;
+					if (query.financialAccountId)
+						await (scope.includeShared
+							? assertVisible(scope, "FinancialAccount", query.financialAccountId)
+							: assertDirectOwnership("FinancialAccount", query.financialAccountId, userId));
 					return listTransactionsPage(
 						userId,
 						{ ...query, tag: normalizeTags([query.tag ?? ""])[0] },
-						view,
+						scope,
 					);
 				},
 			);
@@ -644,10 +647,19 @@ export const TransactionsController = new Elysia({
 				`transactions:detail:${params.id}`,
 				viewCacheParameters(view, { format: 6 }),
 				async () => {
-					const [scoped] = await queryRaw<{ access: "EDIT" | "OWNER" | "VIEW"; ownerId: string }>(
-						`SELECT t."userId" AS "ownerId", ${accessSql("t", "Transaction", scopeParams)} AS "access" FROM "Transaction" t WHERE t."id"=$3 AND ${movementScopeSql(view, "t", scopeParams, "TRANSACTION")}`,
-						[...scopeValues(view), params.id],
-					);
+					const findIn = async (scope: ViewContext) =>
+						(
+							await queryRaw<{ access: "EDIT" | "OWNER" | "VIEW"; ownerId: string }>(
+								`SELECT t."userId" AS "ownerId", ${accessSql("t", "Transaction", scopeParams)} AS "access" FROM "Transaction" t WHERE t."id"=$3 AND ${movementScopeSql(scope, "t", scopeParams, "TRANSACTION")}`,
+								[...scopeValues(scope), params.id],
+							)
+						)[0];
+					// A record reached directly opens whatever view is chosen; only a miss costs the extra lookup.
+					let scoped = await findIn(view);
+					if (!scoped) {
+						const widened = await recordViewOf(view, "Transaction", params.id);
+						if (widened !== view) scoped = await findIn(widened);
+					}
 					const transaction = scoped
 						? await queryFirst(
 								db.sql.public.Transaction.select(...transactionColumns)
@@ -704,7 +716,12 @@ export const TransactionsController = new Elysia({
 		"/:id/history",
 		async ({ params, request }) => {
 			const view = await requireViewContext(request);
-			await assertVisible(view, "Transaction", params.id);
+			if (!(await visibleIds(view, "Transaction", [params.id])).has(params.id))
+				await assertVisible(
+					await recordViewOf(view, "Transaction", params.id),
+					"Transaction",
+					params.id,
+				);
 			const history = await queryRows(
 				db.sql.public.TransactionHistory.select(
 					"id",
