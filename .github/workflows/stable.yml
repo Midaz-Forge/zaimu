@@ -1,7 +1,7 @@
 name: CD - stable
 
 # Manual release of `main`: `gh workflow run stable.yml -f version=X.Y.Z`. The current `main` commit must already
-# have passed CI in its nightly run and have its `sha-<commit>` images, the integration and E2E tests pass, then a release
+# have passed CI in its nightly run (so nothing is tested again) and have its `sha-<commit>` images, then a release
 # commit sets every recorded version to X.Y.Z and is tagged `vX.Y.Z` (both pushed to `main` together, so a
 # `main` that moved meanwhile aborts before anything is published). The verified `sha-<commit>` images are
 # retagged `stable` + `X.Y.Z` (no rebuild; the release commit only changes versions), apps are built from the
@@ -24,7 +24,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Fails fast, before the tests, when there is nothing releasable: no wait, the nightly run must already be done.
+  # Fails fast when there is nothing releasable: no wait, the nightly run must already be done.
   verify:
     name: Verify the commit
     runs-on: ubuntu-latest
@@ -97,33 +97,10 @@ jobs:
           done
           echo "images=$(jq -cn --arg images "$images" '$images | split("\n")')" >> "$GITHUB_OUTPUT"
 
-  # Main pushes test the affected packages only: the release runs integration and E2E again on every package that has them.
-  detect:
-    name: Detect
-    needs: verify
-    permissions:
-      contents: read
-      actions: read
-    uses: ./.github/workflows/detect.yml
-    with:
-      tests: integration e2e
-      checks: false
-      full: true
-
-  tests:
-    name: Integration and E2E tests
-    needs: detect
-    uses: ./.github/workflows/checks.yml
-    with:
-      test-matrix: ${{ needs.detect.outputs.test-matrix }}
-      build-packages: ${{ needs.detect.outputs.build-packages }}
-      type-packages: ${{ needs.detect.outputs.type-packages }}
-      frontend: ${{ needs.detect.outputs.frontend }}
-
   # The point of no return: the release commit and its tag reach `main` together or not at all.
   release:
     name: Release commit and tag
-    needs: [verify, tests]
+    needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -151,7 +128,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -am "chore(release): v$VERSION [skip ci]"
           git tag "v$VERSION"
-          # Fast-forward only: if main moved while the tests ran, this fails and nothing is published.
+          # Fast-forward only: if main moved since the dispatch, this fails and nothing is published.
           git push --atomic origin "HEAD:refs/heads/main" "refs/tags/v$VERSION"
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 

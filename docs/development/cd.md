@@ -11,16 +11,16 @@ against staging and stable against prod. Names fixed by third parties stay as th
 `production` tracks.
 Delivery is split by trigger, so each run only contains what applies to it:
 
-| Workflow      | Trigger                                                    | Does                                                                                                                                             |
-| ------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `ci.yml`      | pull request                                               | checks (type-check, build, tests of the affected packages)                                                                                       |
-| `nightly.yml` | push to `main`                                             | CI and image builds together, then tags and apps                                                                                                 |
-| `stable.yml`  | manual dispatch with `version` (`X.Y.Z`) on `main`         | verifies the commit's images and tests, commits and tags the release, promotes the images, then stable apps, then bumps the next patch on `main` |
-| `apps.yml`    | called by the two above (`channel`, `platform`, `publish`) | plan, native builds, GitHub release, updater mirror, Google Play                                                                                 |
+| Workflow      | Trigger                                                    | Does                                                                                                                                                  |
+| ------------- | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ci.yml`      | pull request                                               | checks (type-check, build, tests of the affected packages)                                                                                            |
+| `nightly.yml` | push to `main`                                             | CI and image builds together, then tags and apps                                                                                                      |
+| `stable.yml`  | manual dispatch with `version` (`X.Y.Z`) on `main`         | verifies the commit's CI verdict and images, commits and tags the release, promotes the images, then stable apps, then bumps the next patch on `main` |
+| `apps.yml`    | called by the two above (`channel`, `platform`, `publish`) | plan, native builds, GitHub release, updater mirror, Google Play                                                                                      |
 
 Each job family runs in its own reusable workflow, so the run page groups it under one collapsible entry: `build.yml` (Build), `check-types.yml`
 (Type-check) and `tests.yml` (Tests), called by `checks.yml`, and `publish-images.yml` (Build images), called by `nightly.yml`.
-`ci.yml`, `nightly.yml` and `stable.yml` all call `detect.yml` (what is affected) and then `checks.yml` (the checks), whose
+`ci.yml` and `nightly.yml` both call `detect.yml` (what is affected) and then `checks.yml` (the checks), whose
 `Passed` job is the verdict of the whole set.
 
 Independent steps inside a job run concurrently: `parallel` for a self-contained group, `background` with `wait`/`wait-all` when a
@@ -42,10 +42,10 @@ in `compose.production.yaml` (see [Migrations on deploy](#migrations-on-deploy))
 Releasing: wait for the main pipeline (the nightly run) of the commit to release, then run
 `gh workflow run stable.yml -f version=X.Y.Z` on `main`. The run first refuses a `main` commit whose
 `CI / Passed` job did not succeed in a nightly run, one without a complete `sha-<commit>` image set, or a version whose tag already exists, without waiting
-for anything; then runs the integration and E2E tests; then
+for anything. The tests do not run again, since that nightly run already passed them. Then
 `.github/scripts/set-version.py` sets the version in the root and frontend `package.json`, `tauri.conf.json`,
 the Tauri and push plugin `Cargo.toml` files and their `Cargo.lock` entries, and the release commit and `vX.Y.Z` tag are pushed to `main`
-atomically (fast-forward only: a `main` that moved during the tests aborts before anything is published). The
+atomically (fast-forward only: a `main` that moved since the dispatch aborts before anything is published). The
 images of the verified commit are retagged and the apps are built from the release commit. Re-run failed jobs
 to retry; a version is never overwritten. The files always hold the **upcoming** release (nightly builds are
 `<it>-nightly.<run>` and sort below it), so the final `bump` job moves them to the next patch.
@@ -88,7 +88,7 @@ contract in a later release).
 ## CI gate and images
 
 Every main push runs CI on the affected packages: type-check, build, unit, integration and E2E tests, browser scenarios and
-performance budgets. Backend and frontend are not built a second time by CI there, because their image builds compile them.
+performance budgets. The stable workflow runs no tests, it requires that verdict. Backend and frontend are not built a second time by CI there, because their image builds compile them.
 `detect.yml` computes the affected packages once, against the last successful nightly run, and both CI and the image plan use
 that result. It installs no dependencies: `scripts/affected-packages.ts` fetches Turbo alone, at the version locked in `bun.lock`.
 

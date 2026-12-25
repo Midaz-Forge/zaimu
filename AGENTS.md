@@ -92,7 +92,7 @@ Name plans `NNNN-kebab-slug.md`, using the next sequential number across all thr
 
 ## Pre-PR / pre-merge
 
-Run type-check and build for affected packages before a PR or merge. Local validation type-checks affected packages, runs the backend unit tests affected by staged backend source and runs the tests of staged `finance`, `observability` and `polp-api` packages; CI runs unit, integration and E2E tests of affected packages, plus the frontend performance budgets and browser scenarios, on pull requests and on every `main` push; the stable release workflow runs integration and E2E again for every package. No local check authorizes push, deploy or remote database operations.
+Run type-check and build for affected packages before a PR or merge. Local validation type-checks affected packages, runs the backend unit tests affected by staged backend source and runs the tests of staged `finance`, `observability` and `polp-api` packages; CI runs unit, integration and E2E tests of affected packages, plus the frontend performance budgets and browser scenarios, on pull requests and on every `main` push; the stable release workflow runs no tests, since it only accepts commits whose nightly run passed CI. No local check authorizes push, deploy or remote database operations.
 
 ## Structure and naming
 

@@ -1,7 +1,7 @@
 name: Checks
 
-# The checks of the packages detect.yml planned. Called by ci.yml for pull requests, by nightly.yml for every main push
-# (the same checks gate publishing, so nothing is tested twice) and by stable.yml.
+# The checks of the packages detect.yml planned. Called by ci.yml for pull requests and by nightly.yml for every main push
+# (the same checks gate publishing, so nothing is tested twice).
 on:
   workflow_call:
     inputs:

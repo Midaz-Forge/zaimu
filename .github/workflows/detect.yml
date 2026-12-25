@@ -1,21 +1,8 @@
 name: Detect
 
-# Called by ci.yml, nightly.yml and stable.yml: the affected packages, as the matrices checks.yml runs.
+# Called by ci.yml and nightly.yml: the affected packages, as the matrices checks.yml runs.
 on:
   workflow_call:
-    inputs:
-      tests:
-        description: Space-separated test categories to run (unit, integration, e2e), or `none`.
-        type: string
-        default: unit integration e2e
-      checks:
-        description: Run type-check, build, performance budgets and browser scenarios. Disabled by the stable release, which only runs integration and E2E.
-        type: boolean
-        default: true
-      full:
-        description: Plan every package instead of diffing against the last successful nightly run.
-        type: boolean
-        default: false
     outputs:
       tasks:
         description: Affected packages per task, diffed against the last successful nightly run.
@@ -66,12 +53,9 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           EVENT_BEFORE: ${{ github.event.before }}
           PR_BASE: ${{ github.event.pull_request.base.sha }}
-          FULL: ${{ inputs.full }}
         run: |
           base=$PR_BASE
-          if [ "$FULL" = "true" ]; then
-            base=
-          elif [ -z "$base" ]; then
+          if [ -z "$base" ]; then
             base=$(gh run list --workflow nightly.yml --branch "$GITHUB_REF_NAME" --event push --status success --limit 1 --json headSha --jq '.[0].headSha // empty' || true)
             base=${base:-$EVENT_BEFORE}
             if [ -n "$base" ] && ! git cat-file -e "$base^{commit}" 2>/dev/null; then
@@ -98,6 +82,4 @@ jobs:
         env:
           TASKS: ${{ steps.affected.outputs.tasks }}
           EVENT: ${{ github.event_name }}
-          CATEGORIES: ${{ inputs.tests }}
-          CHECKS: ${{ inputs.checks }}
         run: bun scripts/ci-plan.ts
