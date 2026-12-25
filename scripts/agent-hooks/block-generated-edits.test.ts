@@ -73,4 +73,13 @@ describe("block-generated-edits", () => {
 		).toBeUndefined();
 		expect(findGenerated({ tool_input: { file_path: "/tmp/other/generated/x.ts" } })).toBeUndefined();
 	});
+
+	test("allows only the hand-maintained Android resources under src-tauri/gen", () => {
+		const gen = "frontend/src-tauri/gen/android/app";
+		const edit = (path: string) => findGenerated({ tool_input: { file_path: resolve(root, gen, path) } });
+		expect(edit("src/main/res/values-night/themes.xml")).toBeUndefined();
+		expect(edit("src/main/res/drawable/splash.xml")).toBeUndefined();
+		expect(edit("src/main/res/mipmap-hdpi/ic_launcher.png")).toBeDefined();
+		expect(edit("src/main/java/com/midazforge/zaimu/generated/Rust.kt")).toBeDefined();
+	});
 });
