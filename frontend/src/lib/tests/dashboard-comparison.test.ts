@@ -69,6 +69,7 @@ test("guest chart reads no dashboard or debt data and repeats selected dates", a
 			},
 		] as never),
 		spyOn(await import("@zaimu/finance/credit-book"), "creditBookRewards").mockReturnValue([]),
+		spyOn(stores.localLoans, "getAll").mockResolvedValue([]),
 		spyOn(stores.localLoanPayments, "getAll").mockResolvedValue([]),
 		spyOn(stores.localRecurrenceOccurrences, "getAll").mockResolvedValue([]),
 		spyOn(stores.localMeta, "get").mockResolvedValue(null),
