@@ -3,6 +3,16 @@ import type { Durations } from "./durations";
 /** Seconds a shard's test files should take: just below the browser scenarios, the next longest CI job. */
 export const SHARD_TARGET_SECONDS = 150;
 
+/** A file cannot be split between shards: past half a shard, CI warns that it should become several files. */
+export const SLOW_FILE_SECONDS = SHARD_TARGET_SECONDS / 2;
+
+/** Measured files over the limit, slowest first. */
+export function slowFiles(durations: Durations, limit = SLOW_FILE_SECONDS) {
+	return Object.entries(durations)
+		.filter(([, seconds]) => seconds > limit)
+		.sort(([, a], [, b]) => b - a);
+}
+
 /** Files without a recorded duration weigh the median of the recorded ones (1 second when there are none). */
 function weigh(files: string[], durations: Durations) {
 	const known = files.flatMap(file => durations[file] ?? []).sort((a, b) => a - b);
@@ -10,10 +20,14 @@ function weigh(files: string[], durations: Durations) {
 	return files.map(file => durations[file] ?? fallback);
 }
 
-/** How many shards keep each one near the target, never more than there are files. */
+/**
+ * How many shards keep each one near the target, never more than there are files. A file slower than the target
+ * already sets how long the tests take, so the others are only spread until they match it.
+ */
 export function shardCount(files: string[], durations: Durations, target = SHARD_TARGET_SECONDS) {
-	const total = weigh(files, durations).reduce((sum, seconds) => sum + seconds, 0);
-	return Math.max(1, Math.min(files.length, Math.ceil(total / target)));
+	const weights = weigh(files, durations);
+	const total = weights.reduce((sum, seconds) => sum + seconds, 0);
+	return Math.max(1, Math.min(files.length, Math.ceil(total / Math.max(target, ...weights))));
 }
 
 /** Longest file first into the least loaded shard. Deterministic, so every job computes the same split. */

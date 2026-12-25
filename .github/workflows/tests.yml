@@ -83,6 +83,11 @@ jobs:
           TEST_DURATIONS_OUT: ${{ runner.temp }}/durations/${{ strategy.job-index }}.json
         run: bun run --filter "$PACKAGE" "test:$CATEGORY" ${SHARD:+"--shard=$SHARD"}
 
+      - name: Warn about slow test files
+        if: matrix.category != 'unit'
+        continue-on-error: true
+        run: bun scripts/test-durations.ts check "$RUNNER_TEMP/durations"
+
       # nightly.yml merges these into the timings the next runs are balanced with.
       - name: Upload the measured timings
         if: matrix.category != 'unit' && github.event_name != 'pull_request'

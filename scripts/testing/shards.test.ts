@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { parseShard, shardCount, splitIntoShards } from "./shards";
+import { parseShard, shardCount, SLOW_FILE_SECONDS, slowFiles, splitIntoShards } from "./shards";
 import durations from "./test-durations.json";
 import manifest from "./test-manifest.json";
 
@@ -26,6 +26,18 @@ test("the shard count follows the total duration", () => {
 	expect(shardCount(["a", "b", "c"], { a: 100 }, 150)).toBe(2);
 	expect(shardCount(["a"], { a: 1000 }, 150)).toBe(1);
 	expect(shardCount(["a", "b"], {}, 150)).toBe(1);
+});
+
+test("a file slower than the target does not add shards that could not finish sooner", () => {
+	expect(shardCount(["a", "b", "c", "d"], { a: 400, b: 140, c: 130, d: 130 }, 150)).toBe(2);
+});
+
+test("only files over the limit are reported, slowest first", () => {
+	const limit = SLOW_FILE_SECONDS;
+	expect(slowFiles({ a: limit, b: limit + 1, c: limit + 9 })).toEqual([
+		["c", limit + 9],
+		["b", limit + 1],
+	]);
 });
 
 test("shard arguments are validated", () => {

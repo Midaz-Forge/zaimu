@@ -124,6 +124,10 @@ the nightly (main) and stable (manual release) channels, iOS signing and Google 
 Keep app publication downstream of all selected platform builds and preserve
 variant isolation in the template.
 
+## Test file duration
+
+An integration or E2E test file must stay under 75 seconds in CI (`SLOW_FILE_SECONDS` in `scripts/testing/shards.ts`), since shards cannot split a file. Before adding scenarios to a file near the limit, split it by subject and classify each new file in `scripts/testing/test-manifest.json`. When CI reports a "Slow test file" warning, split that file instead of raising the limit. Current timings: the summary of each CI test job.
+
 ## Disposable test command timeout
 
 `scripts/test-runner.ts` limits each setup and cleanup command to 120,000 ms by default. On overloaded local machines, set `TEST_COMMAND_TIMEOUT_MS` to a larger millisecond limit while running tests or normal Git hooks. This changes only command execution time; test selection, coverage gates and disposable service isolation remain enforced.
