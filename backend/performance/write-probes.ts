@@ -101,7 +101,7 @@ export const writeProbes: WriteProbe[] = [
 		run: async context => {
 			const id = idOf(
 				await context.call("create", "/notifications/devices", "POST", {
-					address: `https://performance.invalid/${crypto.randomUUID()}`,
+					address: `https://fcm.googleapis.com/fcm/send/performance-${crypto.randomUUID()}`,
 					credentials: { auth: "performance", p256dh: "performance" },
 					platform: "WEB",
 				}),

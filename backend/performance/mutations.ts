@@ -179,6 +179,7 @@ export async function runMutationScenario(name: string, context: Context) {
 						"/financial-accounts/",
 						"POST",
 						{
+							assets: [{ assetCode: "BRL", balance: "0" }],
 							countryCode: "BR",
 							currency: "BRL",
 							name: `${label} destination`,
@@ -197,7 +198,7 @@ export async function runMutationScenario(name: string, context: Context) {
 					if (outcomes.some(outcome => outcome.status === "rejected"))
 						throw new Error("Transaction cleanup failed");
 				};
-				const common = { amount: 987.65, date: "2026-10-04", description: label };
+				const common = { amount: "987.65", date: "2026-10-04", description: label };
 				ids.push(
 					responseId(
 						await call("createExpense", "/transactions/", "POST", {
@@ -437,7 +438,8 @@ export async function runMutationScenario(name: string, context: Context) {
 					},
 					balanceAdjustment: {
 						body: {
-							balance: 1000,
+							assetCode: "BRL",
+							balance: "1000",
 							date: `2090-${String(Math.floor(index / 28) + 1).padStart(2, "0")}-${String((index % 28) + 1).padStart(2, "0")}`,
 							financialAccountId: "perf-account-main",
 						},
@@ -463,6 +465,7 @@ export async function runMutationScenario(name: string, context: Context) {
 						body: {
 							dueDay: 5,
 							firstDueDate: "2026-11-05",
+							institutionId: "perf-institution-1",
 							interestRate: 0,
 							lender: label,
 							principalAmount: 1000,
@@ -476,6 +479,7 @@ export async function runMutationScenario(name: string, context: Context) {
 						body: {
 							dueDay: 5,
 							firstDueDate: "2026-11-05",
+							institutionId: "perf-institution-1",
 							interestRate: 0,
 							lender: label,
 							principalAmount: 1200,
@@ -501,18 +505,18 @@ export async function runMutationScenario(name: string, context: Context) {
 					},
 					transaction: {
 						body: {
-							amount: 12.34,
+							amount: "12.34",
 							date: "2026-10-04",
 							description: label,
 							originFinancialAccountId: "perf-account-main",
 							type: "EXPENSE",
 						},
-						edit: { amount: 13.34, description: `${label} updated` },
+						edit: { amount: "13.34", description: `${label} updated` },
 						route: "/transactions",
 					},
 					transfer: {
 						body: {
-							amount: 12.34,
+							amount: "12.34",
 							date: "2026-10-04",
 							description: label,
 							destinationFinancialAccountId: "perf-account-card-01",
@@ -560,6 +564,7 @@ export async function runMutationScenario(name: string, context: Context) {
 							"/financial-accounts/",
 							"POST",
 							{
+								assets: [{ assetCode: "BRL", balance: "0" }],
 								countryCode: "BR",
 								currency: "BRL",
 								name: `${label} destination`,
