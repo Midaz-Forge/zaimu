@@ -20,12 +20,11 @@ import { inventorySourceHash } from "./inventory-source";
 import { captureRequest } from "./runner";
 import {
 	classifyRoute,
+	discoverFixture,
 	failureOf,
 	failures,
-	firstId,
 	formatRow,
 	hotOffenders,
-	listOf,
 	quantile,
 	rankLargestPayload,
 	rankMostQueries,
@@ -34,7 +33,6 @@ import {
 	routeParams,
 	type RouteResult,
 	summarizeMode,
-	type SweepFixture,
 	type SweepSample,
 } from "./sweep-core";
 
@@ -141,42 +139,6 @@ const json = async (path: string) => {
 	}
 };
 
-async function discoverFixture(): Promise<SweepFixture> {
-	const fixture: SweepFixture = {};
-	fixture.account = firstId(await json("/financial-accounts/"));
-	fixture.card = firstId(await json("/credit-cards/"));
-	fixture.loan = firstId(await json("/loans/"));
-	fixture.recurrence = firstId(await json("/recurring/"));
-	const days = (
-		(await json("/transactions/?limit=1")) as
-			{ days?: { transactions?: { id?: string }[] }[] } | undefined
-	)?.days;
-	fixture.transaction = days?.find(day => day.transactions?.length)?.transactions?.[0]?.id;
-	fixture.institution = firstId(await json("/financial-institutions/"));
-	fixture.transactionImport = firstId(await json("/transaction-imports/"));
-	fixture.creditCardImport = firstId(await json("/credit-card-imports/"));
-	fixture.transfer = firstId(await json("/account-transfers/"));
-	fixture.collection = undefined;
-	const debts = (await json("/debts/")) as unknown;
-	fixture.debtPerson =
-		firstId(debts) ??
-		firstId((debts as { people?: unknown } | undefined)?.people) ??
-		"perf-debt-person-owner";
-	// Previews need a pending invitation; the fixture has none, so leave it undefined.
-	if (fixture.card) {
-		// Skip synthetic forecast statements: they have no persisted row to resolve.
-		const statements = listOf(await json(`/credit-cards/${fixture.card}/statements?limit=12`)) as {
-			id?: string;
-			isForecast?: boolean;
-		}[];
-		fixture.statement = statements.find(item => item.id && !item.isForecast)?.id;
-		const book = (await json(`/credit-cards/${fixture.card}/book`)) as
-			{ purchases?: { id?: string }[] } | undefined;
-		fixture.purchase = book?.purchases?.[0]?.id ?? "perf-purchase-01-01-1";
-	}
-	return fixture;
-}
-
 /** Stop repeating a request that already errored or timed out: more samples only waste time. */
 const broken = (sample: SweepSample) => Boolean(sample.error) || sample.status >= 500 || sample.status === 0;
 
@@ -225,7 +187,7 @@ async function measure(method: "GET" | "POST", path: string, body?: unknown) {
 	return { cold, hot, notModified };
 }
 
-const fixture = await discoverFixture();
+const fixture = await discoverFixture(json);
 const results: RouteResult[] = [];
 const skipped: { method: string; path: string; reason: string }[] = [];
 for (const route of coverage.routes) {

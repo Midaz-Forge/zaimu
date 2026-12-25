@@ -112,7 +112,8 @@ export async function preflight(users: number, { diagnostic = false } = {}) {
 
 export async function cleanupPerformanceLoan(id: string, user: number) {
 	const client = new Client({
-		connectionString: PERFORMANCE_DATABASE_URL,
+		// The route performance tests run the same scenarios against the runner's disposable database.
+		connectionString: process.env.PERFORMANCE_FIXTURE_DATABASE_URL ?? PERFORMANCE_DATABASE_URL,
 		connectionTimeoutMillis: 5000,
 	});
 	try {

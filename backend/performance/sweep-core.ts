@@ -21,6 +21,11 @@ const skipRules: { match: RegExp; reason: string }[] = [
 	},
 	{ match: /^\/bank-sync(\/|$)/, reason: "external network: bank sync providers" },
 	{
+		match: /^\/(crypto-networks|stores)\/review(\/|$)/,
+		reason: "admin-only: needs an administrator identity and extra setup",
+	},
+	{ match: /^\/stores\/suggested$/, reason: "needs a bank entry id; the fixture has no bank sync data" },
+	{
 		match: /^\/currencies\/(asset-quote|convert-asset)$/,
 		reason: "external network: asset quote providers are not simulated by the performance fetch guard",
 	},
@@ -135,6 +140,43 @@ export function resolvePath(template: string, params: SweepParams): ResolvedPath
 	if (missing.length) return { missing, path: null };
 	const query = defaultQuery(template, params);
 	return { missing, path: query ? `${concrete}?${query}` : concrete };
+}
+
+/** Real ids from the seeded fixture's listings; `json` resolves a GET body or undefined. */
+export async function discoverFixture(json: (path: string) => Promise<unknown>): Promise<SweepFixture> {
+	const fixture: SweepFixture = {};
+	fixture.account = firstId(await json("/financial-accounts/"));
+	fixture.card = firstId(await json("/credit-cards/"));
+	fixture.loan = firstId(await json("/loans/"));
+	fixture.recurrence = firstId(await json("/recurring/"));
+	const days = (
+		(await json("/transactions/?limit=1")) as
+			{ days?: { transactions?: { id?: string }[] }[] } | undefined
+	)?.days;
+	fixture.transaction = days?.find(day => day.transactions?.length)?.transactions?.[0]?.id;
+	fixture.institution = firstId(await json("/financial-institutions/"));
+	fixture.transactionImport = firstId(await json("/transaction-imports/"));
+	fixture.creditCardImport = firstId(await json("/credit-card-imports/"));
+	fixture.transfer = firstId(await json("/account-transfers/"));
+	fixture.collection = undefined;
+	const debts = (await json("/debts/")) as unknown;
+	fixture.debtPerson =
+		firstId(debts) ??
+		firstId((debts as { people?: unknown } | undefined)?.people) ??
+		"perf-debt-person-owner";
+	// Previews need a pending invitation; the fixture has none, so leave it undefined.
+	if (fixture.card) {
+		// Skip synthetic forecast statements: they have no persisted row to resolve.
+		const statements = listOf(await json(`/credit-cards/${fixture.card}/statements?limit=12`)) as {
+			id?: string;
+			isForecast?: boolean;
+		}[];
+		fixture.statement = statements.find(item => item.id && !item.isForecast)?.id;
+		const book = (await json(`/credit-cards/${fixture.card}/book`)) as
+			{ purchases?: { id?: string }[] } | undefined;
+		fixture.purchase = book?.purchases?.[0]?.id ?? "perf-purchase-01-01-1";
+	}
+	return fixture;
 }
 
 /** First element id from a list-shaped response: array, or an array under a common wrapper key. */
