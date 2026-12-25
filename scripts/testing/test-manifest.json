@@ -75,6 +75,7 @@
 		"backend/src/modules/transactions/tests/shared-transactions.integration.test.ts",
 		"backend/src/modules/transactions/tests/shared-writes.integration.test.ts",
 		"backend/src/modules/transactions/tests/cross-owner-transfer.integration.test.ts",
+		"backend/src/modules/transactions/tests/saved-transfer-suggestions.integration.test.ts",
 		"backend/src/modules/loans/tests/shared-writes.integration.test.ts",
 		"backend/src/modules/loans/tests/shared-operations.integration.test.ts",
 		"backend/src/modules/auth/tests/shared-permissions.integration.test.ts",

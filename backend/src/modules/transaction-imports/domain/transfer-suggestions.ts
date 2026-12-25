@@ -49,7 +49,7 @@ export function areTransferSuggestionTimesCompatible(
 }
 
 // Statements such as Nubank and Banco PAN carry no time, so a missing time on either side falls back to the date match.
-function areTransferSuggestionPairTimesCompatible(
+export function areTransferSuggestionPairTimesCompatible(
 	left: Pick<TransferSuggestionItem, "date" | "time">,
 	right: Pick<TransferSuggestionItem, "date" | "time">,
 ) {

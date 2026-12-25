@@ -45,14 +45,14 @@ test("indexed transfers preserve time boundaries, rejections, account exclusion 
 		}),
 	);
 	expect(reference).toHaveLength(3);
-	expect(transferCandidatePairs(rows, rejected)).toEqual(reference);
+	expect(transferCandidatePairs(rows, rejected, new Set())).toEqual(reference);
 });
 
 test("10/10k/100k history avoids pairing records without compatible time/value", () => {
 	for (const size of [10, 10000, 100000]) {
 		const rows = Array.from({ length: size }, (_, index) => candidate(index));
 		rows.push(candidate(size, "EXPENSE", "23:59:00"), candidate(size + 1, "INCOME", "23:59:59", "b"));
-		expect(transferCandidatePairs(rows, new Set())).toEqual([
+		expect(transferCandidatePairs(rows, new Set(), new Set())).toEqual([
 			{ counterpart: rows[size + 1], transaction: rows[size] },
 		]);
 	}
@@ -62,5 +62,21 @@ test("dense same-account timestamps do not require comparing opposite movements"
 	const rows = Array.from({ length: 100000 }, (_, index) =>
 		candidate(index, index % 2 ? "INCOME" : "EXPENSE", "12:00:00"),
 	);
-	expect(transferCandidatePairs(rows, new Set())).toEqual([]);
+	expect(transferCandidatePairs(rows, new Set(), new Set())).toEqual([]);
 }, 30000);
+
+test("a missing time falls back to the day only between imported movements", () => {
+	const rows = [
+		candidate(0, "EXPENSE", null),
+		candidate(1, "INCOME", "09:32:10", "b"),
+		candidate(2, "INCOME", null, "c"),
+		candidate(3, "INCOME", null, "d"),
+		candidate(4, "EXPENSE", "15:00:00", "e"),
+		{ ...candidate(5, "INCOME", null, "f"), date: "2026-10-05" },
+	];
+	const pairs = transferCandidatePairs(rows, new Set(["0:2"]), new Set(["0", "1", "2", "4", "5"]));
+	expect(pairs.map(({ counterpart, transaction }) => `${transaction.id}-${counterpart.id}`)).toEqual([
+		"0-1",
+		"2-4",
+	]);
+});

@@ -51,7 +51,10 @@ import {
 	tagEntityType,
 } from "~/modules/tags/application/tag-assignments";
 import { TagList, TagText } from "~/modules/tags/infra/elysia/TagsDTO";
-import { areTransferSuggestionTimesCompatible } from "~/modules/transaction-imports/domain/transfer-suggestions";
+import {
+	areTransferSuggestionPairTimesCompatible,
+	areTransferSuggestionTimesCompatible,
+} from "~/modules/transaction-imports/domain/transfer-suggestions";
 import {
 	copyTransactionTags,
 	counterpartRowOf,
@@ -62,6 +65,10 @@ import {
 	splitTransferRows,
 } from "~/modules/transactions/application/cross-owner-transfer";
 import { listTransactionsPage } from "~/modules/transactions/application/list-transactions-page";
+import {
+	getImportedTransactionIds,
+	getRejectedTransferPairs,
+} from "~/modules/transactions/application/saved-transfer-suggestions";
 import {
 	resolveAssetKind,
 	resolveTransactionNetworks,
@@ -233,6 +240,15 @@ async function resolveSides(...args: Parameters<typeof resolveAssetTransactionMo
 	}
 }
 
+async function areSavedTransferTimesCompatible(
+	left: { date: Date | string; id: string; time: string | null },
+	right: { date: Date | string; id: string; time: string | null },
+) {
+	if (areTransferSuggestionTimesCompatible(left, right)) return true;
+	if (!areTransferSuggestionPairTimesCompatible(left, right)) return false;
+	return (await getImportedTransactionIds([left.id, right.id])).size === 2;
+}
+
 export const TransactionsController = new Elysia({
 	detail: { tags: ["Transactions"] },
 	prefix: "/transactions",
@@ -258,7 +274,7 @@ export const TransactionsController = new Elysia({
 				throw new HttpException("Sugestão de transferência não encontrada", 404);
 			const [left, right] = transactions;
 			if (
-				!areTransferSuggestionTimesCompatible(left, right) ||
+				!(await areSavedTransferTimesCompatible(left, right)) ||
 				Number(left.amount) !== Number(right.amount) ||
 				!(
 					(left.type === "EXPENSE" && right.type === "INCOME") ||
@@ -397,7 +413,7 @@ export const TransactionsController = new Elysia({
 				"transactions:list",
 				viewCacheParameters(view, { view: "transfer-suggestions" }),
 				async () => {
-					const [transactions, rejections] = await Promise.all([
+					const [transactions, rejectedPairs] = await Promise.all([
 						queryRows(
 							db.sql.public.Transaction.innerJoin(
 								db.sql.public.FinancialAccount,
@@ -448,8 +464,8 @@ export const TransactionsController = new Elysia({
 								.where((fields, functions) =>
 									functions.and(
 										functions.in(fields.FinancialAccount.userId, view.ownerIds),
-										// Same pattern as transferSuggestionTimeSeconds: rows without a valid time never pair.
-										functions.raw`${fields.Transaction.time}::text ~ '^([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9])?$'`.returns(
+										// Same pattern as transferSuggestionTimeSeconds: rows without a valid time only pair when imported.
+										functions.raw`(${fields.Transaction.time}::text ~ '^([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9])?$' OR EXISTS (SELECT 1 FROM "TransactionExternalReference" r WHERE r."transactionId"=${fields.Transaction.id}))`.returns(
 											"pg/bool@1",
 										),
 										// Non 3-letter codes are always crypto; registered 3-letter ones are still filtered below.
@@ -460,20 +476,8 @@ export const TransactionsController = new Elysia({
 								)
 								.build(),
 						),
-						queryRows(
-							db.sql.public.TransactionTransferSuggestionRejection.select(
-								"firstTransactionId",
-								"secondTransactionId",
-							)
-								.where((fields, functions) => functions.eq(fields.userId, userId))
-								.build(),
-						),
+						getRejectedTransferPairs(userId),
 					]);
-					const rejectedPairs = new Set(
-						rejections.map(
-							rejection => `${rejection.firstTransactionId}:${rejection.secondTransactionId}`,
-						),
-					);
 					const [visibleTransactions, visibleAccounts] = view.includeShared
 						? await Promise.all([
 								visibleIds(
@@ -522,7 +526,10 @@ export const TransactionsController = new Elysia({
 							originName: transaction.type === "EXPENSE" ? transaction.accountName : null,
 							source: "FINANCIAL_ACCOUNT" as const,
 						}));
-					return transferCandidatePairs(candidates, rejectedPairs);
+					const importedIds = await getImportedTransactionIds(
+						candidates.map(candidate => candidate.id),
+					);
+					return transferCandidatePairs(candidates, rejectedPairs, importedIds);
 				},
 			);
 			set.headers.etag = cached.etag;
@@ -554,7 +561,7 @@ export const TransactionsController = new Elysia({
 				throw new HttpException("Sugestão de transferência não encontrada", 404);
 			const [left, right] = transactions;
 			if (
-				!areTransferSuggestionTimesCompatible(left, right) ||
+				!(await areSavedTransferTimesCompatible(left, right)) ||
 				Number(left.amount) !== Number(right.amount) ||
 				!(
 					(left.type === "EXPENSE" && right.type === "INCOME") ||
