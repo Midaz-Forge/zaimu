@@ -67,3 +67,6 @@ next-env.d.ts
 
 # Apple SDK archives: large, and their license forbids redistribution
 *.xip
+
+# Per-architecture copies of the native project (scripts/tauri-devserver.ts)
+.devserver/

@@ -1,8 +1,14 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { devConfig, devServerUrl, suffixDebugApplicationId, withFiles } from "./tauri-devserver";
+import { dirname, join } from "node:path";
+import {
+	androidTargets,
+	devConfig,
+	devServerUrl,
+	prepareWorkspace,
+	suffixDebugApplicationId,
+} from "./tauri-devserver";
 
 const base = { identifier: "com.example.app", productName: "Example" };
 
@@ -34,23 +40,39 @@ describe("tauri-devserver", () => {
 		expect(() => suffixDebugApplicationId("android {}")).toThrow();
 	});
 
-	test("restores changed files and removes created ones, even after a failure", async () => {
+	test("builds every Android architecture unless targets are given", () => {
+		expect(androidTargets([])).toEqual({ rest: [], targets: ["aarch64", "armv7", "i686", "x86_64"] });
+		expect(androidTargets(["-t", "aarch64", "armv7", "--verbose"])).toEqual({
+			rest: ["--verbose"],
+			targets: ["aarch64", "armv7"],
+		});
+		expect(() => androidTargets(["--target", "mips"])).toThrow();
+	});
+
+	test("isolates each build in a copy and leaves the checked-in project alone", () => {
 		const directory = mkdtempSync(join(tmpdir(), "tauri-devserver-"));
-		const existing = join(directory, "existing");
-		const created = join(directory, "nested/created");
-		writeFileSync(existing, "original");
-		const changes = new Map([
-			[existing, "changed"],
-			[created, "new"],
-		]);
-		await expect(
-			withFiles(changes, async () => {
-				expect(readFileSync(existing, "utf8")).toBe("changed");
-				throw new Error("build failed");
-			}),
-		).rejects.toThrow("build failed");
-		expect(readFileSync(existing, "utf8")).toBe("original");
-		expect(existsSync(created)).toBe(false);
+		const native = join(directory, "src-tauri");
+		const gradle = 'getByName("debug") {\n}\n';
+		for (const [file, content] of [
+			["gen/android/app/build.gradle.kts", gradle],
+			["gen/android/build.gradle.kts", ""],
+			["target/heavy", "x"],
+		] as const) {
+			mkdirSync(dirname(join(native, file)), { recursive: true });
+			writeFileSync(join(native, file), content);
+		}
+		const workspace = join(directory, "workspace");
+		prepareWorkspace(native, workspace, "Example Dev");
+
+		const android = join(workspace, "src-tauri/gen/android");
+		expect(readFileSync(join(android, "app/build.gradle.kts"), "utf8")).toContain('".dev"');
+		expect(readFileSync(join(android, "app/src/debug/res/values/strings.xml"), "utf8")).toContain(
+			"Example Dev",
+		);
+		expect(readFileSync(join(android, "build.gradle.kts"), "utf8")).toContain("build/modules/$name");
+		expect(existsSync(join(workspace, "package.json"))).toBe(true);
+		expect(existsSync(join(workspace, "src-tauri/target"))).toBe(false);
+		expect(readFileSync(join(native, "gen/android/app/build.gradle.kts"), "utf8")).toBe(gradle);
 		rmSync(directory, { force: true, recursive: true });
 	});
 });
