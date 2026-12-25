@@ -117,13 +117,14 @@ describe("shared monthly budget writes", () => {
 		const body = {
 			amount: 5,
 			currency: "BRL",
+			endMonth: "2026-03",
 			name: "Mercado",
 			source: "STATEMENTS" as const,
 			startMonth: "2026-03",
 		};
 		const first = await saveMonthlyBudget(owner, body);
 		expect(first.userId).toBe(owner);
-		await expect(saveMonthlyBudget(owner, body)).rejects.toThrow("Já existe planejamento");
+		await expect(saveMonthlyBudget(owner, body)).rejects.toThrow("Já existe um ajuste");
 		// The editor's own budgets do not collide with the owner's.
 		expect((await saveMonthlyBudget(editor, body)).userId).toBe(editor);
 	});

@@ -205,9 +205,9 @@ test("a match title is trimmed, persisted by save and sync, and kept only for ti
 	expect((await listMonthlyBudgets(owner)).find(row => row.id === id)?.matchTitle).toBe("Academia");
 });
 
-test("STORE plans use the catalog name and collide per store", async () => {
+test("STORE plans use the catalog name and single-month values collide per store", async () => {
 	const owner = "mb-owner";
-	const store = { source: "STORE" as const, startMonth: "2040-01" };
+	const store = { endMonth: "2040-01", source: "STORE" as const, startMonth: "2040-01" };
 	const created = await saveMonthlyBudget(owner, body({ ...store, storeName: " Padaria   Central " }));
 	expect(created.storeName).toBe("Padaria Central");
 	expect(await statusOf(saveMonthlyBudget(owner, body({ ...store, storeName: "padaria central" })))).toBe(
