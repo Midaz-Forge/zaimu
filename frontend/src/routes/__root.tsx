@@ -155,7 +155,13 @@ function RootComponent() {
 	}, [identity, queryClient]);
 
 	if (isPublicCapableRoute && !isInitialized) return <PublicCapableRouteSkeleton />;
-	if (isPublicVariant) return <Outlet />;
+	if (isPublicVariant)
+		return (
+			<>
+				<DesktopUpdateBanner />
+				<Outlet />
+			</>
+		);
 	// ImportJobsHost lives inside the router so its dialogs join the dialog stack and open above routed ones.
 	return (
 		<>

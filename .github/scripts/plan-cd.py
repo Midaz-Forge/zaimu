@@ -3,6 +3,7 @@ import json
 import os
 import re
 import subprocess
+import time
 from pathlib import Path
 
 ALL_PLATFORMS = "windows,linux,macos,android,ios"
@@ -19,11 +20,14 @@ def variants():
         raise ValueError("Invalid variant slug")
     return [{"slug": s, "suffix": f"-{s}" if s else ""} for s in (slugs or [""])]
 
-def release_exists(tag):
-    """True when a non-draft GitHub release already uses this tag."""
-    result = subprocess.run(["gh", "api", f"repos/{os.environ['GITHUB_REPOSITORY']}/releases/tags/{tag}"],
-                            capture_output=True, text=True)
-    return result.returncode == 0 and not json.loads(result.stdout)["draft"]
+def build_number():
+    """Store build number (Android versionCode, iOS bundleVersion) of every build in this run.
+
+    Tens of seconds since the epoch: nightly and stable are separate workflows with separate run counters, and Android
+    refuses to install a lower code over a higher one, so both channels need one clock. Stays below Google Play's
+    2,100,000,000 limit for centuries.
+    """
+    return int(time.time()) // 10
 
 def plan_images(selected):
     affected = json.loads(os.environ["TASKS"]).get("build", [])
@@ -51,9 +55,9 @@ def plan_apps(selected):
     base = config["version"]
     if not isinstance(base, str) or not re.fullmatch(r"\d+\.\d+\.\d+", base):
         raise ValueError("Use a literal MAJOR.MINOR.PATCH version in tauri.conf.json (prereleases are generated for nightly)")
-    outputs = {"base": base, "channel": channel, "name": config["productName"], "publish": publish}
+    outputs = {"base": base, "channel": channel, "name": config["productName"], "publish": publish,
+               "build": str(build_number())}
     if channel == "stable":
-        # tauri.conf.json always holds the upcoming release: nightly builds are `<it>-nightly.<run>`, which sorts below it.
         version, tag = base, "v" + base
         if publish:
             # The tag must already exist and point at the commit being built (stable.yml tags the release commit it builds).
@@ -61,7 +65,9 @@ def plan_apps(selected):
             if not remote or remote[0] != (os.environ.get("SOURCE_SHA") or os.environ["GITHUB_SHA"]):
                 raise ValueError(f"Publishing requires the existing tag {tag} on the built commit, matching the native app version")
     else:
-        version, tag = f"{base}-nightly.{os.environ['GITHUB_RUN_NUMBER']}", "nightly"
+        # Independent of the next release's number, which nobody knows yet: 0.0.0-nightly.N sorts above every earlier
+        # nightly and below any stable release, so nightly installs always move on to it.
+        version, tag = f"0.0.0-nightly.{os.environ['GITHUB_RUN_NUMBER']}", "nightly"
     outputs.update(version=version, tag=tag, track="production" if channel == "stable" else "beta")
     platforms = [("windows", "ubuntu-latest", "desktop"),
                  ("linux", "ubuntu-latest", "desktop"),
@@ -78,10 +84,6 @@ def plan_apps(selected):
         chosen = lambda p, k: platform in ("all", p, k)
     matrix = [dict(platform=p, runner=r, kind=k, variant=v)
               for p, r, k in platforms for v in selected if chosen(p, k)]
-    if channel == "nightly" and publish and release_exists("v" + base):
-        # Nightly `X.Y.Z-nightly.N` would sort below the already released `X.Y.Z`: nothing could update to it.
-        print(f"::notice::Nightly apps skipped: v{base} is already released. Bump the version in tauri.conf.json.")
-        matrix = []
     outputs["matrix"] = matrix
     outputs["android"] = [m for m in matrix if m["platform"] == "android"]
     return outputs

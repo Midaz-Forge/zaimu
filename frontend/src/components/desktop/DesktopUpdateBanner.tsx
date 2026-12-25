@@ -2,12 +2,12 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { LuDownload } from "react-icons/lu";
 import { Button } from "@/components/ui/Button";
 import { CatSpinner } from "@/components/ui/ZaimuLoader";
-import { canUpdateNatively, checkNativeUpdate } from "@/lib/native-updater";
+import { canUpdateNatively, checkNativeUpdate, isAndroid } from "@/lib/native-updater";
 import { toast } from "@/lib/toast";
 
 const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
 
-/** Desktop-only: announces a new release and installs it on demand. Never restarts by itself, so open work is not lost. */
+/** Desktop and Android shells: announces a new release and installs it on demand. Never restarts by itself, so open work is not lost. */
 export function DesktopUpdateBanner() {
 	const updateQuery = useQuery({
 		enabled: canUpdateNatively(),
@@ -39,7 +39,11 @@ export function DesktopUpdateBanner() {
 					variant="outline"
 				>
 					{installMutation.isPending ? <CatSpinner size={20} /> : <LuDownload />}
-					{installMutation.isPending ? "Atualizando..." : "Atualizar e reiniciar"}
+					{installMutation.isPending
+						? "Atualizando..."
+						: isAndroid()
+							? "Atualizar"
+							: "Atualizar e reiniciar"}
 				</Button>
 			</section>
 		</aside>

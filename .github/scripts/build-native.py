@@ -36,55 +36,53 @@ def tauri(*args):
     run(bun, "run", "tauri", *args)
 
 config = json.loads((native / "tauri.conf.json").read_text(encoding="utf-8"))
-# tauri.conf.json holds the upcoming MAJOR.MINOR.PATCH; the shipped version (`X.Y.Z-nightly.N` on the
+# tauri.conf.json holds the last released MAJOR.MINOR.PATCH; the shipped version (`0.0.0-nightly.N` on the
 # nightly channel) is injected through the config overlay so the file never changes between channels.
 base_version = os.environ["BASE_VERSION"]
 version = os.environ["EXPECTED_VERSION"]
 channel = os.environ.get("CHANNEL", "stable")
 if config["version"] != base_version:
     raise ValueError("Prepared variant version differs from the planned base version")
-# Source commit time is NOT unique or monotonic. A rerun also needs a new store code.
-attempt = int(os.environ["GITHUB_RUN_ATTEMPT"])
-if not 1 <= attempt <= 99:
-    raise ValueError("At most 99 attempts per run; start a new workflow dispatch")
-# Offset keeps codes above the old commit-timestamp/minute scheme.
-build_number = 100_000_000 + int(os.environ["GITHUB_RUN_NUMBER"]) * 100 + attempt
-if build_number > 2_100_000_000:
-    raise ValueError("Android versionCode exceeds Google Play limit")
+# Planned once per run from the clock (plan-cd.py), so it increases across the nightly and stable workflows.
+build_number = int(os.environ["BUILD_NUMBER"])
+if not 0 < build_number <= 2_100_000_000:
+    raise ValueError("Android versionCode outside Google Play limits")
 override = {"build": {"beforeBuildCommand": ""}, "version": version, "bundle": {
     "android": {"versionCode": build_number},
     "iOS": {"bundleVersion": str(build_number)}}}
 if platform == "ios" and ios_signed:
     # App Store Connect rejects prerelease marketing versions; the build number tells nightlies apart.
     override["version"] = base_version
-# In-app updates (desktop only). Enabled solely when the public key is configured, because
+# In-app updates. Each channel follows its own manifests: stable reads the repository's latest release, nightly reads the
+# rolling `nightly` prerelease (which a stable release also feeds, so nightly installs graduate to stable).
+# Tried in order: the CDN mirror (works for private repositories) first, then the GitHub release.
+# Variants share one release and tag, so each variant reads its own manifest asset.
+def updater_endpoints():
+    releases = f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/releases"
+    slug = variant or "default"
+    if channel == "nightly":
+        endpoints = [f"{releases}/download/nightly/updater-{slug}.json"]
+        cdn_path = f"updates/{slug}/nightly/latest.json"
+    else:
+        endpoints = [f"{releases}/latest/download/updater-{slug}.json"]
+        cdn_path = f"updates/{slug}/latest.json"
+    cdn_url = os.environ.get("VITE_CDN_URL", "").strip().rstrip("/")
+    return ([f"{cdn_url}/{cdn_path}"] if cdn_url else []) + endpoints
+
+# Desktop updater (Android has its own below). Enabled solely when the public key is configured, because
 # `createUpdaterArtifacts` fails the build without TAURI_SIGNING_PRIVATE_KEY.
-# Variants share one release and tag, so each variant reads its own manifest asset from the
-# repository's latest release; no rolling release is needed.
 updater_pubkey = os.environ.get("TAURI_UPDATER_PUBKEY", "").strip()
 updater = bool(updater_pubkey) and platform in ("windows", "linux", "macos")
 if updater:
     if not os.environ.get("TAURI_SIGNING_PRIVATE_KEY"):
         raise ValueError("TAURI_UPDATER_PUBKEY requires the TAURI_SIGNING_PRIVATE_KEY secret")
-    repository = os.environ["GITHUB_REPOSITORY"]
-    manifest = f"updater-{variant or 'default'}.json"
     override["bundle"]["createUpdaterArtifacts"] = True
-    # Each channel follows its own manifests: stable reads the repository's latest release, nightly reads the
-    # rolling `nightly` prerelease (which a stable release also feeds, so nightly installs graduate to stable).
-    # Tried in order: the CDN mirror (works for private repositories) first, then the GitHub release.
-    if channel == "nightly":
-        endpoints = [f"https://github.com/{repository}/releases/download/nightly/{manifest}"]
-        cdn_path = f"updates/{variant or 'default'}/nightly/latest.json"
-    else:
-        endpoints = [f"https://github.com/{repository}/releases/latest/download/{manifest}"]
-        cdn_path = f"updates/{variant or 'default'}/latest.json"
-    cdn_url = os.environ.get("VITE_CDN_URL", "").strip().rstrip("/")
-    if cdn_url:
-        endpoints.insert(0, f"{cdn_url}/{cdn_path}")
     override["plugins"] = {"updater": {
-        "endpoints": endpoints,
+        "endpoints": updater_endpoints(),
         "pubkey": updater_pubkey,
         "windows": {"installMode": "passive"}}}
+if platform == "android":
+    override["plugins"] = {"android-update": {"endpoints": updater_endpoints()}}
 ci_config = Path(os.environ["RUNNER_TEMP"]) / "tauri-ci.json"
 ci_config.write_text(json.dumps(override), encoding="utf-8")
 signed = False
@@ -181,10 +179,31 @@ android {
             "storeFile": str(key_path), "password": password,
             "keyAlias": alias, "storeType": "PKCS12"}.items()) + "\n", encoding="utf-8")
         props.chmod(0o600)
-        # One APK per architecture; the Play bundle stays whole (Play splits it per device) so it is built apart.
+        # One APK per architecture, which update themselves; the Play bundle stays whole (Play splits it per device) and
+        # is updated by Play, so it is built apart without the install permissions: Play restricts them, and their absence turns
+        # the in-app updater off (both builds share one compiled library).
+        manifest = native / "gen/android/app/src/main/AndroidManifest.xml"
+        store_manifest = manifest.read_text(encoding="utf-8")
+        install_permissions = "".join(f'<uses-permission android:name="android.permission.{name}" />\n    '
+                                      for name in ("REQUEST_INSTALL_PACKAGES", "UPDATE_PACKAGES_WITHOUT_USER_ACTION"))
+        if "<application" not in store_manifest or "REQUEST_INSTALL_PACKAGES" in store_manifest:
+            raise ValueError("Unknown Android manifest layout")
+        manifest.write_text(store_manifest.replace("<application", f"{install_permissions}<application", 1), encoding="utf-8")
         tauri("android", "build", "--apk", "--split-per-abi", "--ci", "--config", str(ci_config))
+        manifest.write_text(store_manifest, encoding="utf-8")
         tauri("android", "build", "--aab", "--ci", "--config", str(ci_config))
-        collect("gen/android/app/build/outputs/apk/**/*-release.apk")
+        # Read by the Android updater through the per-variant manifest that prepare-release.py merges.
+        abis = {"arm64": "android-aarch64", "arm": "android-armv7", "x86": "android-i686", "x86_64": "android-x86_64"}
+        updates = {}
+        for file in collect("gen/android/app/build/outputs/apk/**/*-release.apk"):
+            abi = next((key for name, key in abis.items() if f"-app-{name}-release" in file.name), None)
+            if abi is None or abi in updates:
+                raise ValueError(f"Unexpected APK: {file.name}")
+            updates[abi] = {"asset": file.name, "signature": "", "versionCode": build_number,
+                            "sha256": hashlib.sha256(file.read_bytes()).hexdigest()}
+        if len(updates) != len(abis):
+            raise ValueError(f"Expected one APK per architecture, got {sorted(updates)}")
+        (output / "updater.json").write_text(json.dumps({"version": version, "platforms": updates}), encoding="utf-8")
         store = output / "store"
         store.mkdir()
         collect("gen/android/app/build/outputs/bundle/**/*.aab", store)
@@ -244,8 +263,8 @@ else:
             raise ValueError("Updater payload missing next to its signature")
         # Merged into the per-variant manifest by prepare-release.py.
         (output / "updater.json").write_text(json.dumps({
-            "version": version, "platform": updater_key,
-            "signature": signature, "asset": payload}), encoding="utf-8")
+            "version": version,
+            "platforms": {updater_key: {"signature": signature, "asset": payload}}}), encoding="utf-8")
 
 metadata = {"platform": platform, "variant": variant, "version": version, "channel": channel,
             "identifier": config["identifier"], "commit": os.environ.get("SOURCE_SHA") or os.environ["GITHUB_SHA"],

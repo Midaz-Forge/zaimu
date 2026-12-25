@@ -4096,6 +4096,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "tauri-plugin-android-update"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-plugin",
+]
+
+[[package]]
 name = "tauri-plugin-deep-link"
 version = "2.4.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5668,6 +5678,7 @@ dependencies = [
  "serde_json",
  "tauri",
  "tauri-build",
+ "tauri-plugin-android-update",
  "tauri-plugin-deep-link",
  "tauri-plugin-opener",
  "tauri-plugin-process",

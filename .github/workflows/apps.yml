@@ -40,6 +40,7 @@ jobs:
       tag: ${{ steps.plan.outputs.tag }}
       version: ${{ steps.plan.outputs.version }}
       base: ${{ steps.plan.outputs.base }}
+      build: ${{ steps.plan.outputs.build }}
       channel: ${{ steps.plan.outputs.channel }}
       track: ${{ steps.plan.outputs.track }}
       android: ${{ steps.plan.outputs.android }}
@@ -75,6 +76,12 @@ jobs:
                   if not os.environ[key]:
                       raise SystemExit(f'{key} required for a signed Android release')
           PYTHON
+      # Fails before anything is built: an APK signed with another key can never be installed over the previous ones.
+      - name: Verify the Android signing certificate
+        if: steps.plan.outputs.publish == 'true' && steps.plan.outputs.android != '[]'
+        env:
+          CHANNEL: ${{ steps.plan.outputs.channel }}
+        run: python .github/scripts/android-certificate.py check
       - name: Reject an already published stable version
         if: steps.plan.outputs.publish == 'true' && steps.plan.outputs.channel == 'stable'
         env:
@@ -87,7 +94,7 @@ jobs:
           from pathlib import Path
           for release in (r for page in json.loads((Path(os.environ['RUNNER_TEMP']) / 'releases.json').read_text()) for r in page):
               if release['tag_name'] == os.environ['TAG'] and not release['draft']:
-                  raise SystemExit('Version already published; bump native version and create a new tag')
+                  raise SystemExit('Version already published; release another version')
           PYTHON
 
   platforms:
@@ -113,6 +120,7 @@ jobs:
       PLATFORM: ${{ matrix.platform }}
       EXPECTED_VERSION: ${{ needs.plan.outputs.version }}
       BASE_VERSION: ${{ needs.plan.outputs.base }}
+      BUILD_NUMBER: ${{ needs.plan.outputs.build }}
       CHANNEL: ${{ needs.plan.outputs.channel }}
       # Written by the bootstrap (infra/cloud/bootstrap); the frontend build and the updater endpoints read it.
       VITE_CDN_URL: ${{ vars.VITE_CDN_URL }}

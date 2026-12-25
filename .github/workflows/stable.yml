@@ -24,6 +24,19 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Before the point of no return: an APK signed with another key can never be installed over the previous ones.
+  signing:
+    name: Verify the Android signing certificate
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: ./.github/actions/sops-env
+        with:
+          environment: prod
+          age-key: ${{ secrets.SOPS_AGE_KEY_PRODUCTION }}
+      - run: python .github/scripts/android-certificate.py check
+
   # Fails fast when there is nothing releasable: no wait, the nightly run must already be done.
   verify:
     name: Verify the commit
@@ -100,7 +113,7 @@ jobs:
   # The point of no return: the release commit and its tag reach `main` together or not at all.
   release:
     name: Release commit and tag
-    needs: verify
+    needs: [signing, verify]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -126,7 +139,8 @@ jobs:
           python .github/scripts/set-version.py "$VERSION"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -am "chore(release): v$VERSION [skip ci]"
+          # Empty when the files already hold this version (a first release).
+          git commit --allow-empty -am "chore(release): v$VERSION [skip ci]"
           git tag "v$VERSION"
           # Fast-forward only: if main moved since the dispatch, this fails and nothing is published.
           git push --atomic origin "HEAD:refs/heads/main" "refs/tags/v$VERSION"
@@ -180,41 +194,3 @@ jobs:
       platform: all
       publish: true
       sha: ${{ needs.release.outputs.sha }}
-
-  # Every recorded version holds the upcoming release; once it is published, move them to the next patch so the
-  # following nightlies sort above it. Skipped (not failed) apps leave the version untouched for a re-run.
-  bump:
-    name: Bump next patch version
-    needs: apps
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: write
-    steps:
-      - name: Create the release app token
-        id: app-token
-        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
-        with:
-          app-id: ${{ secrets.RELEASE_APP_ID }}
-          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          ref: main
-          token: ${{ steps.app-token.outputs.token }}
-      - name: Bump the committed version
-        id: bump
-        env:
-          RELEASED_VERSION: ${{ inputs.version }}
-        run: |
-          python .github/scripts/bump-version.py
-      - name: Commit and push to main
-        if: steps.bump.outputs.version != ''
-        env:
-          VERSION: ${{ steps.bump.outputs.version }}
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -am "chore: start $VERSION [skip ci]"
-          # main may have moved while the release ran.
-          git pull --rebase origin main
-          git push origin HEAD:main

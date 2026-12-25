@@ -31,12 +31,17 @@ for item in matrix:
     updater_file = artifact / "updater.json"
     if updater_file.exists():
         fragment = json.loads(updater_file.read_text())
-        if fragment["version"] != os.environ["EXPECTED_VERSION"] or not (output / fragment["asset"]).exists():
+        if fragment["version"] != os.environ["EXPECTED_VERSION"]:
             raise ValueError(f"Invalid updater fragment: {artifact}")
         manifest = manifests.setdefault(item["variant"]["slug"] or "default", {})
-        manifest[fragment["platform"]] = {
-            "signature": fragment["signature"],
-            "url": f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/releases/download/{os.environ['RELEASE_TAG']}/{fragment['asset']}"}
+        # Android entries also carry `versionCode` and `sha256`; the desktop updater ignores platforms it does not run on.
+        for platform, entry in fragment["platforms"].items():
+            asset = entry.pop("asset")
+            if not (output / asset).exists():
+                raise ValueError(f"Invalid updater fragment: {artifact}")
+            manifest[platform] = {
+                **entry,
+                "url": f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/releases/download/{os.environ['RELEASE_TAG']}/{asset}"}
     records.append(metadata)
 # Installed apps read updater-<variant>.json from the repository's latest release (stable) or from the
 # rolling `nightly` prerelease (nightly).

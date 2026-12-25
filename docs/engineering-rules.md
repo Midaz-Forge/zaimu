@@ -120,7 +120,7 @@ full closing/due dates identify existing cycles. Month grouping is presentation 
 ## Continuous delivery
 
 See [CD configuration and release guide](development/cd.md) for image matrices,
-the nightly (main) and stable (version tag) channels, iOS signing and Google Play tracks.
+the nightly (main) and stable (manual release) channels, iOS signing and Google Play tracks.
 Keep app publication downstream of all selected platform builds and preserve
 variant isolation in the template.
 

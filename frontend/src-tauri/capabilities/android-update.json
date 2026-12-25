@@ -1,0 +1,8 @@
+{
+	"$schema": "../gen/schemas/mobile-schema.json",
+	"description": "Atualizações no app Android (o plugin só é compilado para Android)",
+	"identifier": "android-update",
+	"permissions": ["android-update:default"],
+	"platforms": ["android"],
+	"windows": ["main"]
+}

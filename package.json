@@ -10,6 +10,7 @@
 		"packages/*"
 	],
 	"scripts": {
+		"android:certificate": "python3 .github/scripts/android-certificate.py pin",
 		"build": "turbo build",
 		"check-types": "turbo check-types",
 		"commit": "git add . && bun committier ai",

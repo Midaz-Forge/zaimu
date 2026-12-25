@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The install permissions are deliberately absent: Google Play restricts them, so build-native.py adds them to the APKs only. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <provider
+            android:name="app.selfupdate.UpdateFileProvider"
+            android:authorities="${applicationId}.selfupdate"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/selfupdate_paths" />
+        </provider>
+        <service
+            android:name="app.selfupdate.InstallJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+        <receiver
+            android:name="app.selfupdate.InstallResult"
+            android:exported="false" />
+    </application>
+</manifest>

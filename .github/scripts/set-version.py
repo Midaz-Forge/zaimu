@@ -4,8 +4,8 @@ Usage: python .github/scripts/set-version.py X.Y.Z
 
 Updates the root and frontend `package.json`, the Tauri config, the Tauri and push plugin crates in `Cargo.toml` and their
 entries in `Cargo.lock` (so `--locked` builds keep working). Formatting is preserved, and every file must hold
-the expected number of matches: a layout change fails loudly instead of leaving versions out of sync. Imported by
-bump-version.py. The push plugin crate follows the app version too.
+the expected number of matches: a layout change fails loudly instead of leaving versions out of sync. Run by
+stable.yml with the version chosen for the release; nightlies never use it. The push plugin crate follows the app version too.
 """
 import re
 import sys

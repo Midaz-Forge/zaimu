@@ -1,0 +1,3 @@
+[default]
+description = "Check the app's release channel for a newer APK and open the system installer with it."
+permissions = ["allow-check", "allow-install"]
