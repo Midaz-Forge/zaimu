@@ -214,7 +214,6 @@ export const loanContractService = {
 		return storeBook(book, null, identity, input.description, transaction, input.paymentAccountId);
 	},
 	async execute(id: string, simulation: LoanSimulation, input: LoanBooking) {
-		if (simulation.input.quotedAmount === undefined) throw new Error("Informe o valor real");
 		if (!useAuthStore.getState().isGuestMode) return loanContractsApi.execute(id, simulation, input);
 		const identity = owner();
 		const book = await this.get(id);

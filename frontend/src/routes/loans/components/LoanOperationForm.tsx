@@ -84,6 +84,7 @@ export function LoanOperationForm({
 		queryKey: queryKeys.loans.indicators(identity!),
 	});
 	const invalidate = () => setPreview(null);
+	const blocked = pending || accounts.isPending || accounts.isError || loans.isPending || !rows.length;
 	const run = async (execute = false) => {
 		if (!formRef.current || pending) return;
 		setError("");
@@ -105,20 +106,20 @@ export function LoanOperationForm({
 			if (accountId && primaryCurrency(account) !== terms.currency && booking.accountAmount === null)
 				throw new Error("Informe débito efetivo na moeda da conta");
 			setPending(true);
-			if (execute && preview) {
-				await loanContractService.execute(book.loanId, preview, booking);
+			const simulate = () =>
+				loanContractService.simulate(book.loanId, {
+					count: quantity,
+					date,
+					mode: quantity === rows.length ? "PAYOFF" : mode,
+					// Without the creditor's value the calculated one is what gets booked.
+					quotedAmount: quoted > 0 ? quoted : undefined,
+				});
+			if (execute) {
+				await loanContractService.execute(book.loanId, preview ?? (await simulate()), booking);
 				setPreview(null);
 				await onChanged();
 				showToast("Antecipação registrada", "positive");
-			} else
-				setPreview(
-					await loanContractService.simulate(book.loanId, {
-						count: quantity,
-						date,
-						mode: quantity === rows.length ? "PAYOFF" : mode,
-						quotedAmount: quoted > 0 ? quoted : undefined,
-					}),
-				);
+			} else setPreview(await simulate());
 		} catch (error) {
 			setError(
 				error instanceof Error && !/https?:|Request failed/i.test(error.message)
@@ -231,8 +232,8 @@ export function LoanOperationForm({
 					<p>Saldo previsto após operação: {formatCurrency(preview.afterTotal, terms.currency)}</p>
 					<p>Último vencimento: {preview.afterMaturity}</p>
 					<p className="text-muted-foreground text-xs">
-						Estimativa contratual. Confirme valor efetivo do credor. Planejador compara impacto
-						nos saldos e rendimentos.
+						Estimativa contratual. Informe o valor real se o credor cobrar outro. Planejador
+						compara impacto nos saldos e rendimentos.
 					</p>
 				</div>
 			)}
@@ -248,26 +249,14 @@ export function LoanOperationForm({
 				</p>
 			)}
 			<ActionGroup>
-				<Button
-					disabled={
-						pending || accounts.isPending || accounts.isError || loans.isPending || !rows.length
-					}
-					type="submit"
-					variant="outline"
-				>
+				<Button disabled={blocked} type="submit" variant="outline">
 					<LuCalculator />
 					Simular
 				</Button>
-				{preview && (
-					<Button
-						disabled={pending || !(Number(quote) > 0)}
-						onClick={() => void run(true)}
-						type="button"
-					>
-						<LuCheck />
-						Registrar antecipação
-					</Button>
-				)}
+				<Button disabled={blocked} onClick={() => void run(true)} type="button">
+					<LuCheck />
+					Registrar antecipação
+				</Button>
 			</ActionGroup>
 		</form>
 	);

@@ -90,6 +90,27 @@ test("a recipient with edit permission simulates and pays a shared loan without 
 	expect(executed.status).toBe(200);
 });
 
+test("an advance without the creditor's quote books the calculated value", async () => {
+	const book = await withRawTransaction(() => insertLoanBook("lso-owner", "lso-bank", terms));
+	const call = (path: string, body: unknown) =>
+		app.handle(
+			new Request(`http://localhost/loans/${book.loanId}${path}`, {
+				body: JSON.stringify(body),
+				headers: { "content-type": "application/json" },
+				method: "POST",
+			}),
+		);
+	const simulated = await call("/simulate", { count: 1, date: "2026-12-24", mode: "FRONT" });
+	const simulation = (await simulated.json()) as { amount: number };
+	const executed = await call("/execute", {
+		booking: { accountAmount: null, accountId: null, id: crypto.randomUUID() },
+		simulation,
+	});
+	expect(executed.status).toBe(200);
+	const saved = (await executed.json()) as { receipts: { amount: number }[] };
+	expect(saved.receipts.at(-1)?.amount).toBe(simulation.amount);
+});
+
 test("a recipient with edit permission associates the owner's expense with a shared loan", async () => {
 	const book = await withRawTransaction(() => insertLoanBook("lso-owner", "lso-bank", terms));
 	const response = await app.handle(

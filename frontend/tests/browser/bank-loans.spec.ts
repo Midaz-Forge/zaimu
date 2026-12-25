@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { createLoanContract, simulateLoanOperation } from "@zaimu/finance/loan-contract";
 import type { BankLoan } from "../../src/lib/api";
 
 const SHOTS = process.env.BANK_LOANS_SCREENSHOTS ?? "/tmp/zaimu-bank-loans";
@@ -270,4 +271,81 @@ test("Pending bank contracts are imported, ported and paid from the bank sync sc
 	await page.getByRole("link", { name: "Resolver" }).click();
 	await expect(page).toHaveURL(`${baseURL}/settings/bank-sync`);
 	expect(errors).toEqual([]);
+});
+
+test("An advance is registered without simulating or informing the creditor's value", async ({ context }) => {
+	await context.routeWebSocket("**", socket => socket.close());
+	const book = createLoanContract("loan-new", "bank", {
+		amortization: "PRICE",
+		charges: [],
+		currency: "BRL",
+		discount: "PRESENT_VALUE",
+		firstDueDate: "2027-01-10",
+		graceMonths: 0,
+		lateFinePercent: 0,
+		lateMonthlyPercent: 0,
+		principalAmount: 1200,
+		rate: { monthly: 0.02 },
+		startDate: "2026-12-10",
+		totalInstallments: 12,
+	});
+	let executed: { simulation: { amount: number; input: { quotedAmount?: number } } } | undefined;
+	await context.route("**/*", async route => {
+		const request = route.request();
+		const url = new URL(request.url());
+		const path = url.pathname.replace(/^\/api(?=\/)/, "").replace(/(?<=.)\/$/, "");
+		if (url.origin === TARGET_URL) return route.continue();
+		if (
+			!["127.0.0.1", "localhost"].includes(url.hostname) &&
+			!["fetch", "xhr"].includes(request.resourceType())
+		)
+			return route.abort();
+		let data: unknown = [];
+		if (path.includes("/auth/get-session"))
+			data = {
+				session: { expiresAt: "2099-01-01T00:00:00Z", id: "test-session", userId: "owner" },
+				user: {
+					createdAt: "2026-01-01",
+					email: "owner@example.test",
+					emailVerified: true,
+					id: "owner",
+					name: "Owner",
+					updatedAt: "2026-01-01",
+				},
+			};
+		else if (path === "/bank-sync") data = { connections: [], country: "BR", providers: [] };
+		else if (path === "/yield-calendar")
+			data = {
+				countries: [{ code: "BR", currencies: ["BRL"], holidays: [], name: "Brasil" }],
+				coverage: [],
+			};
+		else if (path === "/loans") data = [local("loan-new", "Contrato novo")];
+		else if (path === "/loans/loan-new/contract") data = book;
+		else if (path === "/loans/loan-new/simulate")
+			data = simulateLoanOperation(book, request.postDataJSON());
+		else if (path === "/loans/loan-new/execute") {
+			executed = request.postDataJSON();
+			data = book;
+		}
+		return route.fulfill({ body: JSON.stringify(data), contentType: "application/json", status: 200 });
+	});
+	// Resizing across the mobile breakpoint remounts the screen, so each width gets its own page.
+	const open = async (width: number, height: number, suffix: string) => {
+		const page = await context.newPage();
+		await page.setViewportSize({ height, width });
+		await page.goto(`${TARGET_URL}/loans?loan=loan-new`, { waitUntil: "commit" });
+		await page.getByRole("button", { name: "Ações da tela" }).click();
+		await page.getByText("Antecipar ou pagar", { exact: true }).last().click();
+		const register = page.getByRole("button", { name: "Registrar antecipação" });
+		await expect(register).toBeEnabled();
+		await register.scrollIntoViewIfNeeded();
+		await page.screenshot({ path: `${SHOTS}-advance${suffix}.png` });
+		return { page, register };
+	};
+	await (await open(390, 844, "-mobile")).page.close();
+	const { page, register } = await open(1280, 900, "");
+	await register.click();
+	await expect(page.getByText("Antecipação registrada")).toBeVisible();
+	expect(executed?.simulation.input.quotedAmount).toBeUndefined();
+	expect(executed?.simulation.amount).toBeGreaterThan(0);
 });
