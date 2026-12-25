@@ -1,1 +1,1 @@
-export { prepareSchema } from "../../packages/sql/tests/prepare-schema";
+export { migrateSchema, needsMigratedSchema } from "../../packages/sql/tests/prepare-schema";

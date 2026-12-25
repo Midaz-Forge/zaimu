@@ -2,8 +2,9 @@ import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { RedisClient, SQL } from "bun";
-import { prepareSchema } from "./testing/prepare-schema";
+import { migrateSchema, needsMigratedSchema } from "./testing/prepare-schema";
 import { parseShard, splitIntoShards } from "./testing/shards";
+import { suiteDatabases } from "./testing/suite-databases";
 import durations from "./testing/test-durations.json";
 import manifest from "./testing/test-manifest.json";
 import {
@@ -296,48 +297,70 @@ try {
 		unavailableRedis = `redis://127.0.0.1:${unused.port}`;
 		unused.stop(true);
 	}
+	const databaseUrl = (name: string) => {
+		if (postgres) return `postgresql://runner:disposable@127.0.0.1:${postgres.port}/${name}`;
+		const external = new URL(postgresDevUrl!);
+		external.pathname = `/${name}`;
+		return external.toString();
+	};
+	const fixtureEnv = (suiteNamespace: string, url: string) => ({
+		SERVICE_NAMESPACE: suiteNamespace,
+		ZAIMU_TEST_FIXTURE: JSON.stringify({
+			broker: brokerUrl,
+			databases: [url],
+			namespace: suiteNamespace,
+			redis: redisUrl,
+			unavailableRedis,
+		}),
+	});
+	const createSuiteDatabase = suiteDatabases(`${namespace}_template_db`, {
+		create: async (name, template) => {
+			if (postgres) {
+				await command([
+					"docker",
+					"exec",
+					postgres.container,
+					"createdb",
+					"-U",
+					"runner",
+					...(template ? ["-T", template] : []),
+					name,
+				]);
+				return;
+			}
+			createdDatabases.push(name);
+			await externalAdmin!.unsafe(
+				`CREATE DATABASE "${name}"${template ? ` TEMPLATE "${template}"` : ""}`,
+			);
+		},
+		migrate: async name => {
+			const url = databaseUrl(name);
+			await migrateSchema(url, { ...env, ...fixtureEnv(namespace, url) }, process => {
+				child = process;
+				if (interrupted) process?.kill("SIGTERM");
+			});
+		},
+	});
 	let index = 0;
 	for (const [key, paths] of selected) {
 		const groups = key.endsWith(":unit") ? (paths.length ? [paths] : []) : paths.map(file => [file]);
 		for (const group of groups) {
 			if (interrupted) throw new Error("Test execution interrupted");
 			const suiteEnv = { ...env };
-			const startedAt = performance.now();
 			if (postgres || externalAdmin) {
 				const suiteNamespace = `${namespace}_${index}`;
-				suiteEnv.SERVICE_NAMESPACE = suiteNamespace;
 				const name = `${suiteNamespace}_db`;
-				let url: string;
-				if (postgres) {
-					await command(["docker", "exec", postgres.container, "createdb", "-U", "runner", name]);
-					url = `postgresql://runner:disposable@127.0.0.1:${postgres.port}/${name}`;
-				} else {
-					createdDatabases.push(name);
-					await externalAdmin!.unsafe(`CREATE DATABASE "${name}"`);
-					const external = new URL(postgresDevUrl!);
-					external.pathname = `/${name}`;
-					url = external.toString();
-				}
+				await createSuiteDatabase(name, !key.endsWith(":unit") && needsMigratedSchema(group[0]!));
+				const url = databaseUrl(name);
+				Object.assign(suiteEnv, fixtureEnv(suiteNamespace, url));
 				for (const name of databaseKeys) suiteEnv[name] = url;
 				suiteEnv.REDIS_URL = suiteEnv.CACHE_TEST_REDIS_URL = redisUrl;
 				suiteEnv.RABBITMQ_URL = suiteEnv.BROKER_TEST_URL = brokerUrl;
 				suiteEnv.ZAIMU_TEST_RABBITMQ_CONTAINER = brokerContainer;
 				suiteEnv.UNAVAILABLE_REDIS_TEST_URL = unavailableRedis;
-				suiteEnv.ZAIMU_TEST_FIXTURE = JSON.stringify({
-					broker: brokerUrl,
-					databases: [url],
-					namespace: suiteNamespace,
-					redis: redisUrl,
-					unavailableRedis,
-				});
-				if (!key.endsWith(":unit"))
-					await prepareSchema(group[0]!, url, suiteEnv, temp, process => {
-						if (process) {
-							child = process;
-							if (interrupted) process.kill("SIGTERM");
-						} else child = undefined;
-					});
 			}
+			// After the database exists: the shared template would otherwise count against the first suite using it.
+			const startedAt = performance.now();
 			const report = join(temp, `report-${index++}.xml`);
 			const cwd = target === "sql" ? join(root, "packages/sql") : join(root, "backend");
 			child = Bun.spawn(

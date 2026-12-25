@@ -3,15 +3,9 @@ import { assertFixtureUrl } from "../../../scripts/testing/fixture";
 
 const sqlRoot = resolve(import.meta.dir, "..");
 
-/** Prepare schemas only inside the runner's disposable database and temporary migration tree. */
-export async function prepareSchema(
-	file: string,
-	url: string,
-	env: Record<string, string | undefined>,
-	tempRoot: string,
-	onChild?: (child: ReturnType<typeof Bun.spawn> | undefined) => void,
-) {
-	const full =
+/** Suites that need the production schema; the others create their own tables in an empty database. */
+export function needsMigratedSchema(file: string) {
+	return (
 		file.endsWith("migrate-transition.e2e.test.ts") ||
 		file.endsWith("prisma8-fresh-history.e2e.test.ts") ||
 		file.endsWith("prisma8-native-successors.e2e.test.ts") ||
@@ -32,8 +26,16 @@ export async function prepareSchema(
 		file.endsWith("bank-loans.integration.test.ts") ||
 		file.endsWith("cashback-rewards.integration.test.ts") ||
 		file.endsWith("materialization.test.ts") ||
-		file.endsWith(".performance.test.ts");
-	if (!full) return;
+		file.endsWith(".performance.test.ts")
+	);
+}
+
+/** Run the production migrations inside the runner's disposable database. */
+export async function migrateSchema(
+	url: string,
+	env: Record<string, string | undefined>,
+	onChild?: (child: ReturnType<typeof Bun.spawn> | undefined) => void,
+) {
 	assertFixtureUrl(url, env);
 	const child = Bun.spawn(["bun", join(sqlRoot, "scripts/migrate.ts")], {
 		cwd: sqlRoot,
