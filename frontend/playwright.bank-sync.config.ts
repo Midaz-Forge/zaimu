@@ -7,7 +7,7 @@ export default defineConfig({
 	expect: { timeout: 120000 },
 	outputDir: "/tmp/zaimu-bank-sync-browser-results",
 	testDir: "./tests/browser",
-	testMatch: "bank-sync.spec.ts",
+	testMatch: /bank-(sync|loans)\.spec\.ts$/,
 	timeout: 240000,
 	use: {
 		baseURL,

@@ -20,6 +20,7 @@ import { dataService } from "@/lib/dataService";
 import { queryKeys, useCacheIdentity } from "@/lib/query-cache";
 import { viewBoolean, viewString } from "@/lib/view-state";
 import { LoanCard, LoanCreateDialog, LoanPaymentsDialog } from "@/routes/loans/components";
+import { BankLoansNotice } from "./BankLoansNotice";
 import { LoanContractDialog } from "./LoanContractDialog";
 import { LoanContractEditor } from "./LoanContractEditor";
 import { LoanDeleteDialog } from "./LoanDeleteDialog";
@@ -106,6 +107,7 @@ export function EmpréstimosPage() {
 				description="Acompanhe empréstimos, financiamentos e suas parcelas."
 				title="Empréstimos"
 			/>
+			<BankLoansNotice />
 			{!loans.isPending && !(loans.isError && loans.data === undefined) && (
 				<div className="space-y-1">
 					<p className="text-muted-foreground text-sm">Restante</p>

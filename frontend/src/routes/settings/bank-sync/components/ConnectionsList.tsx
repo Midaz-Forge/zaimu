@@ -12,6 +12,7 @@ import { queryKeys, useCacheIdentity } from "@/lib/query-cache";
 import { sortByLabel } from "@/lib/sort-by-label";
 import { showToast } from "@/stores";
 import { AccountBindingRow } from "./AccountBindingRow";
+import { BankLoansSection } from "./BankLoansSection";
 import { PendingAuthorizationNotice } from "./PendingAuthorizationNotice";
 import { ReauthorizeConnection } from "./ReauthorizeConnection";
 import { RefreshConnectionButton } from "./RefreshConnectionButton";
@@ -174,6 +175,7 @@ export function ConnectionsList({
 							/>
 						</div>
 					)}
+					<BankLoansSection connectionId={connection.id} />
 				</section>
 			))}
 		</div>

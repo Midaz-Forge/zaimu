@@ -95,6 +95,26 @@ describe("bank sync realtime", () => {
 		expect(invalidated(client, keys.loans)).toBe(false);
 	});
 
+	it("a run that changed loans refetches them and the contracts waiting for the user", async () => {
+		const { client, keys } = seeded();
+		client.setQueryData(bankSyncKeys.loans(identity), []);
+		applyBankSyncPush(
+			client,
+			identity,
+			{
+				aggregateId: "run",
+				aggregateType: "bankSyncRun",
+				eventType: "finished",
+				payload: { scoped: true, status: status(run("COMPLETED")), touched: ["loans"] },
+			},
+			new Set(),
+			getIdentity,
+		);
+		await settle();
+		expect(invalidated(client, keys.loans)).toBe(true);
+		expect(invalidated(client, bankSyncKeys.loans(identity))).toBe(true);
+	});
+
 	it("a finished run that changed nothing leaves every domain fresh", async () => {
 		const { client, keys } = seeded();
 		applyBankSyncPush(

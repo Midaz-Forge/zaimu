@@ -29,6 +29,8 @@ export const bankSyncKeys = {
 	countries: ["bank-sync", "countries"] as const,
 	institutions: (identity: string | null, provider: string) =>
 		["identity", identity, "bank-sync", "institutions", provider] as const,
+	/** Under the key of the overview: a connection change refreshes its loans too. */
+	loans: (identity: string | null) => ["identity", identity, "bank-sync", "overview", "loans"] as const,
 	overview: (identity: string | null) => ["identity", identity, "bank-sync", "overview"] as const,
 	remoteTransactions: (identity: string | null, connectionId: string, accountId: string) =>
 		["identity", identity, "bank-sync", "transactions", connectionId, accountId] as const,
@@ -55,6 +57,18 @@ export function useBankSyncOverview({ watchPending = false }: { watchPending?: b
 				? PUSHED_POLL_INTERVAL_MS
 				: PENDING_POLL_INTERVAL_MS;
 		},
+		retry: false,
+	});
+}
+
+/** Loan contracts the bank reported, with what each pending one needs from the user. */
+export function useBankLoans() {
+	const identity = useCacheIdentity();
+	const authenticated = useAuthStore(s => s.isAuthenticated);
+	return useQuery({
+		enabled: authenticated && Boolean(identity),
+		queryFn: bankSyncApi.loans,
+		queryKey: bankSyncKeys.loans(identity),
 		retry: false,
 	});
 }
@@ -125,7 +139,7 @@ export function useBankSyncStatus(enabled: boolean) {
 	});
 }
 
-type SyncTouch = "card" | "ledger" | "reviews";
+type SyncTouch = "card" | "ledger" | "loans" | "reviews";
 /** Everything a run may write (see backend `sync.ts`): what a finished run did not touch is only marked stale. */
 const syncOperations = ["transaction", "statement", "transactionImport"] as const satisfies NonNullable<
 	CacheMutationMeta["cacheOperations"]
@@ -133,6 +147,7 @@ const syncOperations = ["transaction", "statement", "transactionImport"] as cons
 const touchedOperations: Record<SyncTouch, NonNullable<CacheMutationMeta["cacheOperations"]>> = {
 	card: ["statement"],
 	ledger: ["transaction"],
+	loans: ["loan"],
 	reviews: [],
 };
 
@@ -156,7 +171,13 @@ export async function refreshAfterBankSync(
 		);
 	if (touched === null) {
 		await Promise.all([
-			invalidateMutationCache(client, start, { cacheOperations: syncOperations }, getIdentity),
+			invalidateMutationCache(
+				client,
+				start,
+				{ cacheOperations: [...syncOperations, "loan"] },
+				getIdentity,
+			),
+			client.invalidateQueries({ queryKey: bankSyncKeys.loans(identity) }),
 			refreshPending(),
 		]);
 		return;
@@ -167,6 +188,9 @@ export async function refreshAfterBankSync(
 	await Promise.all([
 		invalidateMutationCache(client, start, { cacheOperations }, getIdentity),
 		touched.includes("reviews") ? refreshPending() : undefined,
+		touched.includes("loans")
+			? client.invalidateQueries({ queryKey: bankSyncKeys.loans(identity) })
+			: undefined,
 	]);
 }
 
