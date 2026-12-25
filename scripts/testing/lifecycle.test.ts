@@ -34,9 +34,14 @@ exit 0
 				cwd: root,
 				env: {
 					...process.env,
+					// Existing servers would replace the containers these scenarios are about.
+					DATABASE_DEV_URL: "",
 					FAKE_DOCKER_LOG: log,
 					FAKE_DOCKER_MODE: scenario,
 					PATH: `${temporary}:${process.env.PATH}`,
+					POSTGRES_DEV_URL: "",
+					RABBITMQ_DEV_URL: "",
+					REDIS_DEV_URL: "",
 					TEST_SERVICE_TIMEOUT_MS: scenario === "interrupt" ? "60000" : "1",
 				},
 				stderr: Bun.file(output),
