@@ -23,6 +23,7 @@
 		"./recurrence": "./src/recurrence.ts",
 		"./recurrence-projection": "./src/recurrence-projection.ts",
 		"./loan": "./src/loan.ts",
+		"./loan-bank": "./src/loan-bank.ts",
 		"./dashboard-forecasts": "./src/dashboard-forecasts.ts",
 		"./daily-forecast": "./src/daily-forecast.ts",
 		"./account-shortfall": "./src/account-shortfall.ts",
