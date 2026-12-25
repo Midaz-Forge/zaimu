@@ -35,7 +35,9 @@ jobs:
         with:
           environment: prod
           age-key: ${{ secrets.SOPS_AGE_KEY_PRODUCTION }}
-      - run: python .github/scripts/android-certificate.py check
+      - env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python .github/scripts/android-certificate.py check
 
   # Fails fast when there is nothing releasable: no wait, the nightly run must already be done.
   verify:

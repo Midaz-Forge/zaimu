@@ -177,29 +177,61 @@ describe("Android signing certificate", () => {
 		return readFileSync(files.p12).toString("base64");
 	};
 	const original = keystore("original");
-	const check = (store: string, channel: string, command = "check") =>
+	const read = (store: string, command: string, env: Record<string, string> = {}) =>
 		run(["python3", script("android-certificate.py"), command], folder, {
 			ANDROID_KEY_ALIAS: "Release",
 			ANDROID_KEYSTORE_BASE64: store,
 			ANDROID_KEYSTORE_PASSWORD: "secret",
-			CHANNEL: channel,
+			GITHUB_REPOSITORY: "example/app",
+			...env,
 		});
+	const other = keystore("other");
+	const fingerprints = {
+		original: read(original, "print").output.trim(),
+		other: read(other, "print").output.trim(),
+	};
 
-	test("an unpinned certificate stops stable and only warns on nightly", () => {
-		expect(check(original, "stable").code).toBe(1);
-		const nightly = check(original, "nightly");
-		expect(nightly.code).toBe(0);
-		expect(nightly.output).toContain("::warning::");
+	/** Checks a keystore against published releases served by a stand-in for `gh`; an unlisted release answers 404. */
+	function check(store: string, releases: Partial<Record<"nightly" | "stable", object[]>>, failure = "") {
+		const bin = sandbox();
+		const respond = (path: string, body: object) =>
+			`*"/releases/${path}") echo '${JSON.stringify(body)}'; exit 0 ;;`;
+		const release = (path: string, id: number, builds?: object[]) =>
+			builds
+				? [respond(path, { assets: [{ id, name: "builds.json" }] }), respond(`assets/${id}`, builds)]
+				: [];
+		const cases = [
+			...release("latest", 1, releases.stable),
+			...release("tags/nightly", 2, releases.nightly),
+		];
+		writeFileSync(
+			join(bin, "gh"),
+			`#!/bin/sh\ncase "$*" in\n${cases.join("\n")}\n*) echo "gh: ${failure || "Not Found (HTTP 404)"}" >&2; exit 1 ;;\nesac\n`,
+			{ mode: 0o755 },
+		);
+		return read(store, "check", { PATH: `${bin}:${process.env.PATH}` });
+	}
+	const signed = (certificateSHA256: string) => [
+		{ platform: "linux" },
+		{ certificateSHA256, platform: "android" },
+	];
+
+	test("the first release has nothing to compare, nor do releases without a recorded certificate", () => {
+		expect(check(original, {}).code).toBe(0);
+		expect(check(original, { stable: [{ platform: "android" }] }).code).toBe(0);
 	});
 
-	test("a pinned certificate accepts the same key and rejects another one on every channel", () => {
-		mkdirSync(join(folder, ".github"), { recursive: true });
-		writeFileSync(
-			join(folder, ".github/android-certificate.sha256"),
-			check(original, "", "print").output,
-		);
-		expect(check(original, "stable").code).toBe(0);
-		const other = keystore("other");
-		for (const channel of ["nightly", "stable"]) expect(check(other, channel).code).toBe(1);
+	test("a key that differs from either published channel stops the run", () => {
+		const { original: same, other: different } = fingerprints;
+		expect(same).not.toBe(different);
+		expect(check(original, { nightly: signed(same), stable: signed(same) }).code).toBe(0);
+		expect(check(original, { nightly: signed(same), stable: signed(different) }).code).toBe(1);
+		expect(check(original, { nightly: signed(different), stable: signed(same) }).code).toBe(1);
+		// Replaced in both channels at once: still not the key of the installed apps.
+		expect(check(other, { nightly: signed(same), stable: signed(same) }).code).toBe(1);
+	});
+
+	test("an unreadable release is an error, never a pass", () => {
+		expect(check(original, {}, "Bad gateway (HTTP 502)").code).toBe(1);
 	});
 });

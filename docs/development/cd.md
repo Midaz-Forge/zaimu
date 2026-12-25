@@ -303,10 +303,10 @@ counters, so only a shared clock guarantees that a stable build is newer than th
 install a lower code over a higher one. Retrying failed jobs keeps the run's number; a new run gets a higher one.
 
 **One signing key for both channels.** Android also refuses an update signed with another key, so
-`ANDROID_KEYSTORE_*` must hold the same key in the staging and prod SOPS files. Run `bun run android:certificate` once: it
-compares both environments and writes the certificate's public fingerprint to `.github/android-certificate.sha256`; commit
-that file. Every publishing run checks the keystore against it before building anything. While the file is missing, nightly
-only warns; `stable.yml` checks it first and stops before tagging or publishing anything.
+`ANDROID_KEYSTORE_*` must hold the same key in the staging and prod SOPS files. CI checks it with nothing to set up: every
+signed build records its certificate's public fingerprint in the release's `builds.json`, and each publishing run compares its
+own key with the latest stable release and the current nightly before building anything. `stable.yml` does it first, before
+tagging. If either channel's key changes, the run fails; the first release has nothing to compare with.
 
 Google Play is part of the same pipeline instead of a separate promotion: the `play` job
 runs after the GitHub release, downloads the signed AAB built **by that same run** (so no

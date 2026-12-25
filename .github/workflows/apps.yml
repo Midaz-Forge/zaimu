@@ -80,7 +80,7 @@ jobs:
       - name: Verify the Android signing certificate
         if: steps.plan.outputs.publish == 'true' && steps.plan.outputs.android != '[]'
         env:
-          CHANNEL: ${{ steps.plan.outputs.channel }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python .github/scripts/android-certificate.py check
       - name: Reject an already published stable version
         if: steps.plan.outputs.publish == 'true' && steps.plan.outputs.channel == 'stable'

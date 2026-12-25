@@ -1,26 +1,23 @@
-"""Guard the Android signing certificate: every channel must sign with the same key, or Android refuses the update.
+"""Guard the Android signing certificate: every channel must keep one key, or Android refuses the update.
 
-Usage: python .github/scripts/android-certificate.py <check|print|pin>
+Usage: python .github/scripts/android-certificate.py <check|print>
 
-  check  CI: compares the certificate of ANDROID_KEYSTORE_BASE64 with the committed fingerprint
-         (.github/android-certificate.sha256). A mismatch fails; without a committed fingerprint, stable fails and
-         nightly warns with the value to commit.
-  print  writes the fingerprint of the keystore in the environment to stdout.
-  pin    local (`bun run android:certificate`): reads both environments through `sops exec-env`, requires the same
-         certificate in both and writes the fingerprint file. Fingerprints are public; keys are never printed.
+  check  compares the certificate of ANDROID_KEYSTORE_BASE64 with the one recorded in the `builds.json` of the latest
+         stable release and of the rolling `nightly` prerelease. Any difference fails. Needs `gh` (GH_TOKEN) and
+         GITHUB_REPOSITORY. Releases without a recorded certificate (none published yet) have nothing to compare.
+  print  writes the certificate's public SHA-256 fingerprint to stdout (build-native.py records it).
 """
 import base64
 import hashlib
+import json
 import os
 import re
-import shlex
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
-PINNED = Path(".github/android-certificate.sha256")
-ENVIRONMENTS = ("staging", "prod")
+RELEASES = {"stable": "latest", "nightly": "tags/nightly"}
 
 
 def fingerprint():
@@ -51,40 +48,44 @@ def fingerprint():
     return found
 
 
+def github(path, *options):
+    """Body of a GitHub API request, or None when it does not exist. Any other failure stops the run."""
+    result = subprocess.run(["gh", "api", *options, f"repos/{os.environ['GITHUB_REPOSITORY']}/{path}"],
+                            capture_output=True, text=True, check=False)
+    if result.returncode == 0:
+        return result.stdout
+    if "HTTP 404" in result.stderr:
+        return None
+    raise SystemExit(f"::error::Cannot read the published releases: {result.stderr.strip()}")
+
+
+def published(release):
+    """Certificates recorded for the Android builds of a published release."""
+    body = github(f"releases/{release}")
+    assets = json.loads(body)["assets"] if body else []
+    asset = next((item["id"] for item in assets if item["name"] == "builds.json"), None)
+    if asset is None:
+        return set()
+    builds = github(f"releases/assets/{asset}", "-H", "Accept: application/octet-stream")
+    return {build["certificateSHA256"] for build in json.loads(builds or "[]") if build.get("certificateSHA256")}
+
+
 def check():
     actual = fingerprint()
-    pinned = PINNED.read_text(encoding="utf-8").strip().lower() if PINNED.exists() else ""
-    if pinned == actual:
-        print(f"Android signing certificate matches {PINNED}.")
-    elif pinned:
-        raise SystemExit(f"::error::Android signing certificate {actual} differs from {PINNED} ({pinned}): "
-                         "installed apps could not update to this build.")
-    else:
-        message = f"{PINNED} is missing: run `bun run android:certificate` and commit it (this keystore: {actual})."
-        if os.environ.get("CHANNEL") != "nightly":
-            raise SystemExit(f"::error::{message}")
-        print(f"::warning::{message}")
-
-
-def pin():
-    found = {}
-    command = f"{shlex.quote(sys.executable)} {shlex.quote(__file__)} print"
-    for environment in ENVIRONMENTS:
-        result = subprocess.run(["sops", "exec-env", f".github/secrets/{environment}.enc.yaml", command],
-                                stdout=subprocess.PIPE, text=True, check=False)
-        if result.returncode != 0:
-            raise SystemExit(f"Could not read the {environment} Android keystore.")
-        found[environment] = result.stdout.strip()
-        print(f"{environment}: {found[environment]}")
-    if len(set(found.values())) != 1:
-        raise SystemExit("The environments sign with different keys: a nightly APK could never update to stable. "
-                         "Store the same ANDROID_KEYSTORE_* values in both files, then run this again.")
-    PINNED.write_text(found[ENVIRONMENTS[0]] + "\n", encoding="utf-8")
-    print(f"Wrote {PINNED}; commit it.")
+    compared = []
+    for channel, release in RELEASES.items():
+        certificates = published(release)
+        if certificates - {actual}:
+            raise SystemExit(f"::error::The Android signing certificate {actual} differs from the published {channel} "
+                             f"build ({', '.join(sorted(certificates))}): installed apps could not update to this one.")
+        if certificates:
+            compared.append(channel)
+    print(f"Android signing certificate {actual}: " +
+          (f"same as the published {' and '.join(compared)} builds." if compared else "no published build to compare."))
 
 
 if __name__ == "__main__":
-    commands = {"check": check, "print": lambda: print(fingerprint()), "pin": pin}
+    commands = {"check": check, "print": lambda: print(fingerprint())}
     if len(sys.argv) != 2 or sys.argv[1] not in commands:
         raise SystemExit(__doc__)
     commands[sys.argv[1]]()

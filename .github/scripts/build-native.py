@@ -6,6 +6,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tarfile
 from pathlib import Path
 
@@ -269,6 +270,11 @@ else:
 metadata = {"platform": platform, "variant": variant, "version": version, "channel": channel,
             "identifier": config["identifier"], "commit": os.environ.get("SOURCE_SHA") or os.environ["GITHUB_SHA"],
             "signed": signed, "buildNumber": build_number}
+if platform == "android" and signed:
+    # Published in builds.json: later runs of both channels must sign with the same key (android-certificate.py).
+    metadata["certificateSHA256"] = subprocess.run(
+        [sys.executable, str(root / ".github/scripts/android-certificate.py"), "print"],
+        stdout=subprocess.PIPE, text=True, check=True).stdout.strip()
 metadata["storeSHA256"] = {p.name: hashlib.sha256(p.read_bytes()).hexdigest()
                            for p in (output / "store").glob("*.aab")}
 (output / "metadata.json").write_text(json.dumps(metadata), encoding="utf-8")
