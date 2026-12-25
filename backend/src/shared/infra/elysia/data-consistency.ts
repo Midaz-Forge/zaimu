@@ -59,6 +59,7 @@ async function isAdminUser(userId: string) {
 
 /** Prefixes whose writes can create or change a debt event that a connected counterpart also sees. */
 const debtCounterpartPrefixes = [
+	"/bank-sync/loans",
 	"/credit-cards",
 	"/credit-card-imports",
 	"/loans",
@@ -92,6 +93,8 @@ export const writeNamespaces = (pathname: string): CacheNamespace[] => {
 
 const aggregateForPath = (pathname: string) => {
 	const [root, id] = pathname.split("/").filter(Boolean);
+	// Resolving a bank contract or payment writes loans; the rest of bank sync writes through the worker.
+	if (root === "bank-sync" && id === "loans") return { aggregateId: undefined, aggregateType: "loan" };
 	const aggregateType =
 		(
 			{
