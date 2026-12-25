@@ -3,6 +3,8 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { RedisClient, SQL } from "bun";
 import { prepareSchema } from "./testing/prepare-schema";
+import { parseShard, splitIntoShards } from "./testing/shards";
+import durations from "./testing/test-durations.json";
 import manifest from "./testing/test-manifest.json";
 import {
 	assertCompleteReport,
@@ -16,14 +18,17 @@ const categories = new Set(["unit", "integration", "e2e", "performance", "all"])
 const args = process.argv.slice(2);
 const target = args.shift() ?? "backend";
 const category = args.shift() ?? "all";
+const shardArg = args.find(arg => arg.startsWith("--shard="));
 if (
 	!targets.has(target) ||
 	!categories.has(category) ||
-	args.some(arg => !["--changed", "--coverage"].includes(arg))
+	args.some(arg => arg !== shardArg && !["--changed", "--coverage"].includes(arg)) ||
+	(shardArg !== undefined && !["integration", "e2e"].includes(category))
 )
 	throw new Error(
-		"Usage: bun scripts/test-runner.ts <backend|sql> <all|unit|integration|e2e|performance> [--changed] [--coverage]",
+		"Usage: bun scripts/test-runner.ts <backend|sql> <all|unit|integration|e2e|performance> [--changed] [--coverage] [--shard=<number>/<count>, integration and e2e only]",
 	);
+const shard = shardArg === undefined ? undefined : parseShard(shardArg.slice("--shard=".length));
 const temp = await mkdtemp(join(tmpdir(), "zaimu-tests-"));
 const namespace = `zaimu_test_${crypto.randomUUID().replaceAll("-", "")}`;
 const commandTimeoutMs = Number(process.env.TEST_COMMAND_TIMEOUT_MS ?? 120000);
@@ -164,9 +169,16 @@ try {
 		.filter(([key]) => key.startsWith(`${target}:`))
 		.flatMap(([, paths]) => paths);
 	assertTestClassification(discovered, classified);
-	const selected = Object.entries(manifest).filter(
-		([key]) => key.startsWith(`${target}:`) && (category === "all" || key.endsWith(`:${category}`)),
-	);
+	const selected = Object.entries(manifest)
+		.filter(
+			([key]) => key.startsWith(`${target}:`) && (category === "all" || key.endsWith(`:${category}`)),
+		)
+		.map(([key, paths]): [string, string[]] => [
+			key,
+			shard ? splitIntoShards(paths, durations, shard.count)[shard.number - 1]! : paths,
+		]);
+	if (shard && !selected.some(([, paths]) => paths.length))
+		throw new Error(`Shard ${shard.number}/${shard.count} has no test files`);
 	const env: Record<string, string | undefined> = {
 		...process.env,
 		ALL_PROXY: "",
@@ -290,6 +302,7 @@ try {
 		for (const group of groups) {
 			if (interrupted) throw new Error("Test execution interrupted");
 			const suiteEnv = { ...env };
+			const startedAt = performance.now();
 			if (postgres || externalAdmin) {
 				const suiteNamespace = `${namespace}_${index}`;
 				suiteEnv.SERVICE_NAMESPACE = suiteNamespace;
@@ -351,6 +364,11 @@ try {
 			// --changed legitimately selects nothing when no test depends on the modified files.
 			if (args.includes("--changed") && !/<testcase\b/.test(xml)) continue;
 			assertCompleteReport(xml, group.join(", "));
+			// Read back by scripts/test-durations.ts to balance the CI shards.
+			if (group.length === 1)
+				console.log(
+					`Suite duration: ${group[0]} ${((performance.now() - startedAt) / 1000).toFixed(1)}s`,
+				);
 		}
 	}
 } catch (error) {

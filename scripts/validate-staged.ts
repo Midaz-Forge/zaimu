@@ -5,6 +5,8 @@ if (
 	paths.some(
 		path =>
 			path === "scripts/setup-worktree.ts" ||
+			path === "scripts/ci-plan.ts" ||
+			path === "scripts/test-durations.ts" ||
 			path === "scripts/test-runner.ts" ||
 			path === "scripts/dotenv-unquote.ts" ||
 			path === "scripts/secrets-env.ts" ||

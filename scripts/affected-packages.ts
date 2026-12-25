@@ -44,11 +44,19 @@ interface DryRun {
 	tasks: { package: string; task: string }[];
 }
 
+// CI detects without installing dependencies: Turbo is then fetched alone, at the locked version.
+const turbo = () => {
+	if (existsSync("node_modules/.bin/turbo")) return "turbo";
+	const version = readFileSync("bun.lock", "utf8").match(/"turbo@(\d[^"]*)"/)?.[1];
+	if (!version) throw new Error("turbo is not in bun.lock");
+	return `turbo@${version}`;
+};
+
 const stdout = execFileSync(
-	"bun",
+	"bunx",
 	planAll
-		? ["turbo", "run", ...tasks, "--dry-run=json"]
-		: ["turbo", "run", ...tasks, "--affected", "--dry-run=json"],
+		? [turbo(), "run", ...tasks, "--dry-run=json"]
+		: [turbo(), "run", ...tasks, "--affected", "--dry-run=json"],
 	{
 		encoding: "utf8",
 		env: (planAll

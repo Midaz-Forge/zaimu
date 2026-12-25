@@ -3,6 +3,7 @@
 	"extends": "@hyoretsu/configs/ts-lib",
 	"include": [
 		"agent-hooks/**/*.ts",
+		"ci-plan.ts",
 		"dev-patch-update.ts",
 		"dev-up.ts",
 		"dotenv-unquote.test.ts",
@@ -10,6 +11,7 @@
 		"secrets-env.ts",
 		"secrets-env.test.ts",
 		"setup-worktree.ts",
+		"test-durations.ts",
 		"test-runner.ts",
 		"testing/**/*.ts"
 	]

@@ -17,6 +17,8 @@ Prontidão tem timeout de 60 segundos, ajustável por `TEST_SERVICE_TIMEOUT_MS`.
 
 Arquivos estão classificados explicitamente em `scripts/testing/test-manifest.json`. Ao adicionar, mover ou remover um teste, atualize o manifesto. Arquivo não classificado, classificação duplicada, dependência indisponível ou relatório com testes ignorados resulta em falha. Integrações executam em processos separados para isolar mocks, conexões e estado global.
 
+No CI, integrações e E2E são divididas em shards: `scripts/ci-plan.ts` cria um job a cada 150 segundos de testes (`SHARD_TARGET_SECONDS` em `scripts/testing/shards.ts`) e o runner recebe `--shard=1/3`. Os arquivos são distribuídos pelas durações de `scripts/testing/test-durations.json`; arquivo sem duração registrada pesa a mediana. A quantidade acompanha a suíte sozinha; `bun run test:durations` atualiza as durações a partir da última execução nightly bem-sucedida.
+
 Execução direta de testes que exigem serviços falha sem fixture validada do runner. Use o comando do pacote em vez de configurar URLs de bancos ou brokers compartilhados. Nunca aplique fixtures em ambientes de desenvolvimento ou produção.
 
 O pre-commit executa os unitários backend afetados e os testes dos pacotes `finance`, `observability` e `polp-api` alterados, além das verificações de tipos e formatação. Alterações no runner também verificam `scripts/tsconfig.json`. CI executa unitários, integrações e E2E dos pacotes afetados em pull requests e em cada push na `main`; o release stable repete integrações e E2E de todos os pacotes. CI roda as categorias sem secrets de banco ou restrição por branch. Jobs CI preparam imagens locais antes de chamar o mesmo runner; migrações são verificadas pela suíte SQL descartável.
