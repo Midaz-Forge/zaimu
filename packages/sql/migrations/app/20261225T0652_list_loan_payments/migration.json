@@ -1,0 +1,10 @@
+{
+  "formatVersion": 1,
+  "from": "1c35dfa59f30b04e01153ce5809fd90b3d0138e4c918691cb68078a0d254f256",
+  "to": "6ee8c1f231e39743c7615c87f08268012c1d15730736df37bf0cf9b8e5662320",
+  "providedInvariants": [
+    "loans.listPayments.v1"
+  ],
+  "createdAt": "2026-12-25T06:52:34.116Z",
+  "migrationHash": "5d3eb459baabc4f713d33e3a0466fe9fa5bb058b8b95a246b6830d7e203aab01"
+}
