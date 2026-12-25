@@ -2,6 +2,5 @@
 !gen/
 /target/
 .gradle
-# Per-platform schemas, rewritten by every mobile build
-/gen/schemas/android-schema.json
-/gen/schemas/mobile-schema.json
+# Rewritten by every Tauri build
+/gen/schemas/
