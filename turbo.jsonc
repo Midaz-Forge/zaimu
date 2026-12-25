@@ -114,6 +114,21 @@
 			"cache": false,
 			"dependsOn": ["generate"],
 		},
+		"frontend#test:browser": {
+			"cache": false,
+			"dependsOn": ["generate"],
+			"passThroughEnv": [
+				"BANK_LOANS_SCREENSHOTS",
+				"BROWSER_*",
+				"CI",
+				"DISPLAY",
+				"LOAN_COMPARISON_SCREENSHOTS",
+				"PERFORMANCE_*",
+				"PLAYWRIGHT_*",
+				"WAYLAND_DISPLAY",
+				"XDG_RUNTIME_DIR",
+			],
+		},
 		"frontend#test:currency": {
 			"cache": false,
 			"dependsOn": ["generate"],
@@ -121,6 +136,17 @@
 		"frontend#test:performance": {
 			"cache": false,
 			"dependsOn": ["generate"],
+			"passThroughEnv": [
+				"BANK_LOANS_SCREENSHOTS",
+				"BROWSER_*",
+				"CI",
+				"DISPLAY",
+				"LOAN_COMPARISON_SCREENSHOTS",
+				"PERFORMANCE_*",
+				"PLAYWRIGHT_*",
+				"WAYLAND_DISPLAY",
+				"XDG_RUNTIME_DIR",
+			],
 		},
 		"generate": {
 			"dependsOn": ["^export"],

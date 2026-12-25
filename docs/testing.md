@@ -31,11 +31,11 @@ Uma execução completa e uma execução backend de integração passaram simult
 
 ## Navegador
 
-`bun run --filter frontend test:browser` executa os cenários funcionais de `frontend/tests/browser` em Chromium headless, com um único servidor Vite e requisições externas interceptadas; `test:browser toasts.spec.ts` roda um arquivo e `--headed` abre a janela. O CI roda a suíte quando o frontend é afetado. Exige `bunx playwright install chromium` (ou `BROWSER_CHROMIUM_PATH`).
+`bun run test:browser` gera antes o cliente da API e o contrato SQL (dependência no Turbo) e executa os cenários funcionais de `frontend/tests/browser` em Chromium headless, com um único servidor Vite e requisições externas interceptadas; `test:browser toasts.spec.ts` roda um arquivo e `--headed` abre a janela. O CI roda a suíte quando o frontend é afetado. Exige `bunx playwright install chromium` (ou `BROWSER_CHROMIUM_PATH`).
 
 ## Performance do frontend
 
-`bun run --filter frontend test:performance` executa os orçamentos de `frontend/tests/performance/budgets.spec.ts` em Chromium headless, no modo visitante com rede fechada. O CI roda a suíte quando o frontend é afetado. Os orçamentos contam em vez de cronometrar, então não dependem da máquina:
+`bun run test:performance` gera as mesmas fontes e executa os orçamentos de `frontend/tests/performance/budgets.spec.ts` em Chromium headless, no modo visitante com rede fechada. O CI roda a suíte quando o frontend é afetado. Os orçamentos contam em vez de cronometrar, então não dependem da máquina:
 
 - tela carregada sem animação infinita (inclusive placeholder que nunca sai) nem animação de propriedade de layout;
 - sem `backdrop-filter` em conteúdo que rola, apenas em camadas flutuantes (`fixed`/`sticky`);

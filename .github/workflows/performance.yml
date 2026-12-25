@@ -31,4 +31,4 @@ jobs:
             run: bunx --no-install playwright install --with-deps chromium
 
       - name: Run the performance budgets
-        run: bun run --filter frontend test:performance
+        run: bun run test:performance

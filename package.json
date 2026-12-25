@@ -33,6 +33,8 @@
 		"test:integration": "bun run scripts/test-runner.ts backend integration && bun run scripts/test-runner.ts sql integration",
 		"test:e2e": "bun run scripts/test-runner.ts backend e2e && bun run scripts/test-runner.ts sql e2e",
 		"test:durations": "bun scripts/test-durations.ts",
+		"test:browser": "turbo run test:browser --filter=frontend --",
+		"test:performance": "turbo run test:performance --filter=frontend --",
 		"test:runner": "bun test scripts/testing scripts/tests scripts/agent-hooks --timeout 45000",
 		"format:check": "bun fmt --check",
 		"lint": "bun run lint:biome . && bun run lint:eslint .",
