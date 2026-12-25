@@ -3,9 +3,10 @@ import { readRun, syncStatus } from "./run-status";
 
 /**
  * What a run changed, so open clients refetch only that: `ledger` is bank-account entries and balances, `card`
- * is card purchases, bills and card details, `reviews` is the pending import drafts.
+ * is card purchases, bills and card details, `loans` is loan contracts and what their payments move, `reviews` is
+ * the pending import drafts.
  */
-export type SyncTouch = "card" | "ledger" | "reviews";
+export type SyncTouch = "card" | "ledger" | "loans" | "reviews";
 
 /** Minimum spacing between two progress pushes of one run; the finish push always goes out. */
 const progressIntervalMs = 1_000;

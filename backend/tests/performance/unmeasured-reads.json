@@ -8,6 +8,7 @@
 	"GET /bank-sync/connections/:id/accounts/:accountId/card-calendar": "external network: bank sync providers",
 	"GET /bank-sync/connections/:id/accounts/:accountId/transactions": "external network: bank sync providers",
 	"GET /bank-sync/countries": "external network: bank sync providers",
+	"GET /bank-sync/loans": "external network: bank sync providers",
 	"GET /bank-sync/providers/:provider/institutions": "external network: bank sync providers",
 	"GET /bank-sync/sync": "external network: bank sync providers",
 	"GET /credit-card-imports/:id": "no fixture value for :id",

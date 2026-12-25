@@ -11,7 +11,12 @@ import { getStoredRecurrence } from "./recurrences";
  * installment per past occurrence since the loan started, bound to the salary transaction of
  * that occurrence when one can be found (explicit association first, then same account/name/amount window).
  */
-export async function backfillLinkedLoan(userId: string, loanId: string) {
+export async function backfillLinkedLoan(
+	userId: string,
+	loanId: string,
+	/** Limits known from the bank: no salary before `notBefore` was discounted, and only `max` were. */
+	limits: { notBefore?: string; max?: number } = {},
+) {
 	const [loan] = await queryRaw<{
 		id: string;
 		lender: string;
@@ -26,7 +31,7 @@ export async function backfillLinkedLoan(userId: string, loanId: string) {
 	const accountId = recurrence.destinationFinancialAccountId;
 	if (recurrence.movement !== "INCOME" || !accountId) return 0;
 	const today = await userFinancialDate(userId);
-	const from = [recurrence.startDate, loan.startDate].toSorted().at(-1)!;
+	const from = [recurrence.startDate, loan.startDate, limits.notBefore ?? ""].toSorted().at(-1)!;
 	if (from > today) return 0;
 	const account = await resolveAccountAsset(accountId, undefined, { fiatOnly: true, userId });
 	const claimed = new Set(
@@ -36,6 +41,7 @@ export async function backfillLinkedLoan(userId: string, loanId: string) {
 	);
 	let paid = 0;
 	for (const occurrenceDate of recurrenceDates(recurrence, from, today)) {
+		if (limits.max !== undefined && paid >= limits.max) break;
 		const [associated] = await queryRaw<{ id: string; date: string }>(
 			`SELECT t."id",t."date"::text AS "date" FROM "RecurrenceOccurrence" o JOIN "Transaction" t ON t."id"=o."transactionId"
  WHERE o."recurrenceId"=$1 AND o."date"=$2::date AND o."deletedAt" IS NULL AND t."userId"=$3`,

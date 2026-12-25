@@ -50,7 +50,7 @@ const polpMock = (handler: (request: PolpRequest) => Response | null) =>
 				{ item: "remote", "item-two": "remote-two" }[consent[1]] ?? `${consent[1]}-account`;
 			return Response.json({ data: [{ currency: "BRL", id: accountId, number: "1" }], meta: {} });
 		}
-		if (/^\/consents\/[^/]+\/(bank|credit)-fixed-incomes$/.test(request.path))
+		if (/^\/consents\/[^/]+\/((bank|credit)-fixed-incomes|loans|financings)$/.test(request.path))
 			return Response.json({ data: [], meta: {} });
 		if (/^\/accounts\/[^/]+$/.test(request.path) && request.method === "GET")
 			return Response.json({ data: { balance: null } });

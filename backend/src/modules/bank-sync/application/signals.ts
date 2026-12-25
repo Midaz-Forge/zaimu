@@ -2,7 +2,7 @@ import { createEventEnvelope, type EventEnvelope } from "~/shared/application/ev
 import { PostgresOutbox } from "~/shared/infra/outbox";
 import { queryRaw, withRawTransaction } from "~/shared/infra/sql";
 import type { BankSyncProvider } from "../domain/provider";
-import { FIXED_INCOME_ACCOUNT_PREFIX, type WebhookSignal } from "../domain/remote";
+import { FIXED_INCOME_ACCOUNT_PREFIX, LOANS_SCOPE_PREFIX, type WebhookSignal } from "../domain/remote";
 import { findProvider } from "../infra/providers";
 import { applyRemoteConnection } from "./configuration";
 import { publishConnectionChange } from "./run-events";
@@ -58,6 +58,12 @@ export async function handleBankSyncSignal(event: EventEnvelope) {
 	if (!provider?.available()) return;
 	const owner = await resolveOwner(signal.provider, signal.resourceId);
 	if (!owner) return;
+	if (signal.kind === "loans" || signal.kind === "financings") {
+		await enqueueScopedRun(owner.userId, {
+			remoteAccountId: `${LOANS_SCOPE_PREFIX}${owner.connectionId}`,
+		});
+		return;
+	}
 	if (!isTransactions(signal.kind) && signal.kind !== "bills") {
 		const remote = await provider.connection(owner.externalId);
 		await applyRemoteConnection(owner.userId, owner.connectionId, remote);

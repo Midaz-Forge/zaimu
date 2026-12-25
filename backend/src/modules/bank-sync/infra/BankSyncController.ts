@@ -1,6 +1,7 @@
 import Elysia, { t } from "elysia";
 import { requireUserId } from "~/modules/auth";
 import { invalidateUserCaches } from "~/shared/infra/cache/global-invalidation";
+import { withWorkerCacheWrite } from "~/shared/infra/cache/worker-cache-write";
 import {
 	createConnection,
 	disconnect,
@@ -11,9 +12,12 @@ import {
 	saveBinding,
 	supportedCountries,
 } from "../application/configuration";
+import { listBankLoans } from "../application/loan-reviews";
+import { LOAN_NAMESPACES, resolveBankLoan, resolveBankPayment } from "../application/loans";
 import { previewCardCalendar, previewRemoteTransactions } from "../application/remote-transactions";
-import { startSync, syncStatus } from "../application/sync";
+import { affectedUsers, startSync, syncStatus } from "../application/sync";
 import {
+	BankLoansReturn,
 	BindingDTO,
 	CardCalendarReturn,
 	ConfigurationReturn,
@@ -22,11 +26,20 @@ import {
 	InstitutionsReturn,
 	ReauthorizeConnectionDTO,
 	RemoteTransactionsReturn,
+	ResolveBankLoanDTO,
+	ResolveBankLoanPaymentDTO,
 	SuccessReturn,
 	SupportedCountriesReturn,
 	SyncStartReturn,
 	SyncStatusReturn,
 } from "./BankSyncDTO";
+
+/** Loan writes leave through this route instead of `/loans`, so it retires the caches they change itself. */
+const writeLoans = async (userId: string, operation: () => Promise<void>) => {
+	await withWorkerCacheWrite(await affectedUsers(userId), LOAN_NAMESPACES, operation);
+	return { success: true };
+};
+const loanId = t.String({ maxLength: 36, minLength: 1 });
 
 export const BankSyncController = new Elysia({ prefix: "/bank-sync" })
 	.get("/", async ({ request }) => getConfiguration(await requireUserId(request)), {
@@ -101,6 +114,38 @@ export const BankSyncController = new Elysia({ prefix: "/bank-sync" })
 		{
 			body: BindingDTO,
 			detail: { operationId: "putBankSyncConnectionsByIdBindings" },
+			response: SuccessReturn,
+		},
+	)
+	.get("/loans", async ({ request }) => listBankLoans(await requireUserId(request)), {
+		detail: { operationId: "getBankSyncLoans" },
+		response: BankLoansReturn,
+	})
+	.post(
+		"/loans/:id/resolve",
+		async ({ request, params, body }) => {
+			const userId = await requireUserId(request);
+			return writeLoans(userId, () => resolveBankLoan(userId, params.id, body));
+		},
+		{
+			body: ResolveBankLoanDTO,
+			detail: { operationId: "postBankSyncLoansByIdResolve" },
+			params: t.Object({ id: loanId }),
+			response: SuccessReturn,
+		},
+	)
+	.post(
+		"/loans/:id/payments/:paymentId",
+		async ({ request, params, body }) => {
+			const userId = await requireUserId(request);
+			return writeLoans(userId, () =>
+				resolveBankPayment(userId, params.id, params.paymentId, body.transactionId),
+			);
+		},
+		{
+			body: ResolveBankLoanPaymentDTO,
+			detail: { operationId: "postBankSyncLoansByIdPaymentsByPaymentId" },
+			params: t.Object({ id: loanId, paymentId: t.String({ maxLength: 200, minLength: 1 }) }),
 			response: SuccessReturn,
 		},
 	)

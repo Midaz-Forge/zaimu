@@ -11,11 +11,13 @@ import {
 	type RemoteAccount,
 	type RemoteBill,
 	type RemoteConnection,
+	type RemoteLoan,
 	type RemotePosition,
 	type RemoteTransaction,
 	type TransactionWindow,
 	type WebhookSignal,
 } from "../../../domain/remote";
+import { mapLoan } from "./loan-mapping";
 import {
 	isRaw,
 	mapAccountBalance,
@@ -373,6 +375,26 @@ export class PolpClient implements BankSyncProvider {
 		return (await this.collect(`/credit-cards/${encodeURIComponent(card.id)}/bills`))
 			.map(mapBill)
 			.filter((bill): bill is RemoteBill => bill !== null);
+	}
+	async loans(externalId: string): Promise<RemoteLoan[]> {
+		const id = encodeURIComponent(externalId);
+		const products = [
+			["loans", "LOAN"],
+			["financings", "FINANCING"],
+		] as const;
+		const found: RemoteLoan[] = [];
+		for (const [product, kind] of products)
+			try {
+				for (const raw of await this.collect(`/consents/${id}/${product}`)) {
+					const loan = mapLoan(raw, kind);
+					if (loan) found.push(loan);
+				}
+			} catch (error) {
+				// A bank without the product, or a consent that does not cover it, simply has no loans to list.
+				const missing = error instanceof RemoteNotFound;
+				if (!missing && !(error instanceof HttpException && error.statusCode === 422)) throw error;
+			}
+		return found;
 	}
 	webhookEnabled() {
 		return Boolean(this.config.webhookSecret);

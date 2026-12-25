@@ -139,3 +139,83 @@ export const CardCalendarReturn = t.Object({
 	dueDay: t.Nullable(t.Number()),
 	statementDay: t.Nullable(t.Number()),
 });
+const nullableNumber = t.Nullable(t.Number());
+const LoanReasonReturn = t.Union([
+	t.Literal("RECURRENCE"),
+	t.Literal("ABANDONED"),
+	t.Literal("AMBIGUOUS"),
+	t.Literal("MISSING_DATA"),
+	t.Literal("INSTITUTION"),
+]);
+export const BankLoansReturn = t.Array(
+	t.Object({
+		candidateLoanIds: t.Array(t.String()),
+		connectionId: nullableString,
+		contractNumber: nullableString,
+		currency: t.String(),
+		id: t.String(),
+		installmentAmount: nullableNumber,
+		/** Zaimu institution of the lender; null when the user has to choose one. */
+		institutionId: nullableString,
+		kind: t.Union([t.Literal("LOAN"), t.Literal("FINANCING")]),
+		loanId: nullableString,
+		name: t.String(),
+		outstandingBalance: nullableNumber,
+		paidInstallments: nullableNumber,
+		/** Payments the bank confirmed that no account expense explains. */
+		payments: t.Array(
+			t.Object({
+				amount: t.Number(),
+				candidates: t.Array(
+					t.Object({
+						amount: t.Number(),
+						date: t.String(),
+						description: nullableString,
+						id: t.String(),
+					}),
+				),
+				date: t.String(),
+				id: t.String(),
+			}),
+		),
+		payroll: t.Boolean(),
+		/** Already replaced by another contract. */
+		ported: t.Boolean(),
+		principal: t.Number(),
+		reason: t.Nullable(LoanReasonReturn),
+		remainingInstallments: nullableNumber,
+		settledOn: nullableString,
+		startDate: nullableString,
+		state: t.Union([t.Literal("LINKED"), t.Literal("PENDING"), t.Literal("IGNORED")]),
+		successor: t.Nullable(
+			t.Object({
+				id: t.String(),
+				loanId: nullableString,
+				name: t.String(),
+				startDate: nullableString,
+			}),
+		),
+		totalInstallments: nullableNumber,
+	}),
+);
+const entityId = t.Optional(t.Nullable(t.String({ maxLength: 36, minLength: 1 })));
+export const ResolveBankLoanDTO = t.Object({
+	action: t.Union([
+		t.Literal("IMPORT"),
+		t.Literal("PORTABILITY"),
+		t.Literal("IGNORE"),
+		t.Literal("REOPEN"),
+	]),
+	/** Only when the bank maps to no institution. */
+	institutionId: entityId,
+	/** Local loan this contract is; omitted registers a new one. */
+	loanId: entityId,
+	/** Income recurrence that pays a payroll loan. */
+	recurrenceId: entityId,
+	/** Local loan that replaced this contract. */
+	successorLoanId: entityId,
+});
+export const ResolveBankLoanPaymentDTO = t.Object({
+	/** Account expense that paid it; null books the payment without an account. */
+	transactionId: t.Nullable(t.String({ maxLength: 36, minLength: 1 })),
+});

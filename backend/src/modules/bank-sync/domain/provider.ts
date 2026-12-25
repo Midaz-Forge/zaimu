@@ -5,6 +5,7 @@ import type {
 	RemoteAccount,
 	RemoteBill,
 	RemoteConnection,
+	RemoteLoan,
 	RemotePosition,
 	RemoteTransaction,
 	TransactionWindow,
@@ -43,6 +44,8 @@ export interface BankSyncProvider {
 	): AsyncIterable<RemoteTransaction[]>;
 	/** Gross value of an aggregated investment account or current balance of a bank account; null when the provider has no reading. */
 	positionBalance(account: Pick<RemoteAccount, "id">): Promise<RemotePosition | null>;
+	/** Installment loans and financings of a connection; empty when the bank exposes none. */
+	loans(externalId: string): Promise<RemoteLoan[]>;
 	bills(card: Pick<RemoteAccount, "id">): Promise<RemoteBill[]>;
 	/** Every purchase the bank posted to one bill of the card. */
 	billTransactions(

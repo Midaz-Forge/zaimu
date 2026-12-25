@@ -15,13 +15,20 @@ import { withInstallmentTotals } from "../domain/installment-totals";
 import { normalizeTransaction } from "../domain/normalize";
 import { previousDay } from "../domain/previous-day";
 import type { BankSyncProvider } from "../domain/provider";
-import type { RemoteAccount, RemoteBill, TransactionWindow } from "../domain/remote";
+import {
+	LOANS_SCOPE_PREFIX,
+	type RemoteAccount,
+	type RemoteBill,
+	type RemoteLoan,
+	type TransactionWindow,
+} from "../domain/remote";
 import { bankSyncAvailable, findProvider } from "../infra/providers";
 import type { Binding } from "./candidates";
 import { loadCardCalendar, withCardCalendar } from "./card-calendar";
 import { fillAccountIdentity, fillCardIdentity } from "./card-identity";
 import { applyClosedBillTotals } from "./closed-bill-totals";
 import { applyRemoteConnection, lockConfiguration, userCountry } from "./configuration";
+import { LOAN_NAMESPACES, processBankLoan } from "./loans";
 import { processRecord } from "./process-record";
 import { indexTwins, type RecordContext } from "./record-context";
 import { reallocateUnbilledDrafts } from "./review-snapshot";
@@ -30,13 +37,22 @@ import type { SyncError } from "./run-status";
 import { settleCardReviews } from "./settle-card-reviews";
 import { YieldRecalculations } from "./yield-recalculations";
 
+/** The user, whoever shares debts with them and whoever they share data with: their caches read what a run writes. */
+export async function affectedUsers(userId: string) {
+	const debtUsers = await queryRaw<{ userId: string }>(
+		`SELECT CASE WHEN "requesterId"=$1 THEN "recipientId" ELSE "requesterId" END AS "userId" FROM "DebtConnection" WHERE "status" IN ('PENDING','ACCEPTED') AND ("requesterId"=$1 OR "recipientId"=$1)`,
+		[userId],
+	);
+	return withShareRecipients([userId, ...debtUsers.map(user => user.userId)]);
+}
+
 class LockLost extends Error {
 	constructor() {
 		super("Busca perdeu bloqueio");
 	}
 }
 
-/** Narrows a run to one remote account; its window is a hint, widened back to the binding's checkpoint. */
+/** Narrows a run to one remote account (or, with `loans:<connection>`, to a connection's loans); its window is a hint, widened back to the binding's checkpoint. */
 export interface RunScope {
 	remoteAccountId: string;
 	window?: TransactionWindow | null;
@@ -334,11 +350,7 @@ async function processBinding(input: {
 				touch: kind => touches.add(kind),
 				twins: twinsOf(remote),
 			};
-			const debtUsers = await queryRaw<{ userId: string }>(
-				`SELECT CASE WHEN "requesterId"=$1 THEN "recipientId" ELSE "requesterId" END AS "userId" FROM "DebtConnection" WHERE "status" IN ('PENDING','ACCEPTED') AND ("requesterId"=$1 OR "recipientId"=$1)`,
-				[userId],
-			);
-			const affected = await withShareRecipients([userId, ...debtUsers.map(u => u.userId)]);
+			const affected = await affectedUsers(userId);
 			const outcome = await withWorkerCacheWrite(affected, namespaces, async () => {
 				await queryRaw('SELECT "userId" FROM "BankSyncConfig" WHERE "userId"=$1 FOR UPDATE', [
 					userId,
@@ -432,6 +444,59 @@ async function processBinding(input: {
 	);
 }
 
+/** Contracts of the connection, after its statements: their entries explain the payments the bank reports. */
+async function processLoans(input: {
+	userId: string;
+	runId: string;
+	token: string;
+	provider: BankSyncProvider;
+	connection: { id: string; provider: string; externalId: string };
+	renew: () => Promise<void>;
+	errors: SyncError[];
+	events: RunEvents;
+}) {
+	const { userId, runId, token, connection, renew, events } = input;
+	const fail = (error: unknown, fallback: string) => {
+		if (error instanceof LockLost) throw error;
+		logUnexpected("bank-sync loans failed", error);
+		input.errors.push({ connectionId: connection.id, message: failureMessage(error, fallback) });
+	};
+	await renew();
+	let loans: RemoteLoan[] = [];
+	try {
+		loans = await input.provider.loans(connection.externalId);
+	} catch (error) {
+		return fail(error, "Não foi possível consultar os empréstimos");
+	}
+	if (!loans.length) return;
+	const affected = await affectedUsers(userId);
+	for (const loan of loans) {
+		await renew();
+		try {
+			const outcome = await withWorkerCacheWrite(affected, LOAN_NAMESPACES, async () => {
+				const result = await processBankLoan(userId, connection, loan);
+				const updated = await queryRaw<{ id: string }>(
+					`UPDATE "BankSyncRun" SET "processed"="processed"+1, "imported"="imported"+$2, "linked"="linked"+$3, "pending"="pending"+$4, "lockedUntil"=${lease} WHERE "id"=$1 AND "workerToken"=$5 AND "status"='RUNNING' RETURNING "id"`,
+					[
+						runId,
+						result === "imported" ? 1 : 0,
+						result === "linked" ? 1 : 0,
+						result === "pending" ? 1 : 0,
+						token,
+					],
+				);
+				if (!updated.length) throw new LockLost();
+				return result;
+			});
+			if (outcome !== "unchanged") events.touch("loans", affected);
+			await events.progress();
+		} catch (error) {
+			// One contract failing must not hide or skip the others.
+			fail(error, `Não foi possível processar o empréstimo ${loan.name}`);
+		}
+	}
+}
+
 async function processConnection(
 	userId: string,
 	runId: string,
@@ -443,6 +508,7 @@ async function processConnection(
 	yields: YieldRecalculations,
 	events: RunEvents,
 	seen: Set<string>,
+	firstPass: boolean,
 ) {
 	const provider = findProvider(connection.provider);
 	if (!provider?.available())
@@ -464,6 +530,9 @@ async function processConnection(
 			throw new HttpException("Autorização do banco inválida ou expirada. Reconecte o banco.", 409);
 		accounts = remote.accounts;
 	}
+	const readLoans = () =>
+		processLoans({ connection, errors, events, provider, renew, runId, token, userId });
+	if (scope?.remoteAccountId.startsWith(LOANS_SCOPE_PREFIX)) return readLoans();
 	const bindings = await queryRaw<Binding>(
 		`SELECT * FROM "BankSyncBinding" WHERE "connectionId"=$1 AND NOT "paused" ${scope ? 'AND "remoteAccountId"=$2' : ""}`,
 		scope ? [connection.id, scope.remoteAccountId] : [connection.id],
@@ -506,6 +575,8 @@ async function processConnection(
 			});
 		}
 	}
+	// A later pass over the same connection only picks up new bindings; its loans were read by the first one.
+	if (!scope && firstPass) await readLoans();
 }
 export async function handleBankSyncSync(event: EventEnvelope) {
 	const { runId, userId } = event.payload as { runId: string; userId: string };
@@ -542,12 +613,21 @@ export async function handleBankSyncSync(event: EventEnvelope) {
 		await learnStoreTaxIds(userId);
 		const seen = new Set<string>();
 		// Bindings saved while the run is going are picked up by another pass instead of waiting for the next search.
-		for (;;) {
+		const loansOf = scope?.remoteAccountId.startsWith(LOANS_SCOPE_PREFIX)
+			? scope.remoteAccountId.slice(LOANS_SCOPE_PREFIX.length)
+			: null;
+		for (let firstPass = true; ; firstPass = false) {
 			const connections = await queryRaw<ConnectionRow>(
-				scope
-					? `SELECT DISTINCT ON (c."id") c."id", c."provider", c."externalId", c."remoteAccounts" FROM "BankSyncConnection" c JOIN "BankSyncBinding" b ON b."connectionId"=c."id" WHERE c."userId"=$1 AND b."remoteAccountId"=$2 AND c."status"='AUTHORISED'`
-					: `SELECT c."id", c."provider", c."externalId", c."remoteAccounts" FROM "BankSyncConnection" c WHERE c."userId"=$1 AND ($2::boolean OR EXISTS (SELECT 1 FROM "BankSyncBinding" b WHERE b."connectionId"=c."id" AND NOT b."paused" AND b."id"::text <> ALL($3::text[])))`,
-				scope ? [userId, scope.remoteAccountId] : [userId, seen.size === 0, [...seen]],
+				loansOf
+					? `SELECT "id", "provider", "externalId", "remoteAccounts" FROM "BankSyncConnection" WHERE "userId"=$1 AND "id"=$2 AND "status"='AUTHORISED'`
+					: scope
+						? `SELECT DISTINCT ON (c."id") c."id", c."provider", c."externalId", c."remoteAccounts" FROM "BankSyncConnection" c JOIN "BankSyncBinding" b ON b."connectionId"=c."id" WHERE c."userId"=$1 AND b."remoteAccountId"=$2 AND c."status"='AUTHORISED'`
+						: `SELECT c."id", c."provider", c."externalId", c."remoteAccounts" FROM "BankSyncConnection" c WHERE c."userId"=$1 AND ($2::boolean OR EXISTS (SELECT 1 FROM "BankSyncBinding" b WHERE b."connectionId"=c."id" AND NOT b."paused" AND b."id"::text <> ALL($3::text[])))`,
+				loansOf
+					? [userId, loansOf]
+					: scope
+						? [userId, scope.remoteAccountId]
+						: [userId, firstPass, [...seen]],
 			);
 			if (!connections.length) break;
 			const before = seen.size;
@@ -564,6 +644,7 @@ export async function handleBankSyncSync(event: EventEnvelope) {
 						yields,
 						events,
 						seen,
+						firstPass,
 					);
 				} catch (error) {
 					errors.push({

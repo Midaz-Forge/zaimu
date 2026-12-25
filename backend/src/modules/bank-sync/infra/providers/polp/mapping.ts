@@ -330,12 +330,14 @@ const KINDS: readonly WebhookKind[] = [
 	"credit_cards",
 	"bank_fixed_incomes",
 	"credit_fixed_incomes",
+	"loans",
+	"financings",
 	"bills",
 	"accounts.transactions",
 	"credit_cards.transactions",
 ];
 const WINDOW_KEYS = ["fromUpdatedAt", "toUpdatedAt", "fromDate", "toDate"] as const;
-/** Documented events this module does not consume yet (investments, loans, ...) map to null and are acknowledged. */
+/** Documented events this module does not consume yet (funds, treasury titles, ...) map to null and are acknowledged. */
 export function parseWebhookBody(body: unknown): WebhookSignal | null {
 	if (!isPolpWebhookPayload(body)) return null;
 	const kind = KINDS.find(k => k === body.event);

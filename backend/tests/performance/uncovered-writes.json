@@ -47,6 +47,8 @@
 	"POST /bank-sync/connections": "external provider: not simulated by the performance fetch guard",
 	"POST /bank-sync/connections/:id/reauthorize": "external provider: not simulated by the performance fetch guard",
 	"POST /bank-sync/connections/:id/refresh": "external provider: not simulated by the performance fetch guard",
+	"POST /bank-sync/loans/:id/payments/:paymentId": "external provider: not simulated by the performance fetch guard",
+	"POST /bank-sync/loans/:id/resolve": "external provider: not simulated by the performance fetch guard",
 	"POST /bank-sync/sync": "external provider: not simulated by the performance fetch guard",
 	"POST /batch": "composite request: belongs to the sync/outbox journey, not a single-route scenario",
 	"POST /cashback-rewards/": "no scenario implemented yet",

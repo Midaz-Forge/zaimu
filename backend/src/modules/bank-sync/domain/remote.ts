@@ -4,6 +4,8 @@ import type { CardNetwork } from "@zaimu/finance/card-identity";
 export type RemoteAccountKind = "BANK" | "CREDIT" | "INVESTMENT";
 /** Id prefix of the synthetic account that aggregates a consent's fixed-income positions. */
 export const FIXED_INCOME_ACCOUNT_PREFIX = "fixed-income:";
+/** Scope of a run limited to the loans of one connection, followed by the connection id. */
+export const LOANS_SCOPE_PREFIX = "loans:";
 export type RemoteCategory = "YIELD" | "PAYMENT" | "CHARGE" | "REFUND" | null;
 
 export interface Institution {
@@ -81,12 +83,50 @@ export interface TransactionWindow {
 	fromDate?: string;
 	toDate?: string;
 }
+/** One payment of a loan; several installments paid together are a single payment. */
+export interface RemoteLoanPayment {
+	id: string;
+	date: string;
+	amount: number;
+	/** Installments no earlier payment had settled. */
+	installments: number;
+}
+/** Installment loan or financing. Revolving credit (overdraft) has no contract to follow and is never mapped. */
+export interface RemoteLoan {
+	id: string;
+	/** Identity of the contract at the bank; survives a new consent, unlike `id`. */
+	identity: string;
+	kind: "LOAN" | "FINANCING";
+	name: string;
+	/** Deducted from the holder's salary before it is paid. */
+	payroll: boolean;
+	contractNumber: string | null;
+	currency: string;
+	principal: number;
+	startDate: string | null;
+	firstDueDate: string | null;
+	lastDueDate: string | null;
+	/** Months between installments; null when the period is not made of whole months. */
+	periodMonths: number | null;
+	amortization: "PRICE" | "SAC";
+	/** Percent per month. */
+	monthlyRate: number | null;
+	totalInstallments: number | null;
+	paidInstallments: number | null;
+	/** Face value of the next installment. */
+	installmentAmount: number | null;
+	outstandingBalance: number | null;
+	settledOn: string | null;
+	payments: RemoteLoanPayment[];
+}
 export type WebhookKind =
 	| "consents"
 	| "accounts"
 	| "credit_cards"
 	| "bank_fixed_incomes"
 	| "credit_fixed_incomes"
+	| "loans"
+	| "financings"
 	| "bills"
 	| "accounts.transactions"
 	| "credit_cards.transactions";
