@@ -24,6 +24,12 @@ export const ownView = (actorId: string): ViewContext => ({
 	ownerIds: [actorId],
 });
 
+/** View of a single record: the actor's own data plus that of the record's owner, when it is someone else. */
+export const recordView = (actorId: string, ownerId: string): ViewContext =>
+	ownerId === actorId
+		? ownView(actorId)
+		: { actorId, includeShared: true, key: `view:${ownerId}`, ownerIds: [actorId, ownerId] };
+
 async function resolveView(request: Request): Promise<ViewContext> {
 	const actorId = await requireUserId(request);
 	const header = request.headers.get("x-zaimu-view")?.trim() ?? "own";

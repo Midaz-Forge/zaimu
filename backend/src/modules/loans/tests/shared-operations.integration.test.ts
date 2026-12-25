@@ -1,0 +1,103 @@
+import { afterAll, beforeAll, expect, mock, test } from "bun:test";
+import { Elysia } from "elysia";
+import { Client } from "pg";
+import { closeDatabase, withRawTransaction } from "sql";
+import contract from "../../../../../packages/sql/out/prisma/contract.json";
+import { installContractFixture } from "../../../../../packages/sql/tests/contract-fixture";
+import { requireFixtureUrl } from "../../../../../scripts/testing/fixture";
+
+const url = requireFixtureUrl("DATABASE_TEST_URL");
+const realAuth = await import("~/modules/auth");
+const realSession = await import("~/modules/auth/session");
+mock.module("~/modules/auth", () => ({ ...realAuth, requireUserId: async () => "lso-editor" }));
+mock.module("~/modules/auth/session", () => ({ ...realSession, requireUserId: async () => "lso-editor" }));
+
+const { LoanContractsController } = await import("../infra/elysia/LoanContractsController");
+const { GlobalPlugin } = await import("~/shared/infra/elysia/global");
+const { insertLoanBook } = await import("../application/loan-contracts");
+const app = new Elysia().use(GlobalPlugin).use(LoanContractsController);
+const terms = {
+	amortization: "PRICE" as const,
+	charges: [],
+	currency: "BRL",
+	discount: "PRESENT_VALUE" as const,
+	firstDueDate: "2027-01-10",
+	graceInterest: "PAY" as const,
+	graceMonths: 0,
+	lateFinePercent: 0,
+	lateMonthlyPercent: 0,
+	principalAmount: 1000,
+	rate: { fixedPeriod: "MONTHLY" as const, fixedRate: 2 },
+	startDate: "2026-12-10",
+	totalInstallments: 12,
+};
+beforeAll(async () => {
+	const client = new Client({ connectionString: url });
+	await client.connect();
+	try {
+		await installContractFixture(client, contract);
+		for (const script of ["account-transfer-guards", "data-sharing"])
+			await client.query(
+				await Bun.file(
+					new URL(`../../../../../packages/sql/scripts/${script}.sql`, import.meta.url),
+				).text(),
+			);
+		await client.query(
+			`INSERT INTO "user" ("id","name","email","emailVerified","preferredCountry","createdAt","updatedAt") VALUES ('lso-owner','Owner','lso-owner@example.test',true,'BR',now(),now()),('lso-editor','Editor','lso-editor@example.test',true,'BR',now(),now())`,
+		);
+		await client.query(
+			`INSERT INTO "FinancialInstitution" ("id","name","normalizedName","currency","operatingCountryCodes","status","updatedAt") VALUES ('lso-bank','Lso Bank','lso bank','BRL','{BR}','APPROVED',now())`,
+		);
+		await client.query(
+			`INSERT INTO "FinancialAccount" ("id","userId","name","type","updatedAt") VALUES ('lso-account','lso-owner','Conta','CHECKING',now())`,
+		);
+		await client.query(
+			`INSERT INTO "Transaction" ("id","userId","amount","bookingCurrency","date","type","originFinancialAccountId","updatedAt") VALUES ('lso-expense','lso-owner',50,'BRL','2026-12-24','EXPENSE','lso-account',now())`,
+		);
+		await client.query(
+			`INSERT INTO "DataShare" ("id","ownerId","recipientId","status") VALUES ('lso-share','lso-owner','lso-editor','ACCEPTED')`,
+		);
+		await client.query(
+			`INSERT INTO "DataShareRule" ("id","shareId","scope","permission","resourceType") VALUES ('lso-rule','lso-share','RESOURCE_TYPE','EDIT','LOANS'),('lso-rule-tx','lso-share','RESOURCE_TYPE','EDIT','CHECKING_ACCOUNTS')`,
+		);
+	} finally {
+		await client.end();
+	}
+});
+afterAll(() => closeDatabase());
+
+test("a recipient with edit permission simulates and pays a shared loan without picking a view", async () => {
+	const book = await withRawTransaction(() => insertLoanBook("lso-owner", "lso-bank", terms));
+	const call = (path: string, body: unknown) =>
+		app.handle(
+			new Request(`http://localhost/loans/${book.loanId}${path}`, {
+				body: JSON.stringify(body),
+				headers: { "content-type": "application/json" },
+				method: "POST",
+			}),
+		);
+	const simulated = await call("/simulate", {
+		count: 1,
+		date: "2026-12-24",
+		mode: "FRONT",
+		quotedAmount: 90,
+	});
+	expect(simulated.status).toBe(200);
+	const executed = await call("/execute", {
+		booking: { accountAmount: null, accountId: null, id: crypto.randomUUID() },
+		simulation: await simulated.json(),
+	});
+	expect(executed.status).toBe(200);
+});
+
+test("a recipient with edit permission associates the owner's expense with a shared loan", async () => {
+	const book = await withRawTransaction(() => insertLoanBook("lso-owner", "lso-bank", terms));
+	const response = await app.handle(
+		new Request(`http://localhost/loans/${book.loanId}/associate-transaction`, {
+			body: JSON.stringify({ expectedRevision: book.revision, transactionId: "lso-expense" }),
+			headers: { "content-type": "application/json" },
+			method: "POST",
+		}),
+	);
+	expect(response.status).toBe(200);
+});

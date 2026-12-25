@@ -15,8 +15,8 @@ import { businessNow } from "@zaimu/finance/time-zone";
 import { Elysia, t } from "elysia";
 import { assertFiatHolding, resolveAccountAsset } from "~/modules/accounts/application/account-assets";
 import { assertBalanceAccountOwnership, requireUserId } from "~/modules/auth";
-import { requireEditableOwner, resolveCreateOwner } from "~/modules/auth/ownership";
-import { ownView, requireViewContext, type ViewContext } from "~/modules/auth/view-context";
+import { requireEditableOwner, requireVisibleOwner, resolveCreateOwner } from "~/modules/auth/ownership";
+import { recordView, requireViewContext, type ViewContext } from "~/modules/auth/view-context";
 import { getCurrencyRate } from "~/modules/currencies/infra/currency-exchange";
 import { enqueueAccountYieldRecalculation } from "~/modules/reference-rates/application/reference-rate-jobs";
 import { viewCacheParameters } from "~/modules/sharing/application/shared-scope";
@@ -502,8 +502,16 @@ export const LoanContractsController = new Elysia({ detail: { tags: ["Loans"] },
 	.post(
 		"/:id/simulate",
 		async ({ params, body, request }) => {
+			// The loan's own access decides, not the chosen view: a shared loan is simulated like it is paid.
+			const actorId = await requireUserId(request);
+			const { ownerId } = await requireVisibleOwner(
+				"Loan",
+				params.id,
+				actorId,
+				"Empréstimo não encontrado",
+			);
 			const book = structuredClone(
-				(await cachedLoanBook(ownView(await requireUserId(request)), params.id)).value,
+				(await cachedLoanBook(recordView(actorId, ownerId), params.id)).value,
 			);
 			const context = await loanReferenceContext(businessNow().toISOString().slice(0, 10));
 			return simulateLoanOperation(book, body, context.reference);
@@ -604,7 +612,21 @@ export const LoanContractsController = new Elysia({ detail: { tags: ["Loans"] },
 	.post(
 		"/:id/associate-transaction",
 		async ({ params, body, request }) => {
-			const userId = await requireUserId(request);
+			const actorId = await requireUserId(request);
+			const userId = await requireEditableOwner(
+				"Loan",
+				params.id,
+				actorId,
+				"Empréstimo não encontrado",
+			);
+			// A recipient can only allocate an expense of the owner that they may edit.
+			if (userId !== actorId)
+				await requireEditableOwner(
+					"Transaction",
+					body.transactionId,
+					actorId,
+					"Lançamento não encontrado",
+				);
 			return withRawTransaction(() =>
 				associateTransactionWithLoan(userId, params.id, body.transactionId, body.expectedRevision),
 			);
