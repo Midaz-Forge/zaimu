@@ -234,6 +234,12 @@ try {
 			await command(["docker", "info"]);
 		}
 		const checks: Promise<unknown>[] = [];
+		// Handled from the start: a check can fail while the next service is still starting, and an
+		// unhandled rejection would kill the runner before cleanup. `allSettled` below still reports it.
+		const watch = (...pending: Promise<unknown>[]) => {
+			for (const check of pending) check.catch(() => undefined);
+			checks.push(...pending);
+		};
 		if (postgresDevUrl) {
 			const admin = new URL(postgresDevUrl);
 			admin.pathname = "/postgres";
@@ -244,7 +250,7 @@ try {
 				"POSTGRES_PASSWORD=disposable",
 				"POSTGRES_USER=runner",
 			]);
-			checks.push(ready(postgres.container, ["pg_isready", "-U", "runner"]));
+			watch(ready(postgres.container, ["pg_isready", "-U", "runner"]));
 		}
 		if (redisDevUrl) {
 			externalRedis = new RedisClient(redisDevUrl);
@@ -252,7 +258,7 @@ try {
 			redisUrl = redisDevUrl;
 		} else {
 			const redis = await service("redis", "valkey/valkey:latest", 6379);
-			checks.push(ready(redis.container, ["valkey-cli", "ping"]));
+			watch(ready(redis.container, ["valkey-cli", "ping"]));
 			redisUrl = `redis://127.0.0.1:${redis.port}`;
 		}
 		if (rabbitmqDevUrl) {
@@ -265,7 +271,7 @@ try {
 				"RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS=+S 2:2",
 				"RABBITMQ_CTL_ERL_ARGS=+S 1:1",
 			]);
-			checks.push(
+			watch(
 				ready(broker.container, ["rabbitmq-diagnostics", "-q", "check_running"]),
 				ready(broker.container, ["rabbitmq-diagnostics", "-q", "check_port_connectivity"]),
 			);

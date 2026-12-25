@@ -19,9 +19,11 @@ printf '%s\\n' "$*" >> "$FAKE_DOCKER_LOG"
 [ "$1 $2" = "image inspect" ] && [ "$FAKE_DOCKER_MODE" = missing-image ] && exit 1
 case "$1" in
  context) printf '%s\\n' unix:///var/run/docker.sock ;;
- run) printf '%s\\n' fake-container ;;
+ run) case "$FAKE_DOCKER_MODE $*" in "interrupt "*_rabbitmq*) exec sleep 30 ;; esac
+      printf '%s\\n' fake-container ;;
  port) printf '%s\\n' 127.0.0.1:32501 ;;
- exec) [ "$FAKE_DOCKER_MODE" = interrupt ] && exec sleep 30; exit 1 ;;
+ exec) exit 1 ;;
+ rm) [ "$FAKE_DOCKER_MODE" = interrupt ] && sleep 0.5 ;;
 esac
 exit 0
 `,
@@ -44,11 +46,14 @@ exit 0
 			if (scenario === "interrupt") {
 				const deadline = Date.now() + 30000;
 				while (Date.now() < deadline) {
-					if ((await Bun.file(log).exists()) && (await readFile(log, "utf8")).includes("exec "))
+					if (
+						(await Bun.file(log).exists()) &&
+						/^run .*_rabbitmq /m.test(await readFile(log, "utf8"))
+					)
 						break;
 					await Bun.sleep(50);
 				}
-				expect(await readFile(log, "utf8")).toContain("exec ");
+				expect(await readFile(log, "utf8")).toMatch(/^run .*_rabbitmq /m);
 				child.kill("SIGTERM");
 			}
 			const code = await child.exited;
