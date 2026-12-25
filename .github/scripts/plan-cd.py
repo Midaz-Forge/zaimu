@@ -84,6 +84,11 @@ def plan_apps(selected):
         chosen = lambda p, k: platform in ("all", p, k)
     matrix = [dict(platform=p, runner=r, kind=k, variant=v)
               for p, r, k in platforms for v in selected if chosen(p, k)]
+    # The site is packed once per variant (build-native.py), by its first and therefore cheapest build.
+    packed = set()
+    for item in matrix:
+        item["site"] = item["variant"]["slug"] not in packed
+        packed.add(item["variant"]["slug"])
     outputs["matrix"] = matrix
     outputs["android"] = [m for m in matrix if m["platform"] == "android"]
     return outputs

@@ -1,0 +1,3 @@
+[default]
+description = "Check the app's release channel for newer site files and confirm that the running ones started."
+permissions = ["allow-check", "allow-confirm"]

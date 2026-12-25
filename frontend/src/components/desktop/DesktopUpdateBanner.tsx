@@ -1,8 +1,9 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { isTauri } from "@tauri-apps/api/core";
 import { LuDownload } from "react-icons/lu";
 import { Button } from "@/components/ui/Button";
 import { CatSpinner } from "@/components/ui/ZaimuLoader";
-import { canUpdateNatively, checkNativeUpdate, isAndroid } from "@/lib/native-updater";
+import { checkNativeUpdate, isAndroid } from "@/lib/native-updater";
 import { toast } from "@/lib/toast";
 
 const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
@@ -10,7 +11,8 @@ const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
 /** Desktop and Android shells: announces a new release and installs it on demand. Never restarts by itself, so open work is not lost. */
 export function DesktopUpdateBanner() {
 	const updateQuery = useQuery({
-		enabled: canUpdateNatively(),
+		// Every shell checks: site files update silently, even where the app itself cannot be replaced (iOS).
+		enabled: isTauri(),
 		queryFn: checkNativeUpdate,
 		queryKey: ["native-update"],
 		refetchInterval: CHECK_INTERVAL_MS,

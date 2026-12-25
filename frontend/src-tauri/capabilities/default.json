@@ -5,6 +5,7 @@
 	"permissions": [
 		"core:default",
 		"push:default",
+		"site-update:default",
 		"deep-link:default",
 		{
 			"allow": [

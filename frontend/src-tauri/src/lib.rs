@@ -3,6 +3,9 @@ use tauri::Manager;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let mut context = tauri::generate_context!();
+    // Newer site files without a new app; inert without the configuration that CI injects into signed builds.
+    let site_update = tauri_plugin_site_update::init(&mut context);
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_opener::init())
@@ -28,9 +31,10 @@ pub fn run() {
                 let _ = window.set_focus();
             }
         }))
-        .run(tauri::generate_context!())
+        .plugin(site_update)
+        .run(context)
         .expect("error while running tauri application");
 
     #[cfg(any(target_os = "android", target_os = "ios"))]
-    builder.run(tauri::generate_context!()).expect("error while running Tauri application");
+    builder.plugin(site_update).run(context).expect("error while running Tauri application");
 }

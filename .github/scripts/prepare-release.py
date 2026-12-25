@@ -42,6 +42,15 @@ for item in matrix:
             manifest[platform] = {
                 **entry,
                 "url": f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/releases/download/{os.environ['RELEASE_TAG']}/{asset}"}
+    site_file = artifact / "site.json"
+    if site_file.exists():
+        site = json.loads(site_file.read_text())
+        if site["version"] != os.environ["EXPECTED_VERSION"] or not (output / site["asset"]).exists():
+            raise ValueError(f"Invalid site update: {artifact}")
+        # The signed payload stays exactly as it is; the address is not signed because every file has its own hash.
+        (output / f"site-{item['variant']['slug'] or 'default'}.json").write_text(json.dumps({
+            "payload": site["payload"], "signature": site["signature"],
+            "url": f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/releases/download/{os.environ['RELEASE_TAG']}/{site['asset']}"}) + "\n")
     records.append(metadata)
 # Installed apps read updater-<variant>.json from the repository's latest release (stable) or from the
 # rolling `nightly` prerelease (nightly).

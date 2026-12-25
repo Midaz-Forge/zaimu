@@ -1,6 +1,7 @@
 """Build one native target and collect only distributable artifacts."""
 import base64
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -9,6 +10,10 @@ import subprocess
 import sys
 import tarfile
 from pathlib import Path
+
+spec = importlib.util.spec_from_file_location("site_update", Path(__file__).with_name("site-update.py"))
+site_update = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(site_update)
 
 root = Path.cwd()
 frontend = root / "frontend"
@@ -58,15 +63,15 @@ if platform == "ios" and ios_signed:
 # rolling `nightly` prerelease (which a stable release also feeds, so nightly installs graduate to stable).
 # Tried in order: the CDN mirror (works for private repositories) first, then the GitHub release.
 # Variants share one release and tag, so each variant reads its own manifest asset.
-def updater_endpoints():
+def updater_endpoints(manifest="updater", mirrored="latest"):
     releases = f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/releases"
     slug = variant or "default"
     if channel == "nightly":
-        endpoints = [f"{releases}/download/nightly/updater-{slug}.json"]
-        cdn_path = f"updates/{slug}/nightly/latest.json"
+        endpoints = [f"{releases}/download/nightly/{manifest}-{slug}.json"]
+        cdn_path = f"updates/{slug}/nightly/{mirrored}.json"
     else:
-        endpoints = [f"{releases}/latest/download/updater-{slug}.json"]
-        cdn_path = f"updates/{slug}/latest.json"
+        endpoints = [f"{releases}/latest/download/{manifest}-{slug}.json"]
+        cdn_path = f"updates/{slug}/{mirrored}.json"
     cdn_url = os.environ.get("VITE_CDN_URL", "").strip().rstrip("/")
     return ([f"{cdn_url}/{cdn_path}"] if cdn_url else []) + endpoints
 
@@ -74,16 +79,22 @@ def updater_endpoints():
 # `createUpdaterArtifacts` fails the build without TAURI_SIGNING_PRIVATE_KEY.
 updater_pubkey = os.environ.get("TAURI_UPDATER_PUBKEY", "").strip()
 updater = bool(updater_pubkey) and platform in ("windows", "linux", "macos")
+if updater_pubkey and not os.environ.get("TAURI_SIGNING_PRIVATE_KEY"):
+    raise ValueError("TAURI_UPDATER_PUBKEY requires the TAURI_SIGNING_PRIVATE_KEY secret")
+plugins = override["plugins"] = {}
 if updater:
-    if not os.environ.get("TAURI_SIGNING_PRIVATE_KEY"):
-        raise ValueError("TAURI_UPDATER_PUBKEY requires the TAURI_SIGNING_PRIVATE_KEY secret")
     override["bundle"]["createUpdaterArtifacts"] = True
-    override["plugins"] = {"updater": {
+    plugins["updater"] = {
         "endpoints": updater_endpoints(),
         "pubkey": updater_pubkey,
-        "windows": {"installMode": "passive"}}}
+        "windows": {"installMode": "passive"}}
 if platform == "android":
-    override["plugins"] = {"android-update": {"endpoints": updater_endpoints()}}
+    plugins["android-update"] = {"endpoints": updater_endpoints()}
+# Site files update on their own, on every platform, while the native code stays the same (site-update.py).
+if updater_pubkey:
+    native_code = site_update.native_fingerprint(root)
+    plugins["site-update"] = {"build": build_number, "channel": channel, "native": native_code,
+                              "endpoints": updater_endpoints("site", "site"), "pubkey": updater_pubkey}
 ci_config = Path(os.environ["RUNNER_TEMP"]) / "tauri-ci.json"
 ci_config.write_text(json.dumps(override), encoding="utf-8")
 signed = False
@@ -266,6 +277,21 @@ else:
         (output / "updater.json").write_text(json.dumps({
             "version": version,
             "platforms": {updater_key: {"signature": signature, "asset": payload}}}), encoding="utf-8")
+
+# One bundle per variant: the site is the same on every platform, so plan-cd.py picks a single build to pack it.
+if updater_pubkey and os.environ.get("PACK_SITE") == "true":
+    packed = output / "site"
+    packed.mkdir()
+    site_update.bundle(frontend / "dist", packed, build=build_number, channel=channel, native=native_code, version=version)
+    payload = packed / "site-payload.json"
+    tauri("signer", "sign", str(payload))
+    asset = re.sub(r"[^\w.+-]", ".", f"site-{variant or 'default'}_{version}.bin")
+    shutil.move(packed / "site.bin", public / asset)
+    # Published by prepare-release.py as `site-<variant>.json`.
+    (output / "site.json").write_text(json.dumps({
+        "version": version, "asset": asset, "payload": payload.read_text(encoding="utf-8"),
+        "signature": payload.with_name(payload.name + ".sig").read_text(encoding="utf-8").strip()}), encoding="utf-8")
+    shutil.rmtree(packed)
 
 metadata = {"platform": platform, "variant": variant, "version": version, "channel": channel,
             "identifier": config["identifier"], "commit": os.environ.get("SOURCE_SHA") or os.environ["GITHUB_SHA"],

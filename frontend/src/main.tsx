@@ -10,7 +10,7 @@ import { configureModalRecoveryNavigation } from "@/lib/background-modal-actions
 import { initializeDeepLinks } from "@/lib/deep-links";
 import { initializeIconHoverMotion } from "@/lib/icon-hover-motion";
 import { configureMutationInvalidation } from "@/lib/mutation-cache";
-import { installUpdateBeforeLaunch } from "@/lib/native-updater";
+import { confirmSiteStarted, installUpdateBeforeLaunch } from "@/lib/native-updater";
 import { shouldRetryQuery } from "@/lib/query-retry";
 import { configureQueryTags } from "@/lib/query-tags";
 import { telemetry } from "./lib/observability";
@@ -48,6 +48,12 @@ const router = createRouter({
 
 router.subscribe("onBeforeNavigate", () => telemetry.navigationStart());
 router.subscribe("onResolved", () => telemetry.navigation());
+const stopWaitingForStart = router.subscribe("onRendered", () => {
+	// An error page also renders, but it is no proof that this site works.
+	if (router.state.matches.some(match => match.status === "error")) return;
+	stopWaitingForStart();
+	void confirmSiteStarted();
+});
 
 configureModalRecoveryNavigation(path => router.navigate({ to: path as never }));
 

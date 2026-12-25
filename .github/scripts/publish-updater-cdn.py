@@ -43,4 +43,17 @@ for manifest_file in manifests:
     latest = [f"{root}/latest.json"] + ([] if nightly else [f"updates/{variant}/nightly/latest.json"])
     for key in latest:
         upload(mirrored, key, "--content-type", "application/json", "--cache-control", "no-cache")
+# Site-only updates: the bundle (answered by byte range) before the manifest that points at it.
+for manifest_file in sorted(assets.glob("site-*.json")):
+    variant = manifest_file.stem.removeprefix("site-")
+    manifest = json.loads(manifest_file.read_text())
+    root = f"updates/{variant}" + ("/nightly" if nightly else "")
+    bundle = manifest["url"].rsplit("/", 1)[-1]
+    key = f"{root}/{json.loads(manifest['payload'])['version']}/{bundle}"
+    # Compressed already, file by file: a CDN must not transform it, or the byte ranges would no longer match.
+    upload(assets / bundle, key, "--content-type", "application/octet-stream", "--cache-control", "public, max-age=31536000, immutable, no-transform")
+    mirrored = Path(os.environ["RUNNER_TEMP"]) / manifest_file.name
+    mirrored.write_text(json.dumps({**manifest, "url": f"{cdn}/{key}"}) + "\n")
+    for latest in [f"{root}/site.json"] + ([] if nightly else [f"updates/{variant}/nightly/site.json"]):
+        upload(mirrored, latest, "--content-type", "application/json", "--cache-control", "no-cache")
 print(f"Mirrored {len(manifests)} updater manifest(s) to {cdn}")

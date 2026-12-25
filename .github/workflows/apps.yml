@@ -121,6 +121,7 @@ jobs:
       EXPECTED_VERSION: ${{ needs.plan.outputs.version }}
       BASE_VERSION: ${{ needs.plan.outputs.base }}
       BUILD_NUMBER: ${{ needs.plan.outputs.build }}
+      PACK_SITE: ${{ matrix.site }}
       CHANNEL: ${{ needs.plan.outputs.channel }}
       # Written by the bootstrap (infra/cloud/bootstrap); the frontend build and the updater endpoints read it.
       VITE_CDN_URL: ${{ vars.VITE_CDN_URL }}
@@ -261,7 +262,8 @@ jobs:
           gh release edit "$TAG" --draft=false --latest
           # Nightly installs graduate to the stable build: the nightly channel's GitHub manifest serves it too.
           if gh release view nightly >/dev/null 2>&1; then
-            gh release upload nightly release-assets/updater-*.json --clobber
+            shopt -s nullglob
+            gh release upload nightly release-assets/updater-*.json release-assets/site-*.json --clobber
           fi
           printf 'Published [%s](https://github.com/%s/releases/tag/%s) from `%s`\n' "$TAG" "$GITHUB_REPOSITORY" "$TAG" "$SOURCE_SHA" >> "$GITHUB_STEP_SUMMARY"
       # Nightly: one rolling prerelease named `nightly`, recreated for every main build.

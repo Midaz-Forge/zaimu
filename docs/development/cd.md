@@ -182,8 +182,29 @@ restarts on its own, so open work is not lost. Before the UI mounts, `main.tsx` 
 app relaunched without asking (5 s check timeout; offline or any failure just starts the app). `.deb`/`.rpm` installs use their package
 manager. iOS apps cannot update themselves: Apple only allows the App Store and TestFlight, which can both do it automatically.
 
+**Site-only updates (every platform, iOS and Google Play installs included):** when the newest build of the channel has the same
+native code as the installed app, only the changed site files are downloaded, in the background and without asking, through the
+local plugin `frontend/src-tauri/plugins/site-update`. They are used from the next launch, and the full updaters stay out of it.
+
+- **Publishing:** one build per variant (`PACK_SITE`, chosen by `plan-cd.py`) packs `frontend/dist` with
+  `.github/scripts/site-update.py`: `site-<variant>_<version>.bin` holds every file gzipped on its own, and `site-<variant>.json`
+  holds the signed payload (build number, channel, native fingerprint, and the hash, size and byte range of each file) plus the
+  bundle's address. Both go to the GitHub release and the CDN (`updates/<variant>[/nightly]/site.json`).
+- **Signature:** the payload is signed with the updater key (`TAURI_SIGNING_PRIVATE_KEY`). Without `TAURI_UPDATER_PUBKEY` the
+  plugin is inert, as in local builds.
+- **Same native code:** the fingerprint covers the committed files of `frontend/src-tauri` and `build-native.py`, the prepared
+  `tauri.conf.json` and the settings listed in `site-update.py`, ignoring version numbers. When it differs, or the channel does
+  (a nightly moving to stable), the full update runs instead. Changing anything native therefore costs every user a full update.
+- **Download:** files the app already has are reused, the rest is fetched by HTTP range. A server that ignores ranges sends the
+  whole bundle once.
+- **Rollback:** the interface confirms that it started (`confirmSiteStarted`). A site that has not done so after two launches is
+  dropped for the previous one, or for the embedded one, and that build is never tried again on that install. Installing a newer app
+  always discards downloaded sites.
+- **Tests:** `cargo test` in `frontend/src-tauri/plugins/site-update/core` (no Tauri or system webview needed) and
+  `scripts/tests/site-update.integration.test.ts`.
+
 **Android:** APKs installed from GitHub releases update through the local plugin
-`frontend/src-tauri/plugins/android-update`, with the same banner. It reads the channel's manifest (below), picks the APK of
+`frontend/src-tauri/plugins/android-update`, with the same banner, when the native code changed. It reads the channel's manifest (below), picks the APK of
 the device's architecture (`android-aarch64`, `android-armv7`, `android-i686`, `android-x86_64`) and offers it when its
 `versionCode` is higher than the installed one, so each channel always gets its newest build. The APK is downloaded, checked
 (SHA-256, package name, `versionCode`) and installed:
