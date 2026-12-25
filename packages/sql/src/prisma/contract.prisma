@@ -304,6 +304,7 @@ namespace public {
     createdAt TimestampJsDate(3) @default(now())
     user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "BankSyncConnection_userId_fkey", index: false)
     bindings BankSyncBinding[]
+    loans BankSyncLoan[]
     @@index([provider, externalId], map: "BankSyncConnection_provider_external_key", unique: true)
     @@map("BankSyncConnection")
   }
@@ -318,6 +319,27 @@ namespace public {
     connection BankSyncConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "BankSyncBinding_connectionId_fkey", index: false)
     @@index([connectionId, remoteAccountId], map: "BankSyncBinding_connection_account_key", unique: true)
     @@map("BankSyncBinding")
+  }
+  model BankSyncLoan {
+    id Varchar(36) @id(map: "BankSyncLoan_pkey")
+    userId Varchar(36)
+    connectionId Varchar(36)?
+    provider Varchar(32)
+    identity Varchar(200)
+    state Varchar(16)
+    reason Varchar(32)?
+    snapshot Json
+    payments Json @default(json`"{}"`)
+    loanId Varchar(36)?
+    createdAt TimestampJsDate(3) @default(now())
+    updatedAt TimestampJsDate(3) @default(now())
+    user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "BankSyncLoan_userId_fkey", index: false)
+    connection BankSyncConnection? @relation(fields: [connectionId], references: [id], onDelete: SetNull, onUpdate: Cascade, map: "BankSyncLoan_connectionId_fkey", index: false)
+    loan Loan? @relation(fields: [loanId], references: [id], onDelete: SetNull, onUpdate: Cascade, map: "BankSyncLoan_loanId_fkey", index: false)
+    @@index([userId, provider, identity], map: "BankSyncLoan_identity_key", unique: true)
+    @@index([loanId], map: "BankSyncLoan_loan_key", unique: true)
+    @@index([connectionId], map: "BankSyncLoan_connection_idx")
+    @@map("BankSyncLoan")
   }
   model ImportFileJob {
     id Varchar(36) @id(map: "ImportFileJob_pkey")
@@ -597,6 +619,7 @@ namespace public {
     bankSyncConnections BankSyncConnection[]
     bankSyncRuns BankSyncRun[]
     bankSyncRecords BankSyncRecord[]
+    bankSyncLoans BankSyncLoan[]
     creditRefundReviews CreditRefundReview[]
     id                Varchar(36)        @id(map: "User_pkey") @default(sql`cuid2()`)
     email             Varchar(320)
@@ -1701,6 +1724,7 @@ namespace public {
     @@index([paymentAccountId], map: "Loan_paymentAccountId_idx")
     debtEventId Varchar(36)? @unique(map: "Loan_debtEventId_key")
     debtEvent DebtEvent? @relation(fields: [debtEventId], references: [id], onDelete: SetNull, onUpdate: Cascade, map: "Loan_debtEventId_fkey", index: false)
+    bankSyncLoans BankSyncLoan[]
     @@index([recurrenceId], map: "Loan_recurrenceId_idx")
     @@index([institutionId], map: "Loan_institutionId_idx")
     @@index([debtPersonId], map: "Loan_debtPersonId_idx")
