@@ -1840,6 +1840,7 @@ export const dataService = {
 				date: string;
 				financialAccountId: string;
 				statementId: string;
+				time?: string | null;
 			},
 		): Promise<{ transaction: Pick<Transaction, "id"> }> {
 			if (isGuestMode()) return confirmLocalSuggestedPayment(cardId, input);

@@ -53,6 +53,8 @@ export interface LoanAllocation {
 export interface LoanReceipt {
 	id: string;
 	date: string;
+	/** Time of day the payment was made (HH:mm); absent or null when not informed. */
+	time?: string | null;
 	amount: number;
 	accountId: string | null;
 	accountCurrency: string | null;
@@ -546,7 +548,7 @@ export function simulateLoanOperation(
 export function applyLoanSimulation(
 	book: LoanContractBook,
 	simulation: LoanSimulation,
-	payment: Pick<LoanReceipt, "id" | "accountId" | "accountCurrency" | "accountAmount">,
+	payment: Pick<LoanReceipt, "id" | "accountId" | "accountCurrency" | "accountAmount" | "time">,
 	reference?: LoanReference,
 ): LoanContractBook {
 	if (book.revision !== simulation.revision || book.receipts.some(row => row.id === payment.id))
@@ -618,7 +620,10 @@ export function loanInstallmentLateCharges(
 }
 export function recordLoanPayment(
 	book: LoanContractBook,
-	input: Pick<LoanReceipt, "id" | "date" | "amount" | "accountId" | "accountCurrency" | "accountAmount"> & {
+	input: Pick<
+		LoanReceipt,
+		"id" | "date" | "amount" | "accountId" | "accountCurrency" | "accountAmount" | "time"
+	> & {
 		installmentIds?: string[];
 		expectedRevision: number;
 	},
@@ -664,6 +669,7 @@ export function recordLoanPayment(
 		date: input.date,
 		id: input.id,
 		kind: "PAYMENT",
+		...(input.time !== undefined && { time: input.time }),
 		lateCharges,
 	});
 	// Revision also advances for receipts, protecting previews from concurrent partial payments.

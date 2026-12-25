@@ -19,6 +19,7 @@ export interface LoanBooking {
 	id: string;
 	accountId: string | null;
 	accountAmount: number | null;
+	time?: string | null;
 }
 export interface SavedLoanScenario {
 	id: string;

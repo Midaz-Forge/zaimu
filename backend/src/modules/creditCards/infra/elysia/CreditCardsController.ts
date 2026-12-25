@@ -96,6 +96,7 @@ import {
 import { resolveRestrictedStoreName } from "~/modules/stores/application/restricted-store";
 import { withStoreTags } from "~/modules/stores/application/store-tags";
 import { TagList } from "~/modules/tags/infra/elysia/TagsDTO";
+import { userFinancialTime } from "~/shared/application/financial-date";
 import { HttpException } from "~/shared/errors";
 import { distributedCache } from "~/shared/infra/cache";
 import { pickDeclared } from "~/shared/infra/elysia/pick-declared";
@@ -1354,7 +1355,7 @@ p."id", p."bookingCurrency", p."totalAmount", p."purchaseDate", p."time", p."ext
 							paymentAmount: String(money.amount),
 							paymentCreditCardId: params.id,
 							paymentCurrency,
-							time: resolvePurchaseTime(body.time),
+							time: body.time === undefined ? await userFinancialTime(userId) : body.time,
 							type: "EXPENSE",
 							userId,
 						},

@@ -21,7 +21,7 @@ import { getCurrencyRate } from "~/modules/currencies/infra/currency-exchange";
 import { enqueueAccountYieldRecalculation } from "~/modules/reference-rates/application/reference-rate-jobs";
 import { viewCacheParameters } from "~/modules/sharing/application/shared-scope";
 import { replaceEntityTags, tagEntityType } from "~/modules/tags/application/tag-assignments";
-import { userFinancialDate } from "~/shared/application/financial-date";
+import { userFinancialDate, userFinancialTime } from "~/shared/application/financial-date";
 import { HttpException } from "~/shared/errors";
 import { distributedCache } from "~/shared/infra/cache";
 import {
@@ -86,7 +86,13 @@ const booking = async (
 		body.accountAmount ?? undefined,
 		(from, to) => getCurrencyRate(new Date(date), from, to),
 	);
-	return { accountAmount: accountAmount ?? null, accountCurrency, accountId: body.accountId, id: body.id };
+	return {
+		accountAmount: accountAmount ?? null,
+		accountCurrency,
+		accountId: body.accountId,
+		id: body.id,
+		time: body.time === undefined ? await userFinancialTime(userId) : body.time,
+	};
 };
 // The contract is a pure function of the Loan/LoanPayment rows, which every mutation path
 // invalidates through the "loan" aggregate ("loans:detail").
@@ -531,6 +537,7 @@ export const LoanContractsController = new Elysia({ detail: { tags: ["Loans"] },
 							date: body.simulation.input.date,
 							hidden: true,
 							lender: await lenderName(userId, params.id),
+							time: payment.time,
 							userId,
 						}),
 					);
@@ -574,6 +581,7 @@ export const LoanContractsController = new Elysia({ detail: { tags: ["Loans"] },
 							date: body.date,
 							hidden: true,
 							lender: await lenderName(userId, params.id),
+							time: payment.time,
 							userId,
 						}),
 					);

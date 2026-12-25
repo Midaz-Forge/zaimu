@@ -135,6 +135,7 @@ async function booking(book: LoanContractBook, amount: number, date: string, inp
 		accountCurrency,
 		accountId: input.accountId,
 		id: input.id,
+		time: input.time,
 	};
 }
 export const loanContractService = {

@@ -68,7 +68,9 @@ describe("versioned loan contract", () => {
 			amount: 150,
 			date: "2026-02-01",
 			expectedRevision: 1,
+			time: "09:15",
 		});
+		expect(next.receipts[0]!.time).toBe("09:15");
 		expect(JSON.stringify(book)).toBe(original);
 		expect(next.receipts[0]!.allocations[0]!.interest).toBe(100);
 		expect(next.receipts[0]!.allocations[0]!.principal).toBe(50);
@@ -88,6 +90,8 @@ describe("versioned loan contract", () => {
 		expect(outstandingLoanSchedule(next)).toHaveLength(10);
 		expect(next.receipts[0]!.amount).toBe(simulation.amount);
 		expect(() => applyLoanSimulation(next, simulation, { ...payment, id: "p2" })).toThrow();
+		const timed = applyLoanSimulation(book, simulation, { ...payment, time: "09:15" });
+		expect(timed.receipts[0]!.time).toBe("09:15");
 	});
 	test.each(["REDUCE_TERM", "REDUCE_PAYMENT"] as const)(
 		"%s recalculates only outstanding principal",

@@ -32,6 +32,7 @@ import type {
 } from "@/lib/api";
 import { type CacheIdentity, getCurrentCacheIdentity } from "@/lib/query-cache";
 import { fiatAccountBalance, normalizeAccountAssets, primaryCurrency } from "./account-assets";
+import { getCurrentLocalTime } from "./date";
 import { calculateDebtSplit } from "./debt-split";
 import { calculateFinancialAccountBalances } from "./financial-account";
 import { requestResult, transactionDone } from "./idb";
@@ -2053,6 +2054,7 @@ export async function confirmLocalSuggestedPayment(
 		date: string;
 		financialAccountId: string;
 		statementId: string;
+		time?: string | null;
 	},
 ) {
 	const owner = requireOwner();
@@ -2151,6 +2153,7 @@ export async function confirmLocalSuggestedPayment(
 			paymentAmount: input.amount,
 			paymentCreditCardId: cardId,
 			paymentCurrency: book.card.currency ?? "BRL",
+			time: input.time === undefined ? getCurrentLocalTime() : input.time,
 			type: "EXPENSE",
 		};
 		await requestResult(

@@ -17,10 +17,12 @@ import {
 } from "@/components/ui/Dialog";
 import { MoneyField } from "@/components/ui/MoneyField";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { TimeField } from "@/components/ui/TimeField";
 import { primaryCurrency } from "@/lib/account-assets";
 import type { PaymentSuggestion } from "@/lib/api";
 import { runBackgroundModalAction } from "@/lib/background-modal-actions";
 import { dataService } from "@/lib/dataService";
+import { getCurrentLocalTime } from "@/lib/date";
 import { invoicePaymentPreferenceKey, readInvoicePaymentPreference } from "@/lib/invoice-payment-preference";
 import { queryKeys, useCacheIdentity } from "@/lib/query-cache";
 
@@ -30,6 +32,7 @@ export interface PaymentSuggestionDraft {
 	accountId: string;
 	attemptId: string;
 	date: string;
+	time?: string;
 }
 
 export function PaymentSuggestionForm({
@@ -52,6 +55,7 @@ export function PaymentSuggestionForm({
 	});
 	const [selectedDate, setDate] = useState(initialDraft?.date);
 	const date = selectedDate ?? suggestedInvoicePaymentDate(suggestion, preference.data);
+	const [time, setTime] = useState(() => initialDraft?.time ?? getCurrentLocalTime());
 	const [accountId, setAccountId] = useState(initialDraft?.accountId ?? suggestion.financialAccountId);
 	const [attemptId, setAttemptId] = useState(() => initialDraft?.attemptId ?? crypto.randomUUID());
 	const accounts = useQuery({
@@ -84,7 +88,7 @@ export function PaymentSuggestionForm({
 			return;
 		}
 		setValidationError("");
-		const draft = { accountAmount, accountId, amount, attemptId, date };
+		const draft = { accountAmount, accountId, amount, attemptId, date, time };
 		runBackgroundModalAction({
 			cache: { client: queryClient, operations: ["transaction"] },
 			close: onClose,
@@ -104,6 +108,7 @@ export function PaymentSuggestionForm({
 					date: draft.date,
 					financialAccountId: draft.accountId,
 					statementId: suggestion.statementId,
+					time: draft.time || null,
 				}),
 			successMessage: "Pagamento do cartão registrado.",
 		});
@@ -194,6 +199,16 @@ export function PaymentSuggestionForm({
 								value={date}
 							/>
 						)}
+						<TimeField
+							id="suggestion-payment-time"
+							label="Horário"
+							name="payment-time"
+							onValueChange={value => {
+								setTime(value);
+								setAttemptId(crypto.randomUUID());
+							}}
+							value={time}
+						/>
 						{(initialDraft || (!preference.isPending && !preference.isError)) &&
 							date > suggestion.dueDate && (
 								<p className="text-sm text-amber-600 dark:text-amber-400" role="status">

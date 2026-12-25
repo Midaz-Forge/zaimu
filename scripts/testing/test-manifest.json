@@ -11,6 +11,7 @@
 		"backend/src/modules/transaction-imports/tests/import-file-drain.integration.test.ts",
 		"backend/src/modules/transaction-imports/tests/review-item-responses.integration.test.ts",
 		"backend/src/modules/transaction-imports/tests/import-file-progress.integration.test.ts",
+		"backend/src/modules/creditCards/tests/payment-time.integration.test.ts",
 		"backend/src/modules/creditCards/tests/statement-owner.integration.test.ts",
 		"backend/src/modules/creditCards/tests/statement-reads.integration.test.ts",
 		"backend/src/modules/creditCards/tests/shared-credit-cards.integration.test.ts",

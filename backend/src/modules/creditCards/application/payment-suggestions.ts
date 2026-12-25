@@ -8,6 +8,7 @@ import { ownView, type ViewContext } from "~/modules/auth/view-context";
 import { resolveFinancialMoney } from "~/modules/currencies/application/financial-money";
 import { enqueueAccountYieldRecalculation } from "~/modules/reference-rates/application/reference-rate-jobs";
 import { accountIdScopeSql, scopeValues } from "~/modules/sharing/application/shared-scope";
+import { userFinancialTime } from "~/shared/application/financial-date";
 import { HttpException } from "~/shared/errors";
 import { queryRaw, withRawTransaction, withTransaction } from "~/shared/infra/sql";
 import { hasPaymentBalance } from "../domain/statement-balance";
@@ -109,7 +110,7 @@ export async function confirmSuggestedPayment(userId: string, cardId: string, in
 		}
 		const created = await withTransaction(async executor => {
 			const [transaction] = await query<SuggestedPaymentTransaction>(
-				`INSERT INTO "Transaction" ("id","userId","type","amount","date","originFinancialAccountId","paymentCreditCardId","currency","bookingCurrency","originalAmount","paymentAmount","paymentCurrency","createdAt","updatedAt") VALUES ($1,$2,'EXPENSE',$3,$4,$5,$6,$7,$7,$3,$8,$9,NOW(),NOW()) RETURNING *`,
+				`INSERT INTO "Transaction" ("id","userId","type","amount","date","originFinancialAccountId","paymentCreditCardId","currency","bookingCurrency","originalAmount","paymentAmount","paymentCurrency","time","createdAt","updatedAt") VALUES ($1,$2,'EXPENSE',$3,$4,$5,$6,$7,$7,$3,$8,$9,$10::time,NOW(),NOW()) RETURNING *`,
 				[
 					input.attemptId,
 					userId,
@@ -120,6 +121,7 @@ export async function confirmSuggestedPayment(userId: string, cardId: string, in
 					accountCurrency,
 					input.amount,
 					book.card.currency ?? "BRL",
+					input.time === undefined ? await userFinancialTime(userId) : input.time,
 				],
 			);
 			await recalculateStatementPayments(executor, [cardId]);

@@ -169,6 +169,17 @@ test("visitor payment validates balance and date, serializes attempts and isolat
 	});
 	expect(scheduled.transaction.date).toBe("2026-08-27");
 	expect(scheduled.transaction.amount).toBe(100);
+	expect(scheduled.transaction.time).toMatch(/^\d{2}:\d{2}$/);
+	await storage.localTransactions.delete(input.attemptId, owner);
+	for (const time of ["09:15", null]) {
+		const timed = await storage.confirmLocalSuggestedPayment("card", {
+			...input,
+			date: "2026-08-27",
+			time,
+		});
+		expect(timed.transaction.time).toBe(time);
+		await storage.localTransactions.delete(input.attemptId, owner);
+	}
 	await storage.localTransactions.delete(input.attemptId, owner);
 	await storage.localTransactions.put(
 		{

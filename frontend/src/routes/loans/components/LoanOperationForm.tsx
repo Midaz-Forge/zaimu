@@ -16,10 +16,11 @@ import { DateField } from "@/components/ui/DateField";
 import { FormFieldRow } from "@/components/ui/FormFieldRow";
 import { MoneyField } from "@/components/ui/MoneyField";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { TimeField } from "@/components/ui/TimeField";
 import { CatSpinner } from "@/components/ui/ZaimuLoader";
 import { primaryCurrency } from "@/lib/account-assets";
 import { dataService } from "@/lib/dataService";
-import { getLocalDateKey } from "@/lib/date";
+import { getCurrentLocalTime, getLocalDateKey } from "@/lib/date";
 import { loanContractService, loanIndicatorContext, loanReference } from "@/lib/loan-contract-service";
 import { queryKeys, useCacheIdentity } from "@/lib/query-cache";
 import { showToast } from "@/stores";
@@ -49,6 +50,7 @@ export function LoanOperationForm({
 	const rows = outstandingLoanSchedule(book);
 	const [mode, setMode] = useState<Operation>(initial?.input.mode === "BACK" ? "BACK" : "FRONT");
 	const [date, setDate] = useState(initial?.input.date ?? getLocalDateKey());
+	const [time, setTime] = useState(getCurrentLocalTime);
 	// Advancing every remaining installment is the payoff.
 	const [count, setCount] = useState(
 		String(
@@ -98,6 +100,7 @@ export function LoanOperationForm({
 					actual !== "" ? submittedNumber(form, "operation-actual", Number(actual)) : null,
 				accountId: accountId || null,
 				id: crypto.randomUUID(),
+				time: time || null,
 			};
 			if (accountId && primaryCurrency(account) !== terms.currency && booking.accountAmount === null)
 				throw new Error("Informe débito efetivo na moeda da conta");
@@ -159,6 +162,13 @@ export function LoanOperationForm({
 					}}
 					required
 					value={date}
+				/>
+				<TimeField
+					id="operation-time"
+					label="Horário"
+					name="time"
+					onValueChange={setTime}
+					value={time}
 				/>
 			</FormFieldRow>
 			<InstallmentCountField

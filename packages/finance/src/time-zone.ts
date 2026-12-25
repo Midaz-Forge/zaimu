@@ -58,3 +58,13 @@ export function financialDateKey(now = businessNow(), timeZone = "GMT"): string 
 	const part = (type: string) => parts.find(item => item.type === type)!.value;
 	return `${part("year")}-${part("month")}-${part("day")}`;
 }
+
+/** Wall-clock HH:mm of the instant in the time zone. */
+export function financialTimeKey(now = businessNow(), timeZone = "GMT"): string {
+	return new Intl.DateTimeFormat("en-GB", {
+		hour: "2-digit",
+		hourCycle: "h23",
+		minute: "2-digit",
+		timeZone,
+	}).format(now);
+}

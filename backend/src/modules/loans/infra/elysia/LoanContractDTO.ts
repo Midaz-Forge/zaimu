@@ -77,6 +77,7 @@ export const LoanReceiptDTO = t.Object({
 	lateCharges: t.Number(),
 	reversesId: t.Optional(t.String()),
 	sourceTransactionId: t.Optional(t.Nullable(t.String())),
+	time: t.Optional(t.Nullable(t.String())),
 	transactionId: t.Optional(t.Nullable(t.String())),
 });
 export const LoanContractBookDTO = t.Object({
@@ -139,4 +140,6 @@ export const LoanBookingDTO = t.Object({
 	accountAmount: t.Nullable(t.Number({ minimum: 0 })),
 	accountId: t.Nullable(t.String({ maxLength: 36, minLength: 1 })),
 	id: t.String({ maxLength: 36, minLength: 1 }),
+	/** Omitted means now; null registers the payment without a time. */
+	time: t.Optional(t.Nullable(t.String({ pattern: "^([01]\\d|2[0-3]):[0-5]\\d$" }))),
 });

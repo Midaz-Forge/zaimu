@@ -17,6 +17,8 @@ export const ConfirmPaymentSuggestionDTO = t.Object({
 	date: t.String({ format: "date" }),
 	financialAccountId: t.String({ maxLength: 36, minLength: 1 }),
 	statementId: t.String({ maxLength: 36, minLength: 1 }),
+	/** Omitted means now; null registers the payment without a time. */
+	time: t.Optional(t.Nullable(t.String({ pattern: "^([01]\\d|2[0-3]):[0-5]\\d$" }))),
 });
 export type ConfirmPaymentSuggestionDTO = typeof ConfirmPaymentSuggestionDTO.static;
 export const ConfirmPaymentSuggestionReturn = t.Object({

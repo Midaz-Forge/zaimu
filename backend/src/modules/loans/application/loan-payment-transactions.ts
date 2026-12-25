@@ -10,6 +10,7 @@ interface PaymentTransactionInput {
 	amount: number;
 	currency: string;
 	date: string;
+	time?: string | null;
 	lender: string;
 	hidden: boolean;
 }
@@ -28,6 +29,7 @@ export async function createLoanPaymentTransaction(input: PaymentTransactionInpu
 				id,
 				isHidden: input.hidden,
 				originFinancialAccountId: input.accountId,
+				time: input.time ?? null,
 				type: "EXPENSE",
 				updatedAt: new Date(),
 				userId: input.userId,
