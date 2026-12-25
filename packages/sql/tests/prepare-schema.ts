@@ -30,7 +30,8 @@ export async function prepareSchema(
 		file.endsWith("RabbitMqBroker.integration.test.ts") ||
 		file.endsWith("bank-sync.integration.test.ts") ||
 		file.endsWith("cashback-rewards.integration.test.ts") ||
-		file.endsWith("materialization.test.ts");
+		file.endsWith("materialization.test.ts") ||
+		file.endsWith(".performance.test.ts");
 	if (!full) return;
 	assertFixtureUrl(url, env);
 	const child = Bun.spawn(["bun", join(sqlRoot, "scripts/migrate.ts")], {

@@ -29,6 +29,7 @@
 		"test": "bun run ../scripts/test-runner.ts backend all",
 		"test:e2e": "bun run ../scripts/test-runner.ts backend e2e",
 		"test:integration": "bun run ../scripts/test-runner.ts backend integration",
+		"test:performance": "bun run ../scripts/test-runner.ts backend performance",
 		"test:unit": "bun run ../scripts/test-runner.ts backend unit",
 		"tmp:convert-pocket-transfers": "bun run src/scripts/temporary/convert-pocket-transfers.ts"
 	},

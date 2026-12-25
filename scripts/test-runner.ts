@@ -12,7 +12,7 @@ import {
 
 const root = resolve(import.meta.dir, "..");
 const targets = new Set(["backend", "sql"]);
-const categories = new Set(["unit", "integration", "e2e", "all"]);
+const categories = new Set(["unit", "integration", "e2e", "performance", "all"]);
 const args = process.argv.slice(2);
 const target = args.shift() ?? "backend";
 const category = args.shift() ?? "all";
@@ -22,7 +22,7 @@ if (
 	args.some(arg => !["--changed", "--coverage"].includes(arg))
 )
 	throw new Error(
-		"Usage: bun scripts/test-runner.ts <backend|sql> <all|unit|integration|e2e> [--changed] [--coverage]",
+		"Usage: bun scripts/test-runner.ts <backend|sql> <all|unit|integration|e2e|performance> [--changed] [--coverage]",
 	);
 const temp = await mkdtemp(join(tmpdir(), "zaimu-tests-"));
 const namespace = `zaimu_test_${crypto.randomUUID().replaceAll("-", "")}`;

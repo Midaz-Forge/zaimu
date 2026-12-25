@@ -1,5 +1,27 @@
 # Performance reproduzível
 
+## Testes de performance por rota
+
+```bash
+bun run --filter backend test:performance
+```
+
+`backend/tests/performance/` sobe a API no próprio processo, sobre PostgreSQL, Redis e RabbitMQ descartáveis do runner, com a fixture de 10 mil transações e um usuário. `reads.performance.test.ts` tem um teste por rota de leitura; `writes.performance.test.ts`, um por cenário de escrita (`mutations.ts` e `write-probes.ts`). Cada teste reprova se:
+
+- a rota ou ação passar a fazer mais consultas SQL de negócio que o gravado em `read-budgets.json` / `write-budgets.json`;
+- a mediana passar da meta (leitura fria e CRUD 1 s, cache quente 100 ms, parsing 15 s, snapshot 30 s);
+- a resposta não for bem-sucedida.
+
+Rota nova também reprova: precisa de orçamento, de um cenário ou de entrar em `unmeasured-reads.json` / `uncovered-writes.json` com o motivo. Depois de uma mudança intencional, regrave e revise o diff:
+
+```bash
+PERFORMANCE_RECORD=1 bun run --filter backend test:performance
+```
+
+Acima da meta hoje, com teto próprio nos testes (`knownSlowColdMs`, `knownSlowMs`): `GET /dashboard/comparison`, `GET /loans/planner/context` e a aprovação de fatura importada com mil compras. Os testes não substituem o aceite oficial abaixo (percentis, cargas 1/5/20, fixtures maiores).
+
+## Aceite oficial
+
 Infra exclusiva local: PostgreSQL 55495, Redis 6395, RabbitMQ 56795 e API 3335. Nunca usar serviços compartilhados. Compose não baixa imagens; imagens precisam estar disponíveis na máquina.
 
 Segunda stack isolada (por exemplo, outra sessão já usa a padrão): defina, antes de qualquer comando abaixo, `PERFORMANCE_COMPOSE_PROJECT` (nome do projeto compose, padrão `zaimu-performance`), `PERFORMANCE_POSTGRES_PORT` (55495), `PERFORMANCE_REDIS_PORT` (6395), `PERFORMANCE_RABBITMQ_PORT` (56795), `PERFORMANCE_API_PORT` (3335) e `PERFORMANCE_DATABASE` (`zaimu_performance`; deve casar `zaimu_performance[a-z0-9_]*`). Os padrões preservam a stack original; `backend/performance/endpoints.ts` é a fonte única lida por compose, ambiente, seed, preflight, executor, matriz e guarda de fetch. O namespace Redis `zaimu_performance` não muda. Ao semear, use `PERFORMANCE_DATABASE_URL` com a porta e o banco escolhidos; derrube somente a própria stack com `docker compose -p <projeto> -f backend/performance/compose.yml down -v`. Specs de navegador (`frontend/tests/performance`) continuam fixas em 3335.

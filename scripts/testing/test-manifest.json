@@ -83,6 +83,10 @@
 		"backend/src/shared/infra/elysia/tests/dashboard-invalidation-contract.integration.test.ts",
 		"backend/src/modules/dashboard/tests/dashboard-cache-validity.integration.test.ts"
 	],
+	"backend:performance": [
+		"backend/tests/performance/reads.performance.test.ts",
+		"backend/tests/performance/writes.performance.test.ts"
+	],
 	"backend:unit": [
 		"backend/src/shared/infra/compute/offload.test.ts",
 		"backend/scripts/dev-healthcheck.test.ts",

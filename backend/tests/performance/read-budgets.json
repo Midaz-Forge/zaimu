@@ -1,0 +1,330 @@
+{
+	"GET /account-transfers/": {
+		"cold": 1,
+		"hot": 1
+	},
+	"GET /account-transfers/related-accounts": {
+		"cold": 3,
+		"hot": 0
+	},
+	"GET /account-transfers/rewards/:accountId": {
+		"cold": 2,
+		"hot": 2
+	},
+	"GET /ai/settings": {
+		"cold": 1,
+		"hot": 1
+	},
+	"GET /api/auth/get-session": {
+		"cold": 0,
+		"hot": 0
+	},
+	"GET /balance-adjustments/": {
+		"cold": 1,
+		"hot": 1
+	},
+	"GET /cashback-rewards/": {
+		"cold": 1,
+		"hot": 1
+	},
+	"GET /countries": {
+		"cold": 0,
+		"hot": 0
+	},
+	"GET /country-preferences": {
+		"cold": 1,
+		"hot": 1
+	},
+	"GET /credit-card-imports/": {
+		"cold": 1,
+		"hot": 0
+	},
+	"GET /credit-cards/": {
+		"cold": 4,
+		"hot": 0
+	},
+	"GET /credit-cards/:id": {
+		"cold": 4,
+		"hot": 4
+	},
+	"GET /credit-cards/:id/book": {
+		"cold": 14,
+		"hot": 14
+	},
+	"GET /credit-cards/:id/history": {
+		"cold": 2,
+		"hot": 2
+	},
+	"GET /credit-cards/:id/purchases/:purchaseId": {
+		"cold": 2,
+		"hot": 0
+	},
+	"GET /credit-cards/:id/refund-reviews": {
+		"cold": 1,
+		"hot": 1
+	},
+	"GET /credit-cards/:id/statements": {
+		"cold": 9,
+		"hot": 0
+	},
+	"GET /credit-cards/:id/statements/:statementId": {
+		"cold": 13,
+		"hot": 0
+	},
+	"GET /credit-cards/payment-suggestions": {
+		"cold": 1,
+		"hot": 0
+	},
+	"GET /credit-cards/statement-owner/:statementId": {
+		"cold": 1,
+		"hot": 1
+	},
+	"GET /crypto-networks/": {
+		"cold": 1,
+		"hot": 1
+	},
+	"GET /crypto-networks/proposals": {
+		"cold": 1,
+		"hot": 1
+	},
+	"GET /currencies/catalog": {
+		"cold": 0,
+		"hot": 0
+	},
+	"GET /currencies/rates": {
+		"cold": 12,
+		"hot": 2
+	},
+	"GET /currency-preferences/": {
+		"cold": 1,
+		"hot": 1
+	},
+	"GET /dashboard/": {
+		"cold": 80,
+		"hot": 0
+	},
+	"GET /dashboard/comparison": {
+		"cold": 2,
+		"hot": 0
+	},
+	"GET /debts/": {
+		"cold": 4,
+		"hot": 0
+	},
+	"GET /debts/invitations": {
+		"cold": 1,
+		"hot": 1
+	},
+	"GET /debts/people/:id/events": {
+		"cold": 4,
+		"hot": 0
+	},
+	"GET /debts/summary": {
+		"cold": 4,
+		"hot": 0
+	},
+	"GET /financial-account-yield-holidays/": {
+		"cold": 1,
+		"hot": 1
+	},
+	"GET /financial-account-yields/": {
+		"cold": 3,
+		"hot": 0
+	},
+	"GET /financial-accounts/": {
+		"cold": 6,
+		"hot": 0
+	},
+	"GET /financial-accounts/:id": {
+		"cold": 10,
+		"hot": 0
+	},
+	"GET /financial-accounts/default-card": {
+		"cold": 1,
+		"hot": 0
+	},
+	"GET /financial-accounts/options": {
+		"cold": 1,
+		"hot": 0
+	},
+	"GET /financial-accounts/primary": {
+		"cold": 1,
+		"hot": 0
+	},
+	"GET /financial-history/coverage": {
+		"cold": 8,
+		"hot": 8
+	},
+	"GET /financial-history/currencies": {
+		"cold": 0,
+		"hot": 0
+	},
+	"GET /financial-history/rate": {
+		"cold": 2,
+		"hot": 2
+	},
+	"GET /financial-institutions/": {
+		"cold": 1,
+		"hot": 1
+	},
+	"GET /financial-institutions/:id/profile-history": {
+		"cold": 2,
+		"hot": 2
+	},
+	"GET /financial-institutions/:id/profiles": {
+		"cold": 2,
+		"hot": 2
+	},
+	"GET /financial-institutions/catalog": {
+		"cold": 1,
+		"hot": 1
+	},
+	"GET /financial-institutions/notifications": {
+		"cold": 1,
+		"hot": 1
+	},
+	"GET /financial-institutions/proposals": {
+		"cold": 1,
+		"hot": 1
+	},
+	"GET /financial-institutions/reserved": {
+		"cold": 1,
+		"hot": 1
+	},
+	"GET /health": {
+		"cold": 0,
+		"hot": 0
+	},
+	"GET /invoice-payment-preferences": {
+		"cold": 1,
+		"hot": 1
+	},
+	"GET /loans/": {
+		"cold": 1,
+		"hot": 0
+	},
+	"GET /loans/:id": {
+		"cold": 1,
+		"hot": 0
+	},
+	"GET /loans/:id/contract": {
+		"cold": 3,
+		"hot": 0
+	},
+	"GET /loans/:id/early-payoff": {
+		"cold": 3,
+		"hot": 0
+	},
+	"GET /loans/:id/history": {
+		"cold": 2,
+		"hot": 0
+	},
+	"GET /loans/:id/next-payment": {
+		"cold": 2,
+		"hot": 0
+	},
+	"GET /loans/:id/payments": {
+		"cold": 2,
+		"hot": 0
+	},
+	"GET /loans/planner/context": {
+		"cold": 53,
+		"hot": 0
+	},
+	"GET /loans/scenarios": {
+		"cold": 1,
+		"hot": 1
+	},
+	"GET /monthly-budgets/": {
+		"cold": 1,
+		"hot": 1
+	},
+	"GET /monthly-budgets/summary": {
+		"cold": 49,
+		"hot": 0
+	},
+	"GET /notifications/push-config": {
+		"cold": 0,
+		"hot": 0
+	},
+	"GET /realtime/stream": {
+		"cold": 0,
+		"hot": 0
+	},
+	"GET /recurring/": {
+		"cold": 2,
+		"hot": 0
+	},
+	"GET /recurring/:id": {
+		"cold": 3,
+		"hot": 0
+	},
+	"GET /recurring/:id/history": {
+		"cold": 2,
+		"hot": 0
+	},
+	"GET /reference-rates/averages": {
+		"cold": 2,
+		"hot": 2
+	},
+	"GET /reference-rates/indicators": {
+		"cold": 1,
+		"hot": 1
+	},
+	"GET /shares/": {
+		"cold": 1,
+		"hot": 1
+	},
+	"GET /shares/nicknames": {
+		"cold": 1,
+		"hot": 1
+	},
+	"GET /stores/": {
+		"cold": 2,
+		"hot": 0
+	},
+	"GET /tags/": {
+		"cold": 1,
+		"hot": 1
+	},
+	"GET /tax-definitions": {
+		"cold": 1,
+		"hot": 1
+	},
+	"GET /time-format-preferences": {
+		"cold": 1,
+		"hot": 1
+	},
+	"GET /time-zone-preferences": {
+		"cold": 1,
+		"hot": 1
+	},
+	"GET /transaction-imports/": {
+		"cold": 1,
+		"hot": 0
+	},
+	"GET /transactions/": {
+		"cold": 10,
+		"hot": 0
+	},
+	"GET /transactions/:id": {
+		"cold": 13,
+		"hot": 0
+	},
+	"GET /transactions/:id/history": {
+		"cold": 2,
+		"hot": 2
+	},
+	"GET /transactions/transfer-suggestions": {
+		"cold": 2,
+		"hot": 0
+	},
+	"GET /yield-calendar": {
+		"cold": 4,
+		"hot": 4
+	},
+	"POST /loans/:id/simulate": {
+		"cold": 4,
+		"hot": 1
+	}
+}
