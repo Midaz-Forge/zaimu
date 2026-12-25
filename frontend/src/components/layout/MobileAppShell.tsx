@@ -75,6 +75,16 @@ const BudgetPage = lazy(() =>
 const AjustesPage = lazy(() =>
 	import("@/routes/settings/components/AjustesPage").then(module => ({ default: module.AjustesPage })),
 );
+const AccountPage = lazy(() =>
+	import("@/routes/settings/account/components/AccountPage").then(module => ({
+		default: module.AccountPage,
+	})),
+);
+const PreferencesPage = lazy(() =>
+	import("@/routes/settings/components/PreferencesPage").then(module => ({
+		default: module.PreferencesPage,
+	})),
+);
 const BankSyncPage = lazy(() =>
 	import("@/routes/settings/bank-sync/components/BankSyncPage").then(module => ({
 		default: module.BankSyncPage,
@@ -132,7 +142,9 @@ const screenByPath = {
 	"/more": MorePage,
 	"/recurring": RecurringPage,
 	"/settings": AjustesPage,
+	"/settings/account": AccountPage,
 	"/settings/bank-sync": BankSyncPage,
+	"/settings/preferences": PreferencesPage,
 	"/settings/sharing": SharingPage,
 	"/tools": ToolsPage,
 	"/tools/loan-comparison": LoanComparisonPage,

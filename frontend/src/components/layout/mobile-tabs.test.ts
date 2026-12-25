@@ -30,6 +30,8 @@ describe("mobile tab routes", () => {
 		["/recurring", "more", "/recurring"],
 		["/budget/", "more", "/budget"],
 		["/settings", "more", "/settings"],
+		["/settings/account", "more", "/settings/account"],
+		["/settings/preferences/", "more", "/settings/preferences"],
 		["/settings/sharing", "more", "/settings/sharing"],
 		["/tools", "more", "/tools"],
 		["/tools/", "more", "/tools"],
