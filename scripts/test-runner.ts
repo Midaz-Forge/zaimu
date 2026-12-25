@@ -226,13 +226,10 @@ try {
 	if (selected.some(([key, paths]) => !key.endsWith(":unit") && paths.length)) {
 		if (!postgresDevUrl || !redisDevUrl || !rabbitmqDevUrl) {
 			if (process.env.DOCKER_HOST) assertLocalDockerSocket(process.env.DOCKER_HOST);
-			const dockerHost = await command([
-				"docker",
-				"context",
-				"inspect",
-				"--format",
-				"{{.Endpoints.docker.Host}}",
-			]);
+			// DOCKER_HOST overrides the context (and Podman's `docker` shim has no Docker contexts).
+			const dockerHost =
+				process.env.DOCKER_HOST ??
+				(await command(["docker", "context", "inspect", "--format", "{{.Endpoints.docker.Host}}"]));
 			assertLocalDockerSocket(dockerHost);
 			await command(["docker", "info"]);
 		}
