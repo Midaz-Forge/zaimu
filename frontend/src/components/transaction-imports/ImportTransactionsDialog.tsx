@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { LuFileUp } from "react-icons/lu";
-import { useAccountOptionLabel } from "@/components/sharing";
+import { isForeign, useAccountOptionLabel } from "@/components/sharing";
 import { FlowDialogShell } from "@/components/transactions/NewTransactionDialog/FlowDialogShell";
 import { Button } from "@/components/ui/Button";
 import { CustomSelect } from "@/components/ui/CustomSelect";
@@ -48,6 +48,8 @@ export function ImportTransactionsDialog({
 		enabled: identity !== null && open,
 		queryFn: dataService.accounts.getAll,
 		queryKey: queryKeys.accounts.list(identity!),
+		// Imports are outside data sharing: only own accounts.
+		select: rows => rows.filter(row => !isForeign(row)),
 	});
 	const institutions = useQuery({
 		enabled: identity !== null && open,

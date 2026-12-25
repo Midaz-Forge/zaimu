@@ -89,6 +89,7 @@ export function FinancialAccountCard({
 		(account.type !== "REWARDS" || account.rewardsAccount?.kind === "CASHBACK");
 	const canImport =
 		!readOnly &&
+		!shared &&
 		account.type !== "CREDIT_CARD" &&
 		account.type !== "CRYPTO" &&
 		account.type !== "REWARDS";
@@ -181,14 +182,16 @@ export function FinancialAccountCard({
 								</Button>
 							</PopoverTrigger>
 							<MenuPanel align="end" className="w-56" sideOffset={6}>
-								<MenuItem
-									onClick={() => {
-										setMenuOpen(false);
-										setTransferOpen(true);
-									}}
-								>
-									<LuSend /> Transferir conta
-								</MenuItem>
+								{!shared && (
+									<MenuItem
+										onClick={() => {
+											setMenuOpen(false);
+											setTransferOpen(true);
+										}}
+									>
+										<LuSend /> Transferir conta
+									</MenuItem>
+								)}
 								{canAdjustBalance && (
 									<MenuItem
 										onClick={() => {

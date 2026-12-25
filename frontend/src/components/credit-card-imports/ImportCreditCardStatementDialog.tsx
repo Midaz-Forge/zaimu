@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { LuCalendarCheck, LuEye, LuEyeOff, LuFileUp, LuInfo, LuLock, LuReceiptText } from "react-icons/lu";
+import { writableRows } from "@/components/sharing";
 import { FieldLabel } from "@/components/transactions/NewTransactionDialog/FieldLabel";
 import { OptionPicker, type PickerOption } from "@/components/transactions/NewTransactionDialog/OptionPicker";
 import { useAccountOptions } from "@/components/transactions/NewTransactionDialog/use-account-options";
@@ -31,7 +32,7 @@ import {
 import { StatementPdfDropzone } from "./StatementPdfDropzone";
 
 export function ImportCreditCardStatementDialog({
-	cards,
+	cards: allCards,
 	defaultCardId,
 	onImported,
 	onOpenChange,
@@ -44,6 +45,8 @@ export function ImportCreditCardStatementDialog({
 	onOpenChange: (open: boolean) => void;
 	open: boolean;
 }) {
+	// Importing writes to the card, so view-only shared cards are not offered.
+	const cards = writableRows(allCards);
 	const queryClient = useQueryClient();
 	const identity = useCacheIdentity();
 	const [creditCardId, setCreditCardId] = useState(defaultCardId ?? "");

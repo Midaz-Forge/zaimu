@@ -12,6 +12,7 @@ import {
 } from "react-icons/lu";
 import { AccountTransferDialog } from "@/components/account-transfers";
 import { PreferredMoneyAmount } from "@/components/currency/PreferredMoneyAmount";
+import { isForeign } from "@/components/sharing";
 import {
 	ImportTransactionsDialog,
 	supportsTransactionImport,
@@ -333,11 +334,15 @@ export function FinancialAccountStatementDialog({
 											label: "Nova transação",
 											onClick: () => setCreatingTransaction(true),
 										},
-										{
-											icon: LuSend,
-											label: "Transferir conta",
-											onClick: () => setTransferOpen(true),
-										},
+										...(isForeign(account)
+											? []
+											: [
+													{
+														icon: LuSend,
+														label: "Transferir conta",
+														onClick: () => setTransferOpen(true),
+													},
+												]),
 										...(account.type !== "CREDIT_CARD" &&
 										(account.type !== "REWARDS" ||
 											account.rewardsAccount?.kind === "CASHBACK")
@@ -353,7 +358,7 @@ export function FinancialAccountStatementDialog({
 											icon: LuDatabase,
 											label: "Dados",
 											submenu: [
-												...(account.type !== "REWARDS"
+												...(account.type !== "REWARDS" && !isForeign(account)
 													? [
 															{
 																disabled: !supportsTransactionImport(account),

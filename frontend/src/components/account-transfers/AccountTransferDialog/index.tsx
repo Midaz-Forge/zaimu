@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { LuSend } from "react-icons/lu";
-import { useAccountOptionLabel } from "@/components/sharing";
+import { isForeign, useAccountOptionLabel } from "@/components/sharing";
 import { Button } from "@/components/ui/Button";
 import { CustomSelect } from "@/components/ui/CustomSelect";
 import {
@@ -63,6 +63,8 @@ export function AccountTransferDialog({
 		enabled: open && authenticated,
 		queryFn: () => dataService.accounts.getAllIncludingHidden(),
 		queryKey: [...queryKeys.accounts.list(identity!), "including-hidden"],
+		// Only the owner can transfer the ownership of an account.
+		select: rows => rows.filter(row => !isForeign(row)),
 	});
 	const institutionAccounts =
 		institutionId && !accountId

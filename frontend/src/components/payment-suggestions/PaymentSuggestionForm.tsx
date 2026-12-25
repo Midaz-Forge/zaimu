@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { suggestedInvoicePaymentDate } from "@zaimu/finance/payment-suggestions";
 import { useState } from "react";
-import { useAccountOptionLabel } from "@/components/sharing";
+import { sameOwnerRows, useAccountOptionLabel, writableRows } from "@/components/sharing";
 import { TransactionConversionPreview } from "@/components/transactions/TransactionConversionPreview";
 import { Button } from "@/components/ui/Button";
 import { CustomSelect } from "@/components/ui/CustomSelect";
@@ -62,6 +62,15 @@ export function PaymentSuggestionForm({
 		queryFn: () => dataService.accounts.getAll(),
 		queryKey: queryKeys.accounts.list(identity!),
 	});
+	const cards = useQuery({
+		queryFn: () => dataService.creditCards.getAll(),
+		queryKey: queryKeys.creditCards.list(identity!),
+	});
+	// The payment can only debit an account of the card's owner that the user may edit.
+	const payers = sameOwnerRows(
+		writableRows(accounts.data ?? []),
+		cards.data?.find(card => card.id === suggestion.creditCardId),
+	).filter(account => !["CREDIT_CARD", "REWARDS", "CRYPTO"].includes(account.type));
 	const payerCurrency = primaryCurrency(accounts.data?.find(account => account.id === accountId)) ?? "BRL";
 	const foreign = payerCurrency !== (suggestion.currency ?? "BRL");
 	const [validationError, setValidationError] = useState("");
@@ -73,10 +82,8 @@ export function PaymentSuggestionForm({
 			accounts.isError ||
 			!Number.isFinite(Number(amount)) ||
 			!(Number(amount) > 0) ||
-			!accounts.data?.some(
-				account =>
-					account.id === accountId && !["CREDIT_CARD", "REWARDS", "CRYPTO"].includes(account.type),
-			) ||
+			cards.isPending ||
+			!payers.some(account => account.id === accountId) ||
 			!/^\d{4}-\d{2}-\d{2}$/.test(date) ||
 			!Number.isFinite(parsedDate.getTime()) ||
 			parsedDate.toISOString().slice(0, 10) !== date ||
@@ -216,7 +223,7 @@ export function PaymentSuggestionForm({
 									no cartão.
 								</p>
 							)}
-						{accounts.isPending ? (
+						{accounts.isPending || cards.isPending ? (
 							<Skeleton className="h-20" />
 						) : (
 							<CustomSelect
@@ -226,15 +233,10 @@ export function PaymentSuggestionForm({
 									setAccountAmount("");
 									setAttemptId(crypto.randomUUID());
 								}}
-								options={(accounts.data ?? [])
-									.filter(
-										account =>
-											!["CREDIT_CARD", "REWARDS", "CRYPTO"].includes(account.type),
-									)
-									.map(account => ({
-										label: accountLabel(account),
-										value: account.id,
-									}))}
+								options={payers.map(account => ({
+									label: accountLabel(account),
+									value: account.id,
+								}))}
 								placeholder="Selecione a conta pagadora"
 								required
 								searchable
