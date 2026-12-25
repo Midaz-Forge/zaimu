@@ -1,6 +1,6 @@
 name: Build
 
-# Called by ci.yml, which groups these jobs under one collapsible "Build" entry.
+# Called by checks.yml, which groups these jobs under one collapsible "Build" entry.
 on:
   workflow_call:
     inputs:

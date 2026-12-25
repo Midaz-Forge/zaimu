@@ -38,7 +38,7 @@ def plan_images(selected):
             # Unaffected: identical to the current nightly, so it only needs this commit's sha tag.
             if build or target == "affected":
                 matrix.append(dict(service=service, dockerfile=dockerfile, variant=variant, build=build))
-    return {"matrix": matrix}
+    return {"matrix": matrix, "builds": [item for item in matrix if item["build"]]}
 
 def plan_apps(selected):
     platform = os.environ.get("PLATFORM", "all")

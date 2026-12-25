@@ -1,0 +1,103 @@
+name: Detect
+
+# Called by ci.yml, nightly.yml and stable.yml: the affected packages, as the matrices checks.yml runs.
+on:
+  workflow_call:
+    inputs:
+      tests:
+        description: Space-separated test categories to run (unit, integration, e2e), or `none`.
+        type: string
+        default: unit integration e2e
+      checks:
+        description: Run type-check, build, performance budgets and browser scenarios. Disabled by the stable release, which only runs integration and E2E.
+        type: boolean
+        default: true
+      full:
+        description: Plan every package instead of diffing against the last successful nightly run.
+        type: boolean
+        default: false
+    outputs:
+      tasks:
+        description: Affected packages per task, diffed against the last successful nightly run.
+        value: ${{ jobs.detect.outputs.tasks }}
+      test-matrix:
+        description: Test jobs, with the slow suites split into shards.
+        value: ${{ jobs.detect.outputs.test-matrix }}
+      build-packages:
+        description: Packages to build.
+        value: ${{ jobs.detect.outputs.build-packages }}
+      type-packages:
+        description: Packages to type-check.
+        value: ${{ jobs.detect.outputs.type-packages }}
+      frontend:
+        description: Whether the frontend (or something it depends on) is affected.
+        value: ${{ jobs.detect.outputs.frontend }}
+
+permissions:
+  contents: read
+
+jobs:
+  detect:
+    name: Affected packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      tasks: ${{ steps.affected.outputs.tasks }}
+      test-matrix: ${{ steps.plan.outputs.matrix }}
+      build-packages: ${{ steps.plan.outputs.build }}
+      type-packages: ${{ steps.plan.outputs.types }}
+      frontend: ${{ steps.plan.outputs.frontend }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          # Need the base commit present to diff against it.
+          fetch-depth: 0
+
+      # Pushes diff against the last commit the nightly pipeline completed for, not just the previous push: runs superseded
+      # while queued would otherwise lose their changes. No usable base (first run, rewritten history)
+      # plans every package. `GITHUB_WORKFLOW` is the caller's name here, so the file is named explicitly.
+      - name: Resolve diff base
+        id: base
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVENT_BEFORE: ${{ github.event.before }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          FULL: ${{ inputs.full }}
+        run: |
+          base=$PR_BASE
+          if [ "$FULL" = "true" ]; then
+            base=
+          elif [ -z "$base" ]; then
+            base=$(gh run list --workflow nightly.yml --branch "$GITHUB_REF_NAME" --event push --status success --limit 1 --json headSha --jq '.[0].headSha // empty' || true)
+            base=${base:-$EVENT_BEFORE}
+            if [ -n "$base" ] && ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+              base=
+            fi
+          fi
+          echo "sha=$base" >> "$GITHUB_OUTPUT"
+
+      # Every other job waits for this one, so it installs nothing: unpacking the dependency cache took a minute.
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: package.json
+
+      - name: Compute affected packages
+        id: affected
+        env:
+          BASE_SHA: ${{ steps.base.outputs.sha }}
+        run: |
+          tasks=$(bun scripts/affected-packages.ts "$BASE_SHA" check-types build test:unit test:integration test:e2e)
+          echo "tasks=$tasks" >> "$GITHUB_OUTPUT"
+
+      - name: Plan the jobs
+        id: plan
+        env:
+          TASKS: ${{ steps.affected.outputs.tasks }}
+          EVENT: ${{ github.event_name }}
+          CATEGORIES: ${{ inputs.tests }}
+          CHECKS: ${{ inputs.checks }}
+        run: bun scripts/ci-plan.ts

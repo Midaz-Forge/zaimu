@@ -13,19 +13,21 @@ Delivery is split by trigger, so each run only contains what applies to it:
 
 | Workflow      | Trigger                                                    | Does                                                                                                                                             |
 | ------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `ci.yml`      | pull request, or called by `nightly.yml`                   | checks (type-check, build, tests of the affected packages)                                                                                       |
-| `nightly.yml` | push to `main`                                             | CI, then nightly images and nightly apps                                                                                                         |
+| `ci.yml`      | pull request                                               | checks (type-check, build, tests of the affected packages)                                                                                       |
+| `nightly.yml` | push to `main`                                             | CI and image builds together, then tags and apps                                                                                                 |
 | `stable.yml`  | manual dispatch with `version` (`X.Y.Z`) on `main`         | verifies the commit's images and tests, commits and tags the release, promotes the images, then stable apps, then bumps the next patch on `main` |
 | `apps.yml`    | called by the two above (`channel`, `platform`, `publish`) | plan, native builds, GitHub release, updater mirror, Google Play                                                                                 |
 
 Each job family runs in its own reusable workflow, so the run page groups it under one collapsible entry: `build.yml` (Build), `check-types.yml`
-(Type-check) and `tests.yml` (Tests), called by `ci.yml`, and `publish-images.yml` (Publish images), called by `nightly.yml`.
+(Type-check) and `tests.yml` (Tests), called by `checks.yml`, and `publish-images.yml` (Build images), called by `nightly.yml`.
+`ci.yml`, `nightly.yml` and `stable.yml` all call `detect.yml` (what is affected) and then `checks.yml` (the checks), whose
+`Passed` job is the verdict of the whole set.
 
 Independent steps inside a job run concurrently: `parallel` for a self-contained group, `background` with `wait`/`wait-all` when a
 chain has to overlap others. Outputs and environment changes of a background step (the SOPS secrets included) exist only after the
 wait, and composite actions cannot use these keywords internally, though a whole one can run in the background.
 
-`nightly.yml` runs CI first and publishes only if it passes (CI is called as a reusable workflow, so the checks run once per commit):
+`nightly.yml` publishes only if CI passes (CI is called as a reusable workflow, so the checks run once per commit):
 
 | Channel | Trigger                                                              | Images                                                                        | Apps                                                        | Google Play        |
 | ------- | -------------------------------------------------------------------- | ----------------------------------------------------------------------------- | ----------------------------------------------------------- | ------------------ |
@@ -38,8 +40,8 @@ deploys containers to a server or runs database migrations: deploys are manual f
 in `compose.production.yaml` (see [Migrations on deploy](#migrations-on-deploy)).
 
 Releasing: wait for the main pipeline (the nightly run) of the commit to release, then run
-`gh workflow run stable.yml -f version=X.Y.Z` on `main`. The run first refuses a `main` commit without a
-complete `sha-<commit>` image set (it never passed CI) or a version whose tag already exists, without waiting
+`gh workflow run stable.yml -f version=X.Y.Z` on `main`. The run first refuses a `main` commit whose
+`CI / Passed` job did not succeed in a nightly run, one without a complete `sha-<commit>` image set, or a version whose tag already exists, without waiting
 for anything; then runs the integration and E2E tests; then
 `.github/scripts/set-version.py` sets the version in the root and frontend `package.json`, `tauri.conf.json`,
 the Tauri and push plugin `Cargo.toml` files and their `Cargo.lock` entries, and the release commit and `vX.Y.Z` tag are pushed to `main`
@@ -85,14 +87,19 @@ contract in a later release).
 
 ## CI gate and images
 
-CI (type-check and build of the affected packages) runs first on every
-main push, together with the unit tests of the affected packages (also run on pull requests). Integration and E2E
-tests run only in the stable workflow, on every package, before the images are promoted. Backend and frontend are not built a second time by CI there, because their image builds
-compile them. Only then do images publish; any CI failure publishes nothing. CI computes the affected
-packages once, against the last successful CD run, and CD reuses that result.
+Every main push runs CI on the affected packages: type-check, build, unit, integration and E2E tests, browser scenarios and
+performance budgets. Backend and frontend are not built a second time by CI there, because their image builds compile them.
+`detect.yml` computes the affected packages once, against the last successful nightly run, and both CI and the image plan use
+that result. It installs no dependencies: `scripts/affected-packages.ts` fetches Turbo alone, at the version locked in `bun.lock`.
+
+The images build while CI runs and are pushed by digest, without a tag. Only when CI passed and every image was built does the
+`tag-images` job name them all (`.github/scripts/tag-images.sh`); any failure publishes nothing and leaves only untagged versions
+in the registry. Do not prune untagged versions blindly: the per-platform manifests of tagged images are untagged too.
+
+Slow suites are split into shards by `scripts/ci-plan.ts`, see [the testing guide](../testing.md).
 
 Backend changes select API and worker; frontend changes select the web image. Turbo detects
-transitive dependents. Manual dispatch (main only, after CI) selects `all`, `backend`, `worker` or
+transitive dependents. Manual dispatch (main only; published only if CI passes) selects `all`, `backend`, `worker` or
 `frontend`. Builds run in parallel (maximum six), with separate layer caches per service/variant.
 Images are built for `linux/amd64` and `linux/arm64` in one job, with arm64 emulated by QEMU (slower; there is no native runner). Built images receive `nightly` and the full `sha-<commit>` tag. Services CI found unaffected are not
 rebuilt: the current `nightly` image is also tagged `sha-<commit>`, so every commit that passed main

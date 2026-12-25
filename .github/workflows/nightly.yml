@@ -1,7 +1,7 @@
 name: CD - nightly
 
-# Every push to main: CI first, then `nightly` + `sha-<commit>` images, and (when the frontend changed) the
-# nightly apps: rolling `nightly` prerelease and Google Play `beta` track. Stable releases live in stable.yml.
+# Every push to main: CI and the image builds side by side; once both pass, the `nightly` + `sha-<commit>` tags, and
+# (when the frontend changed, after CI) the nightly apps: rolling `nightly` prerelease and Google Play `beta` track. Stable releases live in stable.yml.
 on:
   push:
     branches: [main]
@@ -40,54 +40,99 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'workflow_dispatch' && inputs.target == 'none' }}
 
 jobs:
-  ci:
-    name: CI
+  detect:
+    name: Detect
     if: github.event_name == 'push' || inputs.target != 'none' || inputs.platform != 'none'
     permissions:
       contents: read
       actions: read
-    uses: ./.github/workflows/ci.yml
+    uses: ./.github/workflows/detect.yml
+
+  ci:
+    name: CI
+    needs: detect
+    uses: ./.github/workflows/checks.yml
+    with:
+      test-matrix: ${{ needs.detect.outputs.test-matrix }}
+      build-packages: ${{ needs.detect.outputs.build-packages }}
+      type-packages: ${{ needs.detect.outputs.type-packages }}
+      frontend: ${{ needs.detect.outputs.frontend }}
 
   # ---- Images ----
 
   plan-images:
     name: Plan images
-    needs: ci
-    if: needs.ci.result == 'success'
+    needs: detect
     # Planning only: the 1-vCPU runner costs a third of ubuntu-latest.
     runs-on: ubuntu-slim
     timeout-minutes: 10
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
+      builds: ${{ steps.plan.outputs.builds }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      # CI already computed the affected packages against the last successful run: reuse them.
+      # Detection already computed the affected packages against the last successful run: reuse them.
       - name: Plan image matrix
         id: plan
         env:
-          TASKS: ${{ needs.ci.outputs.tasks }}
+          TASKS: ${{ needs.detect.outputs.tasks }}
           TARGET: ${{ inputs.target || 'affected' }}
         run: python .github/scripts/plan-cd.py
 
+  # Built while CI runs, and pushed without any tag: nothing can pull them by name until tag-images runs.
   images:
-    name: Publish images
+    name: Build images
     needs: plan-images
-    if: ${{ needs.plan-images.outputs.matrix != '[]' }}
+    if: ${{ needs.plan-images.outputs.builds != '[]' }}
     permissions:
       contents: read
       packages: write
     uses: ./.github/workflows/publish-images.yml
     secrets: inherit
     with:
-      matrix: ${{ needs.plan-images.outputs.matrix }}
+      matrix: ${{ needs.plan-images.outputs.builds }}
+
+  # The publication: only with CI green and every image built do `nightly` and `sha-<commit>` move, all together.
+  tag-images:
+    name: Tag images
+    needs: [ci, plan-images, images]
+    if: >-
+      !cancelled() && needs.ci.result == 'success' && needs.plan-images.result == 'success' &&
+      (needs.images.result == 'success' || needs.images.result == 'skipped') &&
+      needs.plan-images.outputs.matrix != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - parallel:
+          - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+          - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+            with:
+              registry: ghcr.io
+              username: ${{ github.actor }}
+              password: ${{ secrets.GITHUB_TOKEN }}
+          - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+            if: needs.images.result == 'success'
+            with:
+              pattern: digest-*
+              path: digests
+              merge-multiple: true
+      - name: Tag the images of this commit
+        env:
+          MATRIX: ${{ needs.plan-images.outputs.matrix }}
+          REPOSITORY: ghcr.io/${{ github.repository }}
+        run: bash .github/scripts/tag-images.sh digests
 
   # Argo CD staging follows the `staging` branch, so it only sees a commit once its images exist. Manual
   # runs for a single service do not promote: the other services may lack an image for this commit.
   promote-staging:
     name: Promote staging
-    needs: images
+    needs: tag-images
     if: >-
-      !cancelled() && needs.images.result == 'success' && github.ref == 'refs/heads/main' &&
+      !cancelled() && needs.tag-images.result == 'success' && github.ref == 'refs/heads/main' &&
       (github.event_name == 'push' || inputs.target == 'all')
     runs-on: ubuntu-slim
     timeout-minutes: 5
@@ -111,10 +156,10 @@ jobs:
   # Nightly apps: main pushes that affected the frontend, or a manual build-only dispatch (artifacts only).
   apps:
     name: Nightly apps
-    needs: ci
+    needs: [detect, ci]
     if: >-
       needs.ci.result == 'success' && (
-        (github.event_name == 'push' && needs.ci.outputs.frontend == 'true') ||
+        (github.event_name == 'push' && needs.detect.outputs.frontend == 'true') ||
         (github.event_name == 'workflow_dispatch' && inputs.platform != 'none'))
     permissions:
       contents: write

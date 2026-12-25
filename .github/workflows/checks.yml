@@ -1,0 +1,67 @@
+name: Checks
+
+# The checks of the packages detect.yml planned. Called by ci.yml for pull requests, by nightly.yml for every main push
+# (the same checks gate publishing, so nothing is tested twice) and by stable.yml.
+on:
+  workflow_call:
+    inputs:
+      test-matrix:
+        type: string
+        required: true
+      build-packages:
+        type: string
+        required: true
+      type-packages:
+        type: string
+        required: true
+      frontend:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build
+    if: ${{ (inputs.build-packages != '[]') || (github.event_name == 'pull_request' && inputs.frontend == 'true') }}
+    uses: ./.github/workflows/build.yml
+    with:
+      build-packages: ${{ inputs.build-packages }}
+      frontend: ${{ inputs.frontend }}
+
+  performance:
+    name: Performance
+    if: inputs.frontend == 'true'
+    uses: ./.github/workflows/performance.yml
+
+  browser:
+    name: Browser
+    if: inputs.frontend == 'true'
+    uses: ./.github/workflows/browser.yml
+
+  check-types:
+    name: Type-check
+    if: inputs.type-packages != '[]'
+    uses: ./.github/workflows/check-types.yml
+    with:
+      type-packages: ${{ inputs.type-packages }}
+
+  tests:
+    name: Tests
+    if: inputs.test-matrix != '[]'
+    uses: ./.github/workflows/tests.yml
+    with:
+      test-matrix: ${{ inputs.test-matrix }}
+
+  # One verdict for the whole set. stable.yml looks this job up by name ("CI / Passed") in the commit's nightly run.
+  passed:
+    name: Passed
+    needs: [build, performance, browser, check-types, tests]
+    if: always()
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - name: Require every check to have passed or been skipped
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1

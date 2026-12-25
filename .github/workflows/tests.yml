@@ -1,6 +1,6 @@
 name: Tests
 
-# Called by ci.yml, which groups these jobs under one collapsible "Tests" entry.
+# Called by checks.yml, which groups these jobs under one collapsible "Tests" entry.
 on:
   workflow_call:
     inputs:
@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   suites:
-    name: ${{ matrix.package }} (${{ matrix.category }} tests)
+    name: ${{ matrix.package }} (${{ matrix.category }} tests${{ matrix.shard && format(' {0}', matrix.shard) || '' }})
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -72,4 +72,8 @@ jobs:
         run: bunx turbo run export generate --filter="$PACKAGE..."
 
       - name: Run tests
-        run: bun run --filter '${{ matrix.package }}' 'test:${{ matrix.category }}'
+        env:
+          PACKAGE: ${{ matrix.package }}
+          CATEGORY: ${{ matrix.category }}
+          SHARD: ${{ matrix.shard }}
+        run: bun run --filter "$PACKAGE" "test:$CATEGORY" ${SHARD:+"--shard=$SHARD"}

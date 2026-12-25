@@ -1,6 +1,6 @@
 name: Type-check
 
-# Called by ci.yml, which groups these jobs under one collapsible "Type-check" entry.
+# Called by checks.yml, which groups these jobs under one collapsible "Type-check" entry.
 on:
   workflow_call:
     inputs:

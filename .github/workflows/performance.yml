@@ -1,6 +1,6 @@
 name: Performance
 
-# Called by ci.yml when the frontend (or something it depends on) is affected.
+# Called by checks.yml when the frontend (or something it depends on) is affected.
 on:
   workflow_call:
 

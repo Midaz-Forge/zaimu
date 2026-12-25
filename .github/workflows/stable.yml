@@ -1,7 +1,7 @@
 name: CD - stable
 
 # Manual release of `main`: `gh workflow run stable.yml -f version=X.Y.Z`. The current `main` commit must already
-# have its `sha-<commit>` images (its nightly run finished), the integration and E2E tests pass, then a release
+# have passed CI in its nightly run and have its `sha-<commit>` images, the integration and E2E tests pass, then a release
 # commit sets every recorded version to X.Y.Z and is tagged `vX.Y.Z` (both pushed to `main` together, so a
 # `main` that moved meanwhile aborts before anything is published). The verified `sha-<commit>` images are
 # retagged `stable` + `X.Y.Z` (no rebuild; the release commit only changes versions), apps are built from the
@@ -30,6 +30,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
+      actions: read
       contents: read
       packages: read
     outputs:
@@ -51,6 +52,22 @@ jobs:
             echo "::error::v$VERSION already exists; published versions cannot be overwritten."
             exit 1
           fi
+      # The image tags alone prove nothing: anyone with write access to the packages can create them.
+      - name: Require a nightly run of this commit whose CI passed
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/nightly.yml/runs?head_sha=$GITHUB_SHA&branch=main" --jq '.workflow_runs[].id')
+          for run in $runs; do
+            passed=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?filter=latest&per_page=100" \
+              --jq '.jobs[] | select(.name == "CI / Passed" and .conclusion == "success") | .id')
+            if [ -n "$passed" ]; then
+              echo "CI passed in https://github.com/$GITHUB_REPOSITORY/actions/runs/$run"
+              exit 0
+            fi
+          done
+          echo "::error::CI did not pass for $GITHUB_SHA in any nightly run. Wait for it to finish (or fix it) and run this workflow again."
+          exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - parallel:
           - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
@@ -81,17 +98,27 @@ jobs:
           echo "images=$(jq -cn --arg images "$images" '$images | split("\n")')" >> "$GITHUB_OUTPUT"
 
   # Main pushes test the affected packages only: the release runs integration and E2E again on every package that has them.
-  tests:
-    name: Integration and E2E tests
+  detect:
+    name: Detect
     needs: verify
     permissions:
       contents: read
       actions: read
-    uses: ./.github/workflows/ci.yml
+    uses: ./.github/workflows/detect.yml
     with:
       tests: integration e2e
       checks: false
       full: true
+
+  tests:
+    name: Integration and E2E tests
+    needs: detect
+    uses: ./.github/workflows/checks.yml
+    with:
+      test-matrix: ${{ needs.detect.outputs.test-matrix }}
+      build-packages: ${{ needs.detect.outputs.build-packages }}
+      type-packages: ${{ needs.detect.outputs.type-packages }}
+      frontend: ${{ needs.detect.outputs.frontend }}
 
   # The point of no return: the release commit and its tag reach `main` together or not at all.
   release:
