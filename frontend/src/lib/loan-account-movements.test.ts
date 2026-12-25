@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { calculateFinancialAccountBalances } from "./financial-account";
-import { loanAccountMovements } from "./loan-account-movements";
+import { isLoanLedgerEntry, loanAccountMovements } from "./loan-account-movements";
 
 test("loan cash movement uses actual debit and payment date rather than original principal", () => {
 	const payment = {
@@ -78,4 +78,25 @@ test("actual loan debit affects balance and subsequent daily yield only from pay
 	)[0]!.assets[0]!.balance;
 	expect(Number(initial)).toBeGreaterThan(100);
 	expect(after).toBe(((Number(initial) - 25) * 1.1 ** (1 / 21)).toFixed(2));
+});
+
+test("ledger entries name the lender and are recognizable as such", () => {
+	const payment = {
+		accountAmount: 55,
+		currency: "BRL",
+		dueDate: "2026-10-01",
+		financialAccountId: "brl",
+		id: "p",
+		installmentNumber: -1,
+		interestPaid: 0,
+		isAdvanced: false,
+		loanId: "l",
+		paidDate: "2026-10-03",
+		principalPaid: 55,
+		totalPaid: 55,
+	};
+	const [entry] = loanAccountMovements([payment], new Map([["l", "Banco"]]));
+	expect(entry!.description).toBe("Pagamento de empréstimo - Banco");
+	expect(isLoanLedgerEntry(entry!.id)).toBe(true);
+	expect(isLoanLedgerEntry("p")).toBe(false);
 });

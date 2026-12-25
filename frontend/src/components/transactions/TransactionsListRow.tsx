@@ -2,6 +2,7 @@ import { memo, type ReactNode } from "react";
 import { useLoanDisbursementIds } from "@/hooks/use-loan-disbursement-ids";
 import type { Transaction } from "@/lib/api";
 import { formatLocalTime } from "@/lib/date";
+import { isLoanLedgerEntry } from "@/lib/loan-account-movements";
 import { StatementTime } from "./StatementRow";
 import { TransactionListItem } from "./TransactionListItem";
 
@@ -31,6 +32,7 @@ export const TransactionsListRow = memo(function TransactionsListRow({
 }: TransactionsListRowProps) {
 	const isLoanCredit = useLoanDisbursementIds().has(transaction.id);
 	const time = formatLocalTime(transaction.time);
+	const isLedgerEntry = isLoanLedgerEntry(transaction.id);
 	return (
 		<TransactionListItem
 			className="transition-colors hover:bg-white/[.03]"
@@ -42,8 +44,8 @@ export const TransactionsListRow = memo(function TransactionsListRow({
 				(time ? <StatementTime>{time}</StatementTime> : undefined)
 			}
 			// The loan contract owns its disbursement credit, so it cannot be deleted here.
-			onDelete={isLoanCredit ? undefined : () => onDeleteTransaction(transaction)}
-			onEdit={() => onEditTransaction(transaction)}
+			onDelete={isLoanCredit || isLedgerEntry ? undefined : () => onDeleteTransaction(transaction)}
+			onEdit={isLedgerEntry ? undefined : () => onEditTransaction(transaction)}
 			perspectiveAccountId={perspectiveAccountId}
 			showOwner={showOwner}
 			transaction={transaction}

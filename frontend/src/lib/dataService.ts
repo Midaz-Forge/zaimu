@@ -4650,7 +4650,7 @@ export const dataService = {
 			},
 			preloaded?: {
 				accounts?: Awaited<ReturnType<typeof localAccounts.getAll>>;
-				transactions?: Awaited<ReturnType<typeof localTransactions.getAll>>;
+				transactions?: ReadonlyArray<{ data: Transaction }>;
 			},
 		): Promise<Transaction[]> {
 			if (isGuestMode()) {
@@ -4825,12 +4825,25 @@ export const dataService = {
 		}> {
 			if (isGuestMode()) {
 				const { cursor: _cursor, limit: _limit, ...filters } = params;
-				const [accounts, transactions] = await Promise.all([
+				const [accounts, transactions, loans, loanPayments] = await Promise.all([
 					localAccounts.getAll(),
 					localTransactions.getAll(),
+					localLoans.getAll(),
+					localLoanPayments.getAll(),
 				]);
+				const loanMovements = loanAccountMovements(
+					loanPayments.map(row => row.data),
+					new Map(loans.map(row => [row.data.id, row.data.lender])),
+				);
+				// Payments debiting an account are listed like any other movement of it.
+				const listed = [
+					...transactions,
+					...loanMovements
+						.filter(row => row.originFinancialAccountId || row.destinationFinancialAccountId)
+						.map(data => ({ data })),
+				];
 				const page = guestTransactionPage(
-					await this.getAll(filters, { accounts, transactions }),
+					await this.getAll(filters, { accounts, transactions: listed }),
 					getUserId(),
 					params,
 				);
@@ -4838,15 +4851,11 @@ export const dataService = {
 					page.items.map(row => row.date.slice(0, 10)),
 					params,
 				);
-				const [holidays, yields, loanPayments] = await Promise.all([
+				const [holidays, yields] = await Promise.all([
 					Promise.resolve(cachedYieldCalendar()),
 					localMeta.get("financial-account-yields"),
-					localLoanPayments.getAll(),
 				]);
-				const movements = [
-					...transactions.map(row => row.data),
-					...loanAccountMovements(loanPayments.map(row => row.data)),
-				];
+				const movements = [...transactions.map(row => row.data), ...loanMovements];
 				return {
 					days: dates.map(date => {
 						const balances = calculateFinancialAccountBalances(
