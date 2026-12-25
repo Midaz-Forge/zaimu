@@ -1,11 +1,12 @@
 ## Default Permission
 
-Register this device for remote notifications after user permission.
+Register this device for remote notifications after user permission and read its 12/24-hour clock preference.
 
 #### This default permission set includes the following:
 
 - `allow-register`
 - `allow-pending`
+- `allow-clock`
 
 ## Permission Table
 
@@ -13,6 +14,32 @@ Register this device for remote notifications after user permission.
 <tr>
 <th>Identifier</th>
 <th>Description</th>
+</tr>
+
+<tr>
+<td>
+
+`push:allow-clock`
+
+</td>
+<td>
+
+Enables the clock command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`push:deny-clock`
+
+</td>
+<td>
+
+Denies the clock command without any pre-configured scope.
+
+</td>
 </tr>
 
 <tr>

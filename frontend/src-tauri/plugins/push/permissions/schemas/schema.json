@@ -113,6 +113,18 @@
 		"PermissionKind": {
 			"oneOf": [
 				{
+					"const": "allow-clock",
+					"description": "Enables the clock command without any pre-configured scope.",
+					"markdownDescription": "Enables the clock command without any pre-configured scope.",
+					"type": "string"
+				},
+				{
+					"const": "deny-clock",
+					"description": "Denies the clock command without any pre-configured scope.",
+					"markdownDescription": "Denies the clock command without any pre-configured scope.",
+					"type": "string"
+				},
+				{
 					"const": "allow-pending",
 					"description": "Enables the pending command without any pre-configured scope.",
 					"markdownDescription": "Enables the pending command without any pre-configured scope.",
@@ -138,8 +150,8 @@
 				},
 				{
 					"const": "default",
-					"description": "Register this device for remote notifications after user permission.\n#### This default permission set includes:\n\n- `allow-register`\n- `allow-pending`",
-					"markdownDescription": "Register this device for remote notifications after user permission.\n#### This default permission set includes:\n\n- `allow-register`\n- `allow-pending`",
+					"description": "Register this device for remote notifications after user permission and read its 12/24-hour clock preference.\n#### This default permission set includes:\n\n- `allow-register`\n- `allow-pending`\n- `allow-clock`",
+					"markdownDescription": "Register this device for remote notifications after user permission and read its 12/24-hour clock preference.\n#### This default permission set includes:\n\n- `allow-register`\n- `allow-pending`\n- `allow-clock`",
 					"type": "string"
 				}
 			],
