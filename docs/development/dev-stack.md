@@ -74,9 +74,8 @@ server instead of embedded assets (`scripts/tauri-devserver.ts`). Install it onc
 changes to Rust, plugins, capabilities or native configuration need a rebuild. Extra options go to `tauri build`
 (for example `android --target aarch64`).
 
-`android` builds one APK per architecture, all in parallel, into `frontend/src-tauri/out/android-dev/` (phones use
-`zaimu-dev-arm64.apk`). Each build runs in its own copy of `src-tauri` under `frontend/.devserver/` (gitignored), which
-keeps the compilation caches; delete that folder to free disk space.
+`android` builds one APK per architecture, under
+`frontend/src-tauri/gen/android/app/build/outputs/apk/<abi>/debug/` (phones use `arm64`).
 
 The URL is `TAURI_DEVSERVER_URL`, else `VITE_PUBLIC_WEB_URL`. `sops-run` injects it from `frontend/local.enc.env`, like the database
 URLs (see [secrets](secrets.md)); it is baked into the build. A phone needs an address it can reach: the public `https` host, or
