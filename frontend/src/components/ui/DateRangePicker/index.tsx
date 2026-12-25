@@ -13,6 +13,8 @@ import { RangePresets } from "./RangePresets";
 import type { DateRangeValue } from "./types";
 
 interface DateRangePickerProps {
+	/** Lets a start date be applied on its own, for periods without an end. */
+	allowOpenEnd?: boolean;
 	className?: string;
 	/** Renders the calendar placeholders (presets, month and footer) instead of its content. */
 	loading?: boolean;
@@ -43,6 +45,7 @@ const navButtonStyle = {
 } as const;
 
 export function DateRangePicker({
+	allowOpenEnd = false,
 	className,
 	loading = false,
 	onChange,
@@ -103,8 +106,8 @@ export function DateRangePicker({
 		jumpTo(preset.end);
 	};
 	const handleApply = () => {
-		if (!range.start || !range.end) return;
-		onChange({ endDate: toIso(range.end), startDate: toIso(range.start) });
+		if (!range.start || (!range.end && !allowOpenEnd)) return;
+		onChange({ endDate: range.end ? toIso(range.end) : undefined, startDate: toIso(range.start) });
 		setOpen(false);
 	};
 	const hasValue = !!(value.startDate || value.endDate);
@@ -242,6 +245,7 @@ export function DateRangePicker({
 					</div>
 				</div>
 				<RangeFooter
+					allowOpenEnd={allowOpenEnd}
 					loading={loading}
 					mobile={mobile}
 					onApply={handleApply}

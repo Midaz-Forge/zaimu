@@ -2,6 +2,7 @@ import { calendarShimmer } from "./calendar-skeleton";
 import { type CalendarRange, summarizeRange } from "./range-calendar";
 
 interface RangeFooterProps {
+	allowOpenEnd: boolean;
 	loading: boolean;
 	mobile: boolean;
 	onApply: () => void;
@@ -10,9 +11,17 @@ interface RangeFooterProps {
 	range: CalendarRange;
 }
 
-export function RangeFooter({ loading, mobile, onApply, onCancel, onClear, range }: RangeFooterProps) {
+export function RangeFooter({
+	allowOpenEnd,
+	loading,
+	mobile,
+	onApply,
+	onCancel,
+	onClear,
+	range,
+}: RangeFooterProps) {
 	const summary = summarizeRange(range);
-	const canApply = summary.complete && !loading;
+	const canApply = (summary.complete || (allowOpenEnd && !!range.start)) && !loading;
 	return (
 		<div
 			style={{
