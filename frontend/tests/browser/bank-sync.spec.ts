@@ -361,7 +361,13 @@ test("Bank sync connection flow, bindings, review, return triggers and disconnec
 	const noOverflow = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
 	if (!noOverflow) throw new Error("Horizontal overflow on mobile");
 	// The shell owns mobile scrolling. A capped nested viewport clipped the setup cards.
-	await expect(page.locator("main [data-slot='scroll-area-viewport']")).toHaveCount(0);
+	// The bank list scrolls on its own by design, so only a viewport wrapping the screen counts.
+	await expect(page.getByRole("list", { name: "Bancos disponíveis" })).toBeVisible();
+	await expect(
+		page
+			.locator("main [data-slot='scroll-area-viewport']")
+			.filter({ has: page.getByRole("heading", { exact: true, name: "Sincronização bancária" }) }),
+	).toHaveCount(0);
 	await page.screenshot({ fullPage: true, path: "/tmp/zaimu-bank-sync-mobile.png" });
 	await page.mouse.move(195, 120);
 	// Wheel steps are clamped by the shell scroller, so keep scrolling until the bottom action is reachable.
