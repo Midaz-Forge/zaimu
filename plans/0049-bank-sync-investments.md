@@ -33,7 +33,7 @@ Estende `bank-sync` (plano `done/0046-bank-sync-polp.md`) para trazer posições
 - [x] `signals.ts`: eventos `bank_fixed_incomes`/`credit_fixed_incomes` disparam busca das posições vinculadas.
 - [x] Frontend: rótulo "Renda fixa" e destinos de poupança na tela de vínculos.
 - [x] Docs: `docs/bank-sync.md` e `docs/business-rules.md`.
-- Fora do escopo: movimentações (`*.transactions`: o `resource_id` é o do título, sem relação com o id sintético), fundos, Tesouro, renda variável e empréstimos (ver `0050-bank-sync-loans.md`).
+- Fora do escopo: movimentações (`*.transactions`: o `resource_id` é o do título, sem relação com o id sintético), fundos, Tesouro, renda variável e empréstimos (ver `done/0050-bank-sync-loans.md`).
 
 ## Pendências de validação humana
 

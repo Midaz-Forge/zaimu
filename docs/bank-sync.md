@@ -12,7 +12,7 @@ Credenciais pertencem à instância, não ao usuário. Defina no backend e no wo
 | `POLP_SANDBOX`                        | `true` usa `/api/v2/sandbox`: consentimentos nascem autorizados, com dados fictícios, sem custo.          |
 | `POLP_WEBHOOK_SECRET`                 | Signing secret do webhook (HMAC-SHA256), exibido uma única vez pela Polp. Sem ele o webhook responde 404. |
 
-No Dashboard Polp, em Webhooks (provider Celcoin), cadastre `https://<backend>/webhooks/polp` com **Assinatura HMAC-SHA256** ativada e copie o secret exibido para `POLP_WEBHOOK_SECRET` (ele só aparece nessa hora; perdeu, rotacione). Pode assinar todos os eventos: hoje consumimos `consents`, `accounts`, `credit_cards`, `bills`, `accounts.transactions` e `credit_cards.transactions`; os demais (investimentos, empréstimos, financiamentos) são confirmados com 200 e ignorados.
+No Dashboard Polp, em Webhooks (provider Celcoin), cadastre `https://<backend>/webhooks/polp` com **Assinatura HMAC-SHA256** ativada e copie o secret exibido para `POLP_WEBHOOK_SECRET` (ele só aparece nessa hora; perdeu, rotacione). Pode assinar todos os eventos: hoje consumimos `consents`, `accounts`, `credit_cards`, `bills`, `loans`, `financings`, `accounts.transactions` e `credit_cards.transactions`; os demais (fundos, Tesouro, renda variável) são confirmados com 200 e ignorados.
 
 O handler segue [Webhooks Assinados](https://polp.com.br/docs/webhooks/signed): recebe o corpo como texto, compara `X-Webhook-Signature: sha256=<hex>` com o HMAC-SHA256 do corpo bruto em tempo constante e responde 401 sem processar nada quando o header falta ou não bate. Só depois o corpo é validado pelos schemas de `@zaimu/polp-api/webhooks` (`packages/polp-api`, que reúne o que é da API Polp: URL base, sandbox, autenticação e webhooks), que tipam os 18 eventos documentados em [Webhook Events](https://polp.com.br/docs/celcoin/webhooks/events). O corpo é só dica: o handler identifica o dono pelo nosso banco, ignora ids desconhecidos e busca os dados na Polp com as credenciais da instância. Entregas duplicadas ou fora de ordem são idempotentes. A assinatura não cobre timestamp, então um replay é possível, mas inofensivo pelo mesmo motivo.
 
@@ -62,6 +62,16 @@ O consentimento não envia `products`: a Polp então pede todos os produtos (`AC
 
 **Saldo das contas.** Ao fim do processamento de cada conta bancária vinculada (busca completa ou sinal), o sync lê o saldo atual (`GET /accounts/{id}`) e grava um **ajuste de saldo no último dia com lançamento anterior à leitura** (dia civil em São Paulo; o dia anterior se a conta não tem lançamentos), que pode ser de uma semana atrás, atualizando o da mesma data; o dia da leitura nunca recebe ajuste. Funciona sem lançamentos no dia. O saldo é o **maior** entre `available_amount` e `automatically_invested_amount`, mais `blocked_amount`: o Mercado Pago repete o mesmo dinheiro nos dois campos, e o Rende Fácil do Banco do Brasil deixa o disponível em zero, então somá-los dobra o saldo. Como a Polp só informa o saldo atual, os lançamentos e os rendimentos do banco ou manuais posteriores à data do ajuste (os do dia da leitura) são descontados dele. O ajuste é descartado automaticamente quando o saldo calculado coincide com ele. Cartões não têm saldo; moeda diferente da conta é ignorada. A leitura não usa `balance/sync`, que consome cota.
 
+**Empréstimos e financiamentos.** Lidos por conexão (`GET /consents/{id}/loans` e `/financings`), depois das contas, nas buscas completas e nos webhooks `loans`/`financings`; não dependem de vínculo. As regras de produto estão em `docs/business-rules.md`; aqui, o que é próprio do dado bancário (conferido em contratos reais em dez/2026):
+
+- Cada contrato é uma linha de `BankSyncLoan`, identificada pelo código IPOC (o id da Polp muda a cada consentimento), com o último retrato do banco e o destino de cada pagamento (`payments`). Regras puras em `domain/loan-reconciliation.ts`, gravação em `application/loans.ts` e operações do contrato em `@zaimu/finance/loan-bank`.
+- Crédito rotativo (cheque especial, conta garantida) vem na mesma lista, sem parcelas nem prazo, e é descartado.
+- O banco informa parcela, quantidade e saldo, nunca o cronograma. A taxa informada só reproduz a parcela aproximadamente (até 0,5% de diferença), então o cronograma é derivado da **parcela**, com a taxa implícita, e fecha o principal exato.
+- Parcelas restantes são `total - pagas`: `contract_remaining_number` e `due_instalments` divergem entre bancos. `next_instalment_amount` zerado significa desconhecido; `contract_outstanding_balance` zerado é um fato. O saldo inclui juros acumulados do mês, por isso só diferenças acima de 1% ajustam o cronograma.
+- `releases` repete o pagamento em uma linha por parcela quitada (mesmo `paymentId`): as linhas são somadas. `isOverParcelPayment` não é confiável.
+- Datas que não terminam no último vencimento informado indicam contrato não mensal: as parcelas são distribuídas entre o primeiro e o último vencimento.
+- Taxas pós-fixadas não são interpretadas: valem a parcela e o saldo informados.
+
 Desconectar revoga o consentimento na Polp e remove vínculos, preservando histórico, descartes e identidades externas.
 
 ## Contrato
@@ -73,6 +83,9 @@ Desconectar revoga o consentimento na Polp e remove vínculos, preservando hist�
 - `POST /bank-sync/connections/:id/refresh`: atualiza status, contas e cartões sob demanda.
 - `GET /bank-sync/connections/:id/accounts/:accountId/transactions`: prévia somente leitura das transações recentes da conta remota, direto do provedor.
 - `PUT /bank-sync/connections/:id/bindings`: configura, pausa ou remove vínculo; valida proprietário e compatibilidade.
+- `GET /bank-sync/loans`: contratos de empréstimo informados pelos bancos, com estado, motivo da pendência, candidatos locais, provável sucessor e pagamentos sem saída no extrato.
+- `POST /bank-sync/loans/:id/resolve` (`IMPORT`, `PORTABILITY`, `IGNORE`, `REOPEN`): responde uma pendência.
+- `POST /bank-sync/loans/:id/payments/:paymentId`: associa um pagamento a uma saída de conta, ou o registra sem conta (`transactionId: null`).
 - `DELETE /bank-sync/connections/:id` e `DELETE /bank-sync`: desconectam.
 - `POST /bank-sync/sync` (`force`, `full`) / `GET /bank-sync/sync?runId=...`: busca e progresso. A busca é incremental por padrão; `full: true` lê todo o histórico.
 - `POST /webhooks/polp`: público, autenticado pela assinatura HMAC da Polp (módulo `webhooks`, ver abaixo).
