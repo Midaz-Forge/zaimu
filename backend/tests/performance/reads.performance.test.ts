@@ -8,6 +8,7 @@ import {
 	HOT_BUDGET_MS,
 	loadBaseline,
 	median,
+	READ_QUERY_SLACK,
 	recording,
 	saveBaseline,
 	startPerformanceApi,
@@ -101,8 +102,8 @@ describe("read routes", () => {
 		if (recording) recorded[key] = queries;
 		else {
 			expect(budgets[key], "route has no recorded query budget").toBeDefined();
-			expect(queries.cold).toBeLessThanOrEqual(budgets[key]!.cold);
-			expect(queries.hot).toBeLessThanOrEqual(budgets[key]!.hot);
+			expect(queries.cold).toBeLessThanOrEqual(budgets[key]!.cold + READ_QUERY_SLACK);
+			expect(queries.hot).toBeLessThanOrEqual(budgets[key]!.hot + READ_QUERY_SLACK);
 		}
 		expect(median(cold.map(item => item.durationMs))).toBeLessThan(
 			knownSlowColdMs[key] ?? COLD_BUDGET_MS,

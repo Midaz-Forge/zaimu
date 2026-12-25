@@ -68,7 +68,7 @@
 		"hot": 0
 	},
 	"GET /credit-cards/:id/statements/:statementId": {
-		"cold": 13,
+		"cold": 12,
 		"hot": 0
 	},
 	"GET /credit-cards/payment-suggestions": {

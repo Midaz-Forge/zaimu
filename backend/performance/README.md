@@ -8,7 +8,7 @@ bun run --filter backend test:performance
 
 `backend/tests/performance/` sobe a API no próprio processo, sobre PostgreSQL, Redis e RabbitMQ descartáveis do runner, com a fixture de 10 mil transações e um usuário. `reads.performance.test.ts` tem um teste por rota de leitura; `writes.performance.test.ts`, um por cenário de escrita (`mutations.ts` e `write-probes.ts`). Cada teste reprova se:
 
-- a rota ou ação passar a fazer mais consultas SQL de negócio que o gravado em `read-budgets.json` / `write-budgets.json`;
+- a rota ou ação passar a fazer mais consultas SQL de negócio que o gravado em `read-budgets.json` / `write-budgets.json` (nas escritas vale a menor contagem entre as repetições, porque buscas pontuais de cache oscilam), com folga de 1 consulta nas leituras e 2 nas escritas;
 - a mediana passar da meta (leitura fria e CRUD 1 s, cache quente 100 ms, parsing 15 s, snapshot 30 s);
 - a resposta não for bem-sucedida.
 

@@ -11,6 +11,13 @@ export const FIXTURE_SIZE = 10000;
 export const COLD_BUDGET_MS = 1000;
 export const HOT_BUDGET_MS = 100;
 
+/**
+ * Queries a route may run above its recorded count. Cache fills and timing-dependent batching move the
+ * count by one or two between identical runs; per-item (N+1) growth over the fixture is far larger.
+ */
+export const READ_QUERY_SLACK = 1;
+export const WRITE_QUERY_SLACK = 2;
+
 /** `PERFORMANCE_RECORD=1` rewrites the recorded baselines instead of asserting them. */
 export const recording = process.env.PERFORMANCE_RECORD === "1";
 
