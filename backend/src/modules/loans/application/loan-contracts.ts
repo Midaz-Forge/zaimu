@@ -53,6 +53,7 @@ const loanPaymentColumns = [
 	"isAdvanced",
 	"advanceType",
 	"currency",
+	"transactionId",
 	"createdAt",
 	"updatedAt",
 ] as const;

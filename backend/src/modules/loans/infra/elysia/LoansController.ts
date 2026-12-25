@@ -16,7 +16,6 @@ import { requireEditableOwner, resolveCreateOwner } from "~/modules/auth/ownersh
 import { requireViewContext } from "~/modules/auth/view-context";
 import { assertSupportedCurrency, defaultCurrency } from "~/modules/currencies/application/currency-defaults";
 import { getCurrencyRate } from "~/modules/currencies/infra/currency-exchange";
-import { enqueueAccountYieldRecalculation } from "~/modules/reference-rates/application/reference-rate-jobs";
 import {
 	accessSql,
 	loanScopeSql,
@@ -42,6 +41,7 @@ import {
 	withRawTransaction,
 } from "~/shared/infra/sql";
 import { loanPaymentTotals, visibleLoanOwner } from "../../application/loan-contracts";
+import { createPaymentRowTransactions } from "../../application/loan-payment-transactions";
 import { assertLoanPurchaseInput, loanRewardSnapshot } from "../../application/loan-purchase";
 import { decodePaymentCursor, paymentFilterHash, paymentPage } from "./loan-payment-pagination";
 import { LoanContractsController } from "./LoanContractsController";
@@ -669,9 +669,6 @@ const LegacyLoansController = new Elysia({ detail: { tags: ["Loans"] }, prefix: 
 				const paidDateKey = body.paidDate
 					? new Date(body.paidDate).toISOString().slice(0, 10)
 					: await userFinancialDate(userId);
-				const paidDate = body.paidDate
-					? new Date(body.paidDate)
-					: new Date(`${paidDateKey}T00:00:00`);
 				const accountCurrency = body.financialAccountId
 					? (
 							await resolveAccountAsset(body.financialAccountId, undefined, {
@@ -702,12 +699,7 @@ const LegacyLoansController = new Elysia({ detail: { tags: ["Loans"] }, prefix: 
 						.build(),
 				);
 				if (!updatedPayment) throw new HttpException("Payment not found", 404);
-				if (body.financialAccountId)
-					await enqueueAccountYieldRecalculation(
-						body.financialAccountId,
-						paidDate,
-						`loan-payment:${payment.id}`,
-					);
+				if (body.financialAccountId) await createPaymentRowTransactions(userId, [payment.id]);
 
 				return {
 					...updatedPayment,
@@ -799,9 +791,6 @@ const LegacyLoansController = new Elysia({ detail: { tags: ["Loans"] }, prefix: 
 				const paidDateKey = body.paidDate
 					? new Date(body.paidDate).toISOString().slice(0, 10)
 					: await userFinancialDate(userId);
-				const paidDate = body.paidDate
-					? new Date(body.paidDate)
-					: new Date(`${paidDateKey}T00:00:00`);
 
 				const accountCurrency = body.financialAccountId
 					? (
@@ -834,10 +823,9 @@ const LegacyLoansController = new Elysia({ detail: { tags: ["Loans"] }, prefix: 
 					);
 
 				if (body.financialAccountId)
-					await enqueueAccountYieldRecalculation(
-						body.financialAccountId,
-						paidDate,
-						`loan-advance:${unpaidPayments.map(payment => payment.id).join(":")}`,
+					await createPaymentRowTransactions(
+						userId,
+						unpaidPayments.map(payment => payment.id),
 					);
 
 				// Calculate total paid

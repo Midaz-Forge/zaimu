@@ -27,7 +27,10 @@ import {
 	syncTransactionDebtEvent,
 } from "~/modules/debts/application";
 import { DebtSplitInputDTO } from "~/modules/debts/infra/elysia/DebtSplitsDTO";
-import { followSourceTransactionDate } from "~/modules/loans/application/loan-payment-transactions";
+import {
+	assertNotLoanPayment,
+	followSourceTransactionDate,
+} from "~/modules/loans/application/loan-payment-transactions";
 import { materializeRecurrence } from "~/modules/recurring/application/recurrences";
 import { enqueueAccountYieldRecalculation } from "~/modules/reference-rates/application/reference-rate-jobs";
 import { addCashbackPrograms } from "~/modules/rewards/application/cashback-actions";
@@ -1704,6 +1707,7 @@ export const TransactionsController = new Elysia({
 					"O crédito de empréstimo é controlado pelo contrato e não pode ser excluído",
 					409,
 				);
+			await assertNotLoanPayment(params.id);
 
 			// The other person's side goes away with this one while the actor can still edit it.
 			const counterpart = await editableCounterpart(actor, existing.counterpartTransactionId);

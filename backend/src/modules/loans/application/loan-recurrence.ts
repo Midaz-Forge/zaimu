@@ -106,7 +106,6 @@ export async function payLoanOnOccurrence(input: {
 			amount: accountAmount ?? amount,
 			currency: account.assetCode,
 			date,
-			hidden: true,
 			lender: loan.lender ?? "Empréstimo",
 			userId,
 		}),

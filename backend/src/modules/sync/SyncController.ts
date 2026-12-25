@@ -41,6 +41,10 @@ import {
 } from "~/modules/debts/application/sync-manual-debt-events";
 import type { DebtSplitInput } from "~/modules/debts/domain";
 import { saveLoanBook } from "~/modules/loans/application/loan-contracts";
+import {
+	createPaymentRowTransactions,
+	createReceiptTransactions,
+} from "~/modules/loans/application/loan-payment-transactions";
 import { listMonthlyBudgets, syncMonthlyBudget } from "~/modules/monthly-budgets/application/monthly-budgets";
 import { getRecurrencePeriodOccurrence } from "~/modules/recurring/application/recurrence-period-occurrence";
 import {
@@ -905,7 +909,10 @@ export const SyncController = new Elysia({ prefix: "/sync" })
 							await executeStatement(
 								db.sql.public.Loan.insert([{ ...values, id, userId }]).build(),
 							);
-						if (book) await saveLoanBook(userId, book);
+						if (book) {
+							await createReceiptTransactions(userId, book, values.lender);
+							await saveLoanBook(userId, book);
+						}
 					});
 
 					await sync("loanScenarios", body.loanScenarios, async entity => {
@@ -1006,12 +1013,7 @@ export const SyncController = new Elysia({ prefix: "/sync" })
 									},
 								]).build(),
 							);
-						if (accountId && fields.paidDate)
-							await enqueueAccountYieldRecalculation(
-								accountId,
-								new Date(`${fields.paidDate}T00:00:00`),
-								`sync-loan:${id}:${syncRevision(entity)}`,
-							);
+						if (accountId && fields.paidDate) await createPaymentRowTransactions(userId, [id]);
 					});
 
 					const recurrenceMappings = new Map<string, string>();

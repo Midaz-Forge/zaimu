@@ -65,6 +65,7 @@
 		"backend/src/modules/taxes/tests/taxes-admin.integration.test.ts",
 		"backend/src/modules/loans/tests/loan-contracts.integration.test.ts",
 		"backend/src/modules/loans/tests/loan-debt.integration.test.ts",
+		"backend/src/modules/loans/tests/loan-payment-transactions.integration.test.ts",
 		"backend/src/modules/loans/tests/loan-purchase.integration.test.ts",
 		"backend/src/modules/loans/tests/delete-loan.integration.test.ts",
 		"backend/src/modules/loans/tests/shared-reads.integration.test.ts",

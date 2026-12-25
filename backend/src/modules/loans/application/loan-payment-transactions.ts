@@ -1,5 +1,7 @@
 import type { LoanContractBook } from "@zaimu/finance/loan-contract";
 import { enqueueAccountYieldRecalculation } from "~/modules/reference-rates/application/reference-rate-jobs";
+import { userFinancialTime } from "~/shared/application/financial-date";
+import { HttpException } from "~/shared/errors";
 import { db, executeStatement, queryRaw } from "~/shared/infra/sql";
 import { loadLoanBook, saveLoanBook } from "./loan-contracts";
 
@@ -12,10 +14,9 @@ interface PaymentTransactionInput {
 	date: string;
 	time?: string | null;
 	lender: string;
-	hidden: boolean;
 }
 
-/** Cash movement of a loan payment: an EXPENSE, hidden from the transaction list by default. */
+/** Cash movement of a loan payment: an EXPENSE listed with every other movement. */
 export async function createLoanPaymentTransaction(input: PaymentTransactionInput) {
 	const id = crypto.randomUUID();
 	await executeStatement(
@@ -27,7 +28,6 @@ export async function createLoanPaymentTransaction(input: PaymentTransactionInpu
 				date: input.date,
 				description: `Pagamento de empréstimo - ${input.lender}`,
 				id,
-				isHidden: input.hidden,
 				originFinancialAccountId: input.accountId,
 				time: input.time ?? null,
 				type: "EXPENSE",
@@ -42,6 +42,78 @@ export async function createLoanPaymentTransaction(input: PaymentTransactionInpu
 		`transaction:${id}`,
 	);
 	return id;
+}
+
+/**
+ * Gives a transaction to every standing receipt of `receiptIds` that debits an account without one,
+ * for contracts that arrive with payments already made. The caller saves the book.
+ */
+export async function createReceiptTransactions(
+	userId: string,
+	book: LoanContractBook,
+	lender: string,
+	receiptIds: ReadonlySet<string> = new Set(book.receipts.map(receipt => receipt.id)),
+) {
+	const reversed = new Set(book.receipts.map(receipt => receipt.reversesId));
+	for (const receipt of book.receipts) {
+		const { accountAmount, accountCurrency, accountId } = receipt;
+		if (!receiptIds.has(receipt.id) || receipt.transactionId || reversed.has(receipt.id)) continue;
+		if (!accountId || !accountCurrency || !accountAmount || accountAmount <= 0) continue;
+		receipt.transactionId = await createLoanPaymentTransaction({
+			accountId,
+			amount: accountAmount,
+			currency: accountCurrency,
+			date: receipt.date,
+			lender,
+			time: receipt.time,
+			userId,
+		});
+	}
+}
+
+/** Same as `createReceiptTransactions`, for loans that still keep payments only as ledger rows. */
+export async function createPaymentRowTransactions(userId: string, paymentIds: readonly string[]) {
+	const rows = await queryRaw<{
+		amount: string;
+		currency: string;
+		date: string;
+		financialAccountId: string;
+		id: string;
+		lender: string;
+	}>(
+		`SELECT payment."id",payment."financialAccountId",payment."paidDate"::text AS "date",loan."lender",
+ COALESCE(payment."accountAmount",payment."totalPaid")::text AS "amount",
+ COALESCE(payment."accountCurrency",payment."currency") AS "currency"
+ FROM "LoanPayment" payment JOIN "Loan" loan ON loan."id"=payment."loanId"
+ WHERE payment."id"=ANY($1::text[]) AND loan."userId"=$2 AND payment."transactionId" IS NULL
+ AND payment."paidDate" IS NOT NULL AND payment."financialAccountId" IS NOT NULL
+ AND COALESCE(payment."accountAmount",payment."totalPaid")>0
+ ORDER BY payment."installmentNumber"`,
+		[paymentIds, userId],
+	);
+	if (!rows.length) return;
+	const time = await userFinancialTime(userId);
+	for (const row of rows) {
+		const transactionId = await createLoanPaymentTransaction({
+			accountId: row.financialAccountId,
+			amount: Number(row.amount),
+			currency: row.currency,
+			date: row.date.slice(0, 10),
+			lender: row.lender,
+			time,
+			userId,
+		});
+		await queryRaw('UPDATE "LoanPayment" SET "transactionId"=$1 WHERE "id"=$2', [transactionId, row.id]);
+	}
+}
+
+/** Deleting a payment's expense would leave the account debited by an unlisted payment. */
+export async function assertNotLoanPayment(transactionId: string) {
+	const [linked] = await queryRaw('SELECT 1 FROM "LoanPayment" WHERE "transactionId"=$1 LIMIT 1', [
+		transactionId,
+	]);
+	if (linked)
+		throw new HttpException("Este lançamento paga um empréstimo: estorne o pagamento no contrato", 409);
 }
 
 /** The newest receipt is the one just produced by a payment/advance operation. */

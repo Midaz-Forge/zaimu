@@ -27,6 +27,7 @@ export interface LegacyLoanPaymentRow {
 	financialAccountId?: string | null;
 	accountAmount?: number | null;
 	accountCurrency?: string | null;
+	transactionId?: string | null;
 }
 /** Legacy receipts are preserved exactly. No institution inference and no retroactive disbursement. */
 export function legacyLoanBook(loan: LegacyLoanRow, payments: LegacyLoanPaymentRow[]): LoanContractBook {
@@ -61,6 +62,7 @@ export function legacyLoanBook(loan: LegacyLoanRow, payments: LegacyLoanPaymentR
 				id: row.id,
 				kind: "PAYMENT",
 				lateCharges: 0,
+				...(row.transactionId && { transactionId: row.transactionId }),
 			})),
 		revision: 1,
 		versions: [
