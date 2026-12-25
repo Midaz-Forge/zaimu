@@ -4,4 +4,5 @@
     <color name="brand_primary_dark">#FF242650</color>
     <color name="brand_surface">#FFF9F9FF</color>
     <color name="brand_surface_dark">#FF12121D</color>
+    <color name="splash_background">#FF08080B</color>
 </resources>

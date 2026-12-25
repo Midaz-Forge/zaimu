@@ -6,6 +6,7 @@
 		},
 		"windows": [
 			{
+				"backgroundColor": "#08080b",
 				"fullscreen": false,
 				"height": 720,
 				"resizable": true,

@@ -10,9 +10,34 @@
 		<meta content="yes" name="apple-mobile-web-app-capable" />
 		<meta content="black-translucent" name="apple-mobile-web-app-status-bar-style" />
 		<title>Zaimu</title>
+		<style>
+			#boot-splash {
+				position: fixed;
+				inset: 0;
+				display: grid;
+				place-items: center;
+				background: #08080b;
+			}
+			#boot-splash img {
+				animation: boot-breath 2.8s ease-in-out infinite alternate;
+			}
+			@keyframes boot-breath {
+				from {
+					transform: scale(0.97);
+				}
+				to {
+					transform: scale(1.04);
+				}
+			}
+		</style>
 	</head>
 	<body>
-		<div id="root"></div>
+		<div id="root">
+			<!-- Shown until React mounts; mirrors the BreathLoader that follows it. -->
+			<div aria-label="Carregando" id="boot-splash" role="status">
+				<img alt="" height="108.5" src="/zaimu-cat.svg" width="150" />
+			</div>
+		</div>
 		<script src="/config.js"></script>
 		<script src="/src/main.tsx" type="module"></script>
 	</body>
