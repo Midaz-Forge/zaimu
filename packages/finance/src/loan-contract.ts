@@ -244,6 +244,9 @@ export function buildContractSchedule(
 	const actualRates = actual
 		? Array.from({ length: terms.totalInstallments }, (_, i) => periodRate(i))
 		: [];
+	// With a fixed rate, lenders that accrue by elapsed days quote one installment for the whole term.
+	const level = actual && terms.amortization === "PRICE" && !terms.rate.indicator;
+	let quoted: number | undefined;
 	return Array.from({ length: terms.totalInstallments }, (_, index) => {
 		const dueDate = dueAt(index);
 		const previousDate = index
@@ -286,7 +289,8 @@ export function buildContractSchedule(
 					discount *= 1 + actualRates[step]!;
 					annuity += 1 / discount;
 				}
-				fixed = Math.round(balance / annuity);
+				fixed = quoted ?? Math.round(balance / annuity);
+				if (level) quoted = fixed;
 			}
 			principal =
 				index === terms.totalInstallments - 1
@@ -299,6 +303,9 @@ export function buildContractSchedule(
 									(index - terms.graceMonths < initialAmortizing % remainingCount ? 1 : 0),
 							);
 			balance -= principal;
+			// The rounding left over the term is absorbed by the last interest, not by the installment.
+			if (level && index === terms.totalInstallments - 1 && fixed >= principal)
+				interest = fixed - principal;
 		}
 		return {
 			balance: fromMinorUnits(balance, currency),

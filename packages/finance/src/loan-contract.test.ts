@@ -310,6 +310,13 @@ test("discounts an advance over 30-day months when the contract accrues by elaps
 		totalInstallments: 18,
 		workingDueDate: true,
 	});
+	const installments = book.versions[0]!.schedule.map(row =>
+		Math.round((row.principal + row.interest) * 100),
+	);
+	expect(new Set(installments)).toEqual(new Set([4827]));
+	const last = (count: number) =>
+		simulateLoanOperation(book, { count, date: "2026-12-24", mode: "BACK" }).amount;
+	expect([1, 2, 3, 4].map(last)).toEqual([25.19, 51.29, 78.44, 106.64]);
 	// Figures quoted by the lender's app.
 	const quotes = [1, 2, 3].map(count => {
 		const { amount, discount } = simulateLoanOperation(book, {
