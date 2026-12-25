@@ -519,7 +519,7 @@ export const LoanContractsController = new Elysia({ detail: { tags: ["Loans"] },
 					body.booking,
 				);
 				if (body.simulation.input.quotedAmount === undefined)
-					throw new HttpException("Informe valor confirmado pelo credor", 400);
+					throw new HttpException("Informe o valor real", 400);
 				const next = applyLoanSimulation(book, body.simulation, payment, context.reference);
 				if (payment.accountId && payment.accountAmount !== null && payment.accountCurrency)
 					attachTransactionToLatestReceipt(

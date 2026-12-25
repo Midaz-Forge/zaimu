@@ -182,7 +182,7 @@ export function LoanOperationForm({
 			<MoneyField
 				currencyCode={terms.currency}
 				id="operation-quote"
-				label="Valor confirmado pelo credor"
+				label="Valor real"
 				onValueChange={v => {
 					setQuote(v);
 					invalidate();
