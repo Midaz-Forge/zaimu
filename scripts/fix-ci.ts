@@ -7,7 +7,8 @@
  *   bun scripts/fix-ci.ts apply <out>          check that patch again on a clean checkout and stage it
  *
  * <report> is the folder of the run's `ci-failures` artifact (scripts/ci-failures.ts); `find` downloads it there.
- * `run` needs `claude` and its credentials (ANTHROPIC_BASE_URL, ANTHROPIC_AUTH_TOKEN), FIX_CI_MODEL and FIX_CI_EFFORT.
+ * An open fix is continued: `find` also writes its `branch` and `head`, and `run` and `apply` take that commit as PR_HEAD.
+ * `run` needs `claude` and its credentials (ANTHROPIC_BASE_URL, ANTHROPIC_AUTH_TOKEN), AI_MODEL and AI_EFFORT.
  * The model only gets file tools, never a shell, and its credentials are not passed to the checks.
  */
 import { appendFileSync, existsSync, mkdirSync } from "node:fs";
@@ -24,6 +25,7 @@ import {
 	withoutCredentials,
 } from "./testing/agent-patch";
 import { type Failure, fenced, uniqueCommands } from "./testing/ci-failures";
+import { branchProblems, joinBranch } from "./testing/fix-branch";
 import { contentProblems, isTest, pathProblems } from "./testing/fix-check";
 import { gh } from "./testing/published-durations";
 
@@ -32,6 +34,8 @@ const BRANCH_PREFIX = "fix-ci/";
 /** An impossible fix must not spend on every push. */
 const MAX_FAILED_ATTEMPTS = 3;
 const CORRECTIONS = 2;
+/** Last commit of the open pull request that this fix continues; empty for a new one. */
+const { PR_HEAD } = process.env;
 const TYPES = ["bunx", "turbo", "run", "check-types"];
 
 interface Report {
@@ -39,6 +43,10 @@ interface Report {
 	failures: Failure[];
 }
 const readReport = (folder: string): Promise<Report> => Bun.file(resolve(folder, "failures.json")).json();
+
+const setOutput = (name: string, value: string) => {
+	if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${name}=${value}\n`);
+};
 
 async function decide(folder: string) {
 	const run = process.env.RUN_ID;
@@ -73,11 +81,21 @@ async function decide(folder: string) {
 			return console.log("main has moved.");
 		return "rerun";
 	}
-	const open = await gh(
-		...["pr", "list", "--state", "open", "--limit", "100", "--json", "headRefName"],
-		...["--jq", `[.[] | select(.headRefName | startswith("${BRANCH_PREFIX}"))] | length`],
-	);
-	if (open !== "0") return console.log("Another fix is waiting for review.");
+	const [open] = JSON.parse(
+		await gh(
+			...["pr", "list", "--state", "open", "--limit", "100"],
+			...["--json", "headRefName,headRefOid,isCrossRepository", "--jq"],
+			`[.[] | select((.isCrossRepository | not) and (.headRefName | startswith("${BRANCH_PREFIX}")))]`,
+		),
+	) as { headRefName: string; headRefOid: string }[];
+	if (open) {
+		const problems = await branchProblems(open.headRefOid);
+		if (problems.length)
+			return console.log(
+				`${open.headRefName} is open and cannot be continued:\n${problems.join("\n")}`,
+			);
+		console.log(`Continuing ${open.headRefName}.`);
+	}
 	if (process.env.FORCE !== "true") {
 		const since = new Date(Date.now() - 86_400_000).toISOString().slice(0, 19);
 		const failed = await gh(
@@ -87,6 +105,8 @@ async function decide(folder: string) {
 		if (Number(failed) >= MAX_FAILED_ATTEMPTS)
 			return console.log(`${failed} attempts failed in 24 hours; dispatch the workflow to retry.`);
 	}
+	setOutput("branch", open?.headRefName ?? `${BRANCH_PREFIX}${run}`);
+	setOutput("head", open?.headRefOid ?? "");
 	return "fix";
 }
 
@@ -127,23 +147,23 @@ async function guardProblems(paths: string[]) {
 	);
 }
 
-const claude = (prompt: string, ...extra: string[]) =>
-	askClaude(prompt, { effort: process.env.FIX_CI_EFFORT, model: process.env.FIX_CI_MODEL }, ...extra);
-
 async function run(folder: string, out: string) {
 	const { failures } = await readReport(folder);
 	const commands = uniqueCommands(failures);
 	if (!commands.length) throw new Error("The report has nothing that can be repeated");
 	if ((await changes()).length) throw new Error("run needs a clean checkout");
+	if (PR_HEAD) await joinBranch(PR_HEAD);
 	const baseline = await failing(commands);
 	if (!baseline.length) {
-		console.log("Every check passes now: the failure was flaky, or main already has a fix.");
+		console.log(
+			"Every check passes now: the failure was flaky, or main or the open pull request already fixes it.",
+		);
 		return false;
 	}
 	// What the checks themselves rewrite is not part of the fix.
 	await must("git", "reset", "--hard", "--quiet");
 	await must("git", "clean", "-fdq");
-	await claude(`These CI checks fail on the main branch. Find the cause and fix it.
+	await askClaude(`These CI checks fail on the main branch. Find the cause and fix it.
 
 ${describe(baseline)}
 
@@ -175,7 +195,7 @@ You cannot run commands; the script formats the files and runs the checks. End w
 		}
 		if (correction === CORRECTIONS) throw new Error(`Fix rejected:\n${problems.join("\n")}`);
 		console.log(`Attempt ${correction + 1} rejected:\n${problems.join("\n")}`);
-		await claude(
+		await askClaude(
 			`The check rejected the fix. Correct it under the same rules:\n\n${problems.join("\n")}`,
 			"--continue",
 		);
@@ -207,6 +227,7 @@ ${tests.length ? `\n**It changes tests**, so check that they still expect the ri
 
 /** Runs with write credentials nearby: the patch is data until its paths and content are checked, and nothing in it is executed. */
 async function apply(out: string) {
+	if (PR_HEAD) await joinBranch(PR_HEAD);
 	const patch = resolve(out, "fix.patch");
 	const problems = pathProblems(await patchPaths(patch));
 	if (problems.length) throw new Error(`Fix rejected:\n${problems.join("\n")}`);
@@ -215,15 +236,11 @@ async function apply(out: string) {
 	if (staged.length) throw new Error(`Fix rejected:\n${staged.join("\n")}`);
 }
 
-const output = (name: string, value: string) => {
-	if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${name}=${value}\n`);
-};
-
 const [command, folder, out] = process.argv.slice(2);
 if (command === "find" && folder) {
 	const action = (await decide(folder)) ?? "";
 	console.log(`Action: ${action || "none"}`);
-	output("action", action);
-} else if (command === "run" && folder && out) output("fixed", String(await run(folder, out)));
+	setOutput("action", action);
+} else if (command === "run" && folder && out) setOutput("fixed", String(await run(folder, out)));
 else if (command === "apply" && folder) await apply(folder);
 else throw new Error("Usage: bun scripts/fix-ci.ts <find <report> | run <report> <out> | apply <out>>");

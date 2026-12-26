@@ -31,6 +31,11 @@ Without key and models, `GET /ai/settings` returns `available: false` and the UI
 
 Implement `LlmProvider` (`generateObject`, `runTools`) in `ai/infra/<name>/`, map its token usage to `LlmUsage`, register it in `provider-registry.ts` keyed by `AI_PROVIDER`, report unavailable when its credentials or models are missing, and document its variables above. Nothing outside the adapter and registry may change.
 
+## Agents in workflows
+
+Every workflow that runs an agent takes its model and effort from `AI_MODEL` and `AI_EFFORT` in `.github/vars/staging.env`, never from
+variables of its own. `askClaude` (`scripts/testing/agent-patch.ts`) reads them.
+
 ## Splitting slow test files
 
 `.github/workflows/split-slow-tests.yml` runs after each main push's nightly. When a test file is over the limit in two different
@@ -50,8 +55,7 @@ Setup, by a person:
    next to `TF_VAR_omniroute_url` (HTTPS address, without `/v1`).
 2. `bun run infra:bootstrap apps`, then `bun run infra:bootstrap apply` ([GitHub Apps](cd.md#github-apps)).
 
-Until all of it exists, `AI_WORKFLOWS_ENABLED` is `false` and the workflow skips itself. Model and effort are `SPLIT_TESTS_MODEL`
-(`claude-opus-5-6`) and `SPLIT_TESTS_EFFORT` (`low`) in `.github/vars/staging.env`: commit there to change them.
+Until all of it exists, `AI_WORKFLOWS_ENABLED` is `false` and the workflow skips itself.
 
 To split a file now: `gh workflow run split-slow-tests.yml -f file=<path>`.
 
@@ -61,14 +65,16 @@ To split a file now: `gh workflow run split-slow-tests.yml -f file=<path>`.
 ([CI gate](cd.md#ci-gate-and-images)). Nothing is merged on its own. Pull requests get the report only: their code never runs near the credentials.
 
 1. `find` decides what to do. If every job failed before its check ran (setup, network, runner), the failed jobs run again once, unless
-   `main` has moved. Otherwise it looks for a fix, unless a fix is already waiting for review or 3 attempts failed in the last 24 hours.
-2. `fix` repeats the failed checks on the current `main`. If they pass, the failure was flaky or is already fixed, and it stops there. If not, Claude Code
+   `main` has moved. Otherwise it looks for a fix, unless 3 attempts failed in the last 24 hours, so a problem it cannot
+   solve does not spend on every push. A fix that is still open is continued: the work starts from its branch with `main` merged in, and the new commit goes to
+   the same pull request with a comment. It is left alone if it conflicts with `main` or changes anything outside application code.
+2. `fix` repeats the failed checks on that code. If they pass, the failure was flaky or is already fixed, and it stops there. If not, Claude Code
    gets the report and the output, with file tools only, no shell. `scripts/testing/fix-check.ts` limits it to application code and tests: no
    dependencies, configuration, migrations, workflows or performance budgets, and no skipped or removed tests, removed assertions or silenced checks. The failed checks
    and the types must then pass; problems go back to the model up to twice.
 3. `pull-request` checks the patch again on a clean checkout, without executing it, and opens the pull request, whose own CI runs everything.
 
 It uses the same credentials and setup as the [test splitting](#splitting-slow-test-files) and only opens fixes when `AI_WORKFLOWS_ENABLED` is `true`; the report and the
-second run of failed jobs need no setup. Model and effort are `FIX_CI_MODEL` and `FIX_CI_EFFORT` in `.github/vars/staging.env`.
+second run of failed jobs need no setup.
 
 To fix a run now: `gh workflow run fix-ci.yml -f run=<run id>`. This also ignores the limit of attempts.

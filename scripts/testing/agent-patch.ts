@@ -35,15 +35,10 @@ export async function changes() {
 export const withoutCredentials = () =>
 	Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("ANTHROPIC_")));
 
-interface Model {
-	effort: string | undefined;
-	model: string | undefined;
-}
-
 /** Only file tools, never a shell. */
-export async function askClaude(prompt: string, { effort, model }: Model, ...extra: string[]) {
-	if (!effort || !model)
-		throw new Error("The model and its effort are required (.github/vars/staging.env)");
+export async function askClaude(prompt: string, ...extra: string[]) {
+	const { AI_EFFORT: effort, AI_MODEL: model } = process.env;
+	if (!effort || !model) throw new Error("AI_MODEL and AI_EFFORT are required (.github/vars/staging.env)");
 	const { code, output } = await execute([
 		...["claude", "--print", prompt, "--model", model, "--effort", effort, ...extra],
 		...["--restricted", "--strict-mcp-config", "--tools", "Read,Edit,Write,Glob,Grep"],

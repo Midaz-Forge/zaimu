@@ -74,7 +74,7 @@ jobs:
         run: npm install --global "@anthropic-ai/claude-code@$CLAUDE_CODE_VERSION"
       - name: Generate sources
         run: bunx turbo run export generate --filter="backend..."
-      # SPLIT_TESTS_MODEL and SPLIT_TESTS_EFFORT.
+      # AI_MODEL and AI_EFFORT.
       - name: Load committed variables
         run: python3 .github/scripts/load-vars.py .github/vars/staging.env
       - name: Split and check

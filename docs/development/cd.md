@@ -138,17 +138,16 @@ stable): `.github/vars/staging.env` and `.github/vars/prod.env`. They are review
 file, so a secret wins over a setting of the same name. A job that reads one of these keys needs a checkout and the
 `sops-env` step before its first use, and no `if:` may depend on them (conditions are evaluated before any step runs).
 
-| Key                                                            | Used by                                                               |
-| -------------------------------------------------------------- | --------------------------------------------------------------------- |
-| `VITE_API_URL`                                                 | web/native builds, `validate-build-urls.py`                           |
-| `VITE_PUBLIC_WEB_URL`                                          | native builds (links in emails), `validate-build-urls.py`             |
-| `TAURI_UPDATER_PUBKEY`                                         | desktop updater (unset disables in-app updates)                       |
-| `S3_PREFIX`                                                    | updater mirror (`publish-updater-cdn.py`), optional folder            |
-| `APPLE_DEVELOPMENT_TEAM`                                       | iOS signing                                                           |
-| `NIGHTLY_APP_PLATFORMS` (`staging.env` only)                   | platforms of a nightly app build; unset means `windows,linux,android` |
-| `GRAFANA_URL`, `GRAFANA_FOLDER_UID`                            | `grafana-dashboards.yml` (staging file)                               |
-| `SPLIT_TESTS_MODEL`, `SPLIT_TESTS_EFFORT` (`staging.env` only) | `split-slow-tests.yml` ([guide](ai.md#splitting-slow-test-files))     |
-| `FIX_CI_MODEL`, `FIX_CI_EFFORT` (`staging.env` only)           | `fix-ci.yml` ([guide](ai.md#fixing-failed-ci-runs))                   |
+| Key                                          | Used by                                                                |
+| -------------------------------------------- | ---------------------------------------------------------------------- |
+| `VITE_API_URL`                               | web/native builds, `validate-build-urls.py`                            |
+| `VITE_PUBLIC_WEB_URL`                        | native builds (links in emails), `validate-build-urls.py`              |
+| `TAURI_UPDATER_PUBKEY`                       | desktop updater (unset disables in-app updates)                        |
+| `S3_PREFIX`                                  | updater mirror (`publish-updater-cdn.py`), optional folder             |
+| `APPLE_DEVELOPMENT_TEAM`                     | iOS signing                                                            |
+| `NIGHTLY_APP_PLATFORMS` (`staging.env` only) | platforms of a nightly app build; unset means `windows,linux,android`  |
+| `GRAFANA_URL`, `GRAFANA_FOLDER_UID`          | `grafana-dashboards.yml` (staging file)                                |
+| `AI_MODEL`, `AI_EFFORT` (`staging.env` only) | every workflow that runs an agent ([guide](ai.md#agents-in-workflows)) |
 
 The remaining repository variables are written by `infra/cloud/bootstrap`: `INFRA_ROLE_ARN`, `AWS_REGION`, `R2_ENDPOINT` and
 `TOFU_STATE_BUCKET` (created or already known by OpenTofu, so a file would be a second copy), plus the public files bucket's `S3_BUCKET`, `S3_ENDPOINT` and

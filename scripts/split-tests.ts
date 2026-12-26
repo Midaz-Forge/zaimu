@@ -6,7 +6,7 @@
  *   bun scripts/split-tests.ts run <file> <out>   split it, check the result and write the patch and the PR body to <out>
  *   bun scripts/split-tests.ts apply <file> <out> check that patch again on a clean checkout and stage it
  *
- * `run` needs `claude` and its credentials (ANTHROPIC_BASE_URL, ANTHROPIC_AUTH_TOKEN), SPLIT_TESTS_MODEL and SPLIT_TESTS_EFFORT.
+ * `run` needs `claude` and its credentials (ANTHROPIC_BASE_URL, ANTHROPIC_AUTH_TOKEN), AI_MODEL and AI_EFFORT.
  * The model only gets file tools, never a shell, and its credentials are not passed to the tests.
  */
 import { appendFileSync, existsSync, mkdirSync } from "node:fs";
@@ -141,20 +141,13 @@ async function verify(original: string): Promise<{ problems: string[]; timings: 
 	}
 }
 
-const claude = (prompt: string, ...extra: string[]) =>
-	askClaude(
-		prompt,
-		{ effort: process.env.SPLIT_TESTS_EFFORT, model: process.env.SPLIT_TESTS_MODEL },
-		...extra,
-	);
-
 async function run(file: string, out: string) {
 	await suiteOf(file);
 	if ((await changes()).length) throw new Error("run needs a clean checkout");
 	// Before spending on the model: a failure here is the environment's or the test's, never the split's.
 	const baseline = await runTests(file, [file]);
 	if (baseline.code) throw new Error(`The tests already fail without a split:\n${baseline.output}`);
-	await claude(`Split the test file ${file} by subject into two or more test files, because it takes too long to run as one.
+	await askClaude(`Split the test file ${file} by subject into two or more test files, because it takes too long to run as one.
 
 Rules, all of them checked by a script afterwards:
 - Every test() moves with its code exactly as it is: no edits, additions, removals, skips or renames.
@@ -168,7 +161,7 @@ You cannot run commands; the script formats, type-checks and runs the tests.`);
 	let result = await verify(file);
 	if (result.problems.length) {
 		console.log(`First attempt rejected:\n${result.problems.join("\n")}`);
-		await claude(
+		await askClaude(
 			`The check rejected the split. Fix it under the same rules:\n\n${result.problems.join("\n\n")}`,
 			"--continue",
 		);
