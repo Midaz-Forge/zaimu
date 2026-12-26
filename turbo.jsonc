@@ -57,7 +57,7 @@
 		},
 		"frontend#build": {
 			"dependsOn": ["generate"],
-			"env": ["DATABASE_URL", "VITE_API_URL"],
+			"env": ["DATABASE_URL", "VITE_API_URL", "VITE_PUBLIC_WEB_URL"],
 			"inputs": ["$TURBO_DEFAULT$", "!src/lib/api/generated/**", "$TURBO_ROOT$/shared/**"],
 			"outputLogs": "new-only",
 			"outputs": ["build/**", "dist/**", "out/**", ".next/**", "!.next/cache/**"],
@@ -86,39 +86,39 @@
 		"frontend#tauri": {
 			"cache": false,
 			"dependsOn": ["^export", "generate"],
-			"env": ["DATABASE_URL", "VITE_API_URL"],
+			"env": ["DATABASE_URL", "VITE_API_URL", "VITE_PUBLIC_WEB_URL"],
 		},
 		"frontend#tauri:android": {
 			"cache": false,
 			"dependsOn": ["^export", "generate"],
-			"env": ["DATABASE_URL", "VITE_API_URL"],
+			"env": ["DATABASE_URL", "VITE_API_URL", "VITE_PUBLIC_WEB_URL"],
 			"persistent": true,
 		},
 		"frontend#tauri:android:build": {
 			"cache": false,
 			"dependsOn": ["^export", "generate"],
-			"env": ["DATABASE_URL", "VITE_API_URL"],
+			"env": ["DATABASE_URL", "VITE_API_URL", "VITE_PUBLIC_WEB_URL"],
 		},
 		"frontend#tauri:build": {
 			"cache": false,
 			"dependsOn": ["^export", "generate"],
-			"env": ["DATABASE_URL", "VITE_API_URL"],
+			"env": ["DATABASE_URL", "VITE_API_URL", "VITE_PUBLIC_WEB_URL"],
 		},
 		"frontend#tauri:dev": {
 			"cache": false,
 			"dependsOn": ["^export", "generate"],
-			"env": ["DATABASE_URL", "VITE_API_URL"],
+			"env": ["DATABASE_URL", "VITE_API_URL", "VITE_PUBLIC_WEB_URL"],
 			"persistent": true,
 		},
 		"frontend#tauri:devserver": {
 			"cache": false,
 			"dependsOn": ["^export", "generate"],
-			"env": ["DATABASE_URL", "VITE_API_URL"],
+			"env": ["DATABASE_URL", "VITE_API_URL", "VITE_PUBLIC_WEB_URL"],
 		},
 		"frontend#tauri:ios": {
 			"cache": false,
 			"dependsOn": ["^export", "generate"],
-			"env": ["DATABASE_URL", "VITE_API_URL"],
+			"env": ["DATABASE_URL", "VITE_API_URL", "VITE_PUBLIC_WEB_URL"],
 			"persistent": true,
 		},
 		"frontend#test": {

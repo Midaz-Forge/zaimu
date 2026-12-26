@@ -135,6 +135,7 @@ file, so a secret wins over a setting of the same name. A job that reads one of 
 | Key                                          | Used by                                                               |
 | -------------------------------------------- | --------------------------------------------------------------------- |
 | `VITE_API_URL`                               | web/native builds, `validate-build-urls.py`                           |
+| `VITE_PUBLIC_WEB_URL`                        | native builds (links in emails), `validate-build-urls.py`             |
 | `TAURI_UPDATER_PUBKEY`                       | desktop updater (unset disables in-app updates)                       |
 | `S3_PREFIX`                                  | updater mirror (`publish-updater-cdn.py`), optional folder            |
 | `APPLE_DEVELOPMENT_TEAM`                     | iOS signing                                                           |
