@@ -17,7 +17,7 @@ import { primaryCurrency } from "@/lib/account-assets";
 import type { Transaction } from "@/lib/api";
 import { dataService } from "@/lib/dataService";
 import { formatLocalTime } from "@/lib/date";
-import { compareFinancialAccountsByOptionLabel } from "@/lib/financial-account";
+import { compareFinancialAccountsByOptionLabel, withoutUnusedHiddenAccounts } from "@/lib/financial-account";
 import { queryKeys, useCacheIdentity } from "@/lib/query-cache";
 import { toast } from "@/lib/toast";
 import { TransactionDetailsFields } from "./TransactionDetailsFields";
@@ -48,8 +48,8 @@ export function EditStatementPaymentDialog({
 	const [draft, setDraft] = useState(() => (transaction ? createDraft(transaction) : null));
 	const accountsQuery = useQuery({
 		enabled: identity !== null && open,
-		queryFn: () => dataService.accounts.getAll(),
-		queryKey: queryKeys.accounts.list(identity!),
+		queryFn: () => dataService.accounts.getAllIncludingHidden(),
+		queryKey: [...queryKeys.accounts.list(identity!), "including-hidden"],
 	});
 
 	useEffect(() => {
@@ -90,7 +90,7 @@ export function EditStatementPaymentDialog({
 
 	if (!transaction || !draft) return null;
 	const balanceAccounts =
-		accountsQuery.data
+		withoutUnusedHiddenAccounts(accountsQuery.data, [transaction.originFinancialAccountId])
 			?.filter(
 				account =>
 					account.type !== "CREDIT_CARD" && account.type !== "REWARDS" && account.type !== "CRYPTO",

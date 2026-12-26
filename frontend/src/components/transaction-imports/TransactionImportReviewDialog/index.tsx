@@ -319,8 +319,8 @@ export function TransactionImportReviewDialog({
 	};
 	const accounts = useQuery({
 		enabled: identity !== null && open,
-		queryFn: dataService.accounts.getAll,
-		queryKey: queryKeys.accounts.list(identity!),
+		queryFn: dataService.accounts.getAllIncludingHidden,
+		queryKey: [...queryKeys.accounts.list(identity!), "including-hidden"],
 	});
 	const resetApprovedFlash = approvedFlash.reset;
 	useEffect(() => {

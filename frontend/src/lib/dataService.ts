@@ -1171,7 +1171,7 @@ export const dataService = {
 				};
 			}
 			const [accounts, transactions, holidays, yields, loanPayments] = await Promise.all([
-				dataService.accounts.getAll(),
+				dataService.accounts.getAllIncludingHidden(),
 				dataService.transactions.getAll(),
 				Promise.resolve(cachedYieldCalendar()),
 				localMeta.get("financial-account-yields"),

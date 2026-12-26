@@ -22,7 +22,7 @@ import { runBackgroundModalAction } from "@/lib/background-modal-actions";
 import type { BalanceAdjustment } from "@/lib/balance-adjustment";
 import { dataService } from "@/lib/dataService";
 import { getLocalDateKey, parseLocalDate } from "@/lib/date";
-import { compareFinancialAccountsByOptionLabel } from "@/lib/financial-account";
+import { compareFinancialAccountsByOptionLabel, withoutUnusedHiddenAccounts } from "@/lib/financial-account";
 import { queryKeys, useCacheIdentity } from "@/lib/query-cache";
 
 export interface BalanceAdjustmentDraft {
@@ -62,10 +62,10 @@ export function BalanceAdjustmentForm({
 	);
 	const accountsQuery = useQuery({
 		enabled: identity !== null,
-		queryFn: () => dataService.accounts.getAll(),
-		queryKey: queryKeys.accounts.list(identity!),
+		queryFn: () => dataService.accounts.getAllIncludingHidden(),
+		queryKey: [...queryKeys.accounts.list(identity!), "including-hidden"],
 	});
-	const accounts = (accountsQuery.data ?? [])
+	const accounts = (withoutUnusedHiddenAccounts(accountsQuery.data, [adjustment?.financialAccountId]) ?? [])
 		.filter(
 			account =>
 				(institutionId === undefined || (account.institutionId ?? null) === institutionId) &&

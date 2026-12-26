@@ -58,8 +58,8 @@ export function LoanPlannerContent({ snapshot }: { snapshot: LoanPlannerSnapshot
 	const [review, setReview] = useState<PlannerOperation | null>(null);
 	const accounts = useQuery({
 		enabled: !!identity,
-		queryFn: () => dataService.accounts.getAll(),
-		queryKey: queryKeys.accounts.list(identity!),
+		queryFn: () => dataService.accounts.getAllIncludingHidden(),
+		queryKey: [...queryKeys.accounts.list(identity!), "including-hidden"],
 	});
 	const loans = useQuery({
 		enabled: !!identity,

@@ -75,8 +75,8 @@ export function CreditCardStatementBrowser({
 	// The institution says whether a purchase on the closing day still belongs to the closing invoice.
 	const accounts = useQuery({
 		enabled: identity !== null,
-		queryFn: () => dataService.accounts.getAll(),
-		queryKey: queryKeys.accounts.list(identity!),
+		queryFn: () => dataService.accounts.getAllIncludingHidden(),
+		queryKey: [...queryKeys.accounts.list(identity!), "including-hidden"],
 	});
 	const statementClosingInclusive = Boolean(
 		accounts.data?.find(account => account.id === card.financialAccountId)?.institution

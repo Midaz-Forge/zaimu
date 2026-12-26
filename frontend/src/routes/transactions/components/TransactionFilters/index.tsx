@@ -71,8 +71,8 @@ export const TransactionFilters = memo(function TransactionFilters({
 	const accountLabel = useAccountOptionLabel();
 	const accountsQuery = useQuery({
 		enabled: identity !== null && (accountsRequested || filters.accountId !== "all"),
-		queryFn: () => dataService.accounts.getAll(),
-		queryKey: queryKeys.accounts.list(identity!),
+		queryFn: () => dataService.accounts.getAllIncludingHidden(),
+		queryKey: [...queryKeys.accounts.list(identity!), "including-hidden"],
 	});
 	const [search, setSearch] = useDebouncedInput(filters.search, value =>
 		onChange({ ...filters, search: value }),

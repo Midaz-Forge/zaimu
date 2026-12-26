@@ -44,6 +44,7 @@ import { runBackgroundModalAction } from "@/lib/background-modal-actions";
 import { dataService } from "@/lib/dataService";
 import { getLocalDateKey } from "@/lib/date";
 import { debtSplitToInput } from "@/lib/debt-split";
+import { withoutUnusedHiddenAccounts } from "@/lib/financial-account";
 import { parseMaskedMoney } from "@/lib/masked-money";
 import { queryKeys, useCacheIdentity } from "@/lib/query-cache";
 import type { Recurrence, RecurrenceInput } from "@/lib/recurrence";
@@ -136,9 +137,14 @@ export function CreateRecurringDialog({
 	const [recoveryId, setRecoveryId] = useState<string>();
 	const accounts = useQuery({
 		enabled: identity !== null && open,
-		queryFn: () => dataService.accounts.getAll(),
-		queryKey: queryKeys.accounts.list(identity!),
+		queryFn: () => dataService.accounts.getAllIncludingHidden(),
+		queryKey: [...queryKeys.accounts.list(identity!), "including-hidden"],
 	});
+	const selectableAccounts =
+		withoutUnusedHiddenAccounts(accounts.data, [
+			recurrence?.originFinancialAccountId,
+			recurrence?.destinationFinancialAccountId,
+		]) ?? [];
 	const primaryInitialized = useRef(false);
 	const amountEntered = useRef(false);
 	useEffect(() => {
@@ -564,7 +570,7 @@ export function CreateRecurringDialog({
 									/>
 
 									<RecurrenceAccountFields
-										accounts={accounts.data ?? []}
+										accounts={selectableAccounts}
 										disabled={completedWrite}
 										draft={draft}
 										ownerId={formOwnerId}

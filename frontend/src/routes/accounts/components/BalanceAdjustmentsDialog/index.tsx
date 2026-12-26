@@ -58,8 +58,8 @@ export function BalanceAdjustmentsDialog({
 	});
 	const accountsQuery = useQuery({
 		enabled: open && identity !== null,
-		queryFn: () => dataService.accounts.getAll(),
-		queryKey: queryKeys.accounts.list(identity!),
+		queryFn: () => dataService.accounts.getAllIncludingHidden(),
+		queryKey: [...queryKeys.accounts.list(identity!), "including-hidden"],
 	});
 	const accountNames = new Map(
 		(accountsQuery.data ?? []).map(account => [account.id, accountLabel(account)]),

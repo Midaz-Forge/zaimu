@@ -35,8 +35,8 @@ export function ConnectionsList({
 	const identity = useCacheIdentity();
 	const accounts = useQuery({
 		enabled: Boolean(identity),
-		queryFn: dataService.accounts.getAll,
-		queryKey: queryKeys.accounts.all(identity!),
+		queryFn: dataService.accounts.getAllIncludingHidden,
+		queryKey: [...queryKeys.accounts.list(identity!), "including-hidden"],
 	});
 	const runErrors = useBankSyncStatus(true).data?.run?.errors ?? [];
 	const boundDestinations = new Set(

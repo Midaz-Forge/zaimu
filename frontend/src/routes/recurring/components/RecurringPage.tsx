@@ -74,8 +74,8 @@ export function RecurringPage() {
 	);
 	const accountsQuery = useQuery({
 		enabled: identity !== null,
-		queryFn: () => dataService.accounts.getAll(),
-		queryKey: queryKeys.accounts.list(identity!),
+		queryFn: () => dataService.accounts.getAllIncludingHidden(),
+		queryKey: [...queryKeys.accounts.list(identity!), "including-hidden"],
 	});
 	const recurringQuery = useQuery({
 		enabled: identity !== null,
