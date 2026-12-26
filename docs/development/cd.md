@@ -285,8 +285,8 @@ variables `S3_BUCKET`, `S3_ENDPOINT` and `VITE_CDN_URL` (`https://cdn.<base_doma
 Only the optional `S3_PREFIX` stays in `.github/vars/<environment>.env` (the same bucket the backend uses; the CDN serves the prefix root).
 `apps.yml` reads the credentials from `secrets.*` and the rest from `vars.*`.
 `publish-updater-cdn.py` uploads `updates[/<variant>][/nightly]/<version>/<payload>` and then the channel's
-`latest.json` (skipping with a notice when unconfigured). Nightly payloads pile up with every main build: a lifecycle
-rule of the bucket expires them after 30 days.
+`latest.json` (skipping with a notice when unconfigured). After updating the manifests, it prunes older version
+folders on that channel, keeping only the latest two (current + previous).
 When `VITE_CDN_URL` is set, `build-native.py` lists the CDN manifest first and the GitHub one second;
 the updater tries endpoints in order, so public repositories keep working without any bucket. The
 signature protects integrity, so a public bucket is safe.
@@ -502,9 +502,7 @@ Tunnels > the tunnel > Routes).
 The bootstrap creates the project's public files bucket, an R2 bucket named after the project (`zaimu`, `prevent_destroy`),
 served by the R2 custom domain `cdn.<base_domain>` (variable `base_domain`, required: `TF_VAR_base_domain` in `infra/cloud/bootstrap.enc.env`; the zone is looked up by name and
 Cloudflare creates the DNS record). It holds the backend's public uploads (`S3_PREFIX` is an optional folder) and the Tauri
-updater payloads under `updates[/<variant>][/nightly]/...`. R2 lifecycle conditions only match key prefixes, so the nightly
-retention is one rule per variant (`updates[/<variant>]/nightly/`, 30 days, variables `updater_variants` default `[""]`,
-`nightly_retention_days` and `s3_prefix`): a variant missing from `updater_variants` is not cleaned up. A scoped token with object
+updater payloads under `updates[/<variant>][/nightly]/...` (pruned on publish to the latest two versions per channel). A scoped token with object
 read/write on that bucket alone is created; its S3 credentials (access key id = token id, secret = sha256 of the token value, like the
 state token) become the GitHub secrets `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY`, and the variables `S3_BUCKET`, `S3_ENDPOINT` and
 `VITE_CDN_URL` are written next to them. The same values are saved to the gitignored `tmp/infra/files.env` (mode 600, with

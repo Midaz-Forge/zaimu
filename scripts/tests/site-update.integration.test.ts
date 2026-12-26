@@ -177,8 +177,14 @@ describe("site bundle", () => {
 		const payload = JSON.stringify({ build: 42, version: "1.2.3" });
 		const metadata = { commit: "abc", platform: "linux", signed: false, variant: "", version: "1.2.3" };
 		const folder = sandbox({
-			"bin/aws":
-				'#!/bin/sh\necho "$4" >> "$UPLOADS"\ncase "$3" in *.json) cp "$3" "$UPLOADS.json";; esac\n',
+			"bin/aws": [
+				"#!/bin/sh",
+				'case "$2" in',
+				'  cp) echo "$4" >> "$UPLOADS"; case "$3" in *.json) cp "$3" "$UPLOADS.json";; esac;;',
+				'  ls) printf "%s" "$S3_LS_OUTPUT";;',
+				'  rm) echo "$3" >> "$DELETES";;',
+				"esac",
+			].join("\n"),
 			"downloaded/app-linux/metadata.json": JSON.stringify(metadata),
 			"downloaded/app-linux/release/site_1.2.3.bin": "bundle",
 			"downloaded/app-linux/site.json": JSON.stringify({
@@ -208,10 +214,19 @@ describe("site bundle", () => {
 			AWS_SECRET_ACCESS_KEY: "x",
 			CDN_URL: "https://cdn.example.com",
 			CHANNEL: "stable",
+			DELETES: join(folder, "deletes"),
 			PATH: `${join(folder, "bin")}:${process.env.PATH}`,
 			RUNNER_TEMP: folder,
 			S3_BUCKET: "files",
 			S3_ENDPOINT: "https://s3.example.com",
+			S3_LS_OUTPUT: [
+				"                           PRE 1.0.0/",
+				"                           PRE 1.2.0/",
+				"                           PRE 1.2.3/",
+				"                           PRE nightly/",
+				"2026-12-26 12:00:00       1234 latest.json",
+				"",
+			].join("\n"),
 			UPLOADS: join(folder, "uploads"),
 		});
 		// The bundle first; a stable release also moves nightly installs on.
@@ -225,5 +240,55 @@ describe("site bundle", () => {
 			signature: "sig",
 			url: "https://cdn.example.com/updates/1.2.3/site_1.2.3.bin",
 		});
+		// Keeps current (1.2.3) + previous (1.2.0) and leaves nightly/ untouched.
+		expect(readFileSync(join(folder, "deletes"), "utf8").trim().split("\n")).toEqual([
+			"s3://files/updates/1.0.0/",
+		]);
+	});
+
+	test("nightly CDN publish keeps only the latest two versions using numeric order", () => {
+		const payload = JSON.stringify({ build: 1001, version: "0.0.0-1001" });
+		const folder = sandbox({
+			"bin/aws": [
+				"#!/bin/sh",
+				'case "$2" in',
+				'  cp) echo "$4" >> "$UPLOADS";;',
+				'  ls) printf "%s" "$S3_LS_OUTPUT";;',
+				'  rm) echo "$3" >> "$DELETES";;',
+				"esac",
+			].join("\n"),
+			"release-assets/site_0.0.0-1001.bin": "bundle",
+			"release-assets/site.json": JSON.stringify({
+				payload,
+				signature: "sig",
+				url: "https://github.com/example/app/releases/download/r1001/site_0.0.0-1001.bin",
+			}),
+		});
+		run(["chmod", "+x", "bin/aws"], folder);
+
+		run(["python3", script("publish-updater-cdn.py")], folder, {
+			AWS_ACCESS_KEY_ID: "x",
+			AWS_SECRET_ACCESS_KEY: "x",
+			CDN_URL: "https://cdn.example.com",
+			CHANNEL: "nightly",
+			DELETES: join(folder, "deletes"),
+			PATH: `${join(folder, "bin")}:${process.env.PATH}`,
+			RUNNER_TEMP: folder,
+			S3_BUCKET: "files",
+			S3_ENDPOINT: "https://s3.example.com",
+			S3_LS_OUTPUT: [
+				"                           PRE 0.0.0-998/",
+				"                           PRE 0.0.0-999/",
+				"                           PRE 0.0.0-1000/",
+				"                           PRE 0.0.0-1001/",
+				"2026-12-26 12:00:00       1234 site.json",
+				"",
+			].join("\n"),
+			UPLOADS: join(folder, "uploads"),
+		});
+		expect(readFileSync(join(folder, "deletes"), "utf8").trim().split("\n")).toEqual([
+			"s3://files/updates/nightly/0.0.0-999/",
+			"s3://files/updates/nightly/0.0.0-998/",
+		]);
 	});
 });
