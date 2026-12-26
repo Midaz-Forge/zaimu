@@ -44,6 +44,15 @@ Delegate unrelated tasks to subagents: when a request contains tasks with no dep
 
 When a clearly more optimized way to do something exists, do it, whether or not the cost it removes is the measured bottleneck. Do not skip a better algorithm, batching, fewer round trips or less repeated work because the time is spent elsewhere or because the current version is "fast enough". Preserve behavior exactly, cover the equivalence with tests where the project has them, and say in the final report what was optimized.
 
+## Deprecation warnings
+
+Always fix deprecation warnings, wherever they appear (CI annotations, GitHub Actions runtimes and inputs, builds, package installs, tools, runtime logs), including pre-existing ones and ones unrelated to the current task. Never leave them for later, only report them, or silence them.
+
+- Move to the supported replacement (current major, renamed input or API) after reading its breaking changes; do not stop at the first version that hides the warning.
+- Search for every other use of the same deprecated item and fix them all together, including the shared repositories the project consumes (for example `hyoretsu/gh-actions`), then propagate through the template to every listed project.
+- Commit the fix on its own. When no supported replacement exists yet, say so and name what blocks it.
+- External GitHub Actions are pinned by commit SHA with the major in a comment; `scripts/tests/workflow-actions.integration.test.ts` rejects majors that run on a deprecated Node.js runtime. When a runtime is deprecated, raise the minimum majors there.
+
 ## Helper scripts and CLIs
 
 When a task needs a fixed sequence of commands, environment preparation (credentials, secrets, passphrases, directory changes, flags) or is something you or the user will run again, build a small script or CLI for it instead of documenting a multi-step shell recipe or asking the user to retype commands. This is not limited to infrastructure: any repeated or error-prone procedure qualifies (bootstrap, releases, data fixes, local setup, diagnostics).
