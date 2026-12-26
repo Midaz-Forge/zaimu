@@ -63,10 +63,10 @@ describe("release channels", () => {
 	test("nightly versions are independent of the next release and always move on to it", () => {
 		const revision = run(["git", "rev-list", "--count", "HEAD"], root).output.trim();
 		const nightly = plan("nightly", 14);
-		expect(nightly.version).toBe(`0.0.0-nightly.${revision}`);
+		expect(nightly.version).toBe(`0.0.0-${revision}`);
 		expect(nightly.tag).toBe(`r${revision}`);
 		expect(JSON.parse(nightly.matrix)).not.toHaveLength(0);
-		expect(Bun.semver.order(nightly.version, "0.0.0-nightly.1")).toBe(1);
+		expect(Bun.semver.order(nightly.version, "0.0.0-1")).toBe(1);
 		for (const stable of ["0.0.1", "0.1.0", "0.1.1", "0.2.0", "1.0.0"])
 			expect(Bun.semver.order(stable, nightly.version)).toBe(1);
 	});
