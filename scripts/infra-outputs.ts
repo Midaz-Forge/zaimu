@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 /**
  * Recovers the values needed after the CI applies an OpenTofu environment (docs/development/cd.md, step 4), the way the
- * bootstrap writes `tmp/r2-credentials.env`. Usage: `bun run infra:outputs [staging|prod|all]` (default `all`).
+ * bootstrap writes `tmp/r2-credentials.env`. Usage: `bun run infra:outputs [bootstrap|staging|prod|all]` (default `all`).
  *
  * For each environment it runs `tofu init` in `infra/cloud/envs/<env>` against the remote state (mirroring `.github/workflows/infra.yml`)
  * and `tofu output -json`, then writes the gitignored `tmp/infra/<env>.env` (mode 600) with
@@ -9,6 +9,8 @@
  *   WEBHOOK_URL_POLP       `<WEBHOOK_URL>/polp`, registered once in the Polp dashboard (one line per webhook source)
  *   WEBHOOK_QUEUE_URL      `WEBHOOK_QUEUE_URL` of the worker
  *   AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_REGION   credentials of the worker's IAM user (consume policy only)
+ * `bootstrap` writes `tmp/infra/bootstrap.env` with the `INFRA_ROLE_ARN` repository variable the bootstrap sets (the role CI assumes).
+ * With `all`, an environment that was never applied (no outputs) is skipped. `infra:bootstrap apply` runs this at the end.
  * Only the file paths are printed; the file holds a secret and is gitignored. Read-only: nothing is applied and no remote state is changed.
  *
  * The state bucket and endpoint come from `TOFU_STATE_BUCKET` / `R2_ENDPOINT` (environment) or the repository variables of the same
@@ -85,16 +87,28 @@ function tofu(env: Record<string, string | undefined>, cwd: string, args: string
 	});
 }
 
+function save(name: string, content: string) {
+	const file = resolve(root, "tmp/infra", `${name}.env`);
+	writeFileSync(file, content, { mode: 0o600 });
+	chmodSync(file, 0o600);
+	console.log(`${name}: ${file}`);
+}
+
 function main() {
 	const [selection = "all", ...extra] = process.argv.slice(2);
 	if (
 		extra.length > 0 ||
 		selection === "--help" ||
 		selection === "-h" ||
-		!["all", ...environments].includes(selection)
+		!["all", "bootstrap", ...environments].includes(selection)
 	) {
-		console.error("Usage: bun run infra:outputs [staging|prod|all]");
+		console.error("Usage: bun run infra:outputs [bootstrap|staging|prod|all]");
 		process.exit(selection === "--help" || selection === "-h" ? 0 : 2);
+	}
+	mkdirSync(resolve(root, "tmp/infra"), { recursive: true });
+	if (selection === "all" || selection === "bootstrap") {
+		save("bootstrap", `INFRA_ROLE_ARN=${ghVariable("INFRA_ROLE_ARN")}\n`);
+		if (selection === "bootstrap") return;
 	}
 	const selected = selection === "all" ? [...environments] : [selection as Environment];
 
@@ -112,7 +126,6 @@ function main() {
 	const endpoint = process.env.R2_ENDPOINT ?? ghVariable("R2_ENDPOINT");
 	const env = { ...process.env, AWS_ENDPOINT_URL_S3: endpoint };
 
-	mkdirSync(resolve(root, "tmp/infra"), { recursive: true });
 	for (const name of selected) {
 		const cwd = resolve(root, "infra/cloud/envs", name);
 		const init = tofu(env, cwd, [
@@ -125,10 +138,12 @@ function main() {
 		if (init.exitCode !== 0) throw new Error(`tofu init failed for ${name}`);
 		const output = tofu(env, cwd, ["output", "-json"]);
 		if (output.exitCode !== 0) throw new Error(`tofu output failed for ${name}`);
-		const file = resolve(root, "tmp/infra", `${name}.env`);
-		writeFileSync(file, outputsToEnv(JSON.parse(output.stdout.toString())), { mode: 0o600 });
-		chmodSync(file, 0o600);
-		console.log(`${name}: ${file}`);
+		const outputs = JSON.parse(output.stdout.toString()) as TofuOutputs;
+		if (selection === "all" && Object.keys(outputs).length === 0) {
+			console.log(`${name}: not applied yet, skipped`);
+			continue;
+		}
+		save(name, outputsToEnv(outputs));
 	}
 }
 

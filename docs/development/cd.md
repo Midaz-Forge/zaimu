@@ -593,6 +593,8 @@ through `sops`).
     `BASE_DOMAIN`. For another repository, copy
     `bootstrap` with its own `base_domain` (`github_repository` and `name_prefix` follow that checkout's `origin` remote).
 
+    `apply` prints no outputs: it ends by running `infra:outputs`, which saves the ARN of the role CI assumes (`INFRA_ROLE_ARN`) to the gitignored `tmp/infra/bootstrap.env`.
+
     The bootstrap state is encrypted by OpenTofu itself (`encryption` block, AES-GCM with a key derived from the passphrase in
     `TF_SECRET`, expanded into `TF_ENCRYPTION`; `enforced = true` rejects a plaintext state). Commit
     `infra/cloud/bootstrap/terraform.tfstate` after each apply; backups (`*.backup`) stay ignored. The state holds the R2
@@ -607,7 +609,7 @@ through `sops`).
 
 3. **Webhook secret:** set `POLP_WEBHOOK_SECRET` with `sops .github/secrets/staging.enc.yaml` (and `prod.enc.yaml`) and commit; the
    workflow reads it from there. It still lands in the OpenTofu state, so keep the R2 bucket private.
-4. After the first workflow apply, run `bun run infra:outputs [staging|prod|all]`. It reads the remote state (R2 credentials from
+4. After the first workflow apply, run `bun run infra:outputs [bootstrap|staging|prod|all]` (`infra:bootstrap apply` and `adopt` also run it at the end, skipping environments not applied yet). It reads the remote state (R2 credentials from
    `tmp/r2-credentials.env`, bucket and endpoint from `gh variable get`) and writes the gitignored `tmp/infra/<env>.env` (mode 600,
    it holds a secret) with `WEBHOOK_URL` (host only), `WEBHOOK_URL_POLP`, `WEBHOOK_QUEUE_URL` and the worker's `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and
    `AWS_REGION`. Then, by hand:

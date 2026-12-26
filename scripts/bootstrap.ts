@@ -18,6 +18,9 @@
  * exist yet it creates them, grants them on the SOPS files and stores them as the GitHub secrets SOPS_AGE_KEY_STAGING/PRODUCTION
  * (nothing is generated when they exist; pass `--no-keys` to skip the step). The private keys never enter the OpenTofu state.
  *
+ * After a successful `apply` or `adopt` it runs scripts/infra-outputs.ts, which saves the outputs of the environments already applied
+ * to `tmp/infra/<env>.env`.
+ *
  * `TF_SECRET` (state passphrase), `CLOUDFLARE_API_TOKEN` and `GITHUB_TOKEN` come from `infra/cloud/bootstrap.enc.env`, the
  * machine environment or `.env`, in that order (scripts/with-secrets.ts). Variables go through OpenTofu's own
  * `TF_VAR_<name>` (e.g. `TF_VAR_cloudflare_account_id`, `TF_VAR_prod_reviewer_ids='[123]'`), which can live in that same SOPS file.
@@ -110,6 +113,21 @@ if (command === "keys" || ((command === "apply" || command === "adopt") && !skip
 	if (status !== 0 || command === "keys") process.exit(status);
 }
 
-process.exit(
-	await spawn(withSecrets("tofu", `-chdir=${resolve(root, "infra/cloud/bootstrap")}`, ...tofuArgs)),
+const status = await spawn(
+	withSecrets("tofu", `-chdir=${resolve(root, "infra/cloud/bootstrap")}`, ...tofuArgs),
 );
+if (status !== 0 || (command !== "apply" && command !== "adopt")) process.exit(status);
+
+// Runs with the original environment: the state of the environments lives in R2, so the AWS session exported above stays out of it.
+const outputs = Bun.spawn(["bun", resolve(root, "scripts/infra-outputs.ts")], {
+	stderr: "inherit",
+	stdin: "inherit",
+	stdout: "inherit",
+});
+const outputsStatus = await outputs.exited;
+if (outputsStatus !== 0) {
+	console.error(
+		"bootstrap: applied, but saving the outputs failed; fix it and run `bun run infra:outputs`.",
+	);
+}
+process.exit(outputsStatus);
