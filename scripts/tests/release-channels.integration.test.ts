@@ -331,7 +331,7 @@ describe("Android signing certificate", () => {
 
 describe("Linux packages", () => {
 	/** Builds with a stand-in for the Tauri CLI that names packages and rejects RPM versions like the real bundler. */
-	function buildLinux(version: string) {
+	function buildLinux(version: string, extraEnv: Record<string, string> = {}) {
 		const folder = sandbox();
 		const bin = sandbox();
 		const native = join(folder, "frontend/src-tauri");
@@ -340,6 +340,24 @@ describe("Linux packages", () => {
 			join(native, "tauri.conf.json"),
 			JSON.stringify({ identifier: "com.example.app", version: "1.0.0" }),
 		);
+		if (extraEnv.TAURI_UPDATER_PUBKEY) {
+			run(["git", "init", "-q"], folder);
+			run(
+				[
+					"git",
+					"-c",
+					"user.name=test",
+					"-c",
+					"user.email=test@example.com",
+					"commit",
+					"--allow-empty",
+					"-q",
+					"-m",
+					"init",
+				],
+				folder,
+			);
+		}
 		writeFileSync(
 			join(bin, "bun"),
 			`#!${process.execPath}
@@ -361,6 +379,9 @@ for (const bundle of args[args.indexOf("--bundles") + 1].split(",")) {
 	if (bundle === "rpm" && /-/.test(version + release)) throw new Error("invalid version " + version);
 	mkdirSync("src-tauri/target/release/bundle/" + bundle, { recursive: true });
 	writeFileSync("src-tauri/target/release/bundle/" + bundle + "/" + names[bundle], version + " " + release);
+	if (bundle === "appimage" && process.env.TAURI_SIGNING_PRIVATE_KEY) {
+		writeFileSync("src-tauri/target/release/bundle/" + bundle + "/" + names[bundle] + ".sig", "signed-payload\\n");
+	}
 }
 `,
 			{ mode: 0o755 },
@@ -375,11 +396,19 @@ for (const bundle of args[args.indexOf("--bundles") + 1].split(",")) {
 			PATH: `${bin}:${process.env.PATH}`,
 			PLATFORM: "linux",
 			RUNNER_TEMP: bin,
+			...extraEnv,
 		});
 		if (result.code !== 0) throw new Error(result.output);
 		const release = join(folder, "native-artifacts/release");
-		const rpm = readdirSync(release).find(name => name.endsWith(".rpm")) ?? "";
-		return { metadata: readFileSync(join(release, rpm), "utf8"), name: rpm };
+		const files = readdirSync(release);
+		const rpm = files.find(name => name.endsWith(".rpm")) ?? "";
+		const updaterPath = join(folder, "native-artifacts/updater.json");
+		return {
+			files,
+			metadata: readFileSync(join(release, rpm), "utf8"),
+			name: rpm,
+			updater: existsSync(updaterPath) ? JSON.parse(readFileSync(updaterPath, "utf8")) : null,
+		};
 	}
 
 	test("a nightly RPM moves its prerelease out of the version, which RPM requires", () => {
@@ -392,5 +421,22 @@ for (const bundle of args[args.indexOf("--bundles") + 1].split(",")) {
 		const { metadata, name } = buildLinux("1.0.0");
 		expect(metadata).toBe("1.0.0 1");
 		expect(name).toEndWith("-App-1.0.0-1.x86_64.rpm");
+	});
+
+	test("embeds updater signatures in updater.json without publishing .sig release assets", () => {
+		const { files, updater } = buildLinux("1.0.0", {
+			TAURI_SIGNING_PRIVATE_KEY: "dummy-key",
+			TAURI_UPDATER_PUBKEY: "dummy-pubkey",
+		});
+		expect(files.some(name => name.endsWith(".sig"))).toBe(false);
+		expect(updater).toEqual({
+			platforms: {
+				"linux-x86_64": {
+					asset: "linux-default-App_1.0.0_amd64.AppImage",
+					signature: "signed-payload",
+				},
+			},
+			version: "1.0.0",
+		});
 	});
 });

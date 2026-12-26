@@ -103,22 +103,26 @@ signed = False
 rpm_version, _, prerelease = version.partition("-")
 rpm_release = f"0.{prerelease}" if prerelease else "1"
 
+def asset_name(file):
+    # Prevent cross-platform or cross-variant name collisions in the release.
+    # MSI adds a locale suffix; every file name carries the app version instead.
+    base = file.name.replace("_en-US", "")
+    # File names always carry the app version, including the one RPM splits in two.
+    base = base.replace(f"-{rpm_version}-{rpm_release}.", f"-{version}-1.")
+    if version not in base:
+        stem, dot, ext = base.partition(".")
+        base = f"{stem}_{version}{dot}{ext}"
+    # GitHub rewrites unusual characters (spaces) in asset names; do it here so URLs are exact.
+    return re.sub(r"[^\w.+-]", ".", f"{platform}-{variant or 'default'}-{base}")
+
+
 def collect(pattern, destination=public):
     collected = []
     files = [p for p in native.glob(pattern) if p.is_file()]
     if not files:
         raise ValueError(f"No artifacts matched {pattern}")
     for file in files:
-        # Prevent cross-platform or cross-variant name collisions in the release.
-        # MSI adds a locale suffix; every file name carries the app version instead.
-        base = file.name.replace("_en-US", "")
-        # File names always carry the app version, including the one RPM splits in two.
-        base = base.replace(f"-{rpm_version}-{rpm_release}.", f"-{version}-1.")
-        if version not in base:
-            stem, dot, ext = base.partition(".")
-            base = f"{stem}_{version}{dot}{ext}"
-        # GitHub rewrites unusual characters (spaces) in asset names; do it here so URLs are exact.
-        name = re.sub(r"[^\w.+-]", ".", f"{platform}-{variant or 'default'}-{base}")
+        name = asset_name(file)
         dest = destination / name
         if dest.exists():
             raise ValueError(f"Duplicate artifact: {name}")
@@ -270,17 +274,21 @@ else:
         collect(pattern)
     if updater:
         # NSIS setup and AppImage are their own update payloads; macOS ships a .app.tar.gz.
+        # Signatures are embedded in updater.json rather than published as separate .sig release assets.
         updater_payloads = {
-            "windows": ("windows-x86_64", [f"target/{windows_target}/release/bundle/nsis/*-setup.exe.sig"]),
-            "linux": ("linux-x86_64", ["target/release/bundle/appimage/*.AppImage.sig"]),
-            "macos": ("darwin-aarch64", ["target/release/bundle/macos/*.app.tar.gz", "target/release/bundle/macos/*.app.tar.gz.sig"]),
+            "windows": ("windows-x86_64", None, f"target/{windows_target}/release/bundle/nsis/*-setup.exe.sig"),
+            "linux": ("linux-x86_64", None, "target/release/bundle/appimage/*.AppImage.sig"),
+            "macos": ("darwin-aarch64", "target/release/bundle/macos/*.app.tar.gz", "target/release/bundle/macos/*.app.tar.gz.sig"),
         }
-        updater_key, updater_patterns = updater_payloads[platform]
-        for pattern in updater_patterns:
-            for file in collect(pattern):
-                if file.name.endswith(".sig"):
-                    signature = file.read_text(encoding="utf-8").strip()
-                    payload = file.name[:-len(".sig")]
+        updater_key, extra_pattern, sig_pattern = updater_payloads[platform]
+        if extra_pattern:
+            collect(extra_pattern)
+        sig_files = [p for p in native.glob(sig_pattern) if p.is_file()]
+        if not sig_files:
+            raise ValueError(f"No artifacts matched {sig_pattern}")
+        sig_file = sig_files[-1]
+        signature = sig_file.read_text(encoding="utf-8").strip()
+        payload = asset_name(sig_file)[:-len(".sig")]
         if not (public / payload).exists():
             raise ValueError("Updater payload missing next to its signature")
         # Merged into the per-variant manifest by prepare-release.py.
