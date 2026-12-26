@@ -1,7 +1,7 @@
 terraform {
   required_version = ">= 1.8"
   required_providers {
-    aws     = { source = "hashicorp/aws", version = "~> 5.0" }
+    aws     = { source = "hashicorp/aws", version = "~> 6.28" }
     archive = { source = "hashicorp/archive", version = "~> 2.4" }
   }
 }
@@ -102,6 +102,14 @@ resource "aws_lambda_permission" "url" {
   function_name          = aws_lambda_function.webhooks.function_name
   principal              = "*"
   function_url_auth_type = "NONE"
+}
+
+resource "aws_lambda_permission" "invoke_via_url" {
+  statement_id             = "AllowPublicFunctionUrlInvoke"
+  action                   = "lambda:InvokeFunction"
+  function_name            = aws_lambda_function.webhooks.function_name
+  principal                = "*"
+  invoked_via_function_url = true
 }
 
 # Policy for whatever runs the worker: attach it to the worker's identity.

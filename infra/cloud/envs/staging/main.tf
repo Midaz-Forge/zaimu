@@ -1,7 +1,7 @@
 terraform {
   required_version = ">= 1.8"
   required_providers {
-    aws        = { source = "hashicorp/aws", version = "~> 5.0" }
+    aws        = { source = "hashicorp/aws", version = "~> 6.28" }
     cloudflare = { source = "cloudflare/cloudflare", version = "~> 5.0" }
   }
   # State lives in a Cloudflare R2 bucket (created by hand). Bucket, credentials and endpoint come from CI:
