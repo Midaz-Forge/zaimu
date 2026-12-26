@@ -48,6 +48,28 @@ describe("tauri-devserver", () => {
 		expect(devConfig("ios", "https://web.example.com/", base)).not.toHaveProperty("mainBinaryName");
 	});
 
+	test("uses a staging profile so the app installs beside staging instead of production", () => {
+		const desktop = devConfig("desktop", "https://web.example.com/", base, "staging");
+		expect(desktop).toHaveProperty("identifier", "com.example.app.staging");
+		expect(desktop).toHaveProperty("mainBinaryName", "example-staging");
+		expect(desktop).toHaveProperty("productName", "Example Staging");
+
+		const android = devConfig("android", "https://web.example.com/", base, "staging");
+		expect(android).not.toHaveProperty("identifier");
+		expect(android).toHaveProperty("app.androidTauriProtocolHostname", "com.example.app.staging");
+
+		const ios = devConfig("ios", "https://web.example.com/", base, "staging");
+		expect(ios).toHaveProperty("identifier", "com.example.app.staging");
+		expect(ios).not.toHaveProperty("app");
+	});
+
+	test("rejects an unsafe profile", () => {
+		expect(() => devConfig("desktop", "https://web.example.com/", base, "Staging")).toThrow();
+		expect(() => devConfig("desktop", "https://web.example.com/", base, "dev server")).toThrow();
+		expect(() => devConfig("desktop", "https://web.example.com/", base, "-dev")).toThrow();
+		expect(() => devConfig("desktop", "https://web.example.com/", base, "dev-")).toThrow();
+	});
+
 	test("builds one Android APK per architecture in a single build", () => {
 		const commands = buildCommands("android", {}, ["--target", "aarch64"]);
 		expect(commands).toHaveLength(1);
@@ -61,6 +83,7 @@ describe("tauri-devserver", () => {
 			"utf8",
 		);
 		expect(suffixDebugApplicationId(gradle)).toContain('applicationIdSuffix = ".dev"');
+		expect(suffixDebugApplicationId(gradle, "staging")).toContain('applicationIdSuffix = ".staging"');
 		expect(() => suffixDebugApplicationId("android {}")).toThrow();
 	});
 
