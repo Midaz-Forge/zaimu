@@ -66,8 +66,10 @@ def plan_apps(selected):
                 raise ValueError(f"Publishing requires the existing tag {tag} on the built commit, matching the native app version")
     else:
         # Independent of the next release's number, which nobody knows yet: 0.0.0-nightly.N sorts above every earlier
-        # nightly and below any stable release, so nightly installs always move on to it.
-        version, tag = f"0.0.0-nightly.{os.environ['GITHUB_RUN_NUMBER']}", "nightly"
+        # nightly and below any stable release, so nightly installs always move on to it. Each build gets its own
+        # `r<N>` GitHub prerelease numbered by the git commit count.
+        revision = subprocess.run(["git", "rev-list", "--count", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
+        version, tag = f"0.0.0-nightly.{revision}", f"r{revision}"
     outputs.update(version=version, tag=tag, track="production" if channel == "stable" else "beta")
     platforms = [("windows", "ubuntu-latest", "desktop"),
                  ("linux", "ubuntu-latest", "desktop"),

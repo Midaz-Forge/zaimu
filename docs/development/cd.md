@@ -29,10 +29,10 @@ composite actions that use the same third-party action at the same time: each do
 
 `nightly.yml` publishes only if CI passes (CI is called as a reusable workflow, so the checks run once per commit):
 
-| Channel | Trigger                                                              | Images                                                                        | Apps                                                        | Google Play        |
-| ------- | -------------------------------------------------------------------- | ----------------------------------------------------------------------------- | ----------------------------------------------------------- | ------------------ |
-| nightly | push to `main`, after CI                                             | `nightly` and `sha-<commit>`                                                  | rolling `nightly` prerelease, version `0.0.0-nightly.<run>` | `beta` track       |
-| stable  | manual dispatch on a `main` commit that went through its nightly run | the commit's `sha-<commit>` images retagged `stable` and `X.Y.Z` (no rebuild) | immutable `vX.Y.Z` release, rebuilt with the final version  | `production` track |
+| Channel | Trigger                                                              | Images                                                                        | Apps                                                         | Google Play        |
+| ------- | -------------------------------------------------------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------ | ------------------ |
+| nightly | push to `main`, after CI                                             | `nightly` and `sha-<commit>`                                                  | per-build `r<rev>` prerelease, version `0.0.0-nightly.<rev>` | `beta` track       |
+| stable  | manual dispatch on a `main` commit that went through its nightly run | the commit's `sha-<commit>` images retagged `stable` and `X.Y.Z` (no rebuild) | immutable `vX.Y.Z` release, rebuilt with the final version   | `production` track |
 
 There is no `latest` tag. Library packages never become container targets. No workflow
 deploys containers to a server or runs database migrations: deploys are manual for now
@@ -160,8 +160,8 @@ action repository's changes are pushed.
 - **Nightly apps** build on a main push whose CI passed and affected the frontend. By default only
   Windows, Linux and Android build, because macOS and iOS runners cost ten times a Linux one; set
   `NIGHTLY_APP_PLATFORMS` in `.github/vars/staging.env` (for example `all`, or `windows,linux,macos,android`) to
-  change it. They publish to one rolling prerelease named `nightly`, recreated on every build, so
-  there is no release noise. Versions are `0.0.0-nightly.<run number>`, injected into the Tauri config
+  change it. Each build publishes its own prerelease tagged `r<rev>` (where `<rev>` is the git commit count,
+  `git rev-list --count HEAD`, keeping release history). Versions are `0.0.0-nightly.<rev>`, injected into the Tauri config
   overlay at build time; the file itself is untouched.
 - **Stable apps** build Windows (cross-compiled on Linux), Linux, macOS, Android and iOS in
   parallel (maximum five) when `stable.yml` is dispatched, from the release commit it just tagged. `nightly.yml` dispatch can build only

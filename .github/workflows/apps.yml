@@ -51,6 +51,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ env.SOURCE_SHA }}
+          # Full history so `git rev-list --count HEAD` produces the monotonic `r<N>` revision number.
+          fetch-depth: 0
       - name: Load SOPS secrets
         uses: ./.github/actions/sops-env
         with:
@@ -292,17 +294,17 @@ jobs:
             gh release upload nightly release-assets/updater*.json release-assets/site*.json --clobber
           fi
           printf 'Published [%s](https://github.com/%s/releases/tag/%s) from `%s`\n' "$TAG" "$GITHUB_REPOSITORY" "$TAG" "$SOURCE_SHA" >> "$GITHUB_STEP_SUMMARY"
-      # Nightly: one rolling prerelease named `nightly`, recreated for every main build.
-      - name: Publish rolling nightly prerelease
+      # Nightly: one `r<N>` prerelease per main build (re-running a failed job replaces that same `r<N>`).
+      - name: Publish nightly prerelease
         if: needs.plan.outputs.channel == 'nightly'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.plan.outputs.tag }}
           VERSION: ${{ needs.plan.outputs.version }}
-          TITLE: ${{ needs.plan.outputs.name }} nightly
+          TITLE: ${{ needs.plan.outputs.name }} ${{ needs.plan.outputs.tag }}
           MISSING: ${{ steps.gather.outputs.missing }}
         run: |
-          notes="Nightly build \`$VERSION\` from $SOURCE_SHA. Not a stable release."
+          notes="Nightly build \`$TAG\` (\`$VERSION\`) from $SOURCE_SHA. Not a stable release."
           if [ -n "$MISSING" ]; then
             notes+=$'\n\n'"Not in this build, because it failed: $MISSING."
             echo "::warning::Nightly published without: $MISSING"
@@ -312,7 +314,7 @@ jobs:
             --notes "$notes"
           gh release upload "$TAG" release-assets/*
           gh release edit "$TAG" --draft=false --prerelease --latest=false
-          printf 'Published [nightly %s](https://github.com/%s/releases/tag/%s) from `%s`\n' "$VERSION" "$GITHUB_REPOSITORY" "$TAG" "$SOURCE_SHA" >> "$GITHUB_STEP_SUMMARY"
+          printf 'Published [%s](https://github.com/%s/releases/tag/%s) (`%s`) from `%s`\n' "$TAG" "$GITHUB_REPOSITORY" "$TAG" "$VERSION" "$SOURCE_SHA" >> "$GITHUB_STEP_SUMMARY"
       # Optional CDN mirror so installed apps can update from a private repository. Failure never undoes the
       # release: apps fall back to the GitHub manifest.
       - name: Load SOPS secrets

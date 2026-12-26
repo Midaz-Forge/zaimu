@@ -61,10 +61,12 @@ function plan(channel: "nightly" | "stable", runNumber: number) {
 
 describe("release channels", () => {
 	test("nightly versions are independent of the next release and always move on to it", () => {
+		const revision = run(["git", "rev-list", "--count", "HEAD"], root).output.trim();
 		const nightly = plan("nightly", 14);
-		expect(nightly.version).toBe("0.0.0-nightly.14");
+		expect(nightly.version).toBe(`0.0.0-nightly.${revision}`);
+		expect(nightly.tag).toBe(`r${revision}`);
 		expect(JSON.parse(nightly.matrix)).not.toHaveLength(0);
-		expect(Bun.semver.order(nightly.version, "0.0.0-nightly.9")).toBe(1);
+		expect(Bun.semver.order(nightly.version, "0.0.0-nightly.1")).toBe(1);
 		for (const stable of ["0.0.1", "0.1.0", "0.1.1", "0.2.0", "1.0.0"])
 			expect(Bun.semver.order(stable, nightly.version)).toBe(1);
 	});
@@ -145,9 +147,9 @@ describe("platforms that failed to build", () => {
 			);
 		}
 		const release = previous
-			? `*"/releases/tags/nightly") echo '{"assets":[{"id":1,"name":"builds.json"}]}'; exit 0 ;;
+			? `*"/releases?per_page=100") echo '[{"tag_name":"r42","draft":false,"prerelease":true,"assets":[{"id":1,"name":"builds.json"}]}]'; exit 0 ;;
 *"/releases/assets/1") echo '${JSON.stringify(previous)}'; exit 0 ;;`
-			: "";
+			: `*"/releases?per_page=100") echo '[]'; exit 0 ;;`;
 		writeFileSync(
 			join(folder, "gh"),
 			`#!/bin/sh\ncase "$*" in\n${release}\n*) echo "gh: Not Found (HTTP 404)" >&2; exit 1 ;;\nesac\n`,
@@ -162,7 +164,7 @@ describe("platforms that failed to build", () => {
 			GITHUB_SHA: "abc",
 			MATRIX: JSON.stringify(["linux", "android", "ios"].map(platform => ({ platform, variant }))),
 			PATH: `${folder}:${process.env.PATH}`,
-			RELEASE_TAG: "nightly",
+			RELEASE_TAG: "r43",
 		});
 		const read = (file: string) => (result.code === 0 ? readFileSync(join(folder, file), "utf8") : "");
 		return {
@@ -293,7 +295,14 @@ describe("Android signing certificate", () => {
 				: [];
 		const cases = [
 			...release("latest", 1, releases.stable),
-			...release("tags/nightly", 2, releases.nightly),
+			...(releases.nightly
+				? [
+						`*"/releases?per_page=100") echo '${JSON.stringify([{ assets: [{ id: 2, name: "builds.json" }], draft: false, prerelease: true, tag_name: "r42" }])}'; exit 0 ;;`,
+						respond("assets/2", releases.nightly),
+					]
+				: failure
+					? []
+					: [`*"/releases?per_page=100") echo '[]'; exit 0 ;;`]),
 		];
 		writeFileSync(
 			join(bin, "gh"),
