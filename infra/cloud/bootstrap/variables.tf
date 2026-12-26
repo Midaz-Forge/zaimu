@@ -103,24 +103,6 @@ variable "base_domain" {
   description = "Cloudflare zone of the project (its domain, e.g. example.com; required, there is no sensible default). The public files are served from cdn.<base_domain>. Set TF_VAR_base_domain in infra/cloud/bootstrap.enc.env."
 }
 
-variable "updater_variants" {
-  type        = list(string)
-  description = "App variants (`updates/[<variant>/]...`) whose nightly updater payloads expire. Empty string (`\"\"`) is what an app without branding variants publishes (`updates/nightly/`)."
-  default     = [""]
-}
-
-variable "nightly_retention_days" {
-  type        = number
-  description = "Days a nightly updater payload stays in the bucket."
-  default     = 30
-}
-
-variable "s3_prefix" {
-  type        = string
-  description = "Optional folder inside the bucket (the S3_PREFIX of the backend and publish-updater-cdn.py); the lifecycle rules follow it. Empty means the bucket root."
-  default     = ""
-}
-
 variable "files_env_file" {
   type        = string
   description = "Where the backend's S3 settings (credentials included) are written, to paste into its secret files. Must be gitignored."

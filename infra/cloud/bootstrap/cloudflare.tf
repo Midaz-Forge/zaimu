@@ -93,26 +93,6 @@ resource "cloudflare_r2_custom_domain" "files" {
   zone_id     = data.cloudflare_zone.this.zone_id
 }
 
-# R2 lifecycle conditions only match key prefixes, so "keys under updates/ containing /nightly/" is one rule per variant
-# (`updates/[<variant>/]nightly/`). A variant missing from `updater_variants` keeps its nightly payloads forever.
-resource "cloudflare_r2_bucket_lifecycle" "files" {
-  account_id  = var.cloudflare_account_id
-  bucket_name = cloudflare_r2_bucket.files.name
-  rules = [for variant in var.updater_variants : {
-    id      = variant != "" ? "expire-nightly-${variant}" : "expire-nightly"
-    enabled = true
-    conditions = {
-      prefix = "${local.files_prefix}updates/${variant != "" ? "${variant}/" : ""}nightly/"
-    }
-    delete_objects_transition = {
-      condition = {
-        type    = "Age"
-        max_age = var.nightly_retention_days * 86400
-      }
-    }
-  }]
-}
-
 # Read and write on this bucket only: used by the backend (uploads) and by apps.yml (updater mirror).
 data "cloudflare_account_api_token_permission_groups_list" "bucket_read" {
   account_id = var.cloudflare_account_id
