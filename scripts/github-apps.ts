@@ -5,7 +5,7 @@
  * done by `bun run infra:bootstrap apply` from the values stored here.
  *
  *   bun run infra:bootstrap apps                 every app that does not exist yet
- *   bun run infra:bootstrap apps split-tests     only that one
+ *   bun run infra:bootstrap apps ai-workflows    only that one
  *
  * For each app without TF_VAR_<app>_app_id in infra/cloud/bootstrap.enc.env: opens a local page that sends the manifest to GitHub,
  * exchanges the one-time code for the app's id and private key, stores both through `sops set` (the key as base64, from stdin, never
@@ -21,14 +21,14 @@ const SECRETS = resolve(import.meta.dir, "../infra/cloud/bootstrap.enc.env");
 const WAIT_MS = 15 * 60_000;
 
 export const APPS = {
-	release: {
-		description: "Pushes the release commit and tag of the stable workflow.",
-		permissions: { contents: "write" },
-	},
-	"split-tests": {
+	"ai-workflows": {
 		description:
 			"Opens the pull requests that split slow test files and fix CI. Cannot bypass the protection of the default branch.",
 		permissions: { contents: "write", pull_requests: "write" },
+	},
+	release: {
+		description: "Pushes the release commit and tag of the stable workflow.",
+		permissions: { contents: "write" },
 	},
 } as const;
 export type AppName = keyof typeof APPS;

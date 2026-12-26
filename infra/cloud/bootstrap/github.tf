@@ -133,7 +133,7 @@ locals {
     R2_ENDPOINT           = local.r2_endpoint
     S3_BUCKET             = cloudflare_r2_bucket.files.name
     S3_ENDPOINT           = local.r2_endpoint
-    SPLIT_TESTS_ENABLED   = tostring(local.split_tests)
+    AI_WORKFLOWS_ENABLED  = tostring(local.ai_workflows)
     TOFU_STATE_BUCKET     = var.state_bucket
     VITE_CDN_URL          = "https://${local.cdn_domain}"
   }

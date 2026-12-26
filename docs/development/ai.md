@@ -40,9 +40,9 @@ measurements (`SLOW_FILE_SECONDS`), Claude Code splits it by subject and a pull 
 2. `split` runs Claude Code through OmniRoute with file tools only, no shell. `scripts/testing/split-check.ts` then requires every test to
    have exactly the same code as before and nothing but test files and the manifest to change; types and the tests must pass. Problems go
    back to the model once.
-3. `pull-request` checks the patch again on a clean checkout, without executing it, and opens the pull request with the `<repo>-split-tests` app.
+3. `pull-request` checks the patch again on a clean checkout, without executing it, and opens the pull request with the `<repo>-ai-workflows` app.
 
-The gateway key and the app's key live in separate environments (`split-tests-agent`, `split-tests-pr`), usable only from `main`.
+The gateway key and the app's key live in separate environments (`ai-workflows-agent`, `ai-workflows-pr`), usable only from `main`.
 
 Setup, by a person:
 
@@ -50,7 +50,7 @@ Setup, by a person:
    next to `TF_VAR_omniroute_url` (HTTPS address, without `/v1`).
 2. `bun run infra:bootstrap apps`, then `bun run infra:bootstrap apply` ([GitHub Apps](cd.md#github-apps)).
 
-Until all of it exists, `SPLIT_TESTS_ENABLED` is `false` and the workflow skips itself. Model and effort are `SPLIT_TESTS_MODEL`
+Until all of it exists, `AI_WORKFLOWS_ENABLED` is `false` and the workflow skips itself. Model and effort are `SPLIT_TESTS_MODEL`
 (`claude-opus-5-6`) and `SPLIT_TESTS_EFFORT` (`low`) in `.github/vars/staging.env`: commit there to change them.
 
 To split a file now: `gh workflow run split-slow-tests.yml -f file=<path>`.
@@ -68,7 +68,7 @@ To split a file now: `gh workflow run split-slow-tests.yml -f file=<path>`.
    and the types must then pass; problems go back to the model up to twice.
 3. `pull-request` checks the patch again on a clean checkout, without executing it, and opens the pull request, whose own CI runs everything.
 
-It uses the same credentials and setup as the [test splitting](#splitting-slow-test-files) and only opens fixes when `SPLIT_TESTS_ENABLED` is `true`; the report and the
+It uses the same credentials and setup as the [test splitting](#splitting-slow-test-files) and only opens fixes when `AI_WORKFLOWS_ENABLED` is `true`; the report and the
 second run of failed jobs need no setup. Model and effort are `FIX_CI_MODEL` and `FIX_CI_EFFORT` in `.github/vars/staging.env`.
 
 To fix a run now: `gh workflow run fix-ci.yml -f run=<run id>`. This also ignores the limit of attempts.

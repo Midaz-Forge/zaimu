@@ -11,13 +11,13 @@ test("apps are private, receive no events and ask only for what their job uses",
 		expect(manifest.name.length).toBeLessThanOrEqual(34);
 	}
 	expect(APPS.release.permissions).toEqual({ contents: "write" });
-	expect(APPS["split-tests"].permissions).toEqual({ contents: "write", pull_requests: "write" });
+	expect(APPS["ai-workflows"].permissions).toEqual({ contents: "write", pull_requests: "write" });
 });
 
 test("the stored names are the bootstrap variables, found without decrypting", async () => {
-	expect(variablesOf("split-tests")).toEqual({
-		id: "TF_VAR_split_tests_app_id",
-		key: "TF_VAR_split_tests_app_private_key",
+	expect(variablesOf("ai-workflows")).toEqual({
+		id: "TF_VAR_ai_workflows_app_id",
+		key: "TF_VAR_ai_workflows_app_private_key",
 	});
 	const declared = await Bun.file(`${import.meta.dir}/../infra/cloud/bootstrap/variables.tf`).text();
 	for (const app of Object.keys(APPS) as AppName[])

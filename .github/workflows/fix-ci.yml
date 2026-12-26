@@ -77,10 +77,10 @@ jobs:
   fix:
     name: Fix with Claude Code
     needs: find
-    if: needs.find.outputs.action == 'fix' && vars.SPLIT_TESTS_ENABLED == 'true'
+    if: needs.find.outputs.action == 'fix' && vars.AI_WORKFLOWS_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 120
-    environment: split-tests-agent
+    environment: ai-workflows-agent
     outputs:
       fixed: ${{ steps.fix.outputs.fixed }}
       sha: ${{ steps.commit.outputs.sha }}
@@ -134,7 +134,7 @@ jobs:
     if: needs.fix.outputs.fixed == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    environment: split-tests-pr
+    environment: ai-workflows-pr
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -154,8 +154,8 @@ jobs:
         id: app-token
         uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
-          app-id: ${{ secrets.SPLIT_TESTS_APP_ID }}
-          private-key: ${{ secrets.SPLIT_TESTS_APP_PRIVATE_KEY }}
+          app-id: ${{ secrets.AI_WORKFLOWS_APP_ID }}
+          private-key: ${{ secrets.AI_WORKFLOWS_APP_PRIVATE_KEY }}
           permission-contents: write
           permission-pull-requests: write
       - name: Push the branch and open the pull request
