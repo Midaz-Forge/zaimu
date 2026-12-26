@@ -49,12 +49,13 @@ const setOutput = (name: string, value: string) => {
 async function decide(folder: string) {
 	const run = process.env.RUN_ID;
 	if (!run || !/^\d+$/.test(run)) throw new Error("RUN_ID must be a run id");
-	const [headSha, headBranch, event] = (
+	const [headSha, headBranch, event, runAttemptText] = (
 		await gh(
-			...["run", "view", run, "--json", "headSha,headBranch,event"],
-			...["--jq", '[.headSha, .headBranch, .event] | join(" ")'],
+			...["run", "view", run, "--json", "headSha,headBranch,event,attempt"],
+			...["--jq", '[.headSha, .headBranch, .event, (.attempt | tostring)] | join(" ")'],
 		)
 	).split(" ");
+	const runAttempt = Number(runAttemptText);
 	// The report of any other run may come from code nobody reviewed.
 	if (headBranch !== "main" || !["push", "workflow_dispatch"].includes(event!))
 		throw new Error(`Run ${run} is not of main`);
@@ -69,11 +70,14 @@ async function decide(folder: string) {
 	if (artifacts === "0") return console.log("The run has no failure report.");
 	await gh("run", "download", run, "--name", "ci-failures", "--dir", folder);
 	const { attempt, failures } = await readReport(folder);
+	// A later attempt where CI passed does not overwrite the report; ignore stale reports from earlier attempts.
+	if (attempt !== runAttempt)
+		return console.log(`The failure report is from attempt ${attempt}, not ${runAttempt}.`);
 	if (!failures.length) return console.log("The report has no failures.");
 
 	if (!uniqueCommands(failures).length) {
 		console.log("Every job failed before its check ran.");
-		if (attempt > 1) return console.log("It was already run again.");
+		if (runAttempt > 1 || attempt > 1) return console.log("It was already run again.");
 		// An older commit would move the `nightly` images backwards; the newer push has its own run.
 		if (headSha !== (await must("git", "rev-parse", "HEAD")).trim())
 			return console.log("main has moved.");
