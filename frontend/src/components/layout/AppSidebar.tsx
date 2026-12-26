@@ -66,15 +66,19 @@ export function AppSidebar() {
 			}}
 		>
 			<div style={{ display: "flex", flexDirection: "column", gap: 28, height: "100%" }}>
-				<div
+				<Link
+					aria-label="Visão geral"
 					style={{
 						alignItems: "center",
 						display: "flex",
 						gap: collapsed ? 0 : 12,
 						justifyContent: collapsed ? "center" : "flex-start",
 						padding: "4px 8px",
+						textDecoration: "none",
 						transition: "gap .4s",
 					}}
+					title="Visão geral"
+					to="/"
 				>
 					<img
 						alt=""
@@ -96,7 +100,7 @@ export function AppSidebar() {
 							Seu dinheiro, sem ruído.
 						</span>
 					</div>
-				</div>
+				</Link>
 				<button
 					aria-label={collapseLabel}
 					className="z-shell-btn"
