@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * Reports the failed jobs of the current GitHub Actions run (.github/workflows/report-failures.yml).
+ * Reports the failed jobs of the current GitHub Actions run (.github/actions/report-failures).
  *
  *   bun scripts/ci-failures.ts <out>   write failures.json and report.md to <out>, and the report to the run summary
  *

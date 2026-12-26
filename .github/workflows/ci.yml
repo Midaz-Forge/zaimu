@@ -1,6 +1,6 @@
 name: CI
 
-# Pull requests. Main pushes run the same detect.yml and checks.yml from nightly.yml.
+# Pull requests. Main pushes run the same detect action and checks.yml from nightly.yml.
 on:
   pull_request:
 
@@ -15,10 +15,28 @@ concurrency:
 jobs:
   detect:
     name: Detect
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
       actions: read
-    uses: ./.github/workflows/detect.yml
+    outputs:
+      tasks: ${{ steps.detect.outputs.tasks }}
+      test-matrix: ${{ steps.detect.outputs.test-matrix }}
+      test-durations: ${{ steps.detect.outputs.test-durations }}
+      build-packages: ${{ steps.detect.outputs.build-packages }}
+      type-packages: ${{ steps.detect.outputs.type-packages }}
+      frontend: ${{ steps.detect.outputs.frontend }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          # Need the base commit present to diff against it.
+          fetch-depth: 0
+      - id: detect
+        uses: ./.github/actions/detect
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
 
   checks:
     name: CI
@@ -35,7 +53,13 @@ jobs:
     name: Failures
     needs: checks
     if: ${{ always() && needs.checks.result == 'failure' }}
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
     permissions:
       contents: read
       actions: read
-    uses: ./.github/workflows/report-failures.yml
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: ./.github/actions/report-failures
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}

@@ -1,6 +1,6 @@
 name: Checks
 
-# The checks of the packages detect.yml planned. Called by ci.yml for pull requests and by nightly.yml for every main push
+# The checks of the packages the detect action planned. Called by ci.yml for pull requests and by nightly.yml for every main push
 # (the same checks gate publishing, so nothing is tested twice).
 on:
   workflow_call:
@@ -25,48 +25,188 @@ permissions:
   contents: read
 
 jobs:
-  build:
-    name: Build
-    if: ${{ (inputs.build-packages != '[]') || (github.event_name == 'pull_request' && inputs.frontend == 'true') }}
-    uses: ./.github/workflows/build.yml
-    with:
-      build-packages: ${{ inputs.build-packages }}
-      frontend: ${{ inputs.frontend }}
+  # On main the Docker image builds of backend and frontend compile them anyway: building them here too
+  # would only spend the minutes twice.
+  build-packages:
+    name: ${{ matrix.package }} (build)
+    if: inputs.build-packages != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        package: ${{ fromJSON(inputs.build-packages) }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Build
+        uses: hyoretsu/gh-actions/build@main
+        with:
+          package: ${{ matrix.package }}
+
+  # Pull requests only: on main the nightly app builds in apps.yml are the real Android build.
+  build-android:
+    name: frontend (Android build)
+    if: github.event_name == 'pull_request' && inputs.frontend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Build Android app (debug, unsigned)
+        uses: hyoretsu/gh-actions/tauri-android-build@main
+        with:
+          args: --debug --apk
 
   performance:
-    name: Performance
+    name: frontend (performance budgets)
     if: inputs.frontend == 'true'
-    uses: ./.github/workflows/performance.yml
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Set up Bun
+        uses: ./.github/actions/setup-bun
+        with:
+          install: "true"
+
+      - parallel:
+          # Generated code (API client, SQL contract) is not committed, and `bun run` does not go through Turbo.
+          - name: Generate sources
+            run: bunx turbo run export generate --filter="frontend..."
+
+          - name: Install Chromium
+            working-directory: frontend
+            run: bunx --no-install playwright install --with-deps chromium
+
+      - name: Run the performance budgets
+        run: bun run test:performance
 
   browser:
-    name: Browser
+    name: frontend (browser scenarios)
     if: inputs.frontend == 'true'
-    uses: ./.github/workflows/browser.yml
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
+      - name: Set up Bun
+        uses: ./.github/actions/setup-bun
+        with:
+          install: "true"
+
+      - parallel:
+          - name: Install Chromium
+            working-directory: frontend
+            run: bunx --no-install playwright install --with-deps chromium
+
+      - name: Run the browser scenarios
+        run: bun run test:browser
+
+  # The part of the site updater that decides, verifies, downloads and rolls back has no Tauri dependency, so
+  # its tests need neither the system webview nor the app build.
   native-tests:
-    name: Native tests
+    name: site-update (Rust tests)
     if: inputs.frontend == 'true'
-    uses: ./.github/workflows/native-tests.yml
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CARGO_INCREMENTAL: "0"
+    defaults:
+      run:
+        working-directory: frontend/src-tauri/plugins/site-update/core
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          # The version apps.yml builds with.
+          toolchain: "1.95.0"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: frontend/src-tauri/plugins/site-update/core
+      - name: Run tests
+        run: cargo test --locked
 
+  # A job whose matrix is empty fails the whole run instead of being skipped, so each matrix job is guarded.
   check-types:
-    name: Type-check
+    name: ${{ matrix.package }} (types)
     if: inputs.type-packages != '[]'
-    uses: ./.github/workflows/check-types.yml
-    with:
-      type-packages: ${{ inputs.type-packages }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        package: ${{ fromJSON(inputs.type-packages) }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Check types
+        uses: hyoretsu/gh-actions/check-types@main
+        with:
+          package: ${{ matrix.package }}
 
   tests:
-    name: Tests
+    name: ${{ matrix.package }} (${{ matrix.category }} tests${{ matrix.shard && format(' {0}', matrix.shard) || '' }})
     if: inputs.test-matrix != '[]'
-    uses: ./.github/workflows/tests.yml
-    with:
-      test-matrix: ${{ inputs.test-matrix }}
-      test-durations: ${{ inputs.test-durations }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(inputs.test-matrix) }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      # Not in the background: it and service-images download actions/cache, and doing it at the same time can fail.
+      - name: Set up Bun and install dependencies
+        uses: ./.github/actions/setup-bun
+
+      - name: Prepare service images
+        if: matrix.category != 'unit'
+        uses: ./.github/actions/service-images
+
+      - name: Check shared runner types and failure regressions
+        if: matrix.package == 'backend' && matrix.category == 'unit'
+        run: |
+          bun check --project scripts/tsconfig.json
+          bun run test:runner
+
+      - name: Run tests
+        env:
+          PACKAGE: ${{ matrix.package }}
+          CATEGORY: ${{ matrix.category }}
+          SHARD: ${{ matrix.shard }}
+          TEST_DURATIONS: ${{ inputs.test-durations }}
+          TEST_DURATIONS_OUT: ${{ runner.temp }}/durations/${{ strategy.job-index }}.json
+        run: bunx turbo run "test:$CATEGORY" --filter="$PACKAGE" ${SHARD:+-- "--shard=$SHARD"}
+
+      - name: Warn about slow test files
+        if: matrix.category != 'unit'
+        continue-on-error: true
+        run: bun scripts/test-durations.ts check "$RUNNER_TEMP/durations"
+
+      # nightly.yml merges these into the timings the next runs are balanced with.
+      - name: Upload the measured timings
+        if: matrix.category != 'unit' && github.event_name != 'pull_request'
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: measured-durations-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/durations/
+          retention-days: 1
+          overwrite: true
 
   # One verdict for the whole set. stable.yml looks this job up by name ("CI / Passed") in the commit's nightly run.
   passed:
     name: Passed
-    needs: [build, performance, browser, native-tests, check-types, tests]
+    needs: [build-packages, build-android, performance, browser, native-tests, check-types, tests]
     if: always()
     runs-on: ubuntu-slim
     timeout-minutes: 5

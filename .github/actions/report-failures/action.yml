@@ -1,0 +1,37 @@
+name: Report failures
+description: Write failed jobs and errors to the run summary and the ci-failures artifact, optionally dispatching fix-ci.yml.
+
+inputs:
+  token:
+    description: GitHub token for reading jobs and optionally dispatching fix-ci.yml
+    required: true
+  dispatch-fix-ci:
+    description: Whether to dispatch fix-ci.yml after uploading the failure report
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+      with:
+        bun-version-file: package.json
+    - name: Write the report
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+      run: bun scripts/ci-failures.ts "$RUNNER_TEMP/failures"
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      with:
+        name: ci-failures
+        path: ${{ runner.temp }}/failures/
+        if-no-files-found: error
+        retention-days: 14
+        # A re-run replaces the report of the failed attempt.
+        overwrite: true
+    - name: Trigger Fix CI
+      if: inputs.dispatch-fix-ci == 'true'
+      shell: bash
+      env:
+        GH_REPO: ${{ github.repository }}
+        GH_TOKEN: ${{ inputs.token }}
+      run: gh workflow run fix-ci.yml --ref main -f run="$GITHUB_RUN_ID"
