@@ -186,6 +186,20 @@ jobs:
           workspaces: frontend/src-tauri -> target
           key: ${{ matrix.platform }}${{ matrix.variant.suffix }}
           cache-on-failure: true
+          # Raised when the nightly profile below changes: an unchanged key would never save the new dependencies.
+          prefix-key: v1-rust
+          # Only nightly saves: a stable cache would hold stable's profile and replace the one every push uses.
+          save-if: ${{ inputs.channel == 'nightly' }}
+      # Nightlies trade some size for speed: the app and its link are compiled on every run, and the release profile
+      # (Cargo.toml: fat LTO, one codegen unit) optimizes the whole program again each time. Stable keeps that profile.
+      # After the Rust cache, whose key includes CARGO_*: stable still reuses nightly's downloads and build tools.
+      - name: Use the faster nightly profile
+        if: inputs.channel == 'nightly'
+        run: |
+          {
+            echo "CARGO_PROFILE_RELEASE_LTO=thin"
+            echo "CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16"
+          } >> "$GITHUB_ENV"
       - name: Cache cargo-xwin and Windows SDK
         id: xwin-cache
         if: matrix.platform == 'windows'
