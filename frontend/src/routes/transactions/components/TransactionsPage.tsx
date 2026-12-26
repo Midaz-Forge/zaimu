@@ -11,7 +11,7 @@ import { CashbackDrafts } from "@/components/cashback";
 import { PendingNotices } from "@/components/pending-notices";
 import { ImportTransactionsDialog, TransactionImportReviewDialog } from "@/components/transaction-imports";
 import { EditTransactionDialog, TransactionsList } from "@/components/transactions";
-import { statementChip, StatementTime } from "@/components/transactions/StatementRow";
+import { StatementTime } from "@/components/transactions/StatementRow";
 import { ActionNotice, ActionNoticeRail } from "@/components/ui/ActionNotice";
 import { Button } from "@/components/ui/Button";
 import { PageContainer } from "@/components/ui/PageContainer";
@@ -21,7 +21,6 @@ import { dataService } from "@/lib/dataService";
 import { formatLocalTime } from "@/lib/date";
 import type { FinancialAccountYieldEntry } from "@/lib/financial-account";
 import { queryKeys, useCacheIdentity } from "@/lib/query-cache";
-import { cn } from "@/lib/utils";
 import { EditFinancialAccountYieldDialog } from "@/routes/accounts/components/EditFinancialAccountYieldDialog";
 import { DashboardQuickActions } from "@/routes/components/DashboardQuickActions";
 import { EditCreditPurchaseDialog } from "@/routes/credit-cards/components/EditCreditPurchaseDialog";
@@ -39,6 +38,7 @@ import { transactionToCreditPurchase } from "@/routes/transactions/-transaction-
 import { uniqueTransactions } from "@/routes/transactions/-unique-transactions";
 import { TransactionFilters, TransactionsHeader } from "@/routes/transactions/components";
 import { showToast } from "@/stores";
+import { SuggestedTransferChip } from "./SuggestedTransferChip";
 import { TransferSuggestionsDialog } from "./TransferSuggestionsDialog";
 
 const noTransferSuggestions: Awaited<ReturnType<typeof dataService.transactions.getTransferSuggestions>> = [];
@@ -81,6 +81,8 @@ export function TransactionsPage() {
 		transactionFilterParameters,
 	);
 	const [transferSuggestionsOpen, setTransferSuggestionsOpen] = useState(false);
+	/** Transaction whose suggestions are under review; null reviews every pair. */
+	const [reviewedTransactionId, setReviewedTransactionId] = useState<string | null>(null);
 	const queryClient = useQueryClient();
 	const identity = useCacheIdentity();
 
@@ -357,14 +359,13 @@ export function TransactionsPage() {
 					{formatLocalTime(transaction.time) ? (
 						<StatementTime>{formatLocalTime(transaction.time)}</StatementTime>
 					) : null}
-					<span
-						className={cn(
-							statementChip,
-							"border-[oklch(0.7_0.18_285/.35)] bg-[oklch(0.55_0.2_285/.14)] font-semibold text-[oklch(0.82_0.12_285)]",
-						)}
-					>
-						<LuArrowLeftRight aria-hidden="true" /> Transferência sugerida
-					</span>
+					<SuggestedTransferChip
+						description={transaction.description}
+						onReview={() => {
+							setReviewedTransactionId(transaction.id);
+							setTransferSuggestionsOpen(true);
+						}}
+					/>
 				</>
 			) : undefined,
 		[suggestedTransactionIds],
@@ -395,7 +396,10 @@ export function TransactionsPage() {
 						action={
 							<Button
 								className="cursor-pointer"
-								onClick={() => setTransferSuggestionsOpen(true)}
+								onClick={() => {
+									setReviewedTransactionId(null);
+									setTransferSuggestionsOpen(true);
+								}}
 								variant="outline"
 							>
 								<LuEye aria-hidden="true" /> Ver transferências
@@ -416,6 +420,7 @@ export function TransactionsPage() {
 				onRetry={() => void transferSuggestionsQuery.refetch()}
 				open={transferSuggestionsOpen}
 				suggestions={visibleTransferSuggestions}
+				transactionId={reviewedTransactionId}
 			/>
 
 			<TransactionFilters

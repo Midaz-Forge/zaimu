@@ -38,7 +38,8 @@ export function TransferSuggestionsDialog({
 	onReject,
 	onRetry,
 	open,
-	suggestions,
+	suggestions: allSuggestions,
+	transactionId = null,
 }: {
 	error?: string;
 	isPending: boolean;
@@ -48,30 +49,43 @@ export function TransferSuggestionsDialog({
 	onRetry: () => void;
 	open: boolean;
 	suggestions: TransferSuggestionPair[];
+	/** Reviews only the pairs of this transaction, going straight to the decision when there is a single one. */
+	transactionId?: string | null;
 }) {
-	const [step, setStep] = useState<Step>({ kind: "list" });
+	const suggestions = transactionId
+		? allSuggestions.filter(pair => [pair.transaction.id, pair.counterpart.id].includes(transactionId))
+		: allSuggestions;
+	const [chosenStep, setStep] = useState<Step | null>(null);
+	const [onlyPair] = suggestions;
+	const step: Step =
+		chosenStep ??
+		(transactionId && onlyPair && suggestions.length === 1
+			? { kind: "decide", pair: onlyPair }
+			: { kind: "list" });
 	const [pending, setPending] = useState<"accept" | "reject" | null>(null);
 	const remaining = useRef(suggestions.length);
 	remaining.current = suggestions.length;
 
 	useEffect(() => {
 		if (!open) {
-			setStep({ kind: "list" });
+			setStep(null);
 			setPending(null);
 		}
 	}, [open]);
 
 	useEffect(() => {
-		if (step.kind !== "result") return;
+		if (chosenStep?.kind !== "result") return;
 		const timer = setTimeout(() => {
 			// The settled pair already left the refreshed list; close when nothing is left to review.
 			if (remaining.current > 0) setStep({ kind: "list" });
 			else onOpenChange(false);
 		}, RESULT_DURATION);
 		return () => clearTimeout(timer);
-	}, [onOpenChange, step]);
+	}, [chosenStep, onOpenChange]);
 
 	const settle = async (pair: TransferSuggestionPair, outcome: TransferSuggestionOutcome) => {
+		// Keeps this pair on screen when the refreshed suggestions drop it before the request settles.
+		setStep({ kind: "decide", pair });
 		setPending(outcome === "accepted" ? "accept" : "reject");
 		try {
 			await (outcome === "accepted" ? onAccept(pair) : onReject(pair));
@@ -90,7 +104,7 @@ export function TransferSuggestionsDialog({
 			<GlassDialogContent width={576}>
 				<GlassDialogHeader
 					actions={
-						listing ? null : (
+						listing || (transactionId && suggestions.length <= 1) ? null : (
 							<Button
 								aria-label="Voltar às sugestões"
 								disabled={pending !== null}
