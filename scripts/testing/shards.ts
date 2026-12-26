@@ -13,6 +13,20 @@ export function slowFiles(durations: Durations, limit = SLOW_FILE_SECONDS) {
 		.sort(([, a], [, b]) => b - a);
 }
 
+/**
+ * Files over the limit in two different measurements, slowest first. `history` is newest first; a run that did not execute a file
+ * carries its old value forward, so an identical value is the same measurement and confirms nothing.
+ */
+export function confirmedSlowFiles(history: Durations[], limit?: number) {
+	const [newest = {}, ...older] = history;
+	return slowFiles(newest, limit).flatMap(([file, seconds]) => {
+		const previous = older
+			.map(durations => durations[file])
+			.find(value => value !== undefined && value !== seconds);
+		return previous !== undefined && slowFiles({ [file]: previous }, limit).length ? [file] : [];
+	});
+}
+
 /** Files without a recorded duration weigh the median of the recorded ones (1 second when there are none). */
 function weigh(files: string[], durations: Durations) {
 	const known = files.flatMap(file => durations[file] ?? []).sort((a, b) => a - b);

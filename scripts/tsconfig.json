@@ -8,9 +8,12 @@
 		"dev-up.ts",
 		"dotenv-unquote.test.ts",
 		"dotenv-unquote.ts",
+		"github-apps.ts",
+		"github-apps.test.ts",
 		"secrets-env.ts",
 		"secrets-env.test.ts",
 		"setup-worktree.ts",
+		"split-tests.ts",
 		"test-durations.ts",
 		"test-runner.ts",
 		"testing/**/*.ts"

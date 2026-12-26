@@ -10,37 +10,18 @@
  *   bun scripts/test-durations.ts check <dir>          warn about the files measured in <dir>/*.json that should be split
  *   bun run test:durations                             refresh the committed fallback
  */
-import { appendFile, mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { appendFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Glob } from "bun";
 import { currentDurations, mergeDurations } from "./testing/durations";
+import { downloadDurations, durationRuns } from "./testing/published-durations";
 import { SLOW_FILE_SECONDS, slowFiles } from "./testing/shards";
 import committed from "./testing/test-durations.json";
 
-async function gh(...args: string[]) {
-	const process = Bun.spawn(["gh", ...args], { stderr: "inherit", stdout: "pipe", timeout: 30_000 });
-	const output = await new Response(process.stdout).text();
-	if (await process.exited) throw new Error(`gh ${args[0]} ${args[1]} failed`);
-	return output.trim();
-}
-
-/** Only artifacts of this repository's own `main`: a fork may also name its branch `main`. */
 async function published() {
-	const run = await gh(
-		...["api", "repos/{owner}/{repo}/actions/artifacts?name=test-durations&per_page=100", "--jq"],
-		`[.artifacts[] | select((.expired | not) and .workflow_run.head_branch == "main"
-			and .workflow_run.head_repository_id == .workflow_run.repository_id)]
-			| max_by(.created_at) | .workflow_run.id // empty`,
-	);
+	const [run] = await durationRuns(1);
 	if (!run) throw new Error("No nightly run has published test timings yet");
-	const directory = await mkdtemp(join(tmpdir(), "zaimu-durations-"));
-	try {
-		await gh("run", "download", run, "--name", "test-durations", "--dir", directory);
-		return await Bun.file(join(directory, "test-durations.json")).json();
-	} finally {
-		await rm(directory, { force: true, recursive: true });
-	}
+	return downloadDurations(run);
 }
 
 async function readMeasured(directory: string) {

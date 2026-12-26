@@ -20,14 +20,17 @@ const args = process.argv.slice(2);
 const target = args.shift() ?? "backend";
 const category = args.shift() ?? "all";
 const shardArg = args.find(arg => arg.startsWith("--shard="));
+const onlyFiles = args.flatMap(arg => (arg.startsWith("--file=") ? [arg.slice("--file=".length)] : []));
 if (
 	!targets.has(target) ||
 	!categories.has(category) ||
-	args.some(arg => arg !== shardArg && !["--changed", "--coverage"].includes(arg)) ||
+	args.some(
+		arg => arg !== shardArg && !arg.startsWith("--file=") && !["--changed", "--coverage"].includes(arg),
+	) ||
 	(shardArg !== undefined && !["integration", "e2e"].includes(category))
 )
 	throw new Error(
-		"Usage: bun scripts/test-runner.ts <backend|sql> <all|unit|integration|e2e|performance> [--changed] [--coverage] [--shard=<number>/<count>, integration and e2e only]",
+		"Usage: bun scripts/test-runner.ts <backend|sql> <all|unit|integration|e2e|performance> [--changed] [--coverage] [--file=<repository path>]... [--shard=<number>/<count>, integration and e2e only]",
 	);
 const shard = shardArg === undefined ? undefined : parseShard(shardArg.slice("--shard=".length));
 const temp = await mkdtemp(join(tmpdir(), "zaimu-tests-"));
@@ -178,7 +181,13 @@ try {
 		.map(([key, paths]): [string, string[]] => [
 			key,
 			shard ? splitIntoShards(paths, durations, shard.count)[shard.number - 1]! : paths,
+		])
+		.map(([key, paths]): [string, string[]] => [
+			key,
+			onlyFiles.length ? paths.filter(path => onlyFiles.includes(path)) : paths,
 		]);
+	const unknown = onlyFiles.filter(file => !selected.some(([, paths]) => paths.includes(file)));
+	if (unknown.length) throw new Error(`Not in ${target}:${category}: ${unknown.join(", ")}`);
 	if (shard && !selected.some(([, paths]) => paths.length))
 		throw new Error(`Shard ${shard.number}/${shard.count} has no test files`);
 	const env: Record<string, string | undefined> = {

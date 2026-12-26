@@ -1,6 +1,8 @@
 import committed from "./test-durations.json";
 import manifest from "./test-manifest.json";
 
+export const MANIFEST_PATH = "scripts/testing/test-manifest.json";
+
 /** Seconds per test file, by repository path. */
 export type Durations = Record<string, number>;
 

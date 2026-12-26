@@ -1,0 +1,29 @@
+name: Prepare the test service images
+description: Load the Postgres, Valkey and RabbitMQ images the disposable test runner needs, cached as a tarball instead of being pulled on every job.
+
+runs:
+  using: composite
+  steps:
+    - name: Restore service images
+      id: images
+      uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+      with:
+        path: ~/docker-images.tar
+        key: docker-images-postgres16-valkey-rabbitmq-v1
+
+    - name: Prepare service images
+      shell: bash
+      env:
+        IMAGES_CACHED: ${{ steps.images.outputs.cache-hit }}
+      run: |
+        if [ "$IMAGES_CACHED" = "true" ]; then
+          docker load -i ~/docker-images.tar
+        else
+          # Pulls stay in one step: the tarball is written only once every image is here.
+          pids=()
+          for image in postgres:16 valkey/valkey:latest rabbitmq:latest; do
+            docker pull "$image" & pids+=($!)
+          done
+          for pid in "${pids[@]}"; do wait "$pid"; done
+          docker save -o ~/docker-images.tar postgres:16 valkey/valkey:latest rabbitmq:latest
+        fi
