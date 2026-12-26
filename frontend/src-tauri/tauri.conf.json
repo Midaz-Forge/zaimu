@@ -32,7 +32,7 @@
 			"icons/icon.ico"
 		],
 		"iOS": {
-			"template": "ios-project.yml.hbs"
+			"template": "src-tauri/ios-project.yml.hbs"
 		},
 		"targets": "all"
 	},
