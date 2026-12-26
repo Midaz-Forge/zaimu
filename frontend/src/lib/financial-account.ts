@@ -842,3 +842,11 @@ export function includeAccount<T extends { id: string }>(listed: T[] | undefined
 	if (!listed || !account || listed.some(item => item.id === account.id)) return listed;
 	return [account, ...listed];
 }
+
+/** Hidden accounts stay out of pickers, except the ones the record being edited already uses. */
+export function withoutUnusedHiddenAccounts<T extends { id: string; isHidden?: boolean }>(
+	listed: T[] | undefined,
+	usedIds: Array<string | null | undefined>,
+) {
+	return listed?.filter(account => !account.isHidden || usedIds.includes(account.id));
+}

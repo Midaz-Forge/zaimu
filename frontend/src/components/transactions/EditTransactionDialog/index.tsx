@@ -23,8 +23,16 @@ export function EditTransactionDialog(props: {
 		queryKey: [...queryKeys.transactions.all(identity!), "detail", props.transaction?.id],
 	});
 	if (!props.open || !props.transaction) return null;
-	if (!detail.isPending && !detail.isError && detail.data)
-		return <EditTransactionForm {...props} transaction={detail.data} />;
+	if (!detail.isPending && !detail.isError && detail.data) {
+		// Only the list row carries names; they label accounts and cards missing from the pickers' lists.
+		const { creditCardName, destinationName, originName } = props.transaction;
+		return (
+			<EditTransactionForm
+				{...props}
+				transaction={{ creditCardName, destinationName, originName, ...detail.data }}
+			/>
+		);
+	}
 	return (
 		<Dialog onOpenChange={props.onOpenChange} open>
 			<GlassDialogContent>

@@ -32,6 +32,7 @@ import {
 	getPointsConversion,
 	getTransactionSourceAccounts,
 	includeAccount,
+	withoutUnusedHiddenAccounts,
 } from "@/lib/financial-account";
 import { queryKeys, useCacheIdentity } from "@/lib/query-cache";
 import { applyRecurrenceLink, type RecurrenceLinkChange } from "@/lib/recurrence-link";
@@ -110,12 +111,24 @@ export function EditTransactionForm({
 	const isLoanCredit = useLoanDisbursementIds().has(transaction?.id ?? "");
 	const accountsQuery = useQuery({
 		enabled: identity !== null && open,
-		queryFn: () => dataService.accounts.getAll(),
-		queryKey: queryKeys.accounts.list(identity!),
+		queryFn: () => dataService.accounts.getAllIncludingHidden(),
+		queryKey: [...queryKeys.accounts.list(identity!), "including-hidden"],
 	});
 	const accounts = useMemo(
-		() => includeAccount(accountsQuery.data, account),
-		[accountsQuery.data, account],
+		() =>
+			includeAccount(
+				withoutUnusedHiddenAccounts(accountsQuery.data, [
+					transaction?.originFinancialAccountId,
+					transaction?.destinationFinancialAccountId,
+				]),
+				account,
+			),
+		[
+			accountsQuery.data,
+			account,
+			transaction?.originFinancialAccountId,
+			transaction?.destinationFinancialAccountId,
+		],
 	);
 	const originAccount = accounts?.find(item => item.id === rawDraft?.originFinancialAccountId);
 	const destinationAccount = accounts?.find(item => item.id === rawDraft?.destinationFinancialAccountId);
