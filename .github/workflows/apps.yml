@@ -47,6 +47,7 @@ jobs:
       track: ${{ steps.plan.outputs.track }}
       android: ${{ steps.plan.outputs.android }}
       name: ${{ steps.plan.outputs.name }}
+      ai: ${{ steps.ai.outputs.enabled }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -100,6 +101,17 @@ jobs:
               if release['tag_name'] == os.environ['TAG'] and not release['draft']:
                   raise SystemExit('Version already published; release another version')
           PYTHON
+      - name: Check AI environment
+        id: ai
+        if: steps.plan.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh api --paginate "repos/$GITHUB_REPOSITORY/environments?per_page=100" --jq '.environments[].name' | grep -qx 'ai-workflows'; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          fi
 
   platforms:
     name: ${{ matrix.platform }}${{ matrix.variant.suffix }} (app build)
@@ -236,9 +248,47 @@ jobs:
         run: |
           rm -f frontend/src-tauri/gen/android/keystore.properties "$RUNNER_TEMP/release.p12"
 
+  # Runs in parallel with the native builds so the OmniRoute key and the release write token never meet,
+  # and a gateway failure never holds a release back.
+  notes:
+    name: Generate release notes
+    needs: plan
+    if: needs.plan.outputs.publish == 'true' && needs.plan.outputs.ai == 'true'
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    environment: ai-workflows
+    continue-on-error: true
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ env.SOURCE_SHA }}
+          fetch-depth: 0
+          persist-credentials: false
+      # AI_MODEL.
+      - name: Load committed variables
+        run: python3 .github/scripts/load-vars.py .github/vars/staging.env
+      - name: Generate release notes from commits
+        env:
+          CHANNEL: ${{ needs.plan.outputs.channel }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          RELEASE_TAG: ${{ needs.plan.outputs.tag }}
+          OUTPUT_FILE: ${{ runner.temp }}/release-notes/notes.md
+          OMNIROUTE_URL: ${{ secrets.OMNIROUTE_URL }}
+          OMNIROUTE_API_KEY: ${{ secrets.OMNIROUTE_API_KEY }}
+        run: python3 .github/scripts/release-notes.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release-notes
+          path: ${{ runner.temp }}/release-notes/notes.md
+          if-no-files-found: ignore
+          retention-days: 14
+          overwrite: true
+
   release:
     name: Publish ${{ needs.plan.outputs.channel }} app release
-    needs: [plan, platforms]
+    needs: [plan, platforms, notes]
     if: >-
       !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.publish == 'true' &&
       (needs.platforms.result == 'success' ||
@@ -258,6 +308,12 @@ jobs:
         with:
           pattern: app-*
           path: downloaded
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        if: needs.notes.result == 'success'
+        continue-on-error: true
+        with:
+          name: release-notes
+          path: release-notes
       - name: Validate and gather the built platforms
         id: gather
         env:
@@ -278,6 +334,11 @@ jobs:
         run: |
           if gh release view "$TAG" --json isDraft > "$RUNNER_TEMP/release.json"; then
             jq -e '.isDraft == true' "$RUNNER_TEMP/release.json"
+            if [ -s release-notes/notes.md ]; then
+              gh release edit "$TAG" --notes-file release-notes/notes.md
+            fi
+          elif [ -s release-notes/notes.md ]; then
+            gh release create "$TAG" --verify-tag --draft --title "$TITLE" --notes-file release-notes/notes.md
           else
             gh release create "$TAG" --verify-tag --draft --title "$TITLE" --generate-notes
           fi
@@ -308,6 +369,9 @@ jobs:
           if [ -n "$MISSING" ]; then
             notes+=$'\n\n'"Not in this build, because it failed: $MISSING."
             echo "::warning::Nightly published without: $MISSING"
+          fi
+          if [ -s release-notes/notes.md ]; then
+            notes+=$'\n\n'"$(cat release-notes/notes.md)"
           fi
           gh release delete "$TAG" --cleanup-tag --yes 2>/dev/null || true
           gh release create "$TAG" --target "$SOURCE_SHA" --draft --prerelease --title "$TITLE" \
