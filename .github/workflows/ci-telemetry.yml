@@ -1,0 +1,56 @@
+name: CI telemetry
+
+# Exports completed workflow runs (workflow -> job -> step spans and duration/queue/billable metrics) to the
+# OpenTelemetry collector (OTEL_EXPORTER_OTLP_ENDPOINT in .github/vars/staging.env, optional OTEL_EXPORTER_OTLP_HEADERS
+# in SOPS). Skips with a notice when OTEL_EXPORTER_OTLP_ENDPOINT is unset.
+on:
+  workflow_run:
+    workflows:
+      - CI
+      - Nightly
+      - Stable
+      - Infra
+      - Grafana dashboards
+      - Prune caches
+      - Fix CI
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Workflow run ID to export
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  export:
+    # Skip fork pull requests so secrets are never exposed to untrusted runs.
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Load SOPS secrets
+        uses: ./.github/actions/sops-env
+        with:
+          environment: staging
+          age-key: ${{ secrets.SOPS_AGE_KEY_STAGING }}
+      - name: Check configuration
+        id: gate
+        run: |
+          if [ -z "${OTEL_EXPORTER_OTLP_ENDPOINT:-}" ]; then
+            echo "::notice::OTEL_EXPORTER_OTLP_ENDPOINT is not set; skipping CI telemetry export."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Export run to OpenTelemetry
+        if: steps.gate.outputs.enabled == 'true'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event_name == 'workflow_dispatch' && inputs.run_id || github.event.workflow_run.id }}
+          RUN_ATTEMPT: ${{ github.event_name == 'workflow_dispatch' && '' || github.event.workflow_run.run_attempt }}
+        run: python3 .github/scripts/export-ci-otel.py

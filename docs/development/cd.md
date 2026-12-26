@@ -147,16 +147,17 @@ stable): `.github/vars/staging.env` and `.github/vars/prod.env`. They are review
 file, so a secret wins over a setting of the same name. A job that reads one of these keys needs a checkout and the
 `sops-env` step before its first use, and no `if:` may depend on them (conditions are evaluated before any step runs).
 
-| Key                                          | Used by                                                                |
-| -------------------------------------------- | ---------------------------------------------------------------------- |
-| `VITE_API_URL`                               | web/native builds, `validate-build-urls.py`                            |
-| `VITE_PUBLIC_WEB_URL`                        | native builds (links in emails), `validate-build-urls.py`              |
-| `TAURI_UPDATER_PUBKEY`                       | desktop updater (unset disables in-app updates)                        |
-| `S3_PREFIX`                                  | updater mirror (`publish-updater-cdn.py`), optional folder             |
-| `APPLE_DEVELOPMENT_TEAM`                     | iOS signing                                                            |
-| `NIGHTLY_APP_PLATFORMS` (`staging.env` only) | platforms of a nightly app build; unset means `windows,linux,android`  |
-| `GRAFANA_URL`, `GRAFANA_FOLDER_UID`          | `grafana-dashboards.yml` (staging file)                                |
-| `AI_MODEL`, `AI_EFFORT` (`staging.env` only) | every workflow that runs an agent ([guide](ai.md#agents-in-workflows)) |
+| Key                                          | Used by                                                                                     |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `VITE_API_URL`                               | web/native builds, `validate-build-urls.py`                                                 |
+| `VITE_PUBLIC_WEB_URL`                        | native builds (links in emails), `validate-build-urls.py`                                   |
+| `TAURI_UPDATER_PUBKEY`                       | desktop updater (unset disables in-app updates)                                             |
+| `S3_PREFIX`                                  | updater mirror (`publish-updater-cdn.py`), optional folder                                  |
+| `APPLE_DEVELOPMENT_TEAM`                     | iOS signing                                                                                 |
+| `NIGHTLY_APP_PLATFORMS` (`staging.env` only) | platforms of a nightly app build; unset means `windows,linux,android`                       |
+| `GRAFANA_URL`, `GRAFANA_FOLDER_UID`          | `grafana-dashboards.yml` (staging file)                                                     |
+| `OTEL_EXPORTER_OTLP_ENDPOINT`                | `ci-telemetry.yml` (staging file; optional headers in SOPS as `OTEL_EXPORTER_OTLP_HEADERS`) |
+| `AI_MODEL`, `AI_EFFORT` (`staging.env` only) | every workflow that runs an agent ([guide](ai.md#agents-in-workflows))                      |
 
 The remaining repository variables are written by `infra/cloud/bootstrap`: `INFRA_ROLE_ARN`, `AWS_REGION`, `R2_ENDPOINT` and
 `TOFU_STATE_BUCKET` (created or already known by OpenTofu, so a file would be a second copy), plus the public files bucket's `S3_BUCKET`, `S3_ENDPOINT` and
@@ -386,14 +387,20 @@ uses the same monotonic scheme as Android, and signed builds keep the plain `X.Y
 marketing version on every channel (App Store Connect rejects prerelease versions). IPA is
 attached to the GitHub release; App Store Connect/TestFlight upload is not configured.
 
-## Grafana dashboards (OpenTofu)
+## Grafana dashboards and CI/CD telemetry (OpenTofu)
 
-`infra/cloud/grafana` manages the project's folder (title `Zaimu`, optional uid from `GRAFANA_FOLDER_UID`) and one `grafana_dashboard`
+`infra/cloud/grafana` manages the project's folder (title `Zaimu`, optional uid from `GRAFANA_FOLDER_UID`), one `grafana_dashboard`
 per `observability/grafana/dashboards/*.json` (`overwrite = true`, so dashboards previously pushed with curl are adopted by their
-uid). State lives in the same R2 bucket (`zaimu/grafana.tfstate`). `.github/workflows/grafana-dashboards.yml` runs on changes to
+uid), and the CI/CD alert rule group (`infra/cloud/grafana/alerts.tf`, `grafana_rule_group.ci_cd`). State lives in the same R2 bucket (`zaimu/grafana.tfstate`). `.github/workflows/grafana-dashboards.yml` runs on changes to
 the dashboards, the module or the workflow: a pull request (non-fork) only runs `tofu fmt -check`, `validate` and `plan`; a push to
 `main` or a manual run also applies. Applies are never cancelled; only superseded pull request plans are. Without `GRAFANA_URL`
 (`.github/vars/staging.env`) or `GRAFANA_TOKEN` (SOPS) the job skips with a notice.
+
+`.github/workflows/ci-telemetry.yml` runs after each completed workflow (`workflow_run`) and invokes `.github/scripts/export-ci-otel.py`
+to send OTLP/HTTP traces (workflow -> job -> queue/step spans for Tempo Gantt views) and metrics (workflow/job/step durations, queue time,
+status, and estimated billable minutes for Prometheus) to `OTEL_EXPORTER_OTLP_ENDPOINT` (`.github/vars/staging.env`, with optional
+`OTEL_EXPORTER_OTLP_HEADERS` in `.github/secrets/staging.enc.yaml`). When `OTEL_EXPORTER_OTLP_ENDPOINT` is unset, the job skips with a notice.
+`observability/grafana/dashboards/ci-cd.json` visualizes those metrics and traces automatically on the next `grafana-dashboards.yml` apply.
 
 No admin credential is needed. Once, by hand, in Grafana: create a service account with the **Editor** role, add a token and store
 it with `sops set .github/secrets/staging.enc.yaml '["GRAFANA_TOKEN"]' '"<token>"'`. If `GRAFANA_FOLDER_UID` names a folder that

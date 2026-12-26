@@ -1,0 +1,289 @@
+{
+	"annotations": {
+		"list": []
+	},
+	"editable": true,
+	"links": [
+		{
+			"targetBlank": true,
+			"title": "CI/CD Trace Gantt (Tempo)",
+			"url": "/explore?left=%7B%22datasource%22:%22tempo%22,%22queries%22:%5B%7B%22queryType%22:%22traceql%22,%22query%22:%22%7B%20resource.service.name%20%3D%20%5C%22github-actions%5C%22%20%7D%22%7D%5D%7D"
+		}
+	],
+	"panels": [
+		{
+			"datasource": {
+				"type": "prometheus",
+				"uid": "prometheus"
+			},
+			"fieldConfig": {
+				"defaults": {
+					"thresholds": {
+						"mode": "absolute",
+						"steps": [
+							{ "color": "red", "value": null },
+							{ "color": "yellow", "value": 80 },
+							{ "color": "green", "value": 95 }
+						]
+					},
+					"unit": "percent"
+				},
+				"overrides": []
+			},
+			"gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
+			"id": 1,
+			"targets": [
+				{
+					"expr": "avg(ci_workflow_run_status{workflow=~\"$workflow\",branch=~\"$branch\"}) * 100",
+					"refId": "A"
+				}
+			],
+			"title": "Workflow Success Rate",
+			"type": "stat"
+		},
+		{
+			"datasource": {
+				"type": "prometheus",
+				"uid": "prometheus"
+			},
+			"fieldConfig": {
+				"defaults": {
+					"unit": "s"
+				},
+				"overrides": []
+			},
+			"gridPos": { "h": 4, "w": 6, "x": 6, "y": 0 },
+			"id": 2,
+			"targets": [
+				{
+					"expr": "avg(ci_workflow_duration_seconds{workflow=~\"$workflow\",branch=~\"$branch\"})",
+					"refId": "A"
+				}
+			],
+			"title": "Avg Workflow Duration",
+			"type": "stat"
+		},
+		{
+			"datasource": {
+				"type": "prometheus",
+				"uid": "prometheus"
+			},
+			"fieldConfig": {
+				"defaults": {
+					"thresholds": {
+						"mode": "absolute",
+						"steps": [
+							{ "color": "green", "value": null },
+							{ "color": "yellow", "value": 60 },
+							{ "color": "red", "value": 300 }
+						]
+					},
+					"unit": "s"
+				},
+				"overrides": []
+			},
+			"gridPos": { "h": 4, "w": 6, "x": 12, "y": 0 },
+			"id": 3,
+			"targets": [
+				{
+					"expr": "avg(ci_job_queue_seconds{workflow=~\"$workflow\"})",
+					"refId": "A"
+				}
+			],
+			"title": "Avg Job Queue Time",
+			"type": "stat"
+		},
+		{
+			"datasource": {
+				"type": "prometheus",
+				"uid": "prometheus"
+			},
+			"fieldConfig": {
+				"defaults": {
+					"unit": "m"
+				},
+				"overrides": []
+			},
+			"gridPos": { "h": 4, "w": 6, "x": 18, "y": 0 },
+			"id": 4,
+			"targets": [
+				{
+					"expr": "sum(max_over_time(ci_job_billable_minutes{workflow=~\"$workflow\"}[$__range]))",
+					"refId": "A"
+				}
+			],
+			"title": "Est. Billable Minutes (range)",
+			"type": "stat"
+		},
+		{
+			"datasource": {
+				"type": "prometheus",
+				"uid": "prometheus"
+			},
+			"fieldConfig": {
+				"defaults": {
+					"unit": "s"
+				},
+				"overrides": []
+			},
+			"gridPos": { "h": 8, "w": 12, "x": 0, "y": 4 },
+			"id": 5,
+			"targets": [
+				{
+					"expr": "max by (workflow, conclusion) (ci_workflow_duration_seconds{workflow=~\"$workflow\",branch=~\"$branch\"})",
+					"legendFormat": "{{workflow}} ({{conclusion}})",
+					"refId": "A"
+				}
+			],
+			"title": "Workflow Duration Over Time",
+			"type": "timeseries"
+		},
+		{
+			"datasource": {
+				"type": "prometheus",
+				"uid": "prometheus"
+			},
+			"fieldConfig": {
+				"defaults": {
+					"unit": "s"
+				},
+				"overrides": []
+			},
+			"gridPos": { "h": 8, "w": 12, "x": 12, "y": 4 },
+			"id": 6,
+			"targets": [
+				{
+					"expr": "max by (workflow, job, runner) (ci_job_queue_seconds{workflow=~\"$workflow\"})",
+					"legendFormat": "{{workflow}} / {{job}} ({{runner}})",
+					"refId": "A"
+				}
+			],
+			"title": "Job Queue Wait Time",
+			"type": "timeseries"
+		},
+		{
+			"datasource": {
+				"type": "prometheus",
+				"uid": "prometheus"
+			},
+			"fieldConfig": {
+				"defaults": {
+					"unit": "s"
+				},
+				"overrides": []
+			},
+			"gridPos": { "h": 9, "w": 12, "x": 0, "y": 12 },
+			"id": 7,
+			"options": {
+				"displayMode": "gradient",
+				"orientation": "horizontal",
+				"showUnfilled": true
+			},
+			"targets": [
+				{
+					"expr": "topk(15, max by (workflow, job, runner) (max_over_time(ci_job_duration_seconds{workflow=~\"$workflow\"}[$__range])))",
+					"legendFormat": "{{workflow}} / {{job}} ({{runner}})",
+					"refId": "A"
+				}
+			],
+			"title": "Slowest Jobs (Top 15)",
+			"type": "bargauge"
+		},
+		{
+			"datasource": {
+				"type": "prometheus",
+				"uid": "prometheus"
+			},
+			"fieldConfig": {
+				"defaults": {
+					"unit": "s"
+				},
+				"overrides": []
+			},
+			"gridPos": { "h": 9, "w": 12, "x": 12, "y": 12 },
+			"id": 8,
+			"options": {
+				"displayMode": "gradient",
+				"orientation": "horizontal",
+				"showUnfilled": true
+			},
+			"targets": [
+				{
+					"expr": "topk(20, max by (workflow, job, step) (max_over_time(ci_step_duration_seconds{workflow=~\"$workflow\"}[$__range])))",
+					"legendFormat": "{{job}} > {{step}}",
+					"refId": "A"
+				}
+			],
+			"title": "Slowest Steps (Top 20)",
+			"type": "bargauge"
+		},
+		{
+			"datasource": {
+				"type": "prometheus",
+				"uid": "prometheus"
+			},
+			"fieldConfig": {
+				"defaults": {
+					"unit": "m"
+				},
+				"overrides": []
+			},
+			"gridPos": { "h": 8, "w": 12, "x": 0, "y": 21 },
+			"id": 9,
+			"targets": [
+				{
+					"expr": "sum by (workflow, runner) (ci_job_billable_minutes{workflow=~\"$workflow\"})",
+					"legendFormat": "{{workflow}} ({{runner}})",
+					"refId": "A"
+				}
+			],
+			"title": "Billable Minutes by Workflow & Runner",
+			"type": "timeseries"
+		},
+		{
+			"datasource": {
+				"type": "tempo",
+				"uid": "tempo"
+			},
+			"gridPos": { "h": 8, "w": 12, "x": 12, "y": 21 },
+			"id": 10,
+			"targets": [
+				{
+					"limit": 20,
+					"query": "{ resource.service.name = \"github-actions\" }",
+					"queryType": "traceql",
+					"refId": "A"
+				}
+			],
+			"title": "Recent Workflow Traces (click for Gantt)",
+			"type": "table"
+		}
+	],
+	"schemaVersion": 39,
+	"tags": ["ci", "cd", "github-actions"],
+	"templating": {
+		"list": [
+			{
+				"datasource": { "type": "prometheus", "uid": "prometheus" },
+				"includeAll": true,
+				"multi": true,
+				"name": "workflow",
+				"query": "label_values(ci_workflow_duration_seconds, workflow)",
+				"refresh": 2,
+				"type": "query"
+			},
+			{
+				"datasource": { "type": "prometheus", "uid": "prometheus" },
+				"includeAll": true,
+				"multi": true,
+				"name": "branch",
+				"query": "label_values(ci_workflow_duration_seconds{workflow=~\"$workflow\"}, branch)",
+				"refresh": 2,
+				"type": "query"
+			}
+		]
+	},
+	"time": { "from": "now-7d", "to": "now" },
+	"title": "CI/CD Pipelines",
+	"uid": "zaimu-ci-cd"
+}
