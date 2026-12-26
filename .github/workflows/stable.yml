@@ -188,7 +188,7 @@ jobs:
     needs: [release, promote]
     permissions:
       contents: write
-      actions: read
+      actions: write
     uses: ./.github/workflows/apps.yml
     secrets: inherit
     with:

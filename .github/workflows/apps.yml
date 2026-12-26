@@ -424,7 +424,26 @@ jobs:
     if: always() && needs.plan.result != 'skipped'
     runs-on: ubuntu-slim
     timeout-minutes: 5
+    permissions:
+      actions: write
     steps:
+      - name: Delete nightly app artifacts after complete publication
+        if: >-
+          needs.plan.outputs.channel == 'nightly' &&
+          needs.plan.outputs.publish == 'true' &&
+          needs.platforms.result == 'success' &&
+          needs.release.result == 'success' &&
+          (needs.bundles.result == 'success' || needs.bundles.result == 'skipped')
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" \
+            --jq '.artifacts[] | select((.name | startswith("app-")) and (.expired | not)) | .id' |
+          while IFS= read -r id; do
+            [ -n "$id" ] || continue
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id"
+          done
       - name: Build and publication status
         env:
           PLAN: ${{ needs.plan.result }}

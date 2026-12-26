@@ -170,7 +170,10 @@ action repository's changes are pushed.
 - Both channels wait for CI (nightly) or for the verified main images (stable).
 
 Each build uploads installers, metadata and optional store bundle to Actions
-artifacts (14-day retention). One downstream job verifies every built platform,
+artifacts (14-day retention). Published nightly runs delete their `app-*`
+artifacts at the end of the run once every planned platform, the release and the
+Google Play upload succeed, keeping them on partial/failed runs (for re-runs)
+and on manual artifact-only dispatches. One downstream job verifies every built platform,
 variant, version and source SHA, then uploads all public assets to a draft release
 before publishing it. Assets include platform/variant prefixes, `builds.json` and
 `SHA256SUMS`. Published stable versions cannot be overwritten. A failed draft
