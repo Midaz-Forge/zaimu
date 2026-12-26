@@ -185,6 +185,12 @@ const buildListSql = (view: ViewContext) => {
 	const access = (alias: string, entity: string) =>
 		view.includeShared ? accessSql(alias, entity, scopeParams) : `'OWNER'`;
 	const nullable = (alias: string, expression: string) => maskedAccount(view, alias, expression, "NULL");
+	/** The searching user's private nickname for the account, so rows are found by the name the list shows. */
+	const nickname = (alias: string) =>
+		nullable(
+			alias,
+			`(SELECT account_nickname."nickname" FROM "SharedAccountNickname" account_nickname WHERE account_nickname."userId" = ${scopeParams.actor} AND account_nickname."financialAccountId" = ${alias}."id")`,
+		);
 	return `
 WITH combined AS (
   SELECT
@@ -229,6 +235,7 @@ WITH combined AS (
       ${nullable("origin", `origin."name"`)}, ${nullable("origin", `origin."institutionAlias"`)}, ${nullable("origin", `origin_institution."name"`)},
       ${nullable("destination", `destination."name"`)}, ${nullable("destination", `destination."institutionAlias"`)}, ${nullable("destination", `destination_institution."name"`)},
       ${nullable("payment_account", `payment_account."name"`)}, ${nullable("payment_account", `payment_account."institutionAlias"`)}, ${nullable("payment_account", `payment_institution."name"`)},
+      ${nickname("origin")}, ${nickname("destination")}, ${nickname("payment_account")}, ${nickname("counterpart")},
       CASE WHEN debt_split."id" IS NOT NULL THEN 'Dívida' END,
       (SELECT string_agg(concat_ws(' ', person."name", participant."description"), ' ')
        FROM "DebtSplitParticipant" participant
@@ -284,7 +291,8 @@ WITH combined AS (
       to_char(purchase."purchaseDate", 'DD/MM/YYYY'), to_char(purchase."purchaseDate", 'YYYY-MM-DD'),
       purchase."time"::text, purchase."description", purchase."storeName",
       CASE WHEN purchase."isRefund" THEN 'Reembolso' ELSE 'Saída' END,
-      ${nullable("account", `account."name"`)}, ${nullable("account", `institution."name"`)}, CASE WHEN jsonb_typeof(purchase_record."fees"::jsonb) = 'array' THEN (SELECT string_agg(concat_ws(' ', fee->>'name', fee->>'amount'), ' ') FROM jsonb_array_elements(purchase_record."fees"::jsonb) fee) END,
+      ${nullable("account", `account."name"`)}, ${nullable("account", `account."institutionAlias"`)}, ${nullable("account", `institution."name"`)}, ${nickname("account")},
+      CASE WHEN jsonb_typeof(purchase_record."fees"::jsonb) = 'array' THEN (SELECT string_agg(concat_ws(' ', fee->>'name', fee->>'amount'), ' ') FROM jsonb_array_elements(purchase_record."fees"::jsonb) fee) END,
       to_char(statement."statementDate", 'MM/YYYY'), purchase."installments"::text,
       CASE WHEN purchase."installments" IS NOT NULL THEN concat(purchase."installments", 'x') END,
       purchase."installmentAmount"::text,

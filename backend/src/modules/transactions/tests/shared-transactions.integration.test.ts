@@ -91,6 +91,59 @@ describe("shared transactions list", () => {
 		expect(items.find(item => item.id === "stx-t-shared")?.originName).toBe("Compartilhada");
 	});
 
+	describe("search by account name", () => {
+		const search = async (view: ViewContext, term: string) =>
+			(
+				await listTransactionsPage(
+					view.actorId,
+					{ endDate: "2026-01-31", search: term, startDate: "2026-01-01" },
+					view,
+				)
+			).days
+				.flatMap(day => day.transactions)
+				.map(item => (item as { id: string }).id)
+				.sort();
+
+		beforeAll(async () => {
+			await queryRaw(
+				`INSERT INTO "FinancialAccount" ("id","userId","name","type","institutionAlias") VALUES ('stx-card-account',$1,'Cartão da Ana','CREDIT_CARD','Roxinho')`,
+				[owner],
+			);
+			await queryRaw(
+				`INSERT INTO "CreditCard" ("id","financialAccountId","creditLimit","statementDay","dueDay") VALUES ('stx-card','stx-card-account',1000,20,27)`,
+			);
+			await queryRaw(
+				`INSERT INTO "CreditPurchaseRecord" ("id","userId","creditCardId","description","purchaseDate","totalAmount") VALUES ('stx-purchase',$1,'stx-card','Compra','2026-01-13',100)`,
+				[owner],
+			);
+			await queryRaw(
+				`INSERT INTO "DataShareRule" ("id","shareId","scope","permission","entityType","entityId") VALUES ('stx-card-rule','stx-share','ENTITY','EDIT','FINANCIAL_ACCOUNT','stx-card-account')`,
+			);
+			await queryRaw(
+				`INSERT INTO "SharedAccountNickname" ("userId","financialAccountId","nickname") VALUES ($1,'stx-shared','Painhô'),($1,'stx-card-account','Mainha')`,
+				[viewer],
+			);
+		});
+
+		test("matches the nickname the user gave to a shared account or card", async () => {
+			expect(await search(shared, "painho")).toEqual(["stx-t-shared"]);
+			expect(await search(shared, "mainha")).toEqual(["stx-purchase"]);
+		});
+
+		test("still matches the original account name", async () => {
+			expect(await search(shared, "compartilhada")).toEqual(["stx-t-shared"]);
+		});
+
+		test("never matches another user's nickname for the owner", async () => {
+			expect(await search(ownView(owner), "painho")).toEqual([]);
+			expect(await search(ownView(owner), "mainha")).toEqual([]);
+		});
+
+		test("matches the institution alias on credit purchases", async () => {
+			expect(await search(ownView(owner), "roxinho")).toEqual(["stx-purchase"]);
+		});
+	});
+
 	test("revoked share is excluded", async () => {
 		await queryRaw(`UPDATE "DataShare" SET "status"='REVOKED' WHERE "id"='stx-share'`);
 		expect((await ids(shared)).map(item => item.id)).toEqual(["stx-t-mine"]);
