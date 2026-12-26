@@ -41,6 +41,7 @@ import { showToast } from "@/stores";
 import { CreditCardImportItemRow } from "./CreditCardImportItemRow";
 import { CreditPurchaseReconciliationDialog } from "./CreditPurchaseReconciliationDialog";
 import { EditImportedCreditPurchaseDialog } from "./EditImportedCreditPurchaseDialog";
+import { matchingRefundSource } from "./refund-source-match";
 import { RefundImportReviewDialog } from "./RefundImportReviewDialog";
 
 export function CreditCardImportReviewDialog({
@@ -140,6 +141,26 @@ export function CreditCardImportReviewDialog({
 	const reviewLoadFailed = awaitingCurrentReview && creditCardImport.isError;
 	const creditCardImportData = creditCardImport.data?.pages[0];
 	const items = creditCardImport.data?.pages.flatMap(page => page.items) ?? [];
+	const hasUnassociatedSyncRefund = items.some(
+		item =>
+			item.installmentAmount < 0 &&
+			!item.refundReview &&
+			!item.reconciledCreditPurchaseId &&
+			Boolean(item.syncPendencies?.length),
+	);
+	const refundSources = useQuery({
+		enabled: identity !== null && open && Boolean(importId) && hasUnassociatedSyncRefund,
+		queryFn: () => dataService.creditCardImports.refundSources(importId!),
+		queryKey: ["identity", identity, "refund-sources", importId],
+	});
+	const refundPurchaseNameOf = (item: CreditCardImportItem) =>
+		item.installmentAmount < 0 &&
+		!item.refundReview &&
+		!item.reconciledCreditPurchaseId &&
+		item.syncPendencies?.length &&
+		refundSources.data
+			? matchingRefundSource(item, refundSources.data)?.description
+			: undefined;
 	// An import can leave the pending list without this dialog acting on it: its items were all consumed (invoice
 	// payments) or another review reconciled and removed it. Either way the list must be read again.
 	const loadedPendingCount = creditCardImportData?.pendingItemCount;
@@ -415,6 +436,7 @@ export function CreditCardImportReviewDialog({
 													onReviewRefund={() => setReviewingRefund(item)}
 													pending={rowBusy(item.id)}
 													recurrence={recurrences[item.id]}
+													refundPurchaseName={refundPurchaseNameOf(item)}
 												/>
 											))}
 											{creditCardImport.hasNextPage && (
@@ -523,6 +545,7 @@ export function CreditCardImportReviewDialog({
 												onReviewRefund={() => setReviewingRefund(item)}
 												pending={rowBusy(item.id)}
 												recurrence={recurrences[item.id]}
+												refundPurchaseName={refundPurchaseNameOf(item)}
 											/>
 										))}
 										{creditCardImport.hasNextPage && (

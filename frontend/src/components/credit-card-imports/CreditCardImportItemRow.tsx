@@ -100,6 +100,7 @@ export function CreditCardImportItemRow({
 	onEdit,
 	onReconcile,
 	onReviewRefund,
+	refundPurchaseName,
 }: {
 	currencyCode: string;
 	creditCardId: string;
@@ -115,6 +116,7 @@ export function CreditCardImportItemRow({
 	onEdit: () => void;
 	onReconcile: () => void;
 	onReviewRefund: () => void;
+	refundPurchaseName?: string | null;
 }) {
 	const [associating, setAssociating] = useState(false);
 	const base = toTransaction(item, creditCardId, creditCardName, currencyCode);
@@ -283,7 +285,11 @@ export function CreditCardImportItemRow({
 					anticipated
 						? `Antecipação - ${withoutImportedAnticipation(cleanFinancedDescription(item.description))}`
 						: item.installmentAmount < 0
-							? withoutImportedAnticipation(item.description)
+							? (!item.refundReview &&
+									!item.reconciledCreditPurchaseId &&
+									item.syncPendencies?.length &&
+									refundPurchaseName?.trim()) ||
+								withoutImportedAnticipation(item.description)
 									.replace(/^Reembolso\s*-\s*/iu, "")
 									.trim() ||
 								item.storeName ||

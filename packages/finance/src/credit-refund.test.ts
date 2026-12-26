@@ -179,7 +179,9 @@ test("generic import labels identify refunds without classifying financial credi
 		"  CRÉDITO  CONCEDIDO  ",
 		"Reembolso - Crédito concedido",
 		"Estorno",
+		"Estorno de compra",
 		"Reembolso",
+		"Reembolso de compra",
 	])
 		expect(isGenericImportedRefund(label)).toBe(true);
 	for (const label of [

@@ -274,7 +274,7 @@ export function selectRefundInstallments(
 
 /** A bank refund label without merchant data; never infer ordinary financial credits. */
 export function isGenericImportedRefund(description: string) {
-	return /^(?:(?:reembolso|estorno)\s*[-:]\s*)?(?:credito concedido|estorno|reembolso)$/u.test(
+	return /^(?:(?:reembolso|estorno)\s*[-:]\s*)?(?:credito concedido|(?:estorno|reembolso)(?: de compra)?)$/u.test(
 		description
 			.normalize("NFD")
 			.replace(/[\u0300-\u036f]/gu, "")

@@ -111,3 +111,38 @@ for (const [label, changes, allowed] of [
 		expect(markup).not.toContain('aria-label="Reparcelar"');
 	});
 }
+
+test("unassociated sync refund shows the purchase name until associated", () => {
+	const renderRow = (refundReview: CreditCardImportItem["refundReview"]) =>
+		renderToStaticMarkup(
+			<TooltipProvider>
+				<CreditCardImportItemRow
+					creditCardId="card"
+					creditCardName="Card"
+					currencyCode="BRL"
+					disabled={false}
+					item={{
+						...item,
+						description: "Estorno de compra",
+						refundReview,
+						syncPendencies: ["REFUND"],
+					}}
+					onApprove={() => {}}
+					onDiscard={() => {}}
+					onEdit={() => {}}
+					onReconcile={() => {}}
+					onRecurrenceChange={() => {}}
+					onReviewRefund={() => {}}
+					refundPurchaseName="Assinatura mensal"
+				/>
+			</TooltipProvider>,
+		);
+
+	const unassociated = renderRow(null);
+	expect(unassociated).toContain("Assinatura mensal");
+	expect(unassociated).not.toContain("Estorno de compra");
+
+	const associated = renderRow({ purchaseId: "original" });
+	expect(associated).toContain("Estorno de compra");
+	expect(associated).not.toContain("Assinatura mensal");
+});
