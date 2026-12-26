@@ -54,24 +54,69 @@ const tofuArgs =
 	command === "adopt" ? ["apply", "-var", "adopt_account=true", ...tofuRest] : [command, ...tofuRest];
 const env: Record<string, string | undefined> = { ...process.env };
 
-if (command !== "keys" && !env.AWS_ACCESS_KEY_ID) {
-	const profile = env.AWS_BOOTSTRAP_PROFILE ?? "tofu";
-	const exported = Bun.spawnSync(
+async function exportAwsCredentials(profile: string) {
+	const child = Bun.spawn(
 		["aws", "configure", "export-credentials", "--profile", profile, "--format", "env"],
 		{
 			env: { ...env, AWS_PROFILE: undefined },
-			stderr: "inherit",
+			stderr: "pipe",
 			stdin: "inherit",
 			stdout: "pipe",
 		},
 	);
+	let stderr = "";
+	const readStderr = (async () => {
+		const decoder = new TextDecoder();
+		for await (const chunk of child.stderr) {
+			process.stderr.write(chunk);
+			stderr += decoder.decode(chunk, { stream: true });
+		}
+		stderr += decoder.decode();
+	})();
+	const [stdout, exitCode] = await Promise.all([
+		new Response(child.stdout).text(),
+		child.exited,
+		readStderr,
+	]);
+	return { exitCode, stderr, stdout };
+}
+
+function awsLoginProfile(profile: string) {
+	const source = Bun.spawnSync(["aws", "configure", "get", "source_profile", "--profile", profile], {
+		env: { ...env, AWS_PROFILE: undefined },
+		stdout: "pipe",
+	});
+	const resolved = source.exitCode === 0 ? source.stdout.toString().trim() : "";
+	return resolved || profile;
+}
+
+if (command !== "keys" && !env.AWS_ACCESS_KEY_ID) {
+	const profile = env.AWS_BOOTSTRAP_PROFILE ?? "tofu";
+	let exported = await exportAwsCredentials(profile);
+	if (exported.exitCode !== 0) {
+		const loginCmd = /\baws sso login\b/i.test(exported.stderr)
+			? ["aws", "sso", "login"]
+			: /\baws login\b/i.test(exported.stderr)
+				? ["aws", "login"]
+				: null;
+		if (loginCmd) {
+			const loginProfile = awsLoginProfile(profile);
+			const loginStatus = await Bun.spawn([...loginCmd, "--profile", loginProfile], {
+				env: { ...env, AWS_PROFILE: undefined },
+				stderr: "inherit",
+				stdin: "inherit",
+				stdout: "inherit",
+			}).exited;
+			if (loginStatus === 0) exported = await exportAwsCredentials(profile);
+		}
+	}
 	if (exported.exitCode !== 0) {
 		console.error(
 			`bootstrap: could not export AWS credentials from the "${profile}" profile (aws sso login / MFA?).`,
 		);
 		process.exit(exported.exitCode ?? 1);
 	}
-	for (const line of exported.stdout.toString().split("\n")) {
+	for (const line of exported.stdout.split("\n")) {
 		const match = /^export (\w+)=(.*)$/.exec(line.trim());
 		if (match) env[match[1] as string] = match[2];
 	}
