@@ -144,7 +144,7 @@ file, so a secret wins over a setting of the same name. A job that reads one of 
 | `SPLIT_TESTS_MODEL`, `SPLIT_TESTS_EFFORT` (`staging.env` only) | `split-slow-tests.yml` ([guide](ai.md#splitting-slow-test-files))     |
 
 The remaining repository variables are written by `infra/cloud/bootstrap`: `INFRA_ROLE_ARN`, `AWS_REGION`, `R2_ENDPOINT` and
-`TOFU_STATE_BUCKET` (needed before any file can be read), plus the public files bucket's `S3_BUCKET`, `S3_ENDPOINT` and
+`TOFU_STATE_BUCKET` (created or already known by OpenTofu, so a file would be a second copy), plus the public files bucket's `S3_BUCKET`, `S3_ENDPOINT` and
 `VITE_CDN_URL` (read by `apps.yml` as `vars.*`, never from the files above). The `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY`
 secrets are also bootstrap-written GitHub secrets, not part of `.github/secrets/*.enc.yaml`.
 
