@@ -16,6 +16,7 @@ Delivery is split by trigger, so each run only contains what applies to it:
 | `ci.yml`           | pull request, push to `main`                             | checks (type-check, build, tests of the affected packages), test timings, and failure reporting                  |
 | `nightly.yml`      | push to `main` (parallel with `ci.yml`)                  | image and app builds alongside `ci.yml`, then tags, staging promotion and apps once `ci.yml` passes              |
 | `stable.yml`       | manual dispatch with `version` (`X.Y.Z`) on `main`       | verifies the commit's CI verdict and images, commits and tags the release, promotes the images, then stable apps |
+| `images.yml`       | called by `nightly.yml`, with the plan of `plan-images`  | image builds, pushed by digest without a tag                                                                     |
 | `apps-plan.yml`    | called by `nightly.yml` and `stable.yml`                 | plans the platforms and the version; `sha` selects the commit to build (default: the caller's)                   |
 | `apps.yml`         | called by `nightly.yml` and `stable.yml`, with that plan | native builds, kept as artifacts of the run                                                                      |
 | `apps-publish.yml` | called by `nightly.yml` and `stable.yml`, with that plan | GitHub release, updater mirror, Google Play, from the artifacts of the same run                                  |
@@ -24,7 +25,8 @@ Delivery is split by trigger, so each run only contains what applies to it:
 `Passed` job is the verdict of the whole set. `nightly.yml` runs alongside `ci.yml` on `main` pushes: it runs `detect`
 against the last successful nightly run, builds images in parallel, and waits for `ci.yml` (stopping image builds as soon
 as any CI job fails). Manual dispatches of `nightly.yml` call `checks.yml` directly. Single-caller job families live inline in `checks.yml` (build, type-check, tests, performance,
-browser, native tests) and `nightly.yml` (image builds) to keep the Actions sidebar uncluttered.
+browser, native tests) to keep the Actions sidebar uncluttered. `images.yml` is the exception: GitHub only groups the jobs of a called
+workflow in the run graph, so the image builds have their own file.
 
 Independent steps inside a job run concurrently: `parallel` for a self-contained group, `background` with `wait`/`wait-all` when a
 chain has to overlap others. Outputs and environment changes of a background step (the SOPS secrets included) exist only after the

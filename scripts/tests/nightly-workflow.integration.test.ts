@@ -3,8 +3,11 @@ import { expect, test } from "bun:test";
 interface Job {
 	concurrency?: { "cancel-in-progress": boolean; group: string };
 	if?: string;
+	name?: string;
 	needs?: string | string[];
+	permissions?: Record<string, string>;
 	strategy?: { matrix?: unknown };
+	uses?: string;
 }
 
 const root = `${import.meta.dir}/../..`;
@@ -29,16 +32,28 @@ test("app builds never wait for CI, their publication always does", () => {
 	}
 });
 
-test("a failed CI cancels every app build through its own group", async () => {
-	const build = Object.values(await jobsOf("apps.yml"))[0]!;
-	const cancel = nightly["cancel-apps"]!;
+test.each(["apps", "images"])("a failed CI cancels every build of %s through its own group", async kind => {
+	const build = Object.values(await jobsOf(`${kind}.yml`))[0]!;
+	const cancel = nightly[`cancel-${kind}`]!;
 	expect(needsOf(cancel)).toEqual(expect.arrayContaining(["ci", "wait-ci"]));
 	expect(cancel.concurrency).toEqual({ "cancel-in-progress": true, group: build.concurrency!.group });
 	expect(build.concurrency!["cancel-in-progress"]).toBe(false);
 });
 
+// GitHub only groups the jobs of a called workflow, and that workflow never gets more permissions than its caller grants.
+test("image builds are grouped in the run graph and may push packages", async () => {
+	const build = Object.values(await jobsOf("images.yml"))[0]!;
+	expect(nightly.images).toMatchObject({
+		name: "Build images",
+		permissions: build.permissions,
+		uses: "./.github/workflows/images.yml",
+	});
+	expect(build.permissions).toEqual({ contents: "read", packages: "write" });
+});
+
 test("jobs of one matrix never share a run's concurrency group", async () => {
-	const jobs = [...Object.values(nightly), ...Object.values(await jobsOf("apps.yml"))];
+	const called = await Promise.all(["apps.yml", "images.yml"].map(jobsOf));
+	const jobs = [nightly, ...called].flatMap(workflow => Object.values(workflow));
 	for (const { concurrency, strategy } of jobs) {
 		if (strategy?.matrix && concurrency) expect(concurrency.group).toContain("matrix.");
 	}

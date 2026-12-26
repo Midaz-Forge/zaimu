@@ -164,11 +164,11 @@ settings from `.github/vars/<environment>.env` (plain committed dotenv, see [Con
 they do not exist (`scripts/sops-keys.ts`, also `bun run sops:keys`): a key per project and environment at
 `~/.config/sops/age/<repo>-<environment>.txt`, granted on that environment's files and stored with `gh secret set`, never in the OpenTofu state.
 
-| Workflow                                                            | Environment                                                                                   |
-| ------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `nightly.yml` images, `grafana-dashboards.yml`, `infra.yml` staging | `staging`                                                                                     |
-| `apps-plan.yml`, `apps.yml`, `apps-publish.yml`                     | `inputs.channel` (`nightly` → `staging`, `stable` → `prod`), including the Google Play upload |
-| `infra.yml` prod                                                    | `prod`                                                                                        |
+| Workflow                                                    | Environment                                                                                   |
+| ----------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `images.yml`, `grafana-dashboards.yml`, `infra.yml` staging | `staging`                                                                                     |
+| `apps-plan.yml`, `apps.yml`, `apps-publish.yml`             | `inputs.channel` (`nightly` → `staging`, `stable` → `prod`), including the Google Play upload |
+| `infra.yml` prod                                            | `prod`                                                                                        |
 
 Not migrated, because they are needed before any decryption or are issued by GitHub: `GITHUB_TOKEN`, the OIDC role,
 `R2_ACCESS_KEY_ID`/`R2_SECRET_ACCESS_KEY` (written by `infra/cloud/bootstrap`), and the four repository variables `bootstrap` writes (`INFRA_ROLE_ARN`, `AWS_REGION`, `R2_ENDPOINT`, `TOFU_STATE_BUCKET`).
