@@ -34,6 +34,10 @@ Local work is fine: edit files, run local builds/tests, commit locally. If a tas
 
 Cloud/remote sessions have an ephemeral container and cannot rely on the user pushing: follow the environment's own instructions (push the designated branch, open a draft PR). Never run migrations against a remote/shared database from any session without explicit authorization.
 
+- Before any command that changes a database schema or data, confirm the host of the URL it will use is local; a database called "dev" may be remote.
+- Never print environment values: no `env`, `printenv` or text pipelines over them (the continuation lines of a multi-line secret leak). List names with `bun -e 'console.log(Object.keys(process.env))'`, check presence by key name, and pipe decrypted output only into scripts that print booleans or counts.
+- Always integrate finished commits into the original branch, even when a running local dev stack then applies their migration to the dev database; report that it gets applied. This does not cover running migrations by hand, production, push or deploy.
+
 ## Parallel work
 
 Always do in parallel whatever can be done in parallel: issue independent tool calls (reads, searches, shell commands) in one batch and delegate independent subtasks to concurrent subagents. Serialize only when a step needs another step's output or when steps would contend for the same files, locks or git index.
@@ -85,11 +89,14 @@ On the user's machine add `-c commit.gpgsign=false`. Cloud sessions keep their p
 
 Any change related to agents (instructions, skills, hooks or configuration) must support at least **Codex and Claude Code**. Keep shared behavior in agent-neutral sources and wire it into both agents; do not implement it for only one. Apply corresponding shared behavior to the template at `/home/hyoretsu/Projects/ts-monorepo` and keep the global instructions for both agents aligned in the same task. Guideline-file edits are restricted to the template and global instructions, as specified below. In the template, put cross-project directives only in the root `AGENTS.md`, not in package-level guidelines. The template is the source of truth when shared rules diverge; preserve each project's actual domain and stack specifics.
 
+- **Directives live in `AGENTS.md`, never in an agent's private memory**, so every agent and every contributor follows them. When the user gives a correction, preference or way of working, write it in `AGENTS.md`: one that applies to any project goes in the template's root `AGENTS.md` and the global instructions and is propagated; a project-specific one goes in that project's `AGENTS.md`. Move directives found in memory there and delete the memory.
+
 ## Template change propagation
 
 - The template is `~/Projects/ts-monorepo`. For every requested template change, read `~/Projects/template-sync.txt` and propagate the completed change to each listed project in the same task, unless the user explicitly limits the scope. The file is a local, newline-separated list of project directory paths; ignore blank lines, expand a leading `~/`, and resolve relative paths against `~/Projects`. Deduplicate resolved paths and skip the template itself. Never execute file contents as shell commands. An empty file means no downstream projects; report a missing file or invalid project path rather than silently claiming propagation succeeded.
 - Adapt the change to each project's actual stack and domain; do not blindly copy template files or overwrite branding, configuration, unrelated work or project-specific behavior. Read each project's instructions first. Use an isolated task worktree per repository, validate under its own rules, commit only the propagated change with the local Git identity and agent co-author, and integrate it back into that project's original branch. Do not push or perform remote operations. Report each project's commit or any blocker; do not claim the task fully propagated while a target remains blocked.
 - **`AGENTS.md` files are always propagated; `CLAUDE.md` is never kept in projects.** Agent guideline files follow the same propagation as everything else: sync the template's root `AGENTS.md` and nested `AGENTS.md` files and delete any `CLAUDE.md` in the template and in every listed project (only the global `~/.claude/CLAUDE.md` stays) to every listed project, adapting only project-specific domain, stack and branding content, which each project keeps. The shared global instructions at `~/.agents/AGENTS.md` (used by both Codex and Claude Code) stay aligned with the template's cross-project directives, preserving global-only context.
+- Propagation covers every change made in the template (code fixes, tooling and dependencies, not only guidelines), without being asked. A template change is not done while propagation is pending.
 
 ## Plans
 
@@ -100,6 +107,8 @@ Only large features executed in Plan mode need a plan. `docs/` is product/domain
 - `plans/discarded/`: abandoned, rejected or superseded plans. Record why they were discarded and link a replacement when applicable; never mark them completed just to archive them.
 
 Name plans `NNNN-kebab-slug.md`, using the next sequential number across all three locations; never reuse an archived plan's number. Preserve the filename when moving a plan, update references and relative links, and commit the move with the corresponding completion or discard update. When resuming, read the existing plan wherever it is; if reopened, move it back to `plans/`. After each completed step, update progress and commit that update with the step's changes.
+
+After committing the last step of an epic in a plan, tell the user it is a good point to clear the conversation.
 
 ## Pre-PR / pre-merge
 
@@ -113,6 +122,8 @@ Run type-check and build for affected packages before a PR or merge. Local valid
 
 **Producer scripts are named `export` and write to `out/`.** Any script that generates artifacts consumed by other tasks or projects (contract emission, schemas, OpenAPI, clients) is a workspace `export` script writing into that workspace's `out/`, backed by a cached Turbo `export` task with `outputs: ["out/**"]`; consumers depend on `^export`. Never invent per-tool names such as `contract:emit`, `codegen` or `emit`.
 
+**Reuse before creating.** Before writing a UI primitive, widget or utility, or adding a dependency for it, search the whole codebase for an existing one, including feature folders such as `routes/**/components`. Promote it to the shared location when a second place needs it.
+
 ## Tests
 
 - Unit tests sit next to the file under test: `Foo.ts` → `Foo.test.ts`.
@@ -120,6 +131,7 @@ Run type-check and build for affected packages before a PR or merge. Local valid
 - Backend runs on Bun: `bun:test` and `bun test`.
 - Pre-commit runs backend unit tests with `--changed` (only tests affected by the modified files); the full suite runs in CI.
 - Ephemeral test services: the runner uses `DATABASE_DEV_URL` (or `POSTGRES_DEV_URL`), `REDIS_DEV_URL` and `RABBITMQ_DEV_URL` (set globally or in `.env`) when present, and starts a Docker container for each one that is missing. On an existing server it only creates and removes its own resources and never touches existing ones: Postgres gets a random uniquely named database (any database name in the URL is ignored), Redis keys and RabbitMQ queues/exchanges are namespaced per run and deleted afterwards.
+- **Every fix for a bug or a newly found case ships with an automated test that reproduces it**, without being asked: check that it fails without the fix and passes with it, and commit it with the fix. Follow the project's test layout.
 
 ## i18n - Mandatory Rule
 
