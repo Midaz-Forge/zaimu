@@ -11,3 +11,15 @@ test("the Tauri crates know androidTauriProtocolHostname", async () => {
 	expect(Bun.semver.order(`${minimum("tauri")}.0`, "2.13.0")).toBeGreaterThanOrEqual(0);
 	expect(Bun.semver.order(`${minimum("tauri-build")}.0`, "2.8.0")).toBeGreaterThanOrEqual(0);
 });
+
+// Otherwise `cargo update` with a newer local compiler locks crates that fail every platform in CI.
+test("the crate declares the Rust version that CI builds with", async () => {
+	const [manifest, workflow] = await Promise.all([
+		Bun.file(`${import.meta.dir}/../../frontend/src-tauri/Cargo.toml`).text(),
+		Bun.file(`${import.meta.dir}/../../.github/workflows/apps.yml`).text(),
+	]);
+	const declared = manifest.match(/^rust-version = "([^"]+)"/m)?.[1];
+	expect(declared).toBeDefined();
+	expect(workflow).toContain(`RUST_TOOLCHAIN: "${declared}.0"`);
+	expect(manifest).toMatch(/^resolver = "3"/m);
+});

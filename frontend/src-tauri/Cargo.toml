@@ -4,6 +4,9 @@ version = "1.0.0"
 description = "Personal Finance App"
 authors = ["you"]
 edition = "2021"
+# The compiler of apps.yml: with resolver 3, `cargo update` never locks a crate that needs a newer one.
+rust-version = "1.95"
+resolver = "3"
 
 [lib]
 name = "zaimu_lib"
