@@ -171,11 +171,18 @@ action repository's changes are pushed.
 - Both channels wait for CI (nightly) or for the verified main images (stable).
 
 Each build uploads installers, metadata and optional store bundle to Actions
-artifacts (14-day retention). One downstream job verifies every expected platform,
+artifacts (14-day retention). One downstream job verifies every built platform,
 variant, version and source SHA, then uploads all public assets to a draft release
 before publishing it. Assets include platform/variant prefixes, `builds.json` and
 `SHA256SUMS`. Published stable versions cannot be overwritten. A failed draft
-publication can be retried from the same tag; builds that fail never publish a partial release.
+publication can be retried from the same tag, and a stable release always has every platform.
+
+**A platform that fails does not hold the nightly back.** The nightly is published with the platforms that were built, its
+notes name the missing ones and the run still ends as failed. Until the next complete nightly, a missing platform has no
+download and its installed apps stay on their version; without Android nothing goes to Google Play, and without the build
+that packs the site (the first planned platform, Windows by default) there is no site-only update. Re-running the failed
+jobs publishes the same nightly again with what was missing, without repeating the Google Play upload; it is refused once a
+newer nightly is out.
 
 Native desktop signing/notarization is not configured here. Windows/macOS
 installers may prompt users because they are unsigned.

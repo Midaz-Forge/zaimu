@@ -191,6 +191,7 @@ describe("site bundle", () => {
 		run(["chmod", "+x", "bin/aws"], folder);
 		run(["python3", script("prepare-release.py")], folder, {
 			EXPECTED_VERSION: "1.2.3",
+			GITHUB_OUTPUT: join(folder, "output"),
 			GITHUB_REPOSITORY: "example/app",
 			GITHUB_SHA: "abc",
 			MATRIX: JSON.stringify([{ platform: "linux", site: true, variant: { slug: "", suffix: "" } }]),

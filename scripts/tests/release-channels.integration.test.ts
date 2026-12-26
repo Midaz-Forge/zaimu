@@ -96,6 +96,7 @@ describe("release channels", () => {
 		});
 		const result = run(["python3", script("prepare-release.py")], folder, {
 			EXPECTED_VERSION: "1.2.3",
+			GITHUB_OUTPUT: join(folder, "output"),
 			GITHUB_REPOSITORY: "example/app",
 			GITHUB_SHA: "abc",
 			MATRIX: JSON.stringify([
@@ -114,6 +115,97 @@ describe("release channels", () => {
 			"android-aarch64": { sha256: "aa", signature: "", url: `${url}/arm64.apk`, versionCode: 7 },
 			"linux-x86_64": { signature: "sig", url: `${url}/app.AppImage` },
 		});
+	});
+});
+
+describe("platforms that failed to build", () => {
+	const variant = { slug: "", suffix: "" };
+	const previousAndroid = {
+		buildNumber: 5,
+		certificateSHA256: "cert",
+		platform: "android",
+		variant: "",
+	};
+
+	/** Gathers a run that planned Linux, Android and iOS; `gh` serves `previous` as the current nightly's builds. */
+	function gather(channel: "nightly" | "stable", built: string[], previous?: object[]) {
+		const folder = sandbox();
+		for (const platform of built) {
+			const base = join(folder, "downloaded", `app-${platform}`);
+			mkdirSync(join(base, "release"), { recursive: true });
+			writeFileSync(join(base, "release", `${platform}.bin`), platform);
+			writeFileSync(
+				join(base, "metadata.json"),
+				JSON.stringify({
+					buildNumber: 7,
+					commit: "abc",
+					platform,
+					signed: true,
+					variant: "",
+					version: "1.2.3",
+				}),
+			);
+		}
+		const release = previous
+			? `*"/releases/tags/nightly") echo '{"assets":[{"id":1,"name":"builds.json"}]}'; exit 0 ;;
+*"/releases/assets/1") echo '${JSON.stringify(previous)}'; exit 0 ;;`
+			: "";
+		writeFileSync(
+			join(folder, "gh"),
+			`#!/bin/sh\ncase "$*" in\n${release}\n*) echo "gh: Not Found (HTTP 404)" >&2; exit 1 ;;\nesac\n`,
+			{ mode: 0o755 },
+		);
+		const result = run(["python3", script("prepare-release.py")], folder, {
+			BUILD_NUMBER: "7",
+			CHANNEL: channel,
+			EXPECTED_VERSION: "1.2.3",
+			GITHUB_OUTPUT: join(folder, "output"),
+			GITHUB_REPOSITORY: "example/app",
+			GITHUB_SHA: "abc",
+			MATRIX: JSON.stringify(["linux", "android", "ios"].map(platform => ({ platform, variant }))),
+			PATH: `${folder}:${process.env.PATH}`,
+			RELEASE_TAG: "nightly",
+		});
+		const read = (file: string) => (result.code === 0 ? readFileSync(join(folder, file), "utf8") : "");
+		return {
+			...result,
+			builds: JSON.parse(read("release-assets/builds.json") || "[]"),
+			outputs: read("output").trim().split("\n"),
+		};
+	}
+
+	test("a nightly is published without them and names them", () => {
+		const { builds, code, outputs } = gather("nightly", ["linux", "android"]);
+		expect(code).toBe(0);
+		expect(builds.map((build: { platform: string }) => build.platform)).toEqual(["linux", "android"]);
+		expect(outputs).toEqual([
+			`android=${JSON.stringify([{ platform: "android", variant }])}`,
+			"missing=ios",
+		]);
+	});
+
+	test("a nightly without Android skips Google Play and keeps the recorded certificate", () => {
+		const { builds, outputs } = gather("nightly", ["linux"], [previousAndroid]);
+		expect(outputs).toEqual(["android=[]", "missing=android, ios"]);
+		expect(builds).toContainEqual(previousAndroid);
+	});
+
+	test("a new Android build replaces the recorded one", () => {
+		const { builds } = gather("nightly", ["linux", "android", "ios"], [previousAndroid]);
+		expect(builds).toHaveLength(3);
+		expect(builds).not.toContainEqual(previousAndroid);
+	});
+
+	test("a stable release needs every platform, and a nightly at least one", () => {
+		expect(gather("stable", ["linux", "android"]).code).toBe(1);
+		expect(gather("stable", ["linux", "android", "ios"]).code).toBe(0);
+		expect(gather("nightly", []).code).toBe(1);
+	});
+
+	test("re-running a run never replaces a newer nightly, but may complete its own", () => {
+		const nightly = (buildNumber: number) => [{ ...previousAndroid, buildNumber }];
+		expect(gather("nightly", ["linux"], nightly(8)).code).toBe(1);
+		expect(gather("nightly", ["linux"], nightly(7)).code).toBe(0);
 	});
 });
 

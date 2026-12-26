@@ -59,15 +59,19 @@ def github(path, *options):
     raise SystemExit(f"::error::Cannot read the published releases: {result.stderr.strip()}")
 
 
-def published(release):
-    """Certificates recorded for the Android builds of a published release."""
+def recorded_builds(release):
+    """The `builds.json` of a published release; empty when there is none."""
     body = github(f"releases/{release}")
     assets = json.loads(body)["assets"] if body else []
     asset = next((item["id"] for item in assets if item["name"] == "builds.json"), None)
     if asset is None:
-        return set()
-    builds = github(f"releases/assets/{asset}", "-H", "Accept: application/octet-stream")
-    return {build["certificateSHA256"] for build in json.loads(builds or "[]") if build.get("certificateSHA256")}
+        return []
+    return json.loads(github(f"releases/assets/{asset}", "-H", "Accept: application/octet-stream") or "[]")
+
+
+def published(release):
+    """Certificates recorded for the Android builds of a published release."""
+    return {build["certificateSHA256"] for build in recorded_builds(release) if build.get("certificateSHA256")}
 
 
 def check():
