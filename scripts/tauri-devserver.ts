@@ -30,12 +30,19 @@ export function devServerUrl(env: Record<string, string | undefined>): string {
 export function devConfig(
 	platform: Platform,
 	url: string,
-	base: { identifier: string; productName: string },
+	base: { identifier: string; mainBinaryName?: string; productName: string },
 ) {
+	const binaryName = (base.mainBinaryName ?? base.productName)
+		.trim()
+		.toLowerCase()
+		.replace(/[^a-z0-9]+/g, "-")
+		.replace(/^-|-$/g, "");
 	return {
 		build: { beforeBuildCommand: "", frontendDist: url },
 		// Android derives the Kotlin package and JNI symbols from the identifier: Gradle suffixes it instead.
 		...(platform === "android" ? {} : { identifier: `${base.identifier}.dev` }),
+		// Desktop installers otherwise share the Cargo binary name and collide on /usr/bin and icons.
+		...(platform === "desktop" || platform === "windows" ? { mainBinaryName: `${binaryName}-dev` } : {}),
 		productName: `${base.productName} Dev`,
 	};
 }

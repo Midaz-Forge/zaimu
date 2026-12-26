@@ -31,6 +31,22 @@ describe("tauri-devserver", () => {
 		);
 	});
 
+	test("gives desktop builds a distinct mainBinaryName so installers do not collide", () => {
+		expect(devConfig("desktop", "https://web.example.com/", base)).toHaveProperty(
+			"mainBinaryName",
+			"example-dev",
+		);
+		expect(devConfig("windows", "https://web.example.com/", base)).toHaveProperty(
+			"mainBinaryName",
+			"example-dev",
+		);
+		expect(
+			devConfig("desktop", "https://web.example.com/", { ...base, mainBinaryName: "my-app" }),
+		).toHaveProperty("mainBinaryName", "my-app-dev");
+		expect(devConfig("android", "https://web.example.com/", base)).not.toHaveProperty("mainBinaryName");
+		expect(devConfig("ios", "https://web.example.com/", base)).not.toHaveProperty("mainBinaryName");
+	});
+
 	test("builds one Android APK per architecture in a single build", () => {
 		const commands = buildCommands("android", {}, ["--target", "aarch64"]);
 		expect(commands).toHaveLength(1);
