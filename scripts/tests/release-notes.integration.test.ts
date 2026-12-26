@@ -68,13 +68,19 @@ function createRepo() {
 describe("release-notes.py", () => {
 	test("generates nightly notes from commits since the previous r<rev> tag", async () => {
 		const { dir, head } = createRepo();
-		const requests: { auth: string | null; body: Record<string, unknown>; path: string }[] = [];
+		const requests: {
+			auth: string | null;
+			body: Record<string, unknown>;
+			path: string;
+			userAgent: string | null;
+		}[] = [];
 		const server = Bun.serve({
 			fetch: async req => {
 				requests.push({
 					auth: req.headers.get("authorization"),
 					body: (await req.json()) as Record<string, unknown>,
 					path: new URL(req.url).pathname,
+					userAgent: req.headers.get("user-agent"),
 				});
 				return Response.json({
 					content: [{ text: "### Fixes\n- Handle empty category in backend.", type: "text" }],
@@ -99,6 +105,7 @@ describe("release-notes.py", () => {
 			expect(requests).toHaveLength(1);
 			expect(requests[0]?.path).toBe("/v1/messages");
 			expect(requests[0]?.auth).toBe("Bearer test-key");
+			expect(requests[0]?.userAgent).toBe("zaimu-release-notes/1.0");
 			const prompt = String(
 				((requests[0]?.body.messages as { content: string }[] | undefined) ?? [])[0]?.content,
 			);
@@ -174,6 +181,7 @@ describe("release-notes.py", () => {
 			});
 			expect(res.code).toBe(0);
 			expect(res.stdout).toContain("::warning::Failed to generate AI release notes");
+			expect(res.stdout).toContain("gateway down");
 			expect(() => readFileSync(out)).toThrow();
 		} finally {
 			server.stop(true);
