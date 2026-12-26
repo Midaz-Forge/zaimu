@@ -29,10 +29,7 @@ import { branchProblems, joinBranch } from "./testing/fix-branch";
 import { contentProblems, isTest, pathProblems } from "./testing/fix-check";
 import { gh } from "./testing/published-durations";
 
-const WORKFLOW = "fix-ci.yml";
 const BRANCH_PREFIX = "fix-ci/";
-/** An impossible fix must not spend on every push. */
-const MAX_FAILED_ATTEMPTS = 3;
 const CORRECTIONS = 2;
 /** Last commit of the open pull request that this fix continues; empty for a new one. */
 const { PR_HEAD } = process.env;
@@ -95,15 +92,6 @@ async function decide(folder: string) {
 				`${open.headRefName} is open and cannot be continued:\n${problems.join("\n")}`,
 			);
 		console.log(`Continuing ${open.headRefName}.`);
-	}
-	if (process.env.FORCE !== "true") {
-		const since = new Date(Date.now() - 86_400_000).toISOString().slice(0, 19);
-		const failed = await gh(
-			...["run", "list", "--workflow", WORKFLOW, "--status", "failure", "--created", `>=${since}Z`],
-			...["--json", "databaseId", "--jq", "length"],
-		);
-		if (Number(failed) >= MAX_FAILED_ATTEMPTS)
-			return console.log(`${failed} attempts failed in 24 hours; dispatch the workflow to retry.`);
 	}
 	setOutput("branch", open?.headRefName ?? `${BRANCH_PREFIX}${run}`);
 	setOutput("head", open?.headRefOid ?? "");

@@ -2,7 +2,6 @@
 import { resolve } from "node:path";
 
 export const root = resolve(import.meta.dir, "../..");
-const MAX_BUDGET_USD = "10";
 
 export async function execute(command: string[], env: Record<string, string | undefined> = process.env) {
 	const child = Bun.spawn(command, { cwd: root, env, stderr: "pipe", stdout: "pipe" });
@@ -35,14 +34,14 @@ export async function changes() {
 export const withoutCredentials = () =>
 	Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("ANTHROPIC_")));
 
-/** Only file tools, never a shell. */
+/** Only file tools, never a shell. The gateway watches the spending. */
 export async function askClaude(prompt: string, ...extra: string[]) {
 	const { AI_EFFORT: effort, AI_MODEL: model } = process.env;
 	if (!effort || !model) throw new Error("AI_MODEL and AI_EFFORT are required (.github/vars/staging.env)");
 	const { code, output } = await execute([
 		...["claude", "--print", prompt, "--model", model, "--effort", effort, ...extra],
 		...["--restricted", "--strict-mcp-config", "--tools", "Read,Edit,Write,Glob,Grep"],
-		...["--permission-mode", "acceptEdits", "--max-budget-usd", MAX_BUDGET_USD],
+		...["--permission-mode", "acceptEdits"],
 	]);
 	console.log(output);
 	if (code) throw new Error(`claude failed (${code})`);
