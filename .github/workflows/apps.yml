@@ -248,12 +248,16 @@ jobs:
         run: |
           rm -f frontend/src-tauri/gen/android/keystore.properties "$RUNNER_TEMP/release.p12"
 
-  # Runs in parallel with the native builds so the OmniRoute key and the release write token never meet,
-  # and a gateway failure never holds a release back.
+  # Runs only after the builds succeed (or any nightly build finishes) so no tokens are spent on a release that will not
+  # be published, while keeping the OmniRoute key separate from the release write token.
   notes:
     name: Generate release notes
-    needs: plan
-    if: needs.plan.outputs.publish == 'true' && needs.plan.outputs.ai == 'true'
+    needs: [plan, platforms]
+    if: >-
+      !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.publish == 'true' &&
+      needs.plan.outputs.ai == 'true' &&
+      (needs.platforms.result == 'success' ||
+        (needs.plan.outputs.channel == 'nightly' && needs.platforms.result != 'skipped'))
     runs-on: ubuntu-slim
     timeout-minutes: 5
     environment: ai-workflows

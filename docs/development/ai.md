@@ -81,8 +81,8 @@ To fix a run now: `gh workflow run fix-ci.yml -f run=<run id>`.
 
 ## Release notes
 
-The `notes` job in `.github/workflows/apps.yml` runs `.github/scripts/release-notes.py` in parallel with the native app builds whenever
-`publish` is `true` and the `ai-workflows` environment exists. It collects a bounded commit log since the previous `nightly` tag (for
+The `notes` job in `.github/workflows/apps.yml` runs `.github/scripts/release-notes.py` after the native app builds finish (only when a
+release will actually be published) and the `ai-workflows` environment exists. It collects a bounded commit log since the previous `nightly` tag (for
 nightly) or the previous `vX.Y.Z` tag (for stable), calls OmniRoute (`/v1/messages`) with `AI_MODEL` from `.github/vars/staging.env`,
 and uploads `release-notes/notes.md`. The `release` job uses it for the GitHub release body (appended to the nightly header, or as the
 stable release body) and falls back to the default notes if the environment is not configured or the gateway fails.
