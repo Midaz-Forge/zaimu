@@ -24,7 +24,7 @@ on:
         options: [none, all, backend, worker, frontend]
         default: all
       platform:
-        description: Platforms to build as Actions artifacts (never published)
+        description: Platforms to build and publish as nightly (after CI)
         type: choice
         options: [none, all, desktop, android, ios]
         default: none
@@ -32,13 +32,12 @@ on:
 permissions:
   contents: read
 
-# Image publications are never cancelled: cancelling one midway would leave the mutable `nightly` tag and the
-# registry cache half-updated. Only build-only app dispatches without images are disposable. Pushes that
-# arrive meanwhile collapse into one pending run, and CI diffs against the last successful run, so no
-# commit's changes are skipped by the collapse.
+# Publications are never cancelled: cancelling one midway would leave the mutable `nightly` tag, the
+# registry cache or the nightly release half-updated. Pushes that arrive meanwhile collapse into one
+# pending run, and CI diffs against the last successful run, so no commit's changes are skipped by the collapse.
 concurrency:
-  group: nightly-${{ github.ref }}-${{ github.event_name == 'push' || inputs.target != 'none' }}
-  cancel-in-progress: ${{ github.event_name == 'workflow_dispatch' && inputs.target == 'none' }}
+  group: nightly-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   detect:
@@ -370,11 +369,12 @@ jobs:
 
   # A version tag never rebuilds images: it promotes the exact images main already built and CI-verified.
 
-  # Nightly apps: main pushes that affected the frontend, or a manual build-only dispatch (artifacts only).
+  # Nightly apps: main pushes that affected the frontend, or a manual dispatch with platform != 'none'.
   apps:
     name: Nightly apps
     needs: [detect, ci, wait-ci]
     if: >-
+      !cancelled() &&
       (needs.detect.outputs.ci-state == 'passed' || needs.ci.result == 'success' || needs.wait-ci.result == 'success') &&
       needs.ci.result != 'failure' && needs.wait-ci.result != 'failure' && (
         (github.event_name == 'push' && needs.detect.outputs.frontend == 'true') ||
@@ -387,4 +387,4 @@ jobs:
     with:
       channel: nightly
       platform: ${{ inputs.platform || 'all' }}
-      publish: ${{ github.event_name == 'push' }}
+      publish: true

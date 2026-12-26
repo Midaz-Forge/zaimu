@@ -167,8 +167,7 @@ action repository's changes are pushed.
   `updater*.json` and `site*.json` so `releases/download/nightly/...` keeps working as a GitHub fallback alongside
   the CDN. Versions are `0.0.0-<rev>`, injected into the Tauri config overlay at build time; the file itself is untouched.
 - **Stable apps** build Windows (cross-compiled on Linux), Linux, macOS, Android and iOS in
-  parallel (maximum five) when `stable.yml` is dispatched, from the release commit it just tagged. `nightly.yml` dispatch can build only
-  desktop, Android or iOS and only uploads Actions artifacts; publishing happens exclusively through `stable.yml`
+  parallel (maximum five) when `stable.yml` is dispatched, from the release commit it just tagged. `nightly.yml` dispatch can also build and publish desktop, Android, iOS or all platforms to the nightly channel; stable publishing happens exclusively through `stable.yml`
   (re-run its failed jobs to retry).
 - Both channels wait for CI (nightly) or for the verified main images (stable).
 
@@ -308,8 +307,7 @@ GitHub bills Linux 1x, Windows 2x and macOS 10x. To spend the least:
   `prefix-key` when that profile changes.
 - **Old Actions caches are deleted after each nightly run** (`prune-caches.yml`): the newest of each kind stays per
   branch or open pull request. `bun run ci:caches` lists what would go, `bun run ci:caches --apply` deletes it.
-- Android also caches Gradle. CI cancels superseded PR runs (and build-only app
-  dispatches; publishing runs are never cancelled), caches the Postgres/Valkey/RabbitMQ
+- Android also caches Gradle. CI cancels superseded PR runs (publishing runs are never cancelled), caches the Postgres/Valkey/RabbitMQ
   test images, and only spawns the test
   jobs that will run (`detect` plans the matrix). Stable tags rerun nothing: images are
   retagged and only the apps are rebuilt (their embedded version must change).
