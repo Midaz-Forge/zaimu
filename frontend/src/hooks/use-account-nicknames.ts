@@ -43,11 +43,13 @@ export function useSetAccountNickname() {
 				accountNicknamesKey(identity),
 				rows => rows && upsertAccountNickname(rows, saved),
 			);
-			// Account and card reads label shared rows with the nickname (dataService `withAccountNicknames`).
+			// Account and card reads label shared rows with the nickname (dataService `withAccountNicknames`);
+			// transaction searches match it on the server.
 			if (identity)
 				await invalidateQueryKeys(queryClient, [
 					queryKeys.accounts.all(identity),
 					queryKeys.creditCards.all(identity),
+					queryKeys.transactions.all(identity),
 				]);
 		},
 	});
