@@ -10,9 +10,10 @@ import { withWorkerCacheWrite } from "~/shared/infra/cache/worker-cache-write";
 import { PostgresOutbox } from "~/shared/infra/outbox";
 import { serviceNamespace } from "~/shared/infra/service-namespace";
 import { executeRaw, queryRaw, withRawTransaction } from "~/shared/infra/sql";
+import { type CardBillPayments, matchBillPaymentCard } from "../domain/bill-payment-match";
 import { incrementalWindow } from "../domain/incremental-window";
 import { withInstallmentTotals } from "../domain/installment-totals";
-import { normalizeTransaction } from "../domain/normalize";
+import { type NormalizedRecord, normalizeTransaction } from "../domain/normalize";
 import { previousDay } from "../domain/previous-day";
 import type { BankSyncProvider } from "../domain/provider";
 import {
@@ -235,6 +236,8 @@ async function processBinding(input: {
 	errors: SyncError[];
 	yields: YieldRecalculations;
 	events: RunEvents;
+	billsByCard?: Map<string, CardBillPayments>;
+	resolveBillPaymentCard?: (remote: NormalizedRecord) => Promise<string | null>;
 }) {
 	const { userId, runId, token, provider, binding, account, renew, events } = input;
 	// Taken before the first request: anything the provider changes later is read by the next run.
@@ -279,6 +282,7 @@ async function processBinding(input: {
 		try {
 			await renew();
 			bills = await provider.bills({ id: binding.remoteAccountId });
+			input.billsByCard?.set(binding.remoteAccountId, { bills, creditCardId: binding.creditCardId });
 		} catch (error) {
 			input.errors.push({
 				connectionId: input.connectionId,
@@ -347,6 +351,7 @@ async function processBinding(input: {
 			const touches = new Set<"entries" | "reviews">();
 			const context: RecordContext = {
 				claimed,
+				resolveBillPaymentCard: binding.creditCardId ? undefined : input.resolveBillPaymentCard,
 				touch: kind => touches.add(kind),
 				twins: twinsOf(remote),
 			};
@@ -537,6 +542,31 @@ async function processConnection(
 		`SELECT * FROM "BankSyncBinding" WHERE "connectionId"=$1 AND NOT "paused" ${scope ? 'AND "remoteAccountId"=$2' : ""}`,
 		scope ? [connection.id, scope.remoteAccountId] : [connection.id],
 	);
+	// Credit cards run before bank accounts so their bill payments are already cached when matching account debits.
+	bindings.sort((a, b) => Number(Boolean(b.creditCardId)) - Number(Boolean(a.creditCardId)));
+	const billsByCard = new Map<string, CardBillPayments>();
+	let loadedAllConnectionCardBills = false;
+	const resolveBillPaymentCard = async (remote: NormalizedRecord) => {
+		if (!loadedAllConnectionCardBills) {
+			loadedAllConnectionCardBills = true;
+			const cardBindings = await queryRaw<{ creditCardId: string; remoteAccountId: string }>(
+				`SELECT "creditCardId", "remoteAccountId" FROM "BankSyncBinding" WHERE "connectionId"=$1 AND "creditCardId" IS NOT NULL AND NOT "paused"`,
+				[connection.id],
+			);
+			for (const card of cardBindings) {
+				if (billsByCard.has(card.remoteAccountId)) continue;
+				try {
+					await renew();
+					const bills = await provider.bills({ id: card.remoteAccountId });
+					billsByCard.set(card.remoteAccountId, { bills, creditCardId: card.creditCardId });
+				} catch (error) {
+					if (error instanceof LockLost) throw error;
+					logUnexpected("bank-sync bill payment match lookup failed", error);
+				}
+			}
+		}
+		return matchBillPaymentCard(remote, [...billsByCard.values()]);
+	};
 	for (const binding of bindings) {
 		if (seen.has(binding.id)) continue;
 		seen.add(binding.id);
@@ -551,6 +581,7 @@ async function processConnection(
 				throw new Error("Conta remota indisponível");
 			await processBinding({
 				account,
+				billsByCard,
 				binding,
 				connectionId: connection.id,
 				errors,
@@ -558,6 +589,7 @@ async function processConnection(
 				full,
 				provider,
 				renew,
+				resolveBillPaymentCard,
 				runId,
 				scopeWindow: scope?.window ?? null,
 				token,

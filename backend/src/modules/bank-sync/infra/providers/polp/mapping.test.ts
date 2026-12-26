@@ -214,12 +214,34 @@ test("transaction day follows the banking timezone when the timestamp carries an
 	expect(mapAccountTransaction(account({ transaction_date: "2026-12-10" }), "a")?.date).toBe("2026-12-10");
 });
 
-test("bill carries the bank's total amount when informed", () => {
+test("bill carries the bank's total amount and payments when informed", () => {
 	const raw = { bill_closing_date: "2026-01-20", due_date: "2026-01-28", id: "bill-1" };
 	expect(mapBill({ ...raw, bill_total_amount: { amount: "1234.56", currency: "BRL" } })?.totalAmount).toBe(
 		1234.56,
 	);
 	expect(mapBill(raw)?.totalAmount).toBeUndefined();
+	expect(
+		mapBill({
+			...raw,
+			payments: [
+				{
+					amount: "524.5100",
+					currency: "BRL",
+					paymentDate: "2026-12-03",
+					paymentMode: "DEBITO_CONTA_CORRENTE",
+					valueType: "VALOR_PAGAMENTO_FATURA_REALIZADO",
+				},
+			],
+		})?.payments,
+	).toEqual([
+		{
+			amount: 524.51,
+			currency: "BRL",
+			date: "2026-12-03",
+			mode: "DEBITO_CONTA_CORRENTE",
+			valueType: "VALOR_PAGAMENTO_FATURA_REALIZADO",
+		},
+	]);
 });
 test("foreign card purchase keeps the BRL value the bank charged", () => {
 	const foreign = mapCardTransaction(

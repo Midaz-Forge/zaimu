@@ -11,6 +11,8 @@ export interface RecordContext {
 	claimed: Set<string>;
 	twins: readonly string[];
 	touch?: (kind: "entries" | "reviews") => void;
+	/** Resolves the credit card paid by a bank-account `PAYMENT` record from the connection's bill payments. */
+	resolveBillPaymentCard?: (remote: NormalizedRecord) => Promise<string | null>;
 }
 export const installmentClaim = (purchaseId: string, installment: number) => `${purchaseId}#${installment}`;
 const twinKey = (record: NormalizedRecord) => `${record.date}|${record.amount}|${record.operation}`;

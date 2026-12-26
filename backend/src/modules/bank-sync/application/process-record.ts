@@ -75,6 +75,7 @@ function transactionInput(
 	binding: Binding,
 	remote: NormalizedRecord,
 	externalId: string,
+	paymentCreditCardId: string | null = null,
 ): ImportItemToApprove {
 	return {
 		amount: Math.abs(remote.amount),
@@ -86,10 +87,10 @@ function transactionInput(
 		isHidden: false,
 		isReconciled: false,
 		originFinancialAccountId: remote.amount < 0 ? binding.financialAccountId : null,
-		paymentCreditCardId: null,
+		paymentCreditCardId,
 		reconciledImportItemId: null,
 		reconciledTransactionId: null,
-		storeName: remote.operation === "YIELD" ? null : storeFor(remote),
+		storeName: remote.operation === "YIELD" || paymentCreditCardId ? null : storeFor(remote),
 		time: remote.time,
 		transferCounterpartExternalId: null,
 		type: remote.operation === "YIELD" ? "YIELD" : remote.amount < 0 ? "EXPENSE" : "INCOME",
@@ -266,6 +267,7 @@ async function applyRemote(
 	localKind?: LocalKind | null,
 	yields?: YieldRecalculations,
 	keepDescription = false,
+	paymentCreditCardId: string | null = null,
 ) {
 	const requestYieldRecalculation = (date: Date, cause: string) =>
 		yields && binding.financialAccountId
@@ -273,7 +275,7 @@ async function applyRemote(
 			: enqueueAccountYieldRecalculation(binding.financialAccountId!, date, cause);
 	const reference = externalReference(userId, binding.remoteAccountId, remote.identity);
 	if (!binding.creditCardId) {
-		const input = transactionInput(binding, remote, reference);
+		const input = transactionInput(binding, remote, reference, paymentCreditCardId);
 		if (localKind === "YIELD") input.type = "YIELD";
 		if (localId && input.type !== "YIELD") {
 			const tags = await getTagsByEntity("TRANSACTION", [localId]);
@@ -473,6 +475,7 @@ async function safelyApplyRemote(
 	correcting = false,
 	yields?: YieldRecalculations,
 	keepDescription = false,
+	paymentCreditCardId: string | null = null,
 ) {
 	await executeRaw("SAVEPOINT bank_sync_apply");
 	try {
@@ -493,6 +496,7 @@ async function safelyApplyRemote(
 			record.localKind,
 			yields,
 			keepDescription,
+			paymentCreditCardId,
 		);
 		if (before && localId)
 			await refreshSiblingSnapshots(
@@ -534,9 +538,12 @@ async function dissolveResolvableReview(
 		remote.pending ||
 		remote.currency !== nativeCurrency ||
 		remote.incomplete.length ||
-		(remote.operation !== "TRANSACTION" && remote.operation !== "YIELD")
+		(remote.operation !== "TRANSACTION" && remote.operation !== "YIELD" && remote.operation !== "PAYMENT")
 	)
 		return false;
+	const resolvedPaymentCard =
+		remote.operation === "PAYMENT" ? ((await context?.resolveBillPaymentCard?.(remote)) ?? null) : null;
+	if (remote.operation === "PAYMENT" && !resolvedPaymentCard) return false;
 	const [fresh] = await queryRaw<{
 		reviewItemId: string | null;
 		appliedSnapshot: Record<string, unknown> | null;
@@ -887,8 +894,13 @@ export async function processRecord(
 			? null
 			: await findPocketTransfer(userId, binding, remote);
 	if (pocket) return createReview(userId, binding, record, remote, pocket);
+	const paymentCreditCardId =
+		!binding.creditCardId && remote.operation === "PAYMENT" && !candidates.length
+			? ((await context?.resolveBillPaymentCard?.(remote)) ?? null)
+			: null;
 	if (
 		(remote.operation === "PAYMENT" &&
+			!paymentCreditCardId &&
 			!candidates.some(candidate => candidate.exact && candidate.raw.paymentCreditCardId)) ||
 		remote.currency !== nativeCurrency ||
 		(remote.incomplete.length && !bindsExistingCardEntry(binding, remote, candidates)) ||
@@ -951,6 +963,8 @@ export async function processRecord(
 		candidate?.id,
 		false,
 		yields,
+		false,
+		paymentCreditCardId,
 	);
 	if (!result) return "pending";
 	await bindLocal(record.id, userId, binding, remote, result.kind, result.id);

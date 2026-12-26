@@ -135,15 +135,40 @@ export function mapCreditCard(raw: Raw): RemoteAccount | null {
 		...(lastFourDigits && { lastFourDigits }),
 	};
 }
+function mapBillPayments(raw: unknown): NonNullable<RemoteBill["payments"]> {
+	if (!Array.isArray(raw)) return [];
+	const payments: NonNullable<RemoteBill["payments"]> = [];
+	for (const entry of raw) {
+		if (!isRaw(entry)) continue;
+		const parsed = money(entry);
+		const rawDate = text(entry.paymentDate ?? entry.payment_date);
+		const date = rawDate ? /^\d{4}-\d{2}-\d{2}/.exec(rawDate)?.[0] : undefined;
+		if (!parsed || parsed.amount <= 0 || !date) continue;
+		payments.push({
+			amount: parsed.amount,
+			...(parsed.currency ? { currency: parsed.currency } : {}),
+			date,
+			...(text(entry.paymentMode ?? entry.payment_mode)
+				? { mode: text(entry.paymentMode ?? entry.payment_mode)!.toUpperCase() }
+				: {}),
+			...(text(entry.valueType ?? entry.value_type)
+				? { valueType: text(entry.valueType ?? entry.value_type)!.toUpperCase() }
+				: {}),
+		});
+	}
+	return payments;
+}
 export function mapBill(raw: Raw): RemoteBill | null {
 	const id = text(raw.id ?? raw.bill_id);
 	const dueDate = text(raw.due_date);
 	if (!id || !dueDate) return null;
 	const total = money(raw.bill_total_amount ?? raw.total_amount)?.amount;
+	const payments = mapBillPayments(raw.payments);
 	return {
 		closingDate: text(raw.bill_closing_date) ?? undefined,
 		dueDate,
 		id,
+		...(payments.length ? { payments } : {}),
 		totalAmount: total !== undefined && total >= 0 ? total : undefined,
 	};
 }

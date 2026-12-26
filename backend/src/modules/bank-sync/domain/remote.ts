@@ -41,12 +41,21 @@ export interface RemotePosition {
 	currencyCode: string;
 	date: string;
 }
+export interface RemoteBillPayment {
+	amount: number;
+	currency?: string;
+	date: string;
+	mode?: string;
+	valueType?: string;
+}
 export interface RemoteBill {
 	id: string;
 	dueDate: string;
 	closingDate?: string;
 	/** Total the bank charges on the bill, in the card's currency. */
 	totalAmount?: number;
+	/** Payments recorded by the bank against this bill. */
+	payments?: RemoteBillPayment[];
 }
 // Signed amount: positive credits an account / charges a card, negative debits an account / refunds a card.
 export interface RemoteTransaction {
