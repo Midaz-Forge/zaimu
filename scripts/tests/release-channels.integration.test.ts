@@ -4,6 +4,7 @@ import {
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
+	readdirSync,
 	readFileSync,
 	rmSync,
 	writeFileSync,
@@ -233,5 +234,71 @@ describe("Android signing certificate", () => {
 
 	test("an unreadable release is an error, never a pass", () => {
 		expect(check(original, {}, "Bad gateway (HTTP 502)").code).toBe(1);
+	});
+});
+
+describe("Linux packages", () => {
+	/** Builds with a stand-in for the Tauri CLI that names packages and rejects RPM versions like the real bundler. */
+	function buildLinux(version: string) {
+		const folder = sandbox();
+		const bin = sandbox();
+		const native = join(folder, "frontend/src-tauri");
+		mkdirSync(native, { recursive: true });
+		writeFileSync(
+			join(native, "tauri.conf.json"),
+			JSON.stringify({ identifier: "com.example.app", version: "1.0.0" }),
+		);
+		writeFileSync(
+			join(bin, "bun"),
+			`#!${process.execPath}
+const { existsSync, mkdirSync, readFileSync, writeFileSync } = require("node:fs");
+const args = process.argv.slice(4);
+let version, release = "1";
+args.forEach((arg, index) => {
+	if (args[index - 1] !== "--config") return;
+	const config = JSON.parse(existsSync(arg) ? readFileSync(arg, "utf8") : arg);
+	version = config.version ?? version;
+	release = config.bundle?.linux?.rpm?.release ?? release;
+});
+const names = {
+	appimage: \`App_\${version}_amd64.AppImage\`,
+	deb: \`App_\${version}_amd64.deb\`,
+	rpm: \`App-\${version}-\${release}.x86_64.rpm\`,
+};
+for (const bundle of args[args.indexOf("--bundles") + 1].split(",")) {
+	if (bundle === "rpm" && /-/.test(version + release)) throw new Error("invalid version " + version);
+	mkdirSync("src-tauri/target/release/bundle/" + bundle, { recursive: true });
+	writeFileSync("src-tauri/target/release/bundle/" + bundle + "/" + names[bundle], version + " " + release);
+}
+`,
+			{ mode: 0o755 },
+		);
+		const result = run(["python3", script("build-native.py")], folder, {
+			BASE_VERSION: "1.0.0",
+			BUILD_NUMBER: "7",
+			EXPECTED_VERSION: version,
+			GITHUB_REPOSITORY: "example/app",
+			GITHUB_SHA: "abc",
+			GITHUB_STEP_SUMMARY: join(folder, "summary"),
+			PATH: `${bin}:${process.env.PATH}`,
+			PLATFORM: "linux",
+			RUNNER_TEMP: bin,
+		});
+		if (result.code !== 0) throw new Error(result.output);
+		const release = join(folder, "native-artifacts/release");
+		const rpm = readdirSync(release).find(name => name.endsWith(".rpm")) ?? "";
+		return { metadata: readFileSync(join(release, rpm), "utf8"), name: rpm };
+	}
+
+	test("a nightly RPM moves its prerelease out of the version, which RPM requires", () => {
+		const { metadata, name } = buildLinux("0.0.0-nightly.16");
+		expect(metadata).toBe("0.0.0 0.nightly.16");
+		expect(name).toEndWith("-App-0.0.0-nightly.16-1.x86_64.rpm");
+	});
+
+	test("a stable RPM keeps its version and the first release number", () => {
+		const { metadata, name } = buildLinux("1.0.0");
+		expect(metadata).toBe("1.0.0 1");
+		expect(name).toEndWith("-App-1.0.0-1.x86_64.rpm");
 	});
 });

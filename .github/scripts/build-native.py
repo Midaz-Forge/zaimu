@@ -98,6 +98,10 @@ if updater_pubkey:
 ci_config = Path(os.environ["RUNNER_TEMP"]) / "tauri-ci.json"
 ci_config.write_text(json.dumps(override), encoding="utf-8")
 signed = False
+# RPM forbids the hyphen of a semver prerelease in its version. `0.0.0-nightly.16` is packaged the RPM way, as version
+# `0.0.0` and release `0.nightly.16`, which sorts after earlier nightlies and before every stable release (`-1`).
+rpm_version, _, prerelease = version.partition("-")
+rpm_release = f"0.{prerelease}" if prerelease else "1"
 
 def collect(pattern, destination=public):
     collected = []
@@ -108,6 +112,8 @@ def collect(pattern, destination=public):
         # Prevent cross-platform or cross-variant name collisions in the release.
         # MSI adds a locale suffix; every file name carries the app version instead.
         base = file.name.replace("_en-US", "")
+        # File names always carry the app version, including the one RPM splits in two.
+        base = base.replace(f"-{rpm_version}-{rpm_release}.", f"-{version}-1.")
         if version not in base:
             stem, dot, ext = base.partition(".")
             base = f"{stem}_{version}{dot}{ext}"
@@ -246,11 +252,15 @@ else:
     windows_target = "x86_64-pc-windows-msvc"
     extra = {
         "windows": ["--runner", "cargo-xwin", "--target", windows_target, "--bundles", "nsis"],
-        "linux": ["--bundles", "deb,rpm,appimage"],
+        "linux": ["--bundles", "deb,appimage"],
         # The updater archive is made from the .app bundle.
         "macos": ["--bundles", "app,dmg" if updater else "dmg"],
     }[platform]
     tauri("build", "--ci", "--config", str(ci_config), *extra)
+    if platform == "linux":
+        # Packages the binary built above, without compiling again.
+        rpm_config = json.dumps({"version": rpm_version, "bundle": {"linux": {"rpm": {"release": rpm_release}}}})
+        tauri("bundle", "--ci", "--config", str(ci_config), "--config", rpm_config, "--bundles", "rpm")
     patterns = {
         "windows": [f"target/{windows_target}/release/bundle/nsis/*.exe"],
         "linux": ["target/release/bundle/deb/*.deb", "target/release/bundle/rpm/*.rpm", "target/release/bundle/appimage/*.AppImage"],
