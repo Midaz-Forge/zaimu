@@ -65,13 +65,14 @@ if platform == "ios" and ios_signed:
 # Variants share one release and tag, so each variant reads its own manifest asset.
 def updater_endpoints(manifest="updater", mirrored="latest"):
     releases = f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/releases"
-    slug = variant or "default"
+    suffix = f"-{variant}" if variant else ""
+    cdn_root = f"updates/{variant}" if variant else "updates"
     if channel == "nightly":
-        endpoints = [f"{releases}/download/nightly/{manifest}-{slug}.json"]
-        cdn_path = f"updates/{slug}/nightly/{mirrored}.json"
+        endpoints = [f"{releases}/download/nightly/{manifest}{suffix}.json"]
+        cdn_path = f"{cdn_root}/nightly/{mirrored}.json"
     else:
-        endpoints = [f"{releases}/latest/download/{manifest}-{slug}.json"]
-        cdn_path = f"updates/{slug}/{mirrored}.json"
+        endpoints = [f"{releases}/latest/download/{manifest}{suffix}.json"]
+        cdn_path = f"{cdn_root}/{mirrored}.json"
     cdn_url = os.environ.get("VITE_CDN_URL", "").strip().rstrip("/")
     return ([f"{cdn_url}/{cdn_path}"] if cdn_url else []) + endpoints
 
@@ -103,26 +104,32 @@ signed = False
 rpm_version, _, prerelease = version.partition("-")
 rpm_release = f"0.{prerelease}" if prerelease else "1"
 
-def asset_name(file):
-    # Prevent cross-platform or cross-variant name collisions in the release.
-    # MSI adds a locale suffix; every file name carries the app version instead.
-    base = file.name.replace("_en-US", "")
-    # File names always carry the app version, including the one RPM splits in two.
-    base = base.replace(f"-{rpm_version}-{rpm_release}.", f"-{version}-1.")
-    if version not in base:
-        stem, dot, ext = base.partition(".")
-        base = f"{stem}_{version}{dot}{ext}"
+product_name = config.get("productName", "app")
+variant_prefix = f"{variant}-" if variant else ""
+variant_suffix = f"-{variant}" if variant else ""
+
+def asset_name(file, rename=None):
+    if rename is not None:
+        base = rename(file.name)
+    else:
+        # MSI adds a locale suffix; every file name carries the app version instead.
+        base = file.name.replace("_en-US", "")
+        # File names always carry the app version, including the one RPM splits in two.
+        base = base.replace(f"-{rpm_version}-{rpm_release}.", f"-{version}-1.")
+        if version not in base:
+            stem, dot, ext = base.partition(".")
+            base = f"{stem}_{version}{dot}{ext}"
     # GitHub rewrites unusual characters (spaces) in asset names; do it here so URLs are exact.
-    return re.sub(r"[^\w.+-]", ".", f"{platform}-{variant or 'default'}-{base}")
+    return re.sub(r"[^\w.+-]", ".", f"{variant_prefix}{base}")
 
 
-def collect(pattern, destination=public):
+def collect(pattern, destination=public, rename=None):
     collected = []
     files = [p for p in native.glob(pattern) if p.is_file()]
     if not files:
         raise ValueError(f"No artifacts matched {pattern}")
     for file in files:
-        name = asset_name(file)
+        name = asset_name(file, rename=rename)
         dest = destination / name
         if dest.exists():
             raise ValueError(f"Duplicate artifact: {name}")
@@ -216,9 +223,14 @@ android {
         tauri("android", "build", "--aab", "--ci", "--config", str(ci_config))
         # Read by the Android updater through the per-variant manifest that prepare-release.py merges.
         abis = {"arm64": "android-aarch64", "arm": "android-armv7", "x86": "android-i686", "x86_64": "android-x86_64"}
+        def rename_apk(name, kind):
+            match = re.fullmatch(rf"app-(.+)-{kind}\.apk", name)
+            arch = match.group(1) if match else kind
+            suffix = "" if kind == "release" else f"-{kind}"
+            return f"{product_name}_{version}_android-{arch}{suffix}.apk"
         updates = {}
-        for file in collect("gen/android/app/build/outputs/apk/**/*-release.apk"):
-            abi = next((key for name, key in abis.items() if f"-app-{name}-release" in file.name), None)
+        for file in collect("gen/android/app/build/outputs/apk/**/*-release.apk", rename=lambda n: rename_apk(n, "release")):
+            abi = next((key for name, key in abis.items() if file.name.endswith(f"_android-{name}.apk")), None)
             if abi is None or abi in updates:
                 raise ValueError(f"Unexpected APK: {file.name}")
             updates[abi] = {"asset": file.name, "signature": "", "versionCode": build_number,
@@ -228,10 +240,11 @@ android {
         (output / "updater.json").write_text(json.dumps({"version": version, "platforms": updates}), encoding="utf-8")
         store = output / "store"
         store.mkdir()
-        collect("gen/android/app/build/outputs/bundle/**/*.aab", store)
+        collect("gen/android/app/build/outputs/bundle/**/*.aab", store, rename=lambda _: f"{product_name}_{version}_android.aab")
     else:
         tauri("android", "build", "--debug", "--apk", "--ci", "--config", str(ci_config))
-        collect("gen/android/app/build/outputs/apk/**/*-debug.apk")
+        collect("gen/android/app/build/outputs/apk/**/*-debug.apk",
+                rename=lambda n: f"{product_name}_{version}_android-{re.sub(r'^app-|-debug\\.apk$', '', n)}-debug.apk")
 elif platform == "ios":
     signed = ios_signed
     run("rustup", "target", "add", "aarch64-apple-ios", "aarch64-apple-ios-sim")
@@ -245,7 +258,7 @@ elif platform == "ios":
         apps = [p for p in native.glob("gen/apple/build/**/*.app") if p.is_dir()]
         if not apps:
             raise ValueError("iOS simulator build produced no .app bundle")
-        archive = public / f"ios-{variant or 'default'}-simulator_{version}.tar.gz"
+        archive = public / re.sub(r"[^\w.+-]", ".", f"{variant_prefix}{product_name}_{version}_ios-simulator.tar.gz")
         with tarfile.open(archive, "w:gz") as tar:
             for app in apps:
                 tar.add(app, arcname=app.name)
@@ -303,9 +316,9 @@ if updater_pubkey and os.environ.get("PACK_SITE") == "true":
     site_update.bundle(frontend / "dist", packed, build=build_number, channel=channel, native=native_code, version=version)
     payload = packed / "site-payload.json"
     tauri("signer", "sign", str(payload))
-    asset = re.sub(r"[^\w.+-]", ".", f"site-{variant or 'default'}_{version}.bin")
+    asset = re.sub(r"[^\w.+-]", ".", f"site{variant_suffix}_{version}.bin")
     shutil.move(packed / "site.bin", public / asset)
-    # Published by prepare-release.py as `site-<variant>.json`.
+    # Published by prepare-release.py as `site.json` (or `site-<variant>.json`).
     (output / "site.json").write_text(json.dumps({
         "version": version, "asset": asset, "payload": payload.read_text(encoding="utf-8"),
         "signature": payload.with_name(payload.name + ".sig").read_text(encoding="utf-8").strip()}), encoding="utf-8")

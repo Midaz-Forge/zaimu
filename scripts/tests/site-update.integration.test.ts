@@ -180,9 +180,9 @@ describe("site bundle", () => {
 			"bin/aws":
 				'#!/bin/sh\necho "$4" >> "$UPLOADS"\ncase "$3" in *.json) cp "$3" "$UPLOADS.json";; esac\n',
 			"downloaded/app-linux/metadata.json": JSON.stringify(metadata),
-			"downloaded/app-linux/release/site-default_1.2.3.bin": "bundle",
+			"downloaded/app-linux/release/site_1.2.3.bin": "bundle",
 			"downloaded/app-linux/site.json": JSON.stringify({
-				asset: "site-default_1.2.3.bin",
+				asset: "site_1.2.3.bin",
 				payload,
 				signature: "sig",
 				version: "1.2.3",
@@ -197,10 +197,10 @@ describe("site bundle", () => {
 			MATRIX: JSON.stringify([{ platform: "linux", site: true, variant: { slug: "", suffix: "" } }]),
 			RELEASE_TAG: "v1.2.3",
 		});
-		expect(JSON.parse(readFileSync(join(folder, "release-assets/site-default.json"), "utf8"))).toEqual({
+		expect(JSON.parse(readFileSync(join(folder, "release-assets/site.json"), "utf8"))).toEqual({
 			payload,
 			signature: "sig",
-			url: "https://github.com/example/app/releases/download/v1.2.3/site-default_1.2.3.bin",
+			url: "https://github.com/example/app/releases/download/v1.2.3/site_1.2.3.bin",
 		});
 
 		run(["python3", script("publish-updater-cdn.py")], folder, {
@@ -216,14 +216,14 @@ describe("site bundle", () => {
 		});
 		// The bundle first; a stable release also moves nightly installs on.
 		expect(readFileSync(join(folder, "uploads"), "utf8").trim().split("\n")).toEqual([
-			"s3://files/updates/default/1.2.3/site-default_1.2.3.bin",
-			"s3://files/updates/default/site.json",
-			"s3://files/updates/default/nightly/site.json",
+			"s3://files/updates/1.2.3/site_1.2.3.bin",
+			"s3://files/updates/site.json",
+			"s3://files/updates/nightly/site.json",
 		]);
 		expect(JSON.parse(readFileSync(join(folder, "uploads.json"), "utf8"))).toEqual({
 			payload,
 			signature: "sig",
-			url: "https://cdn.example.com/updates/default/1.2.3/site-default_1.2.3.bin",
+			url: "https://cdn.example.com/updates/1.2.3/site_1.2.3.bin",
 		});
 	});
 });

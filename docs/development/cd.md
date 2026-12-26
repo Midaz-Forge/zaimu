@@ -175,7 +175,7 @@ artifacts at the end of the run once every planned platform, the release and the
 Google Play upload succeed, keeping them on partial/failed runs (for re-runs)
 and on manual artifact-only dispatches. One downstream job verifies every built platform,
 variant, version and source SHA, then uploads all public assets to a draft release
-before publishing it. Assets include platform/variant prefixes, `builds.json` and
+before publishing it. Assets include variant prefixes when configured, `builds.json` and
 `SHA256SUMS`. Published stable versions cannot be overwritten. A failed draft
 publication can be retried from the same tag, and a stable release always has every platform.
 
@@ -204,9 +204,9 @@ native code as the installed app, only the changed site files are downloaded, in
 local plugin `frontend/src-tauri/plugins/site-update`. They are used from the next launch, and the full updaters stay out of it.
 
 - **Publishing:** one build per variant (`PACK_SITE`, chosen by `plan-cd.py`) packs `frontend/dist` with
-  `.github/scripts/site-update.py`: `site-<variant>_<version>.bin` holds every file gzipped on its own, and `site-<variant>.json`
+  `.github/scripts/site-update.py`: `site[-<variant>]_<version>.bin` holds every file gzipped on its own, and `site[-<variant>].json`
   holds the signed payload (build number, channel, native fingerprint, and the hash, size and byte range of each file) plus the
-  bundle's address. Both go to the GitHub release and the CDN (`updates/<variant>[/nightly]/site.json`).
+  bundle's address. Both go to the GitHub release and the CDN (`updates[/<variant>][/nightly]/site.json`).
 - **Signature:** the payload is signed with the updater key (`TAURI_SIGNING_PRIVATE_KEY`). Without `TAURI_UPDATER_PUBKEY` the
   plugin is inert, as in local builds.
 - **Same native code:** the fingerprint covers the committed files of `frontend/src-tauri` and `build-native.py`, the prepared
@@ -250,16 +250,16 @@ How it works: `build-native.py` adds `plugins.updater` and
 `bundle.createUpdaterArtifacts` through its CI config overlay, only for desktop
 platforms and only when `TAURI_UPDATER_PUBKEY` is set, so local and unsigned builds
 are unchanged. `apps.yml` does not use `tauri-action`, so `prepare-release.py`
-assembles the manifests itself: one `updater-<variant>.json` per variant (the
-default brand uses `updater-default.json`), listing each platform's signature and
+assembles the manifests itself: one `updater[-<variant>].json` per variant (an app
+without variants uses `updater.json`), listing each platform's signature and
 asset URL, uploaded to the release with the installers.
 
 The channel is compiled into the app through its updater endpoints, so each app follows its own channel:
 
-| Build   | GitHub manifest                                    | CDN manifest                            |
-| ------- | -------------------------------------------------- | --------------------------------------- |
-| stable  | `releases/latest/download/updater-<variant>.json`  | `updates/<variant>/latest.json`         |
-| nightly | `releases/download/nightly/updater-<variant>.json` | `updates/<variant>/nightly/latest.json` |
+| Build   | GitHub manifest                                      | CDN manifest                              |
+| ------- | ---------------------------------------------------- | ----------------------------------------- |
+| stable  | `releases/latest/download/updater[-<variant>].json`  | `updates[/<variant>]/latest.json`         |
+| nightly | `releases/download/nightly/updater[-<variant>].json` | `updates[/<variant>]/nightly/latest.json` |
 
 A stable release also replaces the nightly channel's manifests, so nightly installs update to the
 stable build when it ships, whatever its number: `0.0.0-nightly.N` sorts above every earlier nightly and below any
@@ -274,7 +274,7 @@ needs: the secrets `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY` (a token limite
 variables `S3_BUCKET`, `S3_ENDPOINT` and `VITE_CDN_URL` (`https://cdn.<base_domain>`; see [Public files](#public-files-bucket-and-cdn)).
 Only the optional `S3_PREFIX` stays in `.github/vars/<environment>.env` (the same bucket the backend uses; the CDN serves the prefix root).
 `apps.yml` reads the credentials from `secrets.*` and the rest from `vars.*`.
-`publish-updater-cdn.py` uploads `updates/<variant>[/nightly]/<version>/<payload>` and then the channel's
+`publish-updater-cdn.py` uploads `updates[/<variant>][/nightly]/<version>/<payload>` and then the channel's
 `latest.json` (skipping with a notice when unconfigured). Nightly payloads pile up with every main build: a lifecycle
 rule of the bucket expires them after 30 days.
 When `VITE_CDN_URL` is set, `build-native.py` lists the CDN manifest first and the GitHub one second;
@@ -493,8 +493,8 @@ Tunnels > the tunnel > Routes).
 The bootstrap creates the project's public files bucket, an R2 bucket named after the project (`zaimu`, `prevent_destroy`),
 served by the R2 custom domain `cdn.<base_domain>` (variable `base_domain`, required: `TF_VAR_base_domain` in `infra/cloud/bootstrap.enc.env`; the zone is looked up by name and
 Cloudflare creates the DNS record). It holds the backend's public uploads (`S3_PREFIX` is an optional folder) and the Tauri
-updater payloads under `updates/<variant>/[nightly/]...`. R2 lifecycle conditions only match key prefixes, so the nightly
-retention is one rule per variant (`updates/<variant>/nightly/`, 30 days, variables `updater_variants` default `["default"]`,
+updater payloads under `updates[/<variant>][/nightly]/...`. R2 lifecycle conditions only match key prefixes, so the nightly
+retention is one rule per variant (`updates[/<variant>]/nightly/`, 30 days, variables `updater_variants` default `[""]`,
 `nightly_retention_days` and `s3_prefix`): a variant missing from `updater_variants` is not cleaned up. A scoped token with object
 read/write on that bucket alone is created; its S3 credentials (access key id = token id, secret = sha256 of the token value, like the
 state token) become the GitHub secrets `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY`, and the variables `S3_BUCKET`, `S3_ENDPOINT` and

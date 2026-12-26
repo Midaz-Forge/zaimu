@@ -289,7 +289,7 @@ jobs:
           # Nightly installs graduate to the stable build: the nightly channel's GitHub manifest serves it too.
           if gh release view nightly >/dev/null 2>&1; then
             shopt -s nullglob
-            gh release upload nightly release-assets/updater-*.json release-assets/site-*.json --clobber
+            gh release upload nightly release-assets/updater*.json release-assets/site*.json --clobber
           fi
           printf 'Published [%s](https://github.com/%s/releases/tag/%s) from `%s`\n' "$TAG" "$GITHUB_REPOSITORY" "$TAG" "$SOURCE_SHA" >> "$GITHUB_STEP_SUMMARY"
       # Nightly: one rolling prerelease named `nightly`, recreated for every main build.

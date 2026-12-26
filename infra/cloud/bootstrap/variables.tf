@@ -105,8 +105,8 @@ variable "base_domain" {
 
 variable "updater_variants" {
   type        = list(string)
-  description = "App variants (`updates/<variant>/...`) whose nightly updater payloads expire. `default` is what an app without branding variants publishes."
-  default     = ["default"]
+  description = "App variants (`updates/[<variant>/]...`) whose nightly updater payloads expire. Empty string (`\"\"`) is what an app without branding variants publishes (`updates/nightly/`)."
+  default     = [""]
 }
 
 variable "nightly_retention_days" {
