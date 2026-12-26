@@ -60,7 +60,7 @@ def github(path, *options):
 
 
 def latest_nightly():
-    """The newest published `r<N>` (or legacy `nightly`) prerelease object, or None."""
+    """The newest published `r<N>` (or legacy `nightly`) prerelease carrying `builds.json`, or None."""
     body = github("releases?per_page=100")
     if not body:
         return None
@@ -68,7 +68,9 @@ def latest_nightly():
         if item.get("draft") or not item.get("prerelease"):
             continue
         tag = item.get("tag_name", "")
-        if re.fullmatch(r"r\d+", tag) or tag == "nightly":
+        if (re.fullmatch(r"r\d+", tag) or tag == "nightly") and any(
+            a["name"] == "builds.json" for a in item.get("assets", [])
+        ):
             return item
     return None
 

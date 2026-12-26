@@ -161,8 +161,9 @@ action repository's changes are pushed.
   Windows, Linux and Android build, because macOS and iOS runners cost ten times a Linux one; set
   `NIGHTLY_APP_PLATFORMS` in `.github/vars/staging.env` (for example `all`, or `windows,linux,macos,android`) to
   change it. Each build publishes its own prerelease tagged `r<rev>` (where `<rev>` is the git commit count,
-  `git rev-list --count HEAD`, keeping release history). Versions are `0.0.0-<rev>`, injected into the Tauri config
-  overlay at build time; the file itself is untouched.
+  `git rev-list --count HEAD`, keeping release history), and updates a barebones `nightly` prerelease with only
+  `updater*.json` and `site*.json` so `releases/download/nightly/...` keeps working as a GitHub fallback alongside
+  the CDN. Versions are `0.0.0-<rev>`, injected into the Tauri config overlay at build time; the file itself is untouched.
 - **Stable apps** build Windows (cross-compiled on Linux), Linux, macOS, Android and iOS in
   parallel (maximum five) when `stable.yml` is dispatched, from the release commit it just tagged. `nightly.yml` dispatch can build only
   desktop, Android or iOS and only uploads Actions artifacts; publishing happens exclusively through `stable.yml`

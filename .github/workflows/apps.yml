@@ -364,6 +364,7 @@ jobs:
         if: needs.plan.outputs.channel == 'nightly'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NAME: ${{ needs.plan.outputs.name }}
           TAG: ${{ needs.plan.outputs.tag }}
           VERSION: ${{ needs.plan.outputs.version }}
           TITLE: ${{ needs.plan.outputs.name }} ${{ needs.plan.outputs.tag }}
@@ -382,6 +383,19 @@ jobs:
             --notes "$notes"
           gh release upload "$TAG" release-assets/*
           gh release edit "$TAG" --draft=false --prerelease --latest=false
+          # Barebones `nightly` pointer release so `releases/download/nightly/{updater,site}*.json` keeps working.
+          shopt -s nullglob
+          manifests=(release-assets/updater*.json release-assets/site*.json)
+          if [ "${#manifests[@]}" -gt 0 ]; then
+            pointer_notes="Auto-update pointer for the latest nightly build ([\`$TAG\`](https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG))."
+            if gh release view nightly >/dev/null 2>&1; then
+              gh release edit nightly --target "$SOURCE_SHA" --prerelease --latest=false --notes "$pointer_notes"
+            else
+              gh release create nightly --target "$SOURCE_SHA" --prerelease --latest=false \
+                --title "$NAME nightly" --notes "$pointer_notes"
+            fi
+            gh release upload nightly "${manifests[@]}" --clobber
+          fi
           printf 'Published [%s](https://github.com/%s/releases/tag/%s) (`%s`) from `%s`\n' "$TAG" "$GITHUB_REPOSITORY" "$TAG" "$VERSION" "$SOURCE_SHA" >> "$GITHUB_STEP_SUMMARY"
       # Optional CDN mirror so installed apps can update from a private repository. Failure never undoes the
       # release: apps fall back to the GitHub manifest.
