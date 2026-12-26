@@ -367,6 +367,9 @@ it, otherwise the cached entry outlives the data. Pick the mechanism by who is a
 - Global catalogs (holiday calendars, tax tables, institution rules, history collections): add the route to
   `globalCacheWrites`; a successful call appends a durable `cache`/`invalidate-all` outbox event and bumps
   `cache:epoch` after commit, so every entry of every user dies.
+- Reading a global catalog never depends on the session: `GET /yield-calendar` and `GET /tax-definitions` are in
+  `publicCatalogs` (`AuthPlugin.ts`). The frontend loads them in the background with `catalogRetry` and never replaces
+  the shell with an error when one fails.
 - Exchange and quote snapshots, and units of a currency history collection: `appendGlobalCacheInvalidation` inside
   the transaction that inserts the row. `CacheInvalidationConsumer` retires the epoch at most once per 5 s window
   with a guaranteed trailing run, so a backfill burst costs one flush per window.
