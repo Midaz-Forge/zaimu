@@ -1,4 +1,6 @@
 import { currencyHolidayDates } from "@zaimu/finance/yield-calendar";
+import { CATALOG_TIMEOUT_MS } from "./query-retry";
+
 export interface YieldCalendar {
 	coverage?: { countryCode: string; year: number; status: string }[];
 	countries: { code: string; name: string }[];
@@ -6,6 +8,8 @@ export interface YieldCalendar {
 	holidays: { countryCode: string; date: string }[];
 }
 const cacheKey = "zaimu-yield-calendar-v1";
+/** Covers this visit when the browser refuses to persist the calendar (private mode, full storage). */
+let fetched: YieldCalendar | undefined;
 export function cachedYieldCalendar(): YieldCalendar {
 	try {
 		const saved = JSON.parse(localStorage.getItem(cacheKey) ?? "null");
@@ -17,7 +21,7 @@ export function cachedYieldCalendar(): YieldCalendar {
 		)
 			return saved;
 	} catch {}
-	return { countries: [], currencyCountries: [], holidays: [] };
+	return fetched ?? { countries: [], currencyCountries: [], holidays: [] };
 }
 export function holidayDatesForCurrency(calendar: YieldCalendar, currency: string) {
 	return [
@@ -35,7 +39,9 @@ export function holidayDatesForCurrency(calendar: YieldCalendar, currency: strin
 }
 export async function fetchYieldCalendar(): Promise<YieldCalendar> {
 	const { getYieldCalendar } = await import("./api");
-	const response = await getYieldCalendar({ ...{ authenticated: false } }).then(result => result.data);
+	const response = await getYieldCalendar({
+		...{ authenticated: false, signal: AbortSignal.timeout(CATALOG_TIMEOUT_MS) },
+	}).then(result => result.data);
 	const calendar = {
 		countries: response.countries.map(({ code, name }) => ({ code, name })),
 		coverage: response.coverage ?? [],
@@ -46,6 +52,7 @@ export async function fetchYieldCalendar(): Promise<YieldCalendar> {
 			country.holidays.map(holiday => ({ ...holiday, countryCode: country.code })),
 		),
 	};
+	fetched = calendar;
 	try {
 		localStorage.setItem(cacheKey, JSON.stringify(calendar));
 	} catch {}

@@ -5,6 +5,7 @@ if (!globalThis.window)
 		configurable: true,
 		value: { location: { origin: "http://localhost" } },
 	});
+const tauriAuthToken = await import("../tauri-auth-token");
 const { useAuthStore } = await import("@/stores/auth");
 const { default: client, ConnectivityError, SessionChangedError } = await import("./client-api");
 
@@ -103,6 +104,20 @@ describe("shared SDK transport", () => {
 			expect(logout).not.toHaveBeenCalled();
 		} finally {
 			logout.mockRestore();
+		}
+	});
+	it("sends the native bearer token to endpoints that tolerate a missing session", async () => {
+		const token = spyOn(tauriAuthToken, "getTauriAuthToken").mockReturnValue("native-token");
+		try {
+			let authorization: string | null = null;
+			mockFetch(async input => {
+				authorization = (input as Request).headers.get("Authorization");
+				return Response.json([]);
+			});
+			await client({ authenticated: false, method: "GET", url: "/financial-history/currencies" });
+			expect(authorization as string | null).toBe("Bearer native-token");
+		} finally {
+			token.mockRestore();
 		}
 	});
 	it("honors cancellation before sending a request", async () => {

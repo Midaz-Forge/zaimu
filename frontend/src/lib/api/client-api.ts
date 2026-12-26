@@ -17,6 +17,7 @@ import { ActionBatchQueue } from "./ActionBatchQueue";
 export type { ResponseConfig, ResponseErrorConfig } from "@hyoretsu/kubb/client";
 export type RequestConfig<TVariables = unknown> = KubbRequestConfig<TVariables> & {
 	timeout?: Options["timeout"];
+	/** `false` keeps a 401 from signing the user out; the credentials are still sent. */
 	authenticated?: boolean;
 	batch?: boolean;
 };
@@ -79,7 +80,7 @@ export default async function legacyClient<TData, TError = unknown, TVariables =
 	const version = sessionVersion;
 	const headers = new Headers({ "X-Currency": activeCurrency() });
 	const authToken = getTauriAuthToken();
-	if (authToken && config.authenticated !== false) headers.set("Authorization", `Bearer ${authToken}`);
+	if (authToken) headers.set("Authorization", `Bearer ${authToken}`);
 	const viewScope = getRequestViewScope(config.url);
 	if (viewScope !== "own") headers.set(VIEW_HEADER, viewScope);
 	new Headers(config.headers).forEach((value, name) => headers.set(name, value));

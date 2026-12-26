@@ -1,6 +1,5 @@
 import { expect, test } from "@playwright/test";
 
-// The shell replaces every screen with a retry state when the calendar response is malformed.
 const yieldCalendar = { countries: [], coverage: [] };
 
 test("guest location, travel confirmation, persisted preference and direct mobile inheritance", async ({

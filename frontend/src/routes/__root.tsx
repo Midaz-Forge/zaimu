@@ -9,6 +9,7 @@ import { useBankSyncObserver } from "@/hooks/use-bank-sync";
 import { useFormKeys } from "@/hooks/use-form-keys";
 import { useScrollKeys } from "@/hooks/use-scroll-keys";
 import { getCurrentCacheIdentity, invalidateCacheOperation, useCacheIdentity } from "@/lib/query-cache";
+import { catalogRetry } from "@/lib/query-retry";
 import { connectRealtimeInvalidation } from "@/lib/realtime";
 import { cachedTaxCatalog, fetchTaxCatalog } from "@/lib/tax-catalog";
 import { toast } from "@/lib/toast";
@@ -57,8 +58,8 @@ function RootComponent() {
 		initialData: cachedTaxCatalog,
 		queryFn: fetchTaxCatalog,
 		queryKey: ["tax-definitions"],
-		retry: false,
 		staleTime: 60000,
+		...catalogRetry,
 	});
 	const localDatabase = useQuery({
 		enabled: isInitialized && isGuestMode && !isAuthenticated,
@@ -174,11 +175,10 @@ function RootComponent() {
 			>
 				<CurrencyLifecycle />
 				<DesktopUpdateBanner />
-				<YieldCalendarLifecycle>
-					<AppShell key={`${identity}:${cryptoPrecision}`}>
-						<Outlet />
-					</AppShell>
-				</YieldCalendarLifecycle>
+				<YieldCalendarLifecycle />
+				<AppShell key={`${identity}:${cryptoPrecision}`}>
+					<Outlet />
+				</AppShell>
 			</AppStartupGate>
 			<ImportJobsHost />
 		</>

@@ -5,6 +5,7 @@ import {
 	validateTaxBrackets,
 } from "@zaimu/finance/yield-tax";
 import { getTaxDefinitions } from "./api/generated/api/clients/getTaxDefinitions";
+import { CATALOG_TIMEOUT_MS } from "./query-retry";
 
 const key = "zaimu-tax-catalog-v1";
 export function cachedTaxCatalog(): TaxDefinition[] {
@@ -21,9 +22,15 @@ export function cachedTaxCatalog(): TaxDefinition[] {
 	return defaultTaxDefinitions;
 }
 export async function fetchTaxCatalog() {
-	const definitions = await getTaxDefinitions({ ...{ authenticated: false } }).then(result => result.data);
+	const definitions = await getTaxDefinitions({
+		...{ authenticated: false, signal: AbortSignal.timeout(CATALOG_TIMEOUT_MS) },
+	}).then(result => result.data);
 	setTaxDefinitions(definitions);
-	localStorage.setItem(key, JSON.stringify(definitions));
+	try {
+		localStorage.setItem(key, JSON.stringify(definitions));
+	} catch {
+		/* The catalog is already active for this visit. */
+	}
 	return definitions;
 }
 setTaxDefinitions(cachedTaxCatalog());
