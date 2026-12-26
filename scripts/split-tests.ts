@@ -14,6 +14,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import {
+	agentsConfigured,
 	applyPatch,
 	askClaude,
 	baseText,
@@ -204,7 +205,7 @@ const [command, file, out] = process.argv.slice(2);
 if (command === "find") {
 	const requested = process.env.REQUESTED_FILE;
 	if (requested) await suiteOf(requested);
-	const found = requested || (await candidate()) || "";
+	const found = ((await agentsConfigured()) && (requested || (await candidate()))) || "";
 	console.log(found ? `Splitting ${found}` : "Nothing to split.");
 	if (process.env.GITHUB_OUTPUT)
 		appendFileSync(process.env.GITHUB_OUTPUT, `file=${found}\nbranch=${found && branchOf(found)}\n`);

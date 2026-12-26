@@ -2,7 +2,7 @@ name: Fix CI
 
 # After a main push's nightly run fails: failures of the runner itself run again once; for the others Claude Code writes a fix, a script
 # checks it, and a pull request is opened for review. Separate jobs, so the model's gateway key and the write token never meet.
-# Fixes are skipped until the bootstrap has the credentials (docs/development/ai.md).
+# Fixes are skipped until the bootstrap creates the `ai-workflows` environment (docs/development/ai.md).
 on:
   workflow_run:
     workflows: [CD - nightly]
@@ -81,10 +81,10 @@ jobs:
   fix:
     name: Fix with Claude Code
     needs: find
-    if: needs.find.outputs.action == 'fix' && vars.AI_WORKFLOWS_ENABLED == 'true'
+    if: needs.find.outputs.action == 'fix'
     runs-on: ubuntu-latest
     timeout-minutes: 120
-    environment: ai-workflows-agent
+    environment: ai-workflows
     outputs:
       fixed: ${{ steps.fix.outputs.fixed }}
       sha: ${{ steps.commit.outputs.sha }}

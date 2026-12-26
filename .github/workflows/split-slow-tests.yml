@@ -2,7 +2,7 @@ name: Split slow tests
 
 # After a main push's nightly run: when a test file was over the limit in two measurements (scripts/testing/shards.ts), Claude Code
 # splits it by subject, a script checks that the tests are exactly the same, and a pull request is opened for review. Three jobs, so
-# the model's gateway key and the write token never meet. Skipped until the bootstrap has the credentials (docs/development/ai.md).
+# the model's gateway key and the write token never meet. Skipped until the bootstrap creates the `ai-workflows` environment (docs/development/ai.md).
 on:
   workflow_run:
     workflows: [CD - nightly]
@@ -26,7 +26,7 @@ jobs:
   find:
     name: Find a slow file
     if: >-
-      vars.AI_WORKFLOWS_ENABLED == 'true' && github.ref == 'refs/heads/main' &&
+      github.ref == 'refs/heads/main' &&
       (github.event_name == 'workflow_dispatch' || github.event.workflow_run.event == 'push')
     runs-on: ubuntu-slim
     timeout-minutes: 5
@@ -55,7 +55,7 @@ jobs:
     if: needs.find.outputs.file != ''
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    environment: ai-workflows-agent
+    environment: ai-workflows
     outputs:
       sha: ${{ steps.commit.outputs.sha }}
     env:

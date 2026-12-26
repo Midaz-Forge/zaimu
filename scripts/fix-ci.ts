@@ -14,6 +14,7 @@
 import { appendFileSync, existsSync, mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import {
+	agentsConfigured,
 	applyPatch,
 	askClaude,
 	baseText,
@@ -78,6 +79,7 @@ async function decide(folder: string) {
 			return console.log("main has moved.");
 		return "rerun";
 	}
+	if (!(await agentsConfigured())) return;
 	const [open] = JSON.parse(
 		await gh(
 			...["pr", "list", "--state", "open", "--limit", "100"],

@@ -1,5 +1,6 @@
 /** What the scripts that let Claude Code change the repository in CI share (split-tests.ts, fix-ci.ts). */
 import { resolve } from "node:path";
+import { gh } from "./published-durations";
 
 export const root = resolve(import.meta.dir, "../..");
 
@@ -33,6 +34,17 @@ export async function changes() {
 /** The environment for repository code: without the model's credentials. */
 export const withoutCredentials = () =>
 	Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("ANTHROPIC_")));
+
+/** The bootstrap creates this environment only together with the gateway's credentials, so its existence turns the agents on. */
+export async function agentsConfigured() {
+	const names = await gh(
+		...["api", "--paginate", "repos/{owner}/{repo}/environments?per_page=100"],
+		...["--jq", ".environments[].name"],
+	);
+	if (names.split("\n").includes("ai-workflows")) return true;
+	console.log("There is no `ai-workflows` environment (docs/development/ai.md).");
+	return false;
+}
 
 /** Only file tools, never a shell. The gateway watches the spending. */
 export async function askClaude(prompt: string, ...extra: string[]) {
