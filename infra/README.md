@@ -11,7 +11,7 @@ Delivery rules: [`docs/development/cd.md`](../docs/development/cd.md).
 Local, read-only check of the cloud code (never apply from a laptop):
 
 ```sh
-bun run export --cwd backend            # builds backend/out/lambda/webhooks/index.mjs
+bunx turbo run export --filter=backend  # builds backend/out/lambda/webhooks/index.mjs
 cd infra/cloud/envs/staging
 tofu init -backend=false && tofu validate
 ```

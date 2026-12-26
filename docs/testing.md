@@ -4,9 +4,9 @@
 
 ```sh
 bun run test
-bun run --filter backend test:integration
-bun run --filter sql test
-bun run --filter backend test:unit --coverage
+bunx turbo run test:integration --filter=backend
+bunx turbo run test --filter=sql
+bunx turbo run test:unit --filter=backend -- --coverage
 ```
 
 Integrações e E2E exigem Docker funcionando e imagens `postgres:16`, `valkey/valkey:latest` (Redis compatível) e `rabbitmq:latest` já disponíveis localmente. O runner nunca baixa imagens. Ausência de Docker, imagem ou disponibilidade de serviço resulta em falha, sem ignorar testes.

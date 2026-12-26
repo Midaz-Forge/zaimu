@@ -8,8 +8,8 @@ description: "Add or change a backend endpoint, DTO or response type and propaga
 Flow, in order:
 
 1. Change the backend controller and DTOs under `backend/src/modules/<module>/` following `backend/AGENTS.md` (TypeBox DTOs, `.properties` spread, never `t.Intersect`, `response:` key not `result:`, `XxxReturn`/`XxxResult` names).
-2. `bun run export` in `backend/`: updates the OpenAPI document.
-3. `bun run generate` in `frontend/`: regenerates the SDK in `frontend/src/lib/api/generated/`.
+2. `bunx turbo run export --filter=backend`: updates the OpenAPI document.
+3. `bunx turbo run generate --filter=frontend`: regenerates the SDK in `frontend/src/lib/api/generated/`.
 4. Use the generated hooks from the frontend.
 
 Rules:

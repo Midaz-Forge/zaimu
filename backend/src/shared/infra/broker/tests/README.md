@@ -1,7 +1,7 @@
 # Integração local do broker
 
 ```sh
-bun run --filter backend test:integration
+bunx turbo run test:integration --filter=backend
 ```
 
 O runner compartilhado prepara RabbitMQ e PostgreSQL descartáveis, com portas locais dinâmicas e namespace exclusivo. O teste reinicia somente seu container dedicado. Nenhum worker de taxas externas é iniciado.

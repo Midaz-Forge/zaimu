@@ -14,7 +14,7 @@ const root = resolve(import.meta.dir, "../..");
 
 const generated = [
 	{
-		hint: "Run `bun run export` in backend, then `bun run generate` in frontend.",
+		hint: "Run `bunx turbo run export generate --filter=frontend...`.",
 		pattern: /^frontend\/src\/lib\/api\/generated\//,
 	},
 	{ hint: "Regenerate it with the backend `generate` script.", pattern: /^backend\/(?:src\/)?generated\// },
@@ -23,7 +23,7 @@ const generated = [
 		// Android resources are hand-maintained (splash, themes, colors).
 		pattern: /^frontend\/src-tauri\/gen\/(?!android\/app\/src\/main\/res\/(?:drawable|values)[^/]*\/)/,
 	},
-	{ hint: "Regenerate it with `bun run export` in packages/sql.", pattern: /^packages\/sql\/out\// },
+	{ hint: "Regenerate it with `bunx turbo run export --filter=sql`.", pattern: /^packages\/sql\/out\// },
 	{ hint: "Regenerate it through the build (TanStack Router plugin).", pattern: /\.gen\.ts$/ },
 	{
 		hint: "Edit encrypted secrets only through `sops <file>` (docs/development/secrets.md); never write ciphertext by hand.",

@@ -27,6 +27,11 @@
 			"outputLogs": "new-only",
 			"outputs": ["out/openapi.json", "out/lambda/**"],
 		},
+		"backend#test:performance": {
+			"cache": false,
+			"dependsOn": ["^export"],
+			"passThroughEnv": ["*"],
+		},
 		"build": {
 			"dependsOn": ["^export", "generate"],
 			"inputs": ["src/**", "!src/**/generated/**"],
@@ -89,6 +94,11 @@
 			"env": ["DATABASE_URL", "VITE_API_URL"],
 			"persistent": true,
 		},
+		"frontend#tauri:android:build": {
+			"cache": false,
+			"dependsOn": ["^export", "generate"],
+			"env": ["DATABASE_URL", "VITE_API_URL"],
+		},
 		"frontend#tauri:build": {
 			"cache": false,
 			"dependsOn": ["^export", "generate"],
@@ -100,6 +110,11 @@
 			"env": ["DATABASE_URL", "VITE_API_URL"],
 			"persistent": true,
 		},
+		"frontend#tauri:devserver": {
+			"cache": false,
+			"dependsOn": ["^export", "generate"],
+			"env": ["DATABASE_URL", "VITE_API_URL"],
+		},
 		"frontend#tauri:ios": {
 			"cache": false,
 			"dependsOn": ["^export", "generate"],
@@ -109,6 +124,7 @@
 		"frontend#test": {
 			"cache": false,
 			"dependsOn": ["generate"],
+			"passThroughEnv": ["*"],
 		},
 		"frontend#test:bank-sync": {
 			"cache": false,
@@ -169,21 +185,45 @@
 			"outputLogs": "new-only",
 			"outputs": ["out/**"],
 		},
+		"sql#test": {
+			"cache": false,
+			"dependsOn": ["export"],
+			"passThroughEnv": ["*"],
+		},
+		"sql#test:e2e": {
+			"cache": false,
+			"dependsOn": ["export"],
+			"passThroughEnv": ["*"],
+		},
+		"sql#test:integration": {
+			"cache": false,
+			"dependsOn": ["export"],
+			"passThroughEnv": ["*"],
+		},
+		"sql#test:unit": {
+			"cache": false,
+			"dependsOn": ["export"],
+			"passThroughEnv": ["*"],
+		},
 		"test": {
 			"cache": false,
-			"dependsOn": ["^export"],
+			"dependsOn": ["^export", "generate"],
+			"passThroughEnv": ["*"],
 		},
 		"test:e2e": {
 			"cache": false,
-			"dependsOn": ["^export"],
+			"dependsOn": ["^export", "generate"],
+			"passThroughEnv": ["*"],
 		},
 		"test:integration": {
 			"cache": false,
-			"dependsOn": ["^export"],
+			"dependsOn": ["^export", "generate"],
+			"passThroughEnv": ["*"],
 		},
 		"test:unit": {
 			"cache": false,
-			"dependsOn": ["^export"],
+			"dependsOn": ["^export", "generate"],
+			"passThroughEnv": ["*"],
 		},
 	},
 }

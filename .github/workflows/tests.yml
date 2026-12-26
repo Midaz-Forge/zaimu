@@ -68,12 +68,6 @@ jobs:
           bun check --project scripts/tsconfig.json
           bun run test:runner
 
-      # Generated code (API client, SQL contract) is not committed, and `bun run` does not go through Turbo.
-      - name: Generate sources
-        env:
-          PACKAGE: ${{ matrix.package }}
-        run: bunx turbo run export generate --filter="$PACKAGE..."
-
       - name: Run tests
         env:
           PACKAGE: ${{ matrix.package }}
@@ -81,7 +75,7 @@ jobs:
           SHARD: ${{ matrix.shard }}
           TEST_DURATIONS: ${{ inputs.test-durations }}
           TEST_DURATIONS_OUT: ${{ runner.temp }}/durations/${{ strategy.job-index }}.json
-        run: bun run --filter "$PACKAGE" "test:$CATEGORY" ${SHARD:+"--shard=$SHARD"}
+        run: bunx turbo run "test:$CATEGORY" --filter="$PACKAGE" ${SHARD:+-- "--shard=$SHARD"}
 
       - name: Warn about slow test files
         if: matrix.category != 'unit'

@@ -422,7 +422,7 @@ only when an exactly reproducible rollout is required.
 `infra/cloud/` holds the cloud resources as OpenTofu (`modules/webhook-edge`, `modules/webhook-domain`, `envs/staging`, `envs/prod`);
 Kubernetes manifests and the Argo CD `Application`s stay in `infra/kubernetes/`. `.github/workflows/infra.yml`:
 
-- **Pull request** touching `infra/cloud/` or `backend/src/lambda/`: `tofu fmt -check`, `validate` and `plan` (the bundle comes from `bun run export`). Nothing is applied.
+- **Pull request** touching `infra/cloud/` or `backend/src/lambda/`: `tofu fmt -check`, `validate` and `plan` (the bundle comes from `bunx turbo run export --filter=backend`). Nothing is applied.
 - **Push to `main`**: `plan` and `apply` of `envs/staging` with the saved plan.
 - **Production**: only by `workflow_dispatch` with `prod: true`, behind the `infra-prod` environment (required reviewers). `destroy` is never run by a workflow.
 

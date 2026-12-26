@@ -3,7 +3,7 @@
 ## Testes de performance por rota
 
 ```bash
-bun run --filter backend test:performance
+bunx turbo run test:performance --filter=backend
 ```
 
 `backend/tests/performance/` sobe a API no próprio processo, sobre PostgreSQL, Redis e RabbitMQ descartáveis do runner, com a fixture de 10 mil transações e um usuário. `reads.performance.test.ts` tem um teste por rota de leitura; `writes.performance.test.ts`, um por cenário de escrita (`mutations.ts` e `write-probes.ts`). Cada teste reprova se:
@@ -15,7 +15,7 @@ bun run --filter backend test:performance
 Rota nova também reprova: precisa de orçamento, de um cenário ou de entrar em `unmeasured-reads.json` / `uncovered-writes.json` com o motivo. Depois de uma mudança intencional, regrave e revise o diff:
 
 ```bash
-PERFORMANCE_RECORD=1 bun run --filter backend test:performance
+PERFORMANCE_RECORD=1 bunx turbo run test:performance --filter=backend
 ```
 
 Acima da meta hoje, com teto próprio nos testes (`knownSlowColdMs`, `knownSlowMs`): `GET /dashboard/comparison`, `GET /loans/planner/context` e a aprovação de fatura importada com mil compras. Os testes não substituem o aceite oficial abaixo (percentis, cargas 1/5/20, fixtures maiores).
@@ -31,7 +31,7 @@ bun backend/performance/inventory.ts
 docker compose -f backend/performance/compose.yml up -d --pull never
 PERFORMANCE_DATABASE_URL=postgresql://performance:performance-local@127.0.0.1:55495/zaimu_performance \
 PERFORMANCE_FIXTURE_SIZE=10000 PERFORMANCE_FIXTURE_USERS=20 bun run backend/performance/seed.ts
-bun run --filter backend build
+bunx turbo run build --filter=backend
 ```
 
 Inventário usa caminhos efetivamente montados no OpenAPI, incluindo controllers compostos, preferências e health; exportação lê declarações sem executar endpoints. Impressão SHA-256 cobre fontes backend, telas, gerador e orçamentos. Executor e matriz recusam inventário desatualizado antes de conectar serviços ou preparar fixtures. Após mudar essas fontes, regenere com `bun backend/performance/inventory.ts`. Rotas e telas novas permanecem pendentes até medição própria.
@@ -70,8 +70,8 @@ Executa fixtures 10/10 mil/100 mil com worker parado/ativo, API release reinicia
 Navegador usa API dedicada e frontend release. Construir com destino local antes de executar:
 
 ```bash
-VITE_API_URL=http://127.0.0.1:3335 VITE_PUBLIC_WEB_URL=http://127.0.0.1:5173 bun run --filter frontend build
-bun run --cwd frontend performance:test
+VITE_API_URL=http://127.0.0.1:3335 VITE_PUBLIC_WEB_URL=http://127.0.0.1:5173 bunx turbo run build --filter=frontend --env-mode=loose
+bunx turbo run performance:test --filter=frontend --env-mode=loose
 ```
 
 Servidor preview sobe automaticamente na porta 5173. Browser mede confirmação persistida e atualização visual separadamente, mantém data fixa e bloqueia destinos externos. `PERFORMANCE_CHROMIUM_PATH` permite Chromium já instalado; em máquina sem display usar `xvfb-run -a`. `PERFORMANCE_DIAGNOSTIC=true` reduz captura a cinco amostras. Traces e relatório JSON ficam nos artifacts Playwright em `/tmp/zaimu-browser-performance`.
