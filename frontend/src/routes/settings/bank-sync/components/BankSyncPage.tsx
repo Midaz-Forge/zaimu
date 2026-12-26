@@ -5,6 +5,7 @@ import { LuUnplug } from "react-icons/lu";
 import { ActionGroup } from "@/components/ui/ActionGroup";
 import { Button } from "@/components/ui/Button";
 import { ConfirmActionButton } from "@/components/ui/ConfirmActionButton";
+import { FormSection } from "@/components/ui/FormSection";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { bankSyncKeys, useBankSyncOverview } from "@/hooks/use-bank-sync";
 import { bankSyncApi } from "@/lib/api";
@@ -99,9 +100,9 @@ export function BankSyncPage() {
 				data.country,
 			) ?? data.country)
 		: null;
-	return (
-		<BankSyncLayout>
-			{!available.length ? (
+	if (!available.length)
+		return (
+			<BankSyncLayout>
 				<p>
 					{servesCountry
 						? "Sincronização bancária indisponível neste servidor."
@@ -109,79 +110,96 @@ export function BankSyncPage() {
 							? `A sincronização bancária ainda não está disponível para ${countryName}. Ela depende de um provedor no país escolhido em Ajustes.`
 							: "Escolha seu país em Ajustes para ver se a sincronização bancária está disponível."}
 				</p>
-			) : (
-				<div className="space-y-6">
+			</BankSyncLayout>
+		);
+	return (
+		<BankSyncLayout>
+			<div className="space-y-6">
+				{/* Busca e importação fica no topo, acessível sem rolar por conexões e empréstimos. */}
+				{data.connections.length > 0 && (
+					<section className="space-y-3">
+						<h2 className="text-lg font-semibold">Busca e importação</h2>
+						<p className="text-muted-foreground text-sm">
+							Última consulta Zaimu:{" "}
+							{data.lastQueriedAt
+								? new Date(data.lastQueriedAt).toLocaleString("pt-BR")
+								: "Ainda não realizada"}
+						</p>
+						<SyncProgress onChanged={refresh} />
+					</section>
+				)}
+
+				{data.connections.length ? (
+					<section className="space-y-3">
+						<h2 className="text-lg font-semibold">Conexões e destinos</h2>
+						<ConnectionsList
+							authorization={authorization}
+							connections={data.connections}
+							onCheckAuthorization={checkAuthorization}
+							onReauthorized={connected}
+							onSaved={finishBindings}
+							providers={data.providers}
+						/>
+					</section>
+				) : (
+					/* Sem conexões: o formulário de conexão fica aberto (onboarding). */
 					<section className="space-y-3">
 						<h2 className="text-lg font-semibold">Conectar banco</h2>
 						<ConnectBankForm onConnected={connected} providers={available} />
 					</section>
-					<section className="space-y-3">
-						<h2 className="text-lg font-semibold">Conexões e destinos</h2>
-						{data.connections.length ? (
-							<ConnectionsList
-								authorization={authorization}
-								connections={data.connections}
-								onCheckAuthorization={checkAuthorization}
-								onReauthorized={connected}
-								onSaved={finishBindings}
-								providers={data.providers}
-							/>
-						) : (
-							<p>Nenhuma conexão ainda. Conecte um banco acima para começar.</p>
-						)}
-						<p className="text-muted-foreground">
-							Contas sem vínculo não serão importadas. Vínculos recém-salvos iniciam uma busca.
-						</p>
-					</section>
-					{data.connections.length > 0 && (
-						<>
-							<p className="text-muted-foreground text-sm">
-								Última consulta Zaimu:{" "}
-								{data.lastQueriedAt
-									? new Date(data.lastQueriedAt).toLocaleString("pt-BR")
-									: "Ainda não realizada"}
-							</p>
-							<SyncProgress onChanged={refresh} />
-							<ActionGroup className="ml-auto">
-								<ConfirmActionButton
-									confirmation="Desconectar todas as conexões e apagar vínculos? Histórico será preservado."
-									confirmChildren={
-										<>
-											<LuUnplug />
-											Confirmar
-										</>
-									}
-									disabled={disconnecting}
-									onConfirm={async () => {
-										setDisconnecting(true);
-										try {
-											await bankSyncApi.disconnect();
-											showToast(
-												"Sincronização desconectada. Histórico preservado.",
-												"positive",
-											);
-											await refresh();
-										} catch (error) {
-											showToast(
-												error instanceof Error
-													? error.message
-													: "Não foi possível desconectar",
-												"negative",
-											);
-										} finally {
-											setDisconnecting(false);
-										}
-									}}
-									variant="outline"
-								>
+				)}
+
+				{/* Com conexões existentes, o formulário de adicionar fica colapsível. */}
+				{data.connections.length > 0 && (
+					<FormSection
+						collapsible
+						defaultExpanded={false}
+						summary="Adicionar uma nova conexão bancária"
+						title="Conectar banco"
+					>
+						<ConnectBankForm onConnected={connected} providers={available} />
+					</FormSection>
+				)}
+
+				{data.connections.length > 0 && (
+					<ActionGroup className="ml-auto">
+						<ConfirmActionButton
+							confirmation="Desconectar todas as conexões e apagar vínculos? Histórico será preservado."
+							confirmChildren={
+								<>
 									<LuUnplug />
-									Desconectar sincronização
-								</ConfirmActionButton>
-							</ActionGroup>
-						</>
-					)}
-				</div>
-			)}
+									Confirmar
+								</>
+							}
+							disabled={disconnecting}
+							onConfirm={async () => {
+								setDisconnecting(true);
+								try {
+									await bankSyncApi.disconnect();
+									showToast(
+										"Sincronização desconectada. Histórico preservado.",
+										"positive",
+									);
+									await refresh();
+								} catch (error) {
+									showToast(
+										error instanceof Error
+											? error.message
+											: "Não foi possível desconectar",
+										"negative",
+									);
+								} finally {
+									setDisconnecting(false);
+								}
+							}}
+							variant="outline"
+						>
+							<LuUnplug />
+							Desconectar sincronização
+						</ConfirmActionButton>
+					</ActionGroup>
+				)}
+			</div>
 		</BankSyncLayout>
 	);
 }
