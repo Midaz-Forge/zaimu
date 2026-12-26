@@ -55,7 +55,7 @@ function createRepo() {
 	writeFileSync(join(dir, "a.txt"), "2\n");
 	git("add", "a.txt");
 	git("commit", "-m", "feat(frontend): add budget chart");
-	git("tag", "nightly");
+	git("tag", "r2");
 
 	writeFileSync(join(dir, "b.txt"), "3\n");
 	git("add", "b.txt");
@@ -66,7 +66,7 @@ function createRepo() {
 }
 
 describe("release-notes.py", () => {
-	test("generates nightly notes from commits since the nightly tag", async () => {
+	test("generates nightly notes from commits since the previous r<rev> tag", async () => {
 		const { dir, head } = createRepo();
 		const requests: { auth: string | null; body: Record<string, unknown>; path: string }[] = [];
 		const server = Bun.serve({
@@ -102,6 +102,7 @@ describe("release-notes.py", () => {
 			const prompt = String(
 				((requests[0]?.body.messages as { content: string }[] | undefined) ?? [])[0]?.content,
 			);
+			expect(prompt).toContain("since `r2`");
 			expect(prompt).toContain("fix(backend): handle empty category");
 			expect(prompt).not.toContain("feat(frontend): add budget chart");
 		} finally {

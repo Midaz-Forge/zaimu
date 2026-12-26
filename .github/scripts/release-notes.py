@@ -1,4 +1,4 @@
-"""Generate release notes from commits since the last nightly or stable release using OmniRoute."""
+"""Generate release notes from commits since the last nightly (`r<rev>`) or stable (`vX.Y.Z`) release using OmniRoute."""
 import json
 import os
 import subprocess
@@ -7,8 +7,8 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-MAX_COMMITS = 100
-MAX_LOG_CHARS = 24_000
+DETAILED_COMMIT_LIMIT = 100
+MAX_LOG_CHARS = 32_000
 REQUEST_TIMEOUT_SECONDS = 60
 
 SYSTEM_PROMPT = """You write concise GitHub release notes from a git commit log.
@@ -38,26 +38,8 @@ def resolve_commit(ref: str, cwd: str | None = None) -> str | None:
     return result.stdout.strip() if result.returncode == 0 and result.stdout.strip() else None
 
 
-def find_previous_ref(channel: str, source_sha: str, cwd: str | None = None) -> tuple[str | None, str | None]:
-    """Return (commit_sha, display_label) for the previous release of the given channel."""
-    current = resolve_commit(source_sha, cwd=cwd) or source_sha
-    if channel == "nightly":
-        nightly_sha = resolve_commit("refs/tags/nightly", cwd=cwd)
-        if nightly_sha:
-            return nightly_sha, "nightly"
-
-    parent = resolve_commit(f"{current}^", cwd=cwd)
-    if not parent:
-        return None, None
-    described = run_git(
-        "describe",
-        "--tags",
-        "--abbrev=0",
-        "--match",
-        "v[0-9]*.[0-9]*.[0-9]*",
-        parent,
-        cwd=cwd,
-    )
+def describe_previous_tag(parent: str, pattern: str, cwd: str | None = None) -> tuple[str | None, str | None]:
+    described = run_git("describe", "--tags", "--abbrev=0", "--match", pattern, parent, cwd=cwd)
     if described.returncode == 0 and described.stdout.strip():
         tag = described.stdout.strip()
         tag_sha = resolve_commit(tag, cwd=cwd)
@@ -66,49 +48,75 @@ def find_previous_ref(channel: str, source_sha: str, cwd: str | None = None) -> 
     return None, None
 
 
-def collect_commits(channel: str, source_sha: str, cwd: str | None = None) -> tuple[str, str | None]:
-    """Collect a bounded git log since the previous release. Returns (log_text, previous_label)."""
+def find_previous_ref(channel: str, source_sha: str, cwd: str | None = None) -> tuple[str | None, str | None]:
+    """Return (commit_sha, display_label) for the previous release of the given channel."""
+    current = resolve_commit(source_sha, cwd=cwd) or source_sha
+    parent = resolve_commit(f"{current}^", cwd=cwd)
+    if not parent:
+        return None, None
+
+    if channel == "nightly":
+        rev_sha, rev_tag = describe_previous_tag(parent, "r[0-9]*", cwd=cwd)
+        if rev_sha:
+            return rev_sha, rev_tag
+
+    return describe_previous_tag(parent, "v[0-9]*.[0-9]*.[0-9]*", cwd=cwd)
+
+
+def chunk_lines(text: str, max_chars: int) -> list[str]:
+    if len(text) <= max_chars:
+        return [text]
+    chunks: list[str] = []
+    current: list[str] = []
+    size = 0
+    for line in text.splitlines():
+        line_len = len(line) + 1
+        if current and size + line_len > max_chars:
+            chunks.append("\n".join(current))
+            current = [line]
+            size = line_len
+        else:
+            current.append(line)
+            size += line_len
+    if current:
+        chunks.append("\n".join(current))
+    return chunks
+
+
+def collect_commit_chunks(channel: str, source_sha: str, cwd: str | None = None) -> tuple[list[str], str | None]:
+    """Collect commit log chunks since the previous release. Uses compact oneline + chunking for large ranges."""
     current = resolve_commit(source_sha, cwd=cwd) or source_sha
     prev_sha, prev_label = find_previous_ref(channel, current, cwd=cwd)
     if prev_sha == current:
-        return "", prev_label
+        return [], prev_label
 
     rev_range = f"{prev_sha}..{current}" if prev_sha else current
-    args = [
-        "log",
-        "--no-merges",
-        f"-n{MAX_COMMITS}",
-        "--stat=100,80,10",
-        "--format=---%ncommit %h%n%s%n%b",
-        rev_range,
-    ]
-    result = run_git(*args, cwd=cwd)
-    if result.returncode != 0:
-        return "", prev_label
+    count_res = run_git("rev-list", "--no-merges", "--count", rev_range, cwd=cwd)
+    commit_count = int(count_res.stdout.strip()) if count_res.returncode == 0 and count_res.stdout.strip().isdigit() else 0
+    if commit_count == 0:
+        return [], prev_label
 
-    log_text = result.stdout.strip()
-    if len(log_text) > MAX_LOG_CHARS:
-        log_text = log_text[:MAX_LOG_CHARS].rstrip() + "\n\n[truncated]"
-    return log_text, prev_label
+    if commit_count <= DETAILED_COMMIT_LIMIT:
+        detailed = run_git(
+            "log",
+            "--no-merges",
+            "--stat=100,80,10",
+            "--format=---%ncommit %h%n%s%n%b",
+            rev_range,
+            cwd=cwd,
+        )
+        text = detailed.stdout.strip()
+        if detailed.returncode == 0 and text and len(text) <= MAX_LOG_CHARS:
+            return [text], prev_label
+
+    compact = run_git("log", "--no-merges", "--format=%h %s", rev_range, cwd=cwd)
+    text = compact.stdout.strip()
+    if compact.returncode != 0 or not text:
+        return [], prev_label
+    return chunk_lines(text, MAX_LOG_CHARS), prev_label
 
 
-def call_ai(
-    *,
-    base_url: str,
-    api_key: str,
-    model: str,
-    channel: str,
-    version: str,
-    previous_label: str | None,
-    commit_log: str,
-) -> str:
-    since = f"since `{previous_label}`" if previous_label else "for this release"
-    user_prompt = (
-        f"Channel: {channel}\n"
-        f"Version: {version}\n"
-        f"Write release notes summarizing the changes {since} based on these commits:\n\n"
-        f"{commit_log}"
-    )
+def call_messages(*, base_url: str, api_key: str, model: str, user_prompt: str) -> str:
     payload = json.dumps(
         {
             "model": model,
@@ -137,6 +145,54 @@ def call_ai(
     return "\n".join(part.strip() for part in parts if part.strip()).strip()
 
 
+def generate_notes(
+    *,
+    base_url: str,
+    api_key: str,
+    model: str,
+    channel: str,
+    version: str,
+    previous_label: str | None,
+    chunks: list[str],
+) -> str:
+    since = f"since `{previous_label}`" if previous_label else "for this release"
+    if len(chunks) == 1:
+        prompt = (
+            f"Channel: {channel}\n"
+            f"Version: {version}\n"
+            f"Write release notes summarizing the changes {since} based on these commits:\n\n"
+            f"{chunks[0]}"
+        )
+        return call_messages(base_url=base_url, api_key=api_key, model=model, user_prompt=prompt)
+
+    partials = []
+    for index, chunk in enumerate(chunks, start=1):
+        prompt = (
+            f"Channel: {channel}\n"
+            f"Version: {version}\n"
+            f"This is part {index} of {len(chunks)} of the commits {since}. "
+            f"Summarize the notable changes in this batch as brief grouped bullet points:\n\n"
+            f"{chunk}"
+        )
+        partial = call_messages(base_url=base_url, api_key=api_key, model=model, user_prompt=prompt)
+        if partial:
+            partials.append(partial)
+
+    if not partials:
+        return ""
+    if len(partials) == 1:
+        return partials[0]
+
+    joined = "\n\n".join(f"Part {i}:\n{text}" for i, text in enumerate(partials, start=1))
+    consolidate_prompt = (
+        f"Channel: {channel}\n"
+        f"Version: {version}\n"
+        f"Merge and deduplicate these partial summaries of changes {since} into one cohesive, concise release notes body:\n\n"
+        f"{joined}"
+    )
+    return call_messages(base_url=base_url, api_key=api_key, model=model, user_prompt=consolidate_prompt)
+
+
 def main() -> int:
     channel = os.environ.get("CHANNEL", "nightly")
     source_sha = os.environ.get("SOURCE_SHA") or os.environ.get("GITHUB_SHA") or "HEAD"
@@ -150,20 +206,20 @@ def main() -> int:
         print("::warning::Skipping AI release notes: OMNIROUTE_URL, OMNIROUTE_API_KEY or AI_MODEL is unset.")
         return 0
 
-    commit_log, prev_label = collect_commits(channel, source_sha)
-    if not commit_log:
+    chunks, prev_label = collect_commit_chunks(channel, source_sha)
+    if not chunks:
         print("No new commits found since the previous release; skipping AI release notes.")
         return 0
 
     try:
-        notes = call_ai(
+        notes = generate_notes(
             base_url=base_url,
             api_key=api_key,
             model=model,
             channel=channel,
             version=version,
             previous_label=prev_label,
-            commit_log=commit_log,
+            chunks=chunks,
         )
     except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, KeyError, OSError) as exc:
         print(f"::warning::Failed to generate AI release notes: {exc}")
