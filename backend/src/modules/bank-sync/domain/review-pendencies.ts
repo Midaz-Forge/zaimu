@@ -13,8 +13,7 @@ export type SyncPendency =
 	| "MISSING_TOTAL"
 	| "POCKET_TRANSFER"
 	| "POSSIBLE_DUPLICATE"
-	| "REFUND"
-	| "TRANSFER_COUNTERPART";
+	| "REFUND";
 
 export interface ReviewPendencyFacts {
 	/** The record already had an entry: the draft is the bank's correction of it. */
@@ -29,7 +28,6 @@ export interface ReviewPendencyFacts {
 	missing: readonly string[];
 	pocketTransfer?: boolean;
 	refund: boolean;
-	transferCounterpart?: boolean;
 }
 
 const missingData: Record<string, SyncPendency> = {
@@ -51,7 +49,6 @@ export function reviewPendencies(facts: ReviewPendencyFacts): SyncPendency[] {
 		facts.invoicePayment && "INVOICE_PAYMENT",
 		facts.pocketTransfer && "POCKET_TRANSFER",
 		facts.duplicated && "POSSIBLE_DUPLICATE",
-		facts.transferCounterpart && "TRANSFER_COUNTERPART",
 		facts.edited && "EDITED",
 	];
 	const pendencies = [...new Set(found.filter(pendency => !!pendency))];

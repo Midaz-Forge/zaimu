@@ -20,7 +20,6 @@ import {
 	persistImportItem,
 	persistReconciledImportItem,
 } from "~/modules/transaction-imports/application/import-service";
-import { findTransferSuggestions } from "~/modules/transaction-imports/application/transfer-suggestions";
 import { HttpException } from "~/shared/errors";
 import { executeRaw, queryRaw, withRawTransaction, withTransaction } from "~/shared/infra/sql";
 import { externalReference, type NormalizedRecord } from "../domain/normalize";
@@ -256,21 +255,6 @@ async function createReview(
 		],
 	);
 	return "pending" as const;
-}
-async function hasTransferCounterpart(userId: string, binding: Binding, remote: NormalizedRecord) {
-	if (binding.creditCardId || remote.operation !== "TRANSACTION") return false;
-	const reference = externalReference(userId, binding.remoteAccountId, remote.identity);
-	const item = {
-		amount: Math.abs(remote.amount),
-		date: remote.date,
-		externalId: reference,
-		financialAccountId: binding.financialAccountId!,
-		id: `bank:${reference}`,
-		source: "IMPORT_ITEM" as const,
-		time: remote.time,
-		type: remote.amount < 0 ? ("EXPENSE" as const) : ("INCOME" as const),
-	};
-	return Boolean((await findTransferSuggestions(userId, [item])).get(item.id)?.length);
 }
 
 async function applyRemote(
@@ -587,8 +571,7 @@ async function dissolveResolvableReview(
 	const settled =
 		(candidates.length === 0 && (remote.operation === "YIELD" || !fresh.localId)) ||
 		(candidates.length === 1 && candidates[0].auto);
-	if (!settled || (!candidates.length && (await hasTransferCounterpart(userId, binding, remote))))
-		return false;
+	if (!settled) return false;
 	await executeRaw(
 		`UPDATE "BankSyncRecord" SET "state"='NEW', "reviewItemId"=NULL, "importId"=NULL, "appliedSnapshot"=NULL, "updatedAt"=now() WHERE "id"=$1`,
 		[recordId],
@@ -904,9 +887,6 @@ export async function processRecord(
 			? null
 			: await findPocketTransfer(userId, binding, remote);
 	if (pocket) return createReview(userId, binding, record, remote, pocket);
-	// The other side of a transfer between the user's accounts is offered in the review, as for a statement.
-	if (!candidates.length && (await hasTransferCounterpart(userId, binding, remote)))
-		return createReview(userId, binding, record, remote);
 	if (
 		(remote.operation === "PAYMENT" &&
 			!candidates.some(candidate => candidate.exact && candidate.raw.paymentCreditCardId)) ||

@@ -520,7 +520,6 @@ const SyncPendencies = t.Optional(
 			t.Literal("POCKET_TRANSFER"),
 			t.Literal("POSSIBLE_DUPLICATE"),
 			t.Literal("REFUND"),
-			t.Literal("TRANSFER_COUNTERPART"),
 		]),
 	),
 );

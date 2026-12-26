@@ -17,7 +17,6 @@ const labels: Record<SyncPendency, string> = {
 	POCKET_TRANSFER: "confirme a transferência sugerida para a poupança",
 	POSSIBLE_DUPLICATE: "há um lançamento parecido",
 	REFUND: "confirme a compra reembolsada",
-	TRANSFER_COUNTERPART: "pode ser uma transferência entre suas contas",
 };
 
 export const syncPendencyLabel = (pendency: SyncPendency) => labels[pendency] ?? pendency;

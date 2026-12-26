@@ -2347,13 +2347,13 @@ describe("bank sync local integration", () => {
 			remoteAccountId: "remote-pair",
 		};
 		expect(await processRemote(remote("out", { amount: -777.77, date: "2026-05-09" }))).toBe("imported");
+		// Movements between the user's accounts are imported directly so transfer suggestions appear on saved transactions.
 		expect(
 			await processRemote(
 				remote("in", { accountId: "remote-pair", amount: 777.77, date: "2026-05-09" }),
 				other,
 			),
-		).toBe("pending");
-		// Still a possible transfer on the next read: it is not imported on its own.
+		).toBe("imported");
 		expect(
 			await processRemote(
 				remote("in", { accountId: "remote-pair", amount: 777.77, date: "2026-05-09" }),
