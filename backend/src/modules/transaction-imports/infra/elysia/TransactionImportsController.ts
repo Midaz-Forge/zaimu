@@ -37,6 +37,7 @@ import {
 	BatchUploadAccepted,
 	BatchUploadReturn,
 } from "~/modules/transaction-imports/infra/elysia/BatchUploadDTO";
+import { releaseSeparatedHistory } from "~/modules/transactions/application/separated-history";
 import { HttpException } from "~/shared/errors";
 import { distributedCache } from "~/shared/infra/cache";
 import { rejectLegacyFinancialFields } from "~/shared/infra/elysia/strict-json-body";
@@ -1171,6 +1172,7 @@ export const TransactionImportsController = new Elysia({ prefix: "/transaction-i
 			await withTransaction(async transaction => {
 				if (savedSide) {
 					const importSide = importSides[0]!;
+					await releaseSeparatedHistory([savedSide.id]);
 					await transaction.executeStatement(
 						transaction.db.sql.public.Transaction.update({
 							...transferAccounts,

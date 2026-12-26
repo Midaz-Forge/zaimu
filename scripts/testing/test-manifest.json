@@ -72,6 +72,7 @@
 		"backend/src/modules/reference-rates/tests/daily-account-yields.integration.test.ts",
 		"backend/src/modules/sharing/tests/data-shares.integration.test.ts",
 		"backend/src/modules/transactions/tests/crypto-networks.integration.test.ts",
+		"backend/src/modules/transactions/tests/separated-history.integration.test.ts",
 		"backend/src/modules/transactions/tests/shared-transactions.integration.test.ts",
 		"backend/src/modules/transactions/tests/shared-writes.integration.test.ts",
 		"backend/src/modules/transactions/tests/cross-owner-transfer.integration.test.ts",

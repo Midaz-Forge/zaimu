@@ -70,6 +70,10 @@ import {
 	getRejectedTransferPairs,
 } from "~/modules/transactions/application/saved-transfer-suggestions";
 import {
+	releaseSeparatedHistory,
+	restoreSeparatedHistory,
+} from "~/modules/transactions/application/separated-history";
+import {
 	resolveAssetKind,
 	resolveTransactionNetworks,
 	type TransactionKind,
@@ -303,6 +307,7 @@ export const TransactionsController = new Elysia({
 			// account that remembers the other person's account, so it survives losing access to it.
 			if (crossOwner) {
 				await withTransaction(async transaction => {
+					await releaseSeparatedHistory([outgoing.id, incoming.id]);
 					await transaction.executeStatement(
 						transaction.db.sql.public.Transaction.update({
 							counterpartFinancialAccountId: incomingAccountId,
@@ -336,6 +341,7 @@ export const TransactionsController = new Elysia({
 				});
 			} else
 				await withTransaction(async transaction => {
+					await releaseSeparatedHistory([retained.id, removed.id]);
 					await transaction.executeStatement(
 						transaction.db.sql.public.TagAssignment.delete()
 							.where((fields, functions) =>
@@ -1446,6 +1452,7 @@ export const TransactionsController = new Elysia({
 					);
 				}
 			}
+			const separated = await releaseSeparatedHistory([params.id]);
 			const transaction = await queryFirst(
 				db.sql.public.Transaction.update({
 					...(relinked && {
@@ -1591,6 +1598,7 @@ export const TransactionsController = new Elysia({
 				])
 					if (accountId) linkedAccountIds.push(accountId);
 			}
+			await restoreSeparatedHistory(separated);
 			// After mirroring, so the debt follows the sending row's new amount and date.
 			// Opt-in: clients unaware of the linked debt send `debtSplit: null` when saving a receiving row.
 			if (debtSource && body.editsLinkedDebt && !isCryptoAsset(debtSource.bookingCurrency))

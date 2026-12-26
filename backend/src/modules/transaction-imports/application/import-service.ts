@@ -6,6 +6,10 @@ import { confirmCashbackFromImport } from "~/modules/rewards/application/cashbac
 import { refreshCashback } from "~/modules/rewards/application/reconcile-cashback";
 import { resolveStore } from "~/modules/stores/application/resolve-store";
 import { getTagsByEntity, normalizeTags, tagEntityType } from "~/modules/tags/application/tag-assignments";
+import {
+	releaseSeparatedHistory,
+	restoreSeparatedHistory,
+} from "~/modules/transactions/application/separated-history";
 import { HttpException } from "~/shared/errors";
 import {
 	db,
@@ -236,11 +240,14 @@ export async function persistReconciledImportItem(
 				.limit(1)
 				.build(),
 		);
+		const money = await importedMoney(item);
+		const separated = await releaseSeparatedHistory([item.reconciledTransactionId]);
 		await transaction.executeStatement(
-			transaction.db.sql.public.Transaction.update({ ...values, ...(await importedMoney(item)) })
+			transaction.db.sql.public.Transaction.update({ ...values, ...money })
 				.where((fields, functions) => functions.eq(fields.id, item.reconciledTransactionId!))
 				.build(),
 		);
+		await restoreSeparatedHistory(separated);
 		if (previous?.paymentCreditCardId && previous.paymentCreditCardId !== item.paymentCreditCardId)
 			await recalculateStatementPayments(transaction, [previous.paymentCreditCardId]);
 		if (previous)
