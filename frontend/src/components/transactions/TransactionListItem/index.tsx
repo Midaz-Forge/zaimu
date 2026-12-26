@@ -1,12 +1,5 @@
 import type { ReactNode } from "react";
-import {
-	LuArrowDownLeft,
-	LuArrowLeftRight,
-	LuArrowUpRight,
-	LuCreditCard,
-	LuPencil,
-	LuTrash2,
-} from "react-icons/lu";
+import { LuPencil, LuTrash2 } from "react-icons/lu";
 import { MoneyFees, OriginalMoneyDetails } from "@/components/currency";
 import { NetworkName } from "@/components/network-suggestions";
 import { isForeign, isReadOnly, OwnerBadge, useOwnerStripe } from "@/components/sharing";
@@ -24,6 +17,7 @@ import { SyncedIndicator } from "../SyncedIndicator";
 import { TransactionNetworks } from "../TransactionNetworks";
 import { InstallmentPurchaseDetails } from "./InstallmentPurchaseDetails";
 import { type ItemAction, ItemActions } from "./ItemActions";
+import { getTransactionTypeIcon } from "./transaction-type-icon";
 import { TransactionBadges } from "./TransactionBadges";
 import { useTransactionBadges } from "./use-transaction-badges";
 
@@ -97,13 +91,7 @@ export function TransactionListItem({
 			: displayType === "EXPENSE"
 				? "border-rose-400/25 bg-rose-400/10"
 				: "border-[oklch(0.7_0.18_285/.3)] bg-[oklch(0.55_0.2_285/.16)]";
-	const TypeIcon = isCreditCardPurchase
-		? LuCreditCard
-		: displayType === "INCOME"
-			? LuArrowDownLeft
-			: displayType === "EXPENSE"
-				? LuArrowUpRight
-				: LuArrowLeftRight;
+	const TypeIcon = getTransactionTypeIcon(transaction, displayType);
 	const { accounts, creditCardPayment, detachedLabel, tags } = useTransactionBadges(transaction);
 
 	const defaultActionItems: ItemAction[] = [
