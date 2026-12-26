@@ -68,11 +68,11 @@ jobs:
             exit 1
           fi
       # The image tags alone prove nothing: anyone with write access to the packages can create them.
-      - name: Require a nightly run of this commit whose CI passed
+      - name: Require a CI run of this commit that passed
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/nightly.yml/runs?head_sha=$GITHUB_SHA&branch=main" --jq '.workflow_runs[].id')
+          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&branch=main" --jq '.workflow_runs[].id')
           for run in $runs; do
             passed=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?filter=latest&per_page=100" \
               --jq '.jobs[] | select(.name == "CI / Passed" and .conclusion == "success") | .id')
@@ -81,7 +81,7 @@ jobs:
               exit 0
             fi
           done
-          echo "::error::CI did not pass for $GITHUB_SHA in any nightly run. Wait for it to finish (or fix it) and run this workflow again."
+          echo "::error::CI did not pass for $GITHUB_SHA in any CI run. Wait for it to finish (or fix it) and run this workflow again."
           exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - parallel:

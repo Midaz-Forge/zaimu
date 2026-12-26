@@ -1,6 +1,6 @@
 name: Fix CI
 
-# Dispatched by nightly.yml after a main push's nightly run fails (or manually): failures of the runner itself run again once; for
+# Dispatched by ci.yml after a main push's CI run fails (or manually): failures of the runner itself run again once; for
 # the others Claude Code writes a fix, a script checks it, and a pull request is opened for review. Separate jobs, so the model's
 # gateway key and the write token never meet. Fixes are skipped until the bootstrap creates the `ai-workflows` environment
 # (docs/development/ai.md).

@@ -1,16 +1,28 @@
 name: CI
 
-# Pull requests. Main pushes run the same detect action and checks.yml from nightly.yml.
+# Pull requests and pushes to main. Nightly delivery runs in parallel in nightly.yml and waits for this workflow.
 on:
   pull_request:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "**/*.md"
+      - docs/**
+      - plans/**
+      - observability/**
+      - .agents/**
+      - .claude/**
+      - .codex/**
+      - .serena/**
 
 permissions:
   contents: read
 
-# A newer push supersedes any run still in progress for the same PR.
+# A newer push supersedes any run still in progress for the same PR. Main runs are not cancelled so nightly.yml
+# can watch the exact commit, while intermediate pending runs collapse.
 concurrency:
-  group: ci-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   detect:
@@ -37,6 +49,7 @@ jobs:
         uses: ./.github/actions/detect
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
+          workflow: ci.yml
 
   checks:
     name: CI
@@ -49,6 +62,51 @@ jobs:
       type-packages: ${{ needs.detect.outputs.type-packages }}
       frontend: ${{ needs.detect.outputs.frontend }}
 
+  # Every passing main run republishes the timings, measured or carried forward, so the shards rebalance on their own and
+  # the artifact never expires while the pipeline is in use. Best effort: without it the committed timings are used.
+  test-durations:
+    name: Publish test timings
+    needs: [detect, checks]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    continue-on-error: true
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - parallel:
+          - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+            with:
+              bun-version-file: package.json
+          - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+            with:
+              pattern: measured-durations-*
+              path: measured
+              merge-multiple: true
+      - name: Merge the measured timings
+        id: merge
+        env:
+          TEST_DURATIONS: ${{ needs.detect.outputs.test-durations }}
+        run: |
+          mkdir -p measured
+          bun scripts/test-durations.ts merge measured test-durations.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: test-durations
+          path: test-durations.json
+          if-no-files-found: error
+          retention-days: 90
+          overwrite: true
+      - name: Trigger Split slow tests
+        if: steps.merge.outputs.slow == 'true'
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run split-slow-tests.yml --ref main
+
+  # Read by fix-ci.yml on main failures.
   report-failures:
     name: Failures
     needs: checks
@@ -57,9 +115,10 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
-      actions: read
+      actions: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/report-failures
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
+          dispatch-fix-ci: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}

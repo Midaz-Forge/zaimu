@@ -13,13 +13,15 @@ Delivery is split by trigger, so each run only contains what applies to it:
 
 | Workflow      | Trigger                                                    | Does                                                                                                             |
 | ------------- | ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `ci.yml`      | pull request                                               | checks (type-check, build, tests of the affected packages)                                                       |
-| `nightly.yml` | push to `main`                                             | CI and image builds together, then tags and apps                                                                 |
+| `ci.yml`      | pull request, push to `main`                               | checks (type-check, build, tests of the affected packages), test timings, and failure reporting                  |
+| `nightly.yml` | push to `main` (parallel with `ci.yml`)                    | image builds alongside `ci.yml`, then tags, staging promotion and apps once `ci.yml` passes                      |
 | `stable.yml`  | manual dispatch with `version` (`X.Y.Z`) on `main`         | verifies the commit's CI verdict and images, commits and tags the release, promotes the images, then stable apps |
 | `apps.yml`    | called by the two above (`channel`, `platform`, `publish`) | plan, native builds, GitHub release, updater mirror, Google Play                                                 |
 
-`ci.yml` and `nightly.yml` both run the `.github/actions/detect` composite action (what is affected) and then call `checks.yml` (the checks), whose
-`Passed` job is the verdict of the whole set. Single-caller job families live inline in `checks.yml` (build, type-check, tests, performance,
+`ci.yml` runs the `.github/actions/detect` composite action (what is affected) and calls `checks.yml` (the checks), whose
+`Passed` job is the verdict of the whole set. `nightly.yml` runs alongside `ci.yml` on `main` pushes: it runs `detect`
+against the last successful nightly run, builds images in parallel, and waits for `ci.yml` (stopping image builds as soon
+as any CI job fails). Manual dispatches of `nightly.yml` call `checks.yml` directly. Single-caller job families live inline in `checks.yml` (build, type-check, tests, performance,
 browser, native tests) and `nightly.yml` (image builds) to keep the Actions sidebar uncluttered.
 
 Independent steps inside a job run concurrently: `parallel` for a self-contained group, `background` with `wait`/`wait-all` when a
@@ -27,7 +29,7 @@ chain has to overlap others. Outputs and environment changes of a background ste
 wait, and composite actions cannot use these keywords internally, though a whole one can run in the background. Never run two local
 composite actions that use the same third-party action at the same time: each downloads it when it starts, and the downloads collide.
 
-`nightly.yml` publishes only if CI passes (CI is called as a reusable workflow, so the checks run once per commit):
+`nightly.yml` publishes only if `ci.yml` passes:
 
 | Channel | Trigger                                                              | Images                                                                        | Apps                                                       | Google Play        |
 | ------- | -------------------------------------------------------------------- | ----------------------------------------------------------------------------- | ---------------------------------------------------------- | ------------------ |
@@ -39,10 +41,10 @@ deploys containers to a server or runs database migrations: deploys are manual f
 (Argo CD on Kubernetes: see [Kubernetes and Argo CD](#kubernetes-and-argo-cd)) and production migrations run on the server through the `migrate` service
 in `compose.production.yaml` (see [Migrations on deploy](#migrations-on-deploy)).
 
-Releasing: wait for the main pipeline (the nightly run) of the commit to release, then run
+Releasing: wait for the `ci.yml` and `nightly.yml` runs of the commit to release, then run
 `gh workflow run stable.yml -f version=X.Y.Z` on `main`. The run first refuses a `main` commit whose
-`CI / Passed` job did not succeed in a nightly run, one without a complete `sha-<commit>` image set, or a version whose tag already exists, without waiting
-for anything. The tests do not run again, since that nightly run already passed them. Then
+`CI / Passed` job did not succeed in a `ci.yml` run, one without a complete `sha-<commit>` image set, or a version whose tag already exists, without waiting
+for anything. The tests do not run again, since that CI run already passed them. Then
 `.github/scripts/set-version.py` sets the version in the root and frontend `package.json`, `tauri.conf.json`,
 the Tauri and push plugin `Cargo.toml` files and their `Cargo.lock` entries, and the release commit and `vX.Y.Z` tag are pushed to `main`
 atomically (fast-forward only: a `main` that moved since the dispatch aborts before anything is published). The
@@ -97,9 +99,9 @@ The images build while CI runs and are pushed by digest, without a tag. Only whe
 in the registry. When CI fails, `cancel-images` stops the image builds still running, while every check finishes, so one run shows all
 the failures. Do not prune untagged versions blindly: the per-platform manifests of tagged images are untagged too.
 
-When a check or an image build fails, `.github/actions/report-failures` (run by `ci.yml` and `nightly.yml`) writes a report to the run summary and to the
+When a check fails in `ci.yml`, `.github/actions/report-failures` writes a report to the run summary and to the
 `ci-failures` artifact: each failed job, the relevant part of its log and the command that repeats it. On `main`, `fix-ci.yml` then
-opens a pull request with a fix ([guide](ai.md#fixing-failed-ci-runs)).
+opens a pull request with a fix ([guide](ai.md#fixing-failed-ci-runs)). Image build failures in `nightly.yml` write their own failure report without dispatching `fix-ci.yml`.
 
 Slow suites are split into shards by `scripts/ci-plan.ts`, see [the testing guide](../testing.md).
 

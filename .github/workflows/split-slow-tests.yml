@@ -1,6 +1,6 @@
 name: Split slow tests
 
-# Dispatched by nightly.yml when a main push measures a test file over the limit (scripts/testing/shards.ts), or manually: when a
+# Dispatched by ci.yml when a main push measures a test file over the limit (scripts/testing/shards.ts), or manually: when a
 # file was over the limit in two measurements, Claude Code splits it by subject, a script checks that the tests are exactly the
 # same, and a pull request is opened for review. Three jobs, so the model's gateway key and the write token never meet. Skipped
 # until the bootstrap creates the `ai-workflows` environment (docs/development/ai.md).

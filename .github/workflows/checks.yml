@@ -1,6 +1,6 @@
 name: Checks
 
-# The checks of the packages the detect action planned. Called by ci.yml for pull requests and by nightly.yml for every main push
+# The checks of the packages the detect action planned. Called by ci.yml for pull requests and main pushes, and by nightly.yml for manual dispatches.
 # (the same checks gate publishing, so nothing is tested twice).
 on:
   workflow_call:
@@ -192,7 +192,7 @@ jobs:
         continue-on-error: true
         run: bun scripts/test-durations.ts check "$RUNNER_TEMP/durations"
 
-      # nightly.yml merges these into the timings the next runs are balanced with.
+      # ci.yml merges these into the timings the next runs are balanced with.
       - name: Upload the measured timings
         if: matrix.category != 'unit' && github.event_name != 'pull_request'
         continue-on-error: true

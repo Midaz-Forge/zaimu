@@ -38,7 +38,7 @@ variables of its own. `askClaude` (`scripts/testing/agent-patch.ts`) reads them.
 
 ## Splitting slow test files
 
-`.github/workflows/split-slow-tests.yml` is dispatched by `nightly.yml` when a main push measures a test file over the limit
+`.github/workflows/split-slow-tests.yml` is dispatched by `ci.yml` when a main push measures a test file over the limit
 (`SLOW_FILE_SECONDS`). When a file is over the limit in two different measurements, Claude Code splits it by subject and a pull
 request is opened. Nothing is merged on its own.
 
@@ -62,7 +62,7 @@ To split a file now: `gh workflow run split-slow-tests.yml -f file=<path>`.
 
 ## Fixing failed CI runs
 
-`.github/workflows/fix-ci.yml` runs when the nightly run of a main push does not pass, and reads its `ci-failures` report
+`.github/workflows/fix-ci.yml` runs when the `ci.yml` run of a main push does not pass, and reads its `ci-failures` report
 ([CI gate](cd.md#ci-gate-and-images)). Nothing is merged on its own. Pull requests get the report only: their code never runs near the credentials.
 
 1. `find` decides what to do. If every job failed before its check ran (setup, network, runner), the failed jobs run again once, unless
