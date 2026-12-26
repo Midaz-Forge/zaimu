@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { authClient, getAuthErrorMessage } from "@/lib/auth-client";
+import { setTauriAuthToken } from "@/lib/tauri-auth-token";
 
 export interface AuthUser {
 	createdAt: Date;
@@ -55,6 +56,7 @@ export const useAuthStore = create<AuthState>()(
 			clearError: () => set({ error: null }),
 			enableGuestMode: () => {
 				identityVersion++;
+				setTauriAuthToken(null);
 				set({
 					error: null,
 					isAuthenticated: false,
@@ -94,6 +96,7 @@ export const useAuthStore = create<AuthState>()(
 							});
 							return;
 						}
+						if (!data?.user) setTauriAuthToken(null);
 						set({
 							error: error ? getAuthErrorMessage(error) : null,
 							isAuthenticated: Boolean(data?.user),
@@ -211,6 +214,7 @@ export const useAuthStore = create<AuthState>()(
 					await get().initialize();
 					return;
 				}
+				setTauriAuthToken(null);
 				set({
 					accounts: [],
 					error: null,

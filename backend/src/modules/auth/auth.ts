@@ -1,4 +1,5 @@
 import { betterAuth } from "better-auth/minimal";
+import { bearer } from "better-auth/plugins/bearer";
 import { multiSession } from "better-auth/plugins/multi-session";
 import { deviceAccounts } from "./device-accounts";
 import { sendPasswordResetEmail, sendVerificationEmail } from "./email";
@@ -50,7 +51,7 @@ export const auth = betterAuth({
 				? sendVerificationEmail(user.email, token)
 				: sendVerificationCode(user.email),
 	},
-	plugins: [otpPlugin, multiSession({ maximumSessions: 5 }), deviceAccounts],
+	plugins: [bearer(), otpPlugin, multiSession({ maximumSessions: 5 }), deviceAccounts],
 	rateLimit: {
 		// Read-only validation must remain available when Redis cannot fence refreshes.
 		customRules: {

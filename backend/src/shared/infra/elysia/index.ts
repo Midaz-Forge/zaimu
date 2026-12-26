@@ -18,7 +18,7 @@ const trustedOrigins = [
 const receiveTelemetry = clientGateway("zaimu", trustedOrigins);
 
 export const app = new Elysia()
-	.use(cors({ credentials: true, origin: trustedOrigins }))
+	.use(cors({ credentials: true, exposeHeaders: ["set-auth-token"], origin: trustedOrigins }))
 	.post(
 		"/telemetry/traces",
 		({ request, server }) => receiveTelemetry(request, server?.requestIP(request)?.address),

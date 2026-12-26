@@ -10,6 +10,7 @@ import { isBatchAction } from "../../../../shared/batch-policy";
 import { activeCurrency } from "../currency-context";
 import { getCurrentCacheIdentity } from "../query-cache";
 import { runtimeConfig } from "../runtime-config";
+import { getTauriAuthToken } from "../tauri-auth-token";
 import { getRequestViewScope, VIEW_HEADER } from "../view-scope";
 import { ActionBatchQueue } from "./ActionBatchQueue";
 
@@ -77,6 +78,8 @@ export default async function legacyClient<TData, TError = unknown, TVariables =
 	const identity = getCurrentCacheIdentity();
 	const version = sessionVersion;
 	const headers = new Headers({ "X-Currency": activeCurrency() });
+	const authToken = getTauriAuthToken();
+	if (authToken && config.authenticated !== false) headers.set("Authorization", `Bearer ${authToken}`);
 	const viewScope = getRequestViewScope(config.url);
 	if (viewScope !== "own") headers.set(VIEW_HEADER, viewScope);
 	new Headers(config.headers).forEach((value, name) => headers.set(name, value));
