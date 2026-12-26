@@ -11,6 +11,8 @@ const trustedOrigins = [
 	"tauri://localhost",
 	"http://tauri.localhost",
 	"https://tauri.localhost",
+	"https://com.midazforge.zaimu",
+	"https://com.midazforge.zaimu.dev",
 ];
 
 const receiveTelemetry = clientGateway("zaimu", trustedOrigins);

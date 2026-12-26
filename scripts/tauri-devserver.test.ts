@@ -24,11 +24,12 @@ describe("tauri-devserver", () => {
 	});
 
 	test("keeps the Android identifier, which names the Kotlin package", () => {
-		expect(devConfig("android", "https://web.example.com/", base)).not.toHaveProperty("identifier");
-		expect(devConfig("ios", "https://web.example.com/", base)).toHaveProperty(
-			"identifier",
-			"com.example.app.dev",
-		);
+		const android = devConfig("android", "https://web.example.com/", base);
+		expect(android).not.toHaveProperty("identifier");
+		expect(android).toHaveProperty("app.androidTauriProtocolHostname", "com.example.app.dev");
+		const ios = devConfig("ios", "https://web.example.com/", base);
+		expect(ios).toHaveProperty("identifier", "com.example.app.dev");
+		expect(ios).not.toHaveProperty("app");
 	});
 
 	test("gives desktop builds a distinct mainBinaryName so installers do not collide", () => {

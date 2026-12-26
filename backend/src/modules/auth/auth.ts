@@ -69,7 +69,14 @@ export const auth = betterAuth({
 		preserveSessionInDatabase: false,
 		storeSessionInDatabase: true,
 	},
-	trustedOrigins: [publicWebUrl, "tauri://localhost", "http://tauri.localhost", "https://tauri.localhost"],
+	trustedOrigins: [
+		publicWebUrl,
+		"tauri://localhost",
+		"http://tauri.localhost",
+		"https://tauri.localhost",
+		"https://com.midazforge.zaimu",
+		"https://com.midazforge.zaimu.dev",
+	],
 	user: {
 		changeEmail: { enabled: true },
 		// Foreign keys from every user-owned table cascade, so deleting the user removes the user data.

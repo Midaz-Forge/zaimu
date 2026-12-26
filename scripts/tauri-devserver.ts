@@ -38,6 +38,9 @@ export function devConfig(
 		.replace(/[^a-z0-9]+/g, "-")
 		.replace(/^-|-$/g, "");
 	return {
+		...(platform === "android"
+			? { app: { androidTauriProtocolHostname: `${base.identifier}.dev` } }
+			: {}),
 		build: { beforeBuildCommand: "", frontendDist: url },
 		// Android derives the Kotlin package and JNI symbols from the identifier: Gradle suffixes it instead.
 		...(platform === "android" ? {} : { identifier: `${base.identifier}.dev` }),
