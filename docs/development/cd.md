@@ -291,6 +291,8 @@ GitHub bills Linux 1x, Windows 2x and macOS 10x. To spend the least:
   limited by building only the published bundle (`--bundles dmg`), Rust/Bun caches, tag-only macOS/iOS builds by
   default (`NIGHTLY_APP_PLATFORMS`) and frontend-only nightly triggers.
 - Each build only bundles what is published; `CARGO_INCREMENTAL=0` keeps caches small.
+- **Old Actions caches are deleted after each nightly run** (`prune-caches.yml`): the newest of each kind stays per
+  branch or open pull request. `bun run ci:caches` lists what would go, `bun run ci:caches --apply` deletes it.
 - Android also caches Gradle. CI cancels superseded PR runs (and build-only app
   dispatches; publishing runs are never cancelled), caches the Postgres/Valkey/RabbitMQ
   test images, and only spawns the test

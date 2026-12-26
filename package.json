@@ -12,6 +12,7 @@
 	"scripts": {
 		"build": "turbo build",
 		"check-types": "turbo check-types",
+		"ci:caches": "bun scripts/prune-caches.ts",
 		"commit": "git add . && bun committier ai",
 		"dev": "turbo dev",
 		"dev:down": "bun scripts/dev-up.ts down",

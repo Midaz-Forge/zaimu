@@ -12,6 +12,8 @@
 		"fix-ci.ts",
 		"github-apps.ts",
 		"github-apps.test.ts",
+		"prune-caches.ts",
+		"prune-caches.test.ts",
 		"secrets-env.ts",
 		"secrets-env.test.ts",
 		"setup-worktree.ts",
