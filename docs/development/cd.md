@@ -555,9 +555,18 @@ through `sops`).
     The module also creates the ruleset `protect-default-branch` (`protect_default_branch`, default true): the default branch needs
     an approving review, Code Owners included (`.github/CODEOWNERS` covers `.sops.yaml`, `*.enc.*`, `.github/` and `infra/`), with the
     repository admin role and the release GitHub App allowed to bypass. The stable release job pushes the version commit and tag with
-    that app's token (GitHub rejects the built-in GitHub Actions app as a bypass actor, and deploy keys are not an option): create a
-    GitHub App with `Contents: write`, install it on the repository, store its id and private key as the Actions secrets
-    `RELEASE_APP_ID` and `RELEASE_APP_PRIVATE_KEY`, and set `TF_VAR_release_app_id` to the id in `infra/cloud/bootstrap.enc.env`.
+    that app's token (GitHub rejects the built-in GitHub Actions app as a bypass actor, and deploy keys are not an option): see
+    [GitHub Apps](#github-apps).
+
+    <a id="github-apps"></a>**GitHub Apps.** GitHub has no API to create them, so OpenTofu cannot either. `bun run infra:bootstrap apps`
+    does all but the click: it prints a local address where you confirm each app on GitHub, stores its id and private key encrypted in
+    `infra/cloud/bootstrap.enc.env` and waits until you install it on this repository only. Run `apply` afterwards: it creates the
+    secrets, environments and the ruleset bypass from those values. Then commit `bootstrap.enc.env` and the state.
+
+    | App                  | Permissions                    | Used by                                                                           |
+    | -------------------- | ------------------------------ | --------------------------------------------------------------------------------- |
+    | `<repo>-release`     | Contents: write                | `stable.yml`; bypasses the protection of the default branch                       |
+    | `<repo>-split-tests` | Contents, Pull requests: write | `split-slow-tests.yml` ([guide](ai.md#splitting-slow-test-files)); never bypasses |
 
     `scripts/bootstrap.ts` runs `tofu` inside `infra/cloud/bootstrap` through `scripts/with-secrets.ts`; `plan`, `import`, `output`
     and any other `tofu` subcommand pass through (`bun run infra:bootstrap plan`). Confirm the account with

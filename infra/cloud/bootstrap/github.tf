@@ -28,6 +28,24 @@ resource "github_actions_secret" "s3_secret_access_key" {
   value       = local.files_secret_access_key
 }
 
+locals {
+  release_app = nonsensitive(var.release_app_id != null && var.release_app_private_key != null)
+}
+
+resource "github_actions_secret" "release_app_id" {
+  count       = local.release_app ? 1 : 0
+  repository  = var.github_repository
+  secret_name = "RELEASE_APP_ID"
+  value       = tostring(var.release_app_id)
+}
+
+resource "github_actions_secret" "release_app_private_key" {
+  count       = local.release_app ? 1 : 0
+  repository  = var.github_repository
+  secret_name = "RELEASE_APP_PRIVATE_KEY"
+  value       = base64decode(var.release_app_private_key)
+}
+
 data "github_repository" "this" {
   name = var.github_repository
 }
@@ -115,6 +133,9 @@ locals {
     R2_ENDPOINT           = local.r2_endpoint
     S3_BUCKET             = cloudflare_r2_bucket.files.name
     S3_ENDPOINT           = local.r2_endpoint
+    SPLIT_TESTS_EFFORT    = var.split_tests_effort
+    SPLIT_TESTS_ENABLED   = tostring(local.split_tests)
+    SPLIT_TESTS_MODEL     = var.split_tests_model
     TOFU_STATE_BUCKET     = var.state_bucket
     VITE_CDN_URL          = "https://${local.cdn_domain}"
   }

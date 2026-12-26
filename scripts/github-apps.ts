@@ -1,0 +1,189 @@
+#!/usr/bin/env bun
+/**
+ * Creates the GitHub Apps the workflows authenticate with. GitHub has no API for it, so neither has OpenTofu: this drives the app
+ * manifest flow, where a person only confirms in the browser. Everything after that (secrets, environments, the ruleset bypass) is
+ * done by `bun run infra:bootstrap apply` from the values stored here.
+ *
+ *   bun run infra:bootstrap apps                 every app that does not exist yet
+ *   bun run infra:bootstrap apps split-tests     only that one
+ *
+ * For each app without TF_VAR_<app>_app_id in infra/cloud/bootstrap.enc.env: opens a local page that sends the manifest to GitHub,
+ * exchanges the one-time code for the app's id and private key, stores both through `sops set` (the key as base64, from stdin, never
+ * printed) and waits until the app is installed on the repository. Rerun it if the installation was missed. Needs `sops` with a
+ * current recipient key and an owner of the GitHub account.
+ */
+import { createSign, randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { parseRepository } from "./sops-keys";
+
+const SECRETS = resolve(import.meta.dir, "../infra/cloud/bootstrap.enc.env");
+const WAIT_MS = 15 * 60_000;
+
+export const APPS = {
+	release: {
+		description: "Pushes the release commit and tag of the stable workflow.",
+		permissions: { contents: "write" },
+	},
+	"split-tests": {
+		description:
+			"Opens the pull requests that split slow test files. Cannot bypass the protection of the default branch.",
+		permissions: { contents: "write", pull_requests: "write" },
+	},
+} as const;
+export type AppName = keyof typeof APPS;
+
+interface Repository {
+	name: string;
+	owner: string;
+}
+
+export function manifestFor(app: AppName, repository: Repository, redirectUrl: string) {
+	return {
+		default_events: [],
+		default_permissions: APPS[app].permissions,
+		description: APPS[app].description,
+		// GitHub allows 34 characters, unique across all accounts; the name can still be edited on its page.
+		name: `${repository.name}-${app}`.slice(0, 34),
+		public: false,
+		redirect_url: redirectUrl,
+		url: `https://github.com/${repository.owner}/${repository.name}`,
+	};
+}
+
+export const variablesOf = (app: AppName) => {
+	const prefix = `TF_VAR_${app.replaceAll("-", "_")}_app`;
+	return { id: `${prefix}_id`, key: `${prefix}_private_key` };
+};
+
+/** Names are plaintext in the dotenv format, so nothing is decrypted to know what exists. */
+export const hasVariable = (encrypted: string, name: string) => new RegExp(`^${name}=`, "m").test(encrypted);
+
+/** Short-lived token with which an app authenticates as itself. */
+export function appToken(id: number, privateKey: string, now = Math.floor(Date.now() / 1000)) {
+	const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
+	const content = `${encode({ alg: "RS256", typ: "JWT" })}.${encode({ exp: now + 540, iat: now - 60, iss: String(id) })}`;
+	return `${content}.${createSign("RSA-SHA256").update(content).sign(privateKey, "base64url")}`;
+}
+
+async function github(path: string, init: RequestInit = {}) {
+	return fetch(`https://api.github.com${path}`, {
+		...init,
+		headers: { accept: "application/vnd.github+json", "user-agent": "infra-bootstrap", ...init.headers },
+	});
+}
+
+function sops(...args: string[]) {
+	return Bun.spawnSync(["sops", ...args, SECRETS], { stderr: "pipe", stdout: "ignore" });
+}
+
+function store(name: string, value: string) {
+	const saved = Bun.spawnSync(["sops", "set", "--value-stdin", SECRETS, `["${name}"]`], {
+		stderr: "pipe",
+		stdin: Buffer.from(JSON.stringify(value)),
+		stdout: "ignore",
+	});
+	if (saved.exitCode !== 0) throw new Error(`sops set ${name} failed: ${saved.stderr.toString().trim()}`);
+}
+
+const escapeHtml = (text: string) => text.replace(/[&<>"]/g, character => `&#${character.charCodeAt(0)};`);
+
+/** Resolves with the one-time code GitHub hands back after the person confirms. */
+async function confirmInBrowser(app: AppName, repository: Repository, action: string) {
+	const state = randomBytes(24).toString("hex");
+	const { promise, resolve: done } = Promise.withResolvers<string>();
+	const server = Bun.serve({
+		fetch(request) {
+			const url = new URL(request.url);
+			const html = (body: string, status = 200) =>
+				new Response(`<!doctype html><meta charset="utf-8"><title>${app}</title>${body}`, {
+					headers: { "content-type": "text/html; charset=utf-8" },
+					status,
+				});
+			if (url.pathname === "/callback") {
+				const code = url.searchParams.get("code");
+				if (!code || url.searchParams.get("state") !== state) return html("Invalid callback.", 400);
+				done(code);
+				return html("App created. Go back to the terminal: it still has to be installed.");
+			}
+			if (url.pathname !== "/") return html("Not found.", 404);
+			const manifest = JSON.stringify(
+				manifestFor(app, repository, `http://localhost:${url.port}/callback`),
+			);
+			return html(
+				`<form method="post" action="${action}?state=${state}"><input type="hidden" name="manifest" value="${escapeHtml(manifest)}"><button>Create ${app} on GitHub</button></form>`,
+			);
+		},
+		hostname: "127.0.0.1",
+		port: 0,
+	});
+	console.log(`${app}: open http://localhost:${server.port} and confirm the app on GitHub.`);
+	const timeout = setTimeout(() => done(""), WAIT_MS);
+	const code = await promise;
+	clearTimeout(timeout);
+	await Bun.sleep(200); // lets the browser receive the last page
+	await server.stop(true);
+	if (!code) throw new Error("nobody confirmed the app in time");
+	return code;
+}
+
+async function waitForInstallation(
+	repository: Repository,
+	created: { html_url: string; id: number; pem: string },
+) {
+	console.log(
+		`Install it on ${repository.owner}/${repository.name} only ("Only select repositories"): ${created.html_url}/installations/new`,
+	);
+	const deadline = Date.now() + WAIT_MS;
+	while (Date.now() < deadline) {
+		const response = await github(`/repos/${repository.owner}/${repository.name}/installation`, {
+			headers: { authorization: `Bearer ${appToken(created.id, created.pem)}` },
+		});
+		if (response.ok) return true;
+		await Bun.sleep(3000);
+	}
+	return false;
+}
+
+async function main() {
+	const requested = process.argv.slice(2);
+	const names = (requested.length ? requested : Object.keys(APPS)) as AppName[];
+	const unknown = names.filter(name => !(name in APPS));
+	if (unknown.length)
+		throw new Error(`unknown app ${unknown.join(", ")}; use ${Object.keys(APPS).join(", ")}`);
+	const remote = Bun.spawnSync(["git", "remote", "get-url", "origin"], { cwd: import.meta.dir });
+	const repository = parseRepository(remote.stdout.toString());
+	if (!repository) throw new Error("cannot tell the GitHub repository from the `origin` remote");
+	// Checked first: GitHub shows the private key only once, so it must be possible to store it.
+	if (sops("decrypt").exitCode !== 0) throw new Error(`cannot decrypt ${SECRETS} with your key`);
+
+	const owner = (await (await github(`/users/${repository.owner}`)).json()) as { type?: string };
+	const settings =
+		owner.type === "Organization"
+			? `https://github.com/organizations/${repository.owner}/settings/apps/new`
+			: "https://github.com/settings/apps/new";
+	for (const app of names) {
+		const { id, key } = variablesOf(app);
+		if (hasVariable(readFileSync(SECRETS, "utf8"), id)) {
+			console.log(`${app}: ${id} already exists; nothing to create.`);
+			continue;
+		}
+		const code = await confirmInBrowser(app, repository, settings);
+		const response = await github(`/app-manifests/${code}/conversions`, { method: "POST" });
+		if (!response.ok) throw new Error(`GitHub refused the app code (${response.status})`);
+		const created = (await response.json()) as { html_url: string; id: number; pem: string };
+		// The id goes last: it marks the app as done, so a failure before it is retried.
+		store(key, Buffer.from(created.pem).toString("base64"));
+		store(id, String(created.id));
+		console.log(`${app}: stored ${id} and ${key} in infra/cloud/bootstrap.enc.env.`);
+		if (!(await waitForInstallation(repository, created)))
+			console.warn(`${app}: not installed yet; its token will not work until you open the link above.`);
+	}
+	console.log("Now run `bun run infra:bootstrap apply`, then commit bootstrap.enc.env and the state.");
+}
+
+if (import.meta.main)
+	await main().catch(error => {
+		console.error(`github-apps: ${error.message}`);
+		process.exit(1);
+	});

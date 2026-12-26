@@ -8,6 +8,7 @@
  *   apply   tofu apply: creates everything, including the account-wide OIDC provider and R2 state bucket (first repository)
  *   adopt   tofu apply -var adopt_account=true: imports the account-wide objects that already exist, then applies the rest
  *   keys    only the SOPS key step below
+ *   apps    create the GitHub Apps the workflows use, confirming each in the browser (scripts/github-apps.ts); then run `apply`
  *   <other> passed to tofu untouched (`import`, `state list`, `output`, ...)
  *
  * `plan`, `apply`, `adopt`, `destroy`, `import` and `refresh` run `tofu init` first, so providers added by a change (or still
@@ -30,9 +31,18 @@ const [command, ...rest] = process.argv.slice(2);
 
 if (!command || command === "--help" || command === "-h") {
 	console.error(
-		"Usage: bun scripts/bootstrap.ts <init|plan|apply|adopt|tofu-subcommand...> [tofu args...]",
+		"Usage: bun scripts/bootstrap.ts <init|plan|apply|adopt|keys|apps|tofu-subcommand...> [tofu args...]",
 	);
 	process.exit(command ? 0 : 2);
+}
+
+if (command === "apps") {
+	const { exited } = Bun.spawn(["bun", resolve(root, "scripts/github-apps.ts"), ...rest], {
+		stderr: "inherit",
+		stdin: "inherit",
+		stdout: "inherit",
+	});
+	process.exit(await exited);
 }
 
 const skipKeys = rest.includes("--no-keys");

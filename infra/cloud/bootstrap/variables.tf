@@ -50,8 +50,58 @@ variable "protect_default_branch" {
 
 variable "release_app_id" {
   type        = number
-  description = "Numeric id of the GitHub App (installed on this repository with Contents: write) whose token the stable release job uses to push to the protected default branch; it becomes a ruleset bypass actor. The app's id and private key go in the Actions secrets RELEASE_APP_ID and RELEASE_APP_PRIVATE_KEY (docs/development/cd.md). Null leaves the release job without a bypass."
+  description = "Numeric id of the GitHub App (installed on this repository with Contents: write) whose token the stable release job uses to push to the protected default branch; it becomes a ruleset bypass actor. `bun run infra:bootstrap apps` creates the app and stores this value (docs/development/cd.md). Null leaves the release job without a bypass."
   default     = null
+}
+
+variable "release_app_private_key" {
+  type        = string
+  description = "Private key (PEM, base64) of that app; with the id it becomes the Actions secrets RELEASE_APP_ID and RELEASE_APP_PRIVATE_KEY. Null leaves those secrets unmanaged."
+  default     = null
+  sensitive   = true
+}
+
+variable "split_tests_app_id" {
+  type        = string
+  description = "Id of the GitHub App that opens the pull requests of split-slow-tests.yml. Stored by `bun run infra:bootstrap apps`; never a ruleset bypass actor."
+  default     = null
+}
+
+variable "split_tests_app_private_key" {
+  type        = string
+  description = "Private key (PEM, base64) of that app."
+  default     = null
+  sensitive   = true
+}
+
+variable "omniroute_url" {
+  type        = string
+  description = "HTTPS address of the OmniRoute gateway, without /v1 (what Claude Code takes as ANTHROPIC_BASE_URL)."
+  default     = null
+  sensitive   = true
+}
+
+variable "omniroute_api_key" {
+  type        = string
+  description = "OmniRoute key used only by split-slow-tests.yml. Create a separate, limited one."
+  default     = null
+  sensitive   = true
+}
+
+variable "split_tests_model" {
+  type        = string
+  description = "Model that splits slow test files, as OmniRoute names it."
+  default     = "claude-opus-5-6"
+}
+
+variable "split_tests_effort" {
+  type        = string
+  description = "Reasoning effort of that model."
+  default     = "low"
+  validation {
+    condition     = contains(["low", "medium", "high", "xhigh", "max"], var.split_tests_effort)
+    error_message = "Use low, medium, high, xhigh or max."
+  }
 }
 
 variable "prod_reviewer_ids" {
