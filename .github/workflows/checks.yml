@@ -43,6 +43,11 @@ jobs:
     if: inputs.frontend == 'true'
     uses: ./.github/workflows/browser.yml
 
+  native-tests:
+    name: Native tests
+    if: inputs.frontend == 'true'
+    uses: ./.github/workflows/native-tests.yml
+
   check-types:
     name: Type-check
     if: inputs.type-packages != '[]'
@@ -61,7 +66,7 @@ jobs:
   # One verdict for the whole set. stable.yml looks this job up by name ("CI / Passed") in the commit's nightly run.
   passed:
     name: Passed
-    needs: [build, performance, browser, check-types, tests]
+    needs: [build, performance, browser, native-tests, check-types, tests]
     if: always()
     runs-on: ubuntu-slim
     timeout-minutes: 5

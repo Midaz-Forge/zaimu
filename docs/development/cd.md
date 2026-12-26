@@ -200,7 +200,8 @@ local plugin `frontend/src-tauri/plugins/site-update`. They are used from the ne
 - **Rollback:** the interface confirms that it started (`confirmSiteStarted`). A site that has not done so after two launches is
   dropped for the previous one, or for the embedded one, and that build is never tried again on that install. Installing a newer app
   always discards downloaded sites.
-- **Tests:** `cargo test` in `frontend/src-tauri/plugins/site-update/core` (no Tauri or system webview needed) and
+- **Tests:** `cargo test` in `frontend/src-tauri/plugins/site-update/core` (no Tauri or system webview needed; CI runs it through
+  `native-tests.yml` whenever the frontend is affected) and
   `scripts/tests/site-update.integration.test.ts`.
 
 **Android:** APKs installed from GitHub releases update through the local plugin
