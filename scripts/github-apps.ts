@@ -27,7 +27,7 @@ export const APPS = {
 	},
 	"split-tests": {
 		description:
-			"Opens the pull requests that split slow test files. Cannot bypass the protection of the default branch.",
+			"Opens the pull requests that split slow test files and fix CI. Cannot bypass the protection of the default branch.",
 		permissions: { contents: "write", pull_requests: "write" },
 	},
 } as const;

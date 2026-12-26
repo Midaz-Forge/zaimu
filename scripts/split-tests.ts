@@ -13,36 +13,28 @@ import { appendFileSync, existsSync, mkdirSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
+import {
+	applyPatch,
+	askClaude,
+	baseText,
+	changes,
+	execute,
+	must,
+	patchPaths,
+	root,
+	withoutCredentials,
+} from "./testing/agent-patch";
 import { type Durations, MANIFEST_PATH, mergeDurations } from "./testing/durations";
 import { downloadDurations, durationRuns, gh } from "./testing/published-durations";
 import { confirmedSlowFiles, SLOW_FILE_SECONDS } from "./testing/shards";
 import type { Manifest } from "./testing/split-check";
 
-const root = resolve(import.meta.dir, "..");
 const WORKFLOW = "split-slow-tests.yml";
 /** Nightly runs whose timings are searched for a second measurement. */
 const HISTORY = 10;
 /** After a failed attempt nothing is tried again for this long, so an impossible split does not spend every night. */
 const RETRY_DAYS = 7;
-const MAX_BUDGET_USD = "10";
 
-async function execute(command: string[], env: Record<string, string | undefined> = process.env) {
-	const child = Bun.spawn(command, { cwd: root, env, stderr: "pipe", stdout: "pipe" });
-	const [stdout, stderr, code] = await Promise.all([
-		new Response(child.stdout).text(),
-		new Response(child.stderr).text(),
-		child.exited,
-	]);
-	return { code, output: `${stdout}${stderr}`, stdout };
-}
-
-async function must(...command: string[]) {
-	const { code, output, stdout } = await execute(command);
-	if (code) throw new Error(`${command.slice(0, 3).join(" ")} failed (${code})\n${output}`);
-	return stdout;
-}
-
-const baseText = (path: string) => must("git", "show", `HEAD:${path}`);
 const branchOf = (file: string) => `split-tests/${basename(file).replace(/[^A-Za-z0-9-]+/g, "-")}`;
 
 async function suiteOf(file: string) {
@@ -87,14 +79,6 @@ async function candidate() {
 	}
 }
 
-async function changes() {
-	const status = await must("git", "status", "--porcelain", "-z", "--untracked-files=all", "--no-renames");
-	return status
-		.split("\0")
-		.filter(Boolean)
-		.map(entry => ({ created: /^(\?\?|A)/.test(entry), path: entry.slice(3) }));
-}
-
 async function structuralProblems(original: string) {
 	const changed = await changes();
 	const files = [original, ...changed.map(({ path }) => path).filter(path => path !== original)].filter(
@@ -123,9 +107,6 @@ async function structuralProblems(original: string) {
 	});
 	return { files, problems };
 }
-
-const withoutCredentials = () =>
-	Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("ANTHROPIC_")));
 
 async function runTests(original: string, files: string[], timings?: string) {
 	const { category, target } = await suiteOf(original);
@@ -160,17 +141,12 @@ async function verify(original: string): Promise<{ problems: string[]; timings: 
 	}
 }
 
-async function claude(prompt: string, ...extra: string[]) {
-	const { SPLIT_TESTS_EFFORT: effort, SPLIT_TESTS_MODEL: model } = process.env;
-	if (!effort || !model) throw new Error("SPLIT_TESTS_MODEL and SPLIT_TESTS_EFFORT are required");
-	const { code, output } = await execute([
-		...["claude", "--print", prompt, "--model", model, "--effort", effort, ...extra],
-		...["--restricted", "--strict-mcp-config", "--tools", "Read,Edit,Write,Glob,Grep"],
-		...["--permission-mode", "acceptEdits", "--max-budget-usd", MAX_BUDGET_USD],
-	]);
-	console.log(output);
-	if (code) throw new Error(`claude failed (${code})`);
-}
+const claude = (prompt: string, ...extra: string[]) =>
+	askClaude(
+		prompt,
+		{ effort: process.env.SPLIT_TESTS_EFFORT, model: process.env.SPLIT_TESTS_MODEL },
+		...extra,
+	);
 
 async function run(file: string, out: string) {
 	await suiteOf(file);
@@ -222,17 +198,11 @@ ${rows.join("\n")}
 async function apply(file: string, out: string) {
 	await suiteOf(file);
 	const patch = resolve(out, "split.patch");
-	const numstat = await must("git", "apply", "--numstat", "-z", patch);
-	const outside = numstat
-		.split("\0")
-		.filter(Boolean)
-		.map(entry => entry.split("\t")[2] ?? entry)
-		.filter(path => path !== MANIFEST_PATH && dirname(path) !== dirname(file));
+	const outside = (await patchPaths(patch)).filter(
+		path => path !== MANIFEST_PATH && dirname(path) !== dirname(file),
+	);
 	if (outside.length) throw new Error(`The patch touches other files: ${outside.join(", ")}`);
-	await must("git", "apply", "--index", patch);
-	const modes = await must("git", "diff", "--cached", "--raw", "--no-renames", "HEAD");
-	if (modes.split("\n").some(line => line && !/^:\d{6} (100644|000000) /.test(line)))
-		throw new Error("The patch adds something other than regular files");
+	await applyPatch(patch);
 	const { problems } = await structuralProblems(file);
 	if (problems.length) throw new Error(`Split rejected:\n${problems.join("\n")}`);
 }

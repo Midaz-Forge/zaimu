@@ -5,7 +5,9 @@ if (
 	paths.some(
 		path =>
 			path === "scripts/setup-worktree.ts" ||
+			path === "scripts/ci-failures.ts" ||
 			path === "scripts/ci-plan.ts" ||
+			path === "scripts/fix-ci.ts" ||
 			path.startsWith("scripts/github-apps") ||
 			path === "scripts/split-tests.ts" ||
 			path === "scripts/test-durations.ts" ||

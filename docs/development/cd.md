@@ -94,7 +94,12 @@ that result. It installs no dependencies: `scripts/affected-packages.ts` fetches
 
 The images build while CI runs and are pushed by digest, without a tag. Only when CI passed and every image was built does the
 `tag-images` job name them all (`.github/scripts/tag-images.sh`); any failure publishes nothing and leaves only untagged versions
-in the registry. Do not prune untagged versions blindly: the per-platform manifests of tagged images are untagged too.
+in the registry. When CI fails, `cancel-images` stops the image builds still running, while every check finishes, so one run shows all
+the failures. Do not prune untagged versions blindly: the per-platform manifests of tagged images are untagged too.
+
+When a check or an image build fails, `report-failures.yml` (called by `ci.yml` and `nightly.yml`) writes a report to the run summary and to the
+`ci-failures` artifact: each failed job, the relevant part of its log and the command that repeats it. On `main`, `fix-ci.yml` then
+opens a pull request with a fix ([guide](ai.md#fixing-failed-ci-runs)).
 
 Slow suites are split into shards by `scripts/ci-plan.ts`, see [the testing guide](../testing.md).
 
@@ -142,6 +147,7 @@ file, so a secret wins over a setting of the same name. A job that reads one of 
 | `NIGHTLY_APP_PLATFORMS` (`staging.env` only)                   | platforms of a nightly app build; unset means `windows,linux,android` |
 | `GRAFANA_URL`, `GRAFANA_FOLDER_UID`                            | `grafana-dashboards.yml` (staging file)                               |
 | `SPLIT_TESTS_MODEL`, `SPLIT_TESTS_EFFORT` (`staging.env` only) | `split-slow-tests.yml` ([guide](ai.md#splitting-slow-test-files))     |
+| `FIX_CI_MODEL`, `FIX_CI_EFFORT` (`staging.env` only)           | `fix-ci.yml` ([guide](ai.md#fixing-failed-ci-runs))                   |
 
 The remaining repository variables are written by `infra/cloud/bootstrap`: `INFRA_ROLE_ARN`, `AWS_REGION`, `R2_ENDPOINT` and
 `TOFU_STATE_BUCKET` (created or already known by OpenTofu, so a file would be a second copy), plus the public files bucket's `S3_BUCKET`, `S3_ENDPOINT` and
@@ -565,10 +571,10 @@ through `sops`).
     `infra/cloud/bootstrap.enc.env` and waits until you install it on this repository only. Run `apply` afterwards: it creates the
     secrets, environments and the ruleset bypass from those values. Then commit `bootstrap.enc.env` and the state.
 
-    | App                  | Permissions                    | Used by                                                                           |
-    | -------------------- | ------------------------------ | --------------------------------------------------------------------------------- |
-    | `<repo>-release`     | Contents: write                | `stable.yml`; bypasses the protection of the default branch                       |
-    | `<repo>-split-tests` | Contents, Pull requests: write | `split-slow-tests.yml` ([guide](ai.md#splitting-slow-test-files)); never bypasses |
+    | App                  | Permissions                    | Used by                                                                                            |
+    | -------------------- | ------------------------------ | -------------------------------------------------------------------------------------------------- |
+    | `<repo>-release`     | Contents: write                | `stable.yml`; bypasses the protection of the default branch                                        |
+    | `<repo>-split-tests` | Contents, Pull requests: write | `split-slow-tests.yml` and `fix-ci.yml` ([guide](ai.md#splitting-slow-test-files)); never bypasses |
 
     `scripts/bootstrap.ts` runs `tofu` inside `infra/cloud/bootstrap` through `scripts/with-secrets.ts`; `plan`, `import`, `output`
     and any other `tofu` subcommand pass through (`bun run infra:bootstrap plan`). Confirm the account with

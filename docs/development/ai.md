@@ -54,3 +54,21 @@ Until all of it exists, `SPLIT_TESTS_ENABLED` is `false` and the workflow skips 
 (`claude-opus-5-6`) and `SPLIT_TESTS_EFFORT` (`low`) in `.github/vars/staging.env`: commit there to change them.
 
 To split a file now: `gh workflow run split-slow-tests.yml -f file=<path>`.
+
+## Fixing failed CI runs
+
+`.github/workflows/fix-ci.yml` runs when the nightly run of a main push does not pass, and reads its `ci-failures` report
+([CI gate](cd.md#ci-gate-and-images)). Nothing is merged on its own. Pull requests get the report only: their code never runs near the credentials.
+
+1. `find` decides what to do. If every job failed before its check ran (setup, network, runner), the failed jobs run again once, unless
+   `main` has moved. Otherwise it looks for a fix, unless a fix is already waiting for review or 3 attempts failed in the last 24 hours.
+2. `fix` repeats the failed checks on the current `main`. If they pass, the failure was flaky or is already fixed, and it stops there. If not, Claude Code
+   gets the report and the output, with file tools only, no shell. `scripts/testing/fix-check.ts` limits it to application code and tests: no
+   dependencies, configuration, migrations, workflows or performance budgets, and no skipped or removed tests, removed assertions or silenced checks. The failed checks
+   and the types must then pass; problems go back to the model up to twice.
+3. `pull-request` checks the patch again on a clean checkout, without executing it, and opens the pull request, whose own CI runs everything.
+
+It uses the same credentials and setup as the [test splitting](#splitting-slow-test-files) and only opens fixes when `SPLIT_TESTS_ENABLED` is `true`; the report and the
+second run of failed jobs need no setup. Model and effort are `FIX_CI_MODEL` and `FIX_CI_EFFORT` in `.github/vars/staging.env`.
+
+To fix a run now: `gh workflow run fix-ci.yml -f run=<run id>`. This also ignores the limit of attempts.

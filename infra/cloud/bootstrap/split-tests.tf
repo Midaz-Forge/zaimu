@@ -1,6 +1,6 @@
-# Credentials of .github/workflows/split-slow-tests.yml: Claude Code (through the OmniRoute gateway) splits slow test files and an app
-# opens the pull request. Two environments, both usable only from the default branch, so no job sees the gateway key and the app's
-# key together. Without all four values nothing is created and the workflow skips itself.
+# Credentials of .github/workflows/split-slow-tests.yml and fix-ci.yml: Claude Code (through the OmniRoute gateway) splits slow test
+# files or fixes a failed CI run, and an app opens the pull request. Two environments, both usable only from the default branch, so no job sees the gateway key and the app's
+# key together. Without all four values nothing is created and the workflows skip themselves.
 locals {
   split_tests = nonsensitive(alltrue([
     var.omniroute_url != null,

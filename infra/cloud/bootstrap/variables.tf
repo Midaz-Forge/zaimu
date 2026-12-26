@@ -63,7 +63,7 @@ variable "release_app_private_key" {
 
 variable "split_tests_app_id" {
   type        = string
-  description = "Id of the GitHub App that opens the pull requests of split-slow-tests.yml. Stored by `bun run infra:bootstrap apps`; never a ruleset bypass actor."
+  description = "Id of the GitHub App that opens the pull requests of split-slow-tests.yml and fix-ci.yml. Stored by `bun run infra:bootstrap apps`; never a ruleset bypass actor."
   default     = null
 }
 
@@ -83,7 +83,7 @@ variable "omniroute_url" {
 
 variable "omniroute_api_key" {
   type        = string
-  description = "OmniRoute key used only by split-slow-tests.yml. Create a separate, limited one."
+  description = "OmniRoute key used only by split-slow-tests.yml and fix-ci.yml. Create a separate, limited one."
   default     = null
   sensitive   = true
 }

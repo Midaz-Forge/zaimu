@@ -118,6 +118,10 @@ jobs:
     name: Build images
     needs: plan-images
     if: ${{ needs.plan-images.outputs.builds != '[]' }}
+    # Shared with cancel-images, which stops these builds by entering the group.
+    concurrency:
+      group: images-${{ github.run_id }}
+      cancel-in-progress: true
     permissions:
       contents: read
       packages: write
@@ -125,6 +129,30 @@ jobs:
     secrets: inherit
     with:
       matrix: ${{ needs.plan-images.outputs.builds }}
+
+  # Images of a commit that failed CI are never tagged, and the next push waits for this run: stop building them. The checks
+  # themselves always finish, so one run shows every failure. Nothing is cut midway: the images have no tag yet.
+  cancel-images:
+    name: Stop image builds
+    needs: ci
+    if: ${{ !cancelled() && needs.ci.result == 'failure' }}
+    concurrency:
+      group: images-${{ github.run_id }}
+      cancel-in-progress: true
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - run: echo "CI failed, so the image builds were cancelled." >> "$GITHUB_STEP_SUMMARY"
+
+  # Read by fix-ci.yml.
+  report-failures:
+    name: Failures
+    needs: [ci, images]
+    if: ${{ always() && (needs.ci.result == 'failure' || needs.images.result == 'failure') }}
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/report-failures.yml
 
   # The publication: only with CI green and every image built do `nightly` and `sha-<commit>` move, all together.
   tag-images:
