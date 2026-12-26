@@ -4,18 +4,16 @@ name: Report failures
 # the `ci-failures` artifact that fix-ci.yml reads.
 on:
   workflow_call:
-
-permissions:
-  contents: read
+    inputs:
+      dispatch-fix-ci:
+        type: boolean
+        default: false
 
 jobs:
   report:
     name: Report failures
     runs-on: ubuntu-slim
     timeout-minutes: 5
-    permissions:
-      contents: read
-      actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
@@ -33,3 +31,9 @@ jobs:
           retention-days: 14
           # A re-run replaces the report of the failed attempt.
           overwrite: true
+      - name: Trigger Fix CI
+        if: inputs.dispatch-fix-ci
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run fix-ci.yml --ref main -f run="$GITHUB_RUN_ID"

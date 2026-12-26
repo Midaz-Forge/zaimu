@@ -39,7 +39,10 @@ if (command === "latest") {
 } else if (command === "merge" && args.length === 2) {
 	const [directory, output] = args as [string, string];
 	const measured = await readMeasured(directory);
-	await Bun.write(output, JSON.stringify(mergeDurations(currentDurations(), ...measured)));
+	const merged = mergeDurations(currentDurations(), ...measured);
+	await Bun.write(output, JSON.stringify(merged));
+	if (process.env.GITHUB_OUTPUT)
+		await appendFile(process.env.GITHUB_OUTPUT, `slow=${slowFiles(merged).length > 0}\n`);
 	console.log(`Merged the timings of ${measured.length} test jobs.`);
 } else if (command === "check" && args.length === 1) {
 	const measured = mergeDurations(...(await readMeasured(args[0]!)));

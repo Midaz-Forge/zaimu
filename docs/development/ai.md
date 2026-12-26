@@ -38,8 +38,9 @@ variables of its own. `askClaude` (`scripts/testing/agent-patch.ts`) reads them.
 
 ## Splitting slow test files
 
-`.github/workflows/split-slow-tests.yml` runs after each main push's nightly. When a test file is over the limit in two different
-measurements (`SLOW_FILE_SECONDS`), Claude Code splits it by subject and a pull request is opened. Nothing is merged on its own.
+`.github/workflows/split-slow-tests.yml` is dispatched by `nightly.yml` when a main push measures a test file over the limit
+(`SLOW_FILE_SECONDS`). When a file is over the limit in two different measurements, Claude Code splits it by subject and a pull
+request is opened. Nothing is merged on its own.
 
 1. `find` picks the slowest confirmed file. It skips files whose split is open or was closed without merging, and stops for 7 days after a failed attempt.
 2. `split` runs Claude Code through OmniRoute with file tools only, no shell. `scripts/testing/split-check.ts` then requires every test to

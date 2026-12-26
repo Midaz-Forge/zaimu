@@ -67,6 +67,9 @@ jobs:
     runs-on: ubuntu-slim
     timeout-minutes: 5
     continue-on-error: true
+    permissions:
+      contents: read
+      actions: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - parallel:
@@ -79,6 +82,7 @@ jobs:
               path: measured
               merge-multiple: true
       - name: Merge the measured timings
+        id: merge
         env:
           TEST_DURATIONS: ${{ needs.detect.outputs.test-durations }}
         run: |
@@ -91,6 +95,12 @@ jobs:
           if-no-files-found: error
           retention-days: 90
           overwrite: true
+      - name: Trigger Split slow tests
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.merge.outputs.slow == 'true'
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run split-slow-tests.yml --ref main
 
   # ---- Images ----
 
@@ -151,8 +161,10 @@ jobs:
     if: ${{ always() && (needs.ci.result == 'failure' || needs.images.result == 'failure') }}
     permissions:
       contents: read
-      actions: read
+      actions: write
     uses: ./.github/workflows/report-failures.yml
+    with:
+      dispatch-fix-ci: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
 
   # The publication: only with CI green and every image built do `nightly` and `sha-<commit>` move, all together.
   tag-images:
