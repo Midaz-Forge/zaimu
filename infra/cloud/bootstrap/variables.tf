@@ -61,13 +61,13 @@ variable "release_app_private_key" {
   sensitive   = true
 }
 
-variable "ai_workflows_app_id" {
+variable "workflows_app_id" {
   type        = string
-  description = "Id of the GitHub App that opens the pull requests of split-slow-tests.yml and fix-ci.yml. Stored by `bun run infra:bootstrap apps`; never a ruleset bypass actor."
+  description = "Id of the GitHub App that pushes branches and opens pull requests for the workflows. Stored by `bun run infra:bootstrap apps`; never a ruleset bypass actor."
   default     = null
 }
 
-variable "ai_workflows_app_private_key" {
+variable "workflows_app_private_key" {
   type        = string
   description = "Private key (PEM, base64) of that app."
   default     = null

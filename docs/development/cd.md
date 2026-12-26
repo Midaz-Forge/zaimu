@@ -571,10 +571,10 @@ through `sops`).
     `infra/cloud/bootstrap.enc.env` and waits until you install it on this repository only. Run `apply` afterwards: it creates the
     secrets, environments and the ruleset bypass from those values. Then commit `bootstrap.enc.env` and the state.
 
-    | App                   | Permissions                    | Used by                                                                                            |
-    | --------------------- | ------------------------------ | -------------------------------------------------------------------------------------------------- |
-    | `<repo>-release`      | Contents: write                | `stable.yml`; bypasses the protection of the default branch                                        |
-    | `<repo>-ai-workflows` | Contents, Pull requests: write | `split-slow-tests.yml` and `fix-ci.yml` ([guide](ai.md#splitting-slow-test-files)); never bypasses |
+    | App                | Permissions                    | Used by                                                                                                                                                                            |
+    | ------------------ | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+    | `<repo>-release`   | Contents: write                | `stable.yml`; bypasses the protection of the default branch                                                                                                                        |
+    | `<repo>-workflows` | Contents, Pull requests: write | any workflow that opens pull requests, today `split-slow-tests.yml` and `fix-ci.yml` ([guide](ai.md#agents-in-workflows)), through the `workflows-app` environment; never bypasses |
 
     `scripts/bootstrap.ts` runs `tofu` inside `infra/cloud/bootstrap` through `scripts/with-secrets.ts`; `plan`, `import`, `output`
     and any other `tofu` subcommand pass through (`bun run infra:bootstrap plan`). Confirm the account with
