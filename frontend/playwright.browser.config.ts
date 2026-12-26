@@ -14,7 +14,7 @@ export default defineConfig({
 		// Only the scenarios written for both form factors run again on a phone.
 		{
 			name: "mobile",
-			testMatch: ["loan-comparison.spec.ts", "toasts.spec.ts"],
+			testMatch: ["loan-comparison.spec.ts", "loans.spec.ts", "toasts.spec.ts"],
 			use: { ...devices["Pixel 7"] },
 		},
 		{ name: "narrow", testMatch: overlays, use: { viewport: { height: 844, width: 390 } } },

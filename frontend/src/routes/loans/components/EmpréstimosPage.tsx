@@ -1,13 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { lazy, Suspense, useState } from "react";
-import { LuChartNoAxesCombined, LuPlus, LuScale } from "react-icons/lu";
+import { LuChartNoAxesCombined, LuCircleCheck, LuPlus, LuScale } from "react-icons/lu";
 import { PreferredMoneyAmount } from "@/components/currency/PreferredMoneyAmount";
 import { isReadOnly, ViewScopeSelect } from "@/components/sharing";
 import { ActionGroup } from "@/components/ui/ActionGroup";
 import { Button } from "@/components/ui/Button";
-import { CustomSelect } from "@/components/ui/CustomSelect";
-import { FormSection } from "@/components/ui/FormSection";
+import { CollapsibleListCard } from "@/components/ui/CollapsibleListCard";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { QueryRefreshStatus } from "@/components/ui/QueryRefreshStatus";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -18,7 +17,7 @@ import type { Loan } from "@/lib/api";
 import { useModalRecoveryStore } from "@/lib/background-modal-actions";
 import { dataService } from "@/lib/dataService";
 import { queryKeys, useCacheIdentity } from "@/lib/query-cache";
-import { viewBoolean, viewString } from "@/lib/view-state";
+import { viewBoolean } from "@/lib/view-state";
 import { LoanCard, LoanCreateDialog, LoanPaymentsDialog } from "@/routes/loans/components";
 import { BankLoansNotice } from "./BankLoansNotice";
 import { LoanContractDialog } from "./LoanContractDialog";
@@ -33,7 +32,6 @@ export function EmpréstimosPage() {
 	const navigate = useNavigate();
 	const identity = useCacheIdentity();
 	const [plannerOpen, setPlannerOpen] = useUrlViewState("planner", false, viewBoolean);
-	const [institution, setInstitution] = useUrlViewState("institution", "", viewString);
 	const [createOpen, setCreateOpen] = useState(false);
 	const [deleting, setDeleting] = useState<Loan | null>(null);
 	const [recoveredCreate, setRecoveredCreate] = useState<Parameters<typeof dataService.loans.create>[0]>();
@@ -60,7 +58,7 @@ export function EmpréstimosPage() {
 			setSelected(entry.payload.loan);
 		},
 	);
-	const [paid, setPaid] = useUrlViewState("paid", false, viewBoolean);
+	const [settledExpanded, setSettledExpanded] = useState(false);
 	const loans = useQuery({
 		enabled: identity !== null,
 		queryFn: () => dataService.loans.getAll(),
@@ -68,15 +66,18 @@ export function EmpréstimosPage() {
 	});
 	const selected = loans.data?.find(loan => loan.id === selectedId);
 	const remaining = (loan: Loan) => loan.remainingInstallments ?? loan.totalInstallments;
-	const items =
-		loans.data
-			?.filter(loan => !institution || loan.institutionId === institution)
-			.filter(loan => (paid ? remaining(loan) === 0 : remaining(loan) > 0))
-			.toSorted((a, b) => a.lender.localeCompare(b.lender, "pt-BR")) ?? [];
-	const activeFilters = [
-		institution ? loans.data?.find(loan => loan.institutionId === institution)?.lender : undefined,
-		paid ? "Quitados" : undefined,
-	].filter(Boolean);
+	const items = (loans.data ?? []).toSorted((a, b) => a.lender.localeCompare(b.lender, "pt-BR"));
+	const active = items.filter(loan => remaining(loan) > 0);
+	const settled = items.filter(loan => remaining(loan) === 0);
+	const renderCard = (loan: Loan) => (
+		<LoanCard
+			isPaid={remaining(loan) === 0}
+			key={loan.id}
+			loan={loan}
+			onDelete={isReadOnly(loan) ? undefined : () => setDeleting(loan)}
+			onPayments={isReadOnly(loan) && loan.needsPaymentReview ? undefined : () => setSelected(loan)}
+		/>
+	);
 	return (
 		<div className="mx-auto w-full max-w-5xl space-y-6 px-4 py-8">
 			<PageHeader
@@ -113,53 +114,14 @@ export function EmpréstimosPage() {
 					<p className="text-muted-foreground text-sm">Restante</p>
 					<div className="text-3xl font-bold">
 						<PreferredMoneyAmount
-							values={(loans.data ?? [])
-								.filter(loan => !institution || loan.institutionId === institution)
-								.filter(loan => remaining(loan) > 0)
-								.map(loan => ({
-									amount: loan.remainingTotal ?? remaining(loan) * loan.installmentAmount,
-									currency: loan.currency ?? "BRL",
-								}))}
+							values={active.map(loan => ({
+								amount: loan.remainingTotal ?? remaining(loan) * loan.installmentAmount,
+								currency: loan.currency ?? "BRL",
+							}))}
 						/>
 					</div>
 				</div>
 			)}
-			<FormSection
-				summary={activeFilters.length ? activeFilters.join(" · ") : undefined}
-				title="Filtros"
-			>
-				<div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-					<CustomSelect
-						className="min-w-0"
-						label="Instituição"
-						onValueChange={setInstitution}
-						options={[
-							{ label: "Todas as instituições", special: true, value: "" },
-							...[
-								...new Map(
-									(loans.data ?? [])
-										.filter(row => row.institutionId)
-										.map(row => [row.institutionId!, row.lender]),
-								).entries(),
-							].map(([value, label]) => ({ label, value })),
-						]}
-						placeholder="Todas as instituições"
-						searchable
-						value={institution}
-					/>
-					<CustomSelect
-						className="min-w-0"
-						label="Situação"
-						onValueChange={value => setPaid(value === "paid")}
-						options={[
-							{ label: "Ativos", value: "active" },
-							{ label: "Quitados", value: "paid" },
-						]}
-						placeholder="Situação"
-						value={paid ? "paid" : "active"}
-					/>
-				</div>
-			</FormSection>
 			<QueryRefreshStatus
 				error={loans.isError && loans.data !== undefined}
 				onRetry={() => loans.refetch()}
@@ -184,24 +146,26 @@ export function EmpréstimosPage() {
 						</Button>
 					</ActionGroup>
 				</div>
-			) : items.length ? (
-				<div className="grid gap-4 sm:grid-cols-2">
-					{items.map(loan => (
-						<LoanCard
-							isPaid={paid}
-							key={loan.id}
-							loan={loan}
-							onDelete={isReadOnly(loan) ? undefined : () => setDeleting(loan)}
-							onPayments={
-								isReadOnly(loan) && loan.needsPaymentReview
-									? undefined
-									: () => setSelected(loan)
-							}
-						/>
-					))}
-				</div>
 			) : (
-				<p>{paid ? "Nenhum empréstimo quitado." : "Nenhum empréstimo ativo."}</p>
+				<div className="flex flex-col gap-5">
+					{settled.length > 0 && (
+						<CollapsibleListCard
+							expanded={settledExpanded}
+							icon={LuCircleCheck}
+							label="Quitados"
+							onToggle={() => setSettledExpanded(current => !current)}
+							subject="empréstimos quitados"
+							summary={`${settled.length} ${settled.length === 1 ? "empréstimo" : "empréstimos"}`}
+						>
+							<div className="grid gap-4 p-4 sm:grid-cols-2">{settled.map(renderCard)}</div>
+						</CollapsibleListCard>
+					)}
+					{active.length > 0 ? (
+						<div className="grid gap-4 sm:grid-cols-2">{active.map(renderCard)}</div>
+					) : (
+						<p>Nenhum empréstimo ativo.</p>
+					)}
+				</div>
 			)}
 			<LoanDeleteDialog loan={deleting} onClose={() => setDeleting(null)} />
 			{plannerOpen && (
