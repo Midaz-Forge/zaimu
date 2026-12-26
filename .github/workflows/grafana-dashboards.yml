@@ -40,7 +40,7 @@ jobs:
             with:
               environment: staging
               age-key: ${{ secrets.SOPS_AGE_KEY_STAGING }}
-          - uses: opentofu/setup-opentofu@v1
+          - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2
             with: { tofu_version: 1.10.x }
       - name: Check configuration
         id: gate

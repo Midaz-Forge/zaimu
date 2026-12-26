@@ -38,7 +38,7 @@ jobs:
       # R2 endpoint of the state bucket: every command that reads the state needs it, `tofu output` included.
       AWS_ENDPOINT_URL_S3: ${{ vars.R2_ENDPOINT }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - parallel:
           - name: Load SOPS secrets
             # Fork pull requests get no secrets, so there is no key to decrypt with.
@@ -49,14 +49,14 @@ jobs:
               age-key: ${{ secrets.SOPS_AGE_KEY_STAGING }}
           - name: Set up Bun and install dependencies
             uses: ./.github/actions/setup-bun
-          - uses: opentofu/setup-opentofu@v1
+          - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2
             with: { tofu_version: 1.10.x }
       - parallel:
           # Through Turbo so the SQL contract and generated clients the export reads are produced first.
           - run: bun turbo run export --filter backend --env-mode=loose
           - run: tofu fmt -check -recursive
             working-directory: infra
-          - uses: aws-actions/configure-aws-credentials@v4
+          - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6
             with:
               role-to-assume: ${{ vars.INFRA_ROLE_ARN }}
               aws-region: ${{ vars.AWS_REGION }}
@@ -99,7 +99,7 @@ jobs:
       # R2 endpoint of the state bucket: every command that reads the state needs it, `tofu output` included.
       AWS_ENDPOINT_URL_S3: ${{ vars.R2_ENDPOINT }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - parallel:
           - name: Load SOPS secrets
             uses: ./.github/actions/sops-env
@@ -108,12 +108,12 @@ jobs:
               age-key: ${{ secrets.SOPS_AGE_KEY_PRODUCTION }}
           - name: Set up Bun and install dependencies
             uses: ./.github/actions/setup-bun
-          - uses: opentofu/setup-opentofu@v1
+          - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2
             with: { tofu_version: 1.10.x }
       - parallel:
           # Through Turbo so the SQL contract and generated clients the export reads are produced first.
           - run: bun turbo run export --filter backend --env-mode=loose
-          - uses: aws-actions/configure-aws-credentials@v4
+          - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6
             with:
               role-to-assume: ${{ vars.INFRA_ROLE_ARN }}
               aws-region: ${{ vars.AWS_REGION }}
