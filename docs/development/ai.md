@@ -50,6 +50,7 @@ Setup, by a person:
    next to `TF_VAR_omniroute_url` (HTTPS address, without `/v1`).
 2. `bun run infra:bootstrap apps`, then `bun run infra:bootstrap apply` ([GitHub Apps](cd.md#github-apps)).
 
-Until all of it exists, `SPLIT_TESTS_ENABLED` is `false` and the workflow skips itself. Model and effort are the OpenTofu variables
-`split_tests_model` (`claude-opus-5-6`) and `split_tests_effort` (`low`), published as the Actions variables `SPLIT_TESTS_MODEL` and
-`SPLIT_TESTS_EFFORT`. To split a file now: `gh workflow run split-slow-tests.yml -f file=<path>`.
+Until all of it exists, `SPLIT_TESTS_ENABLED` is `false` and the workflow skips itself. Model and effort are `SPLIT_TESTS_MODEL`
+(`claude-opus-5-6`) and `SPLIT_TESTS_EFFORT` (`low`) in `.github/vars/staging.env`: commit there to change them.
+
+To split a file now: `gh workflow run split-slow-tests.yml -f file=<path>`.

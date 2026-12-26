@@ -88,22 +88,6 @@ variable "omniroute_api_key" {
   sensitive   = true
 }
 
-variable "split_tests_model" {
-  type        = string
-  description = "Model that splits slow test files, as OmniRoute names it."
-  default     = "claude-opus-5-6"
-}
-
-variable "split_tests_effort" {
-  type        = string
-  description = "Reasoning effort of that model."
-  default     = "low"
-  validation {
-    condition     = contains(["low", "medium", "high", "xhigh", "max"], var.split_tests_effort)
-    error_message = "Use low, medium, high, xhigh or max."
-  }
-}
-
 variable "prod_reviewer_ids" {
   type        = list(number)
   description = "GitHub user ids that approve `infra-prod` runs."

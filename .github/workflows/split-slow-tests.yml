@@ -74,14 +74,15 @@ jobs:
             run: npm install --global "@anthropic-ai/claude-code@$CLAUDE_CODE_VERSION"
       - name: Generate sources
         run: bunx turbo run export generate --filter="backend..."
+      # SPLIT_TESTS_MODEL and SPLIT_TESTS_EFFORT.
+      - name: Load committed variables
+        run: python3 .github/scripts/load-vars.py .github/vars/staging.env
       - name: Split and check
         env:
           ANTHROPIC_AUTH_TOKEN: ${{ secrets.OMNIROUTE_API_KEY }}
           ANTHROPIC_BASE_URL: ${{ secrets.OMNIROUTE_URL }}
           CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1"
           FILE: ${{ needs.find.outputs.file }}
-          SPLIT_TESTS_EFFORT: ${{ vars.SPLIT_TESTS_EFFORT }}
-          SPLIT_TESTS_MODEL: ${{ vars.SPLIT_TESTS_MODEL }}
         run: bun scripts/split-tests.ts run "$FILE" "$RUNNER_TEMP/split"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
