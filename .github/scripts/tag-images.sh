@@ -5,12 +5,17 @@
 # Environment: MATRIX (plan-cd.py), REPOSITORY (ghcr.io/<owner>/<repo>), GITHUB_SHA, GITHUB_STEP_SUMMARY.
 set -euo pipefail
 digests=$1
-plan=$(jq -r '.[] | "\(.service)\(.variant.suffix) \(.build)"' <<< "$MATRIX")
+plan=$(jq -r '.[] | "\(.service)\(.variant.suffix) \(.build) \(.digest // "")"' <<< "$MATRIX")
 sources=()
-while read -r name build; do
+while read -r name build reused_digest; do
   image="${REPOSITORY,,}_$name"
-  if [ "$build" = true ]; then
+  tag_nightly=false
+  if [ -n "$reused_digest" ]; then
+    digest=$reused_digest
+    tag_nightly=true
+  elif [ "$build" = true ]; then
     digest=$(cat "$digests/$name")
+    tag_nightly=true
   elif ! digest=$(docker buildx imagetools inspect "$image:nightly" --format '{{.Manifest.Digest}}'); then
     echo "::error::No nightly image for $image yet; run CD manually with target=all or its service."
     exit 1
@@ -19,13 +24,13 @@ while read -r name build; do
     echo "::error::$image has no usable digest ('$digest')."
     exit 1
   fi
-  sources+=("$image $digest $build")
+  sources+=("$image $digest $tag_nightly")
 done <<< "$plan"
 for source in "${sources[@]}"; do
-  read -r image digest build <<< "$source"
+  read -r image digest tag_nightly <<< "$source"
   tags=(--tag "$image:sha-$GITHUB_SHA")
-  if [ "$build" = true ]; then tags+=(--tag "$image:nightly"); fi
+  if [ "$tag_nightly" = true ]; then tags+=(--tag "$image:nightly"); fi
   docker buildx imagetools create "${tags[@]}" "$image@$digest"
   printf 'Tagged `%s@%s` as `sha-%s`%s\n\n' "$image" "$digest" "$GITHUB_SHA" \
-    "$([ "$build" = true ] && echo ' and `nightly`' || echo ' (unchanged)')" >> "$GITHUB_STEP_SUMMARY"
+    "$([ "$tag_nightly" = true ] && echo ' and `nightly`' || echo ' (unchanged)')" >> "$GITHUB_STEP_SUMMARY"
 done

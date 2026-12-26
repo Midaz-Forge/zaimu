@@ -56,6 +56,7 @@ jobs:
       build-packages: ${{ steps.detect.outputs.build-packages }}
       type-packages: ${{ steps.detect.outputs.type-packages }}
       frontend: ${{ steps.detect.outputs.frontend }}
+      ci-state: ${{ steps.ci-status.outputs.state }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -67,12 +68,33 @@ jobs:
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           workflow: nightly.yml
+      # Reuse a passing ci.yml run for this exact commit, or wait for one already in flight, instead of re-running CI.
+      - name: Check existing CI status
+        id: ci-status
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&per_page=20")
+          passed_url=$(jq -r '[.workflow_runs[] | select(.status == "completed" and .conclusion == "success")][0].html_url // empty' <<< "$runs")
+          if [ -n "$passed_url" ]; then
+            echo "Reusing passing CI run: $passed_url"
+            echo "state=passed" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          active_url=$(jq -r '[.workflow_runs[] | select(.status != "completed")][0].html_url // empty' <<< "$runs")
+          if [ -n "$active_url" ] || [ "$GITHUB_EVENT_NAME" = "push" ]; then
+            echo "Waiting for CI run${active_url:+: $active_url}"
+            echo "state=wait" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "No passing or active CI run for $GITHUB_SHA; running checks inline."
+          echo "state=run" >> "$GITHUB_OUTPUT"
 
-  # Manual dispatches run CI inline; main pushes watch the parallel ci.yml run instead.
+  # Manual dispatches run CI inline only when no passing or active ci.yml run exists for this commit.
   ci:
     name: CI
     needs: detect
-    if: github.event_name == 'workflow_dispatch'
+    if: needs.detect.outputs.ci-state == 'run'
     uses: ./.github/workflows/checks.yml
     with:
       test-matrix: ${{ needs.detect.outputs.test-matrix }}
@@ -84,7 +106,8 @@ jobs:
   # Watches ci.yml for this commit and fails as soon as any CI job fails, so cancel-images stops image builds right away.
   wait-ci:
     name: Wait for CI
-    if: github.event_name == 'push'
+    needs: detect
+    if: needs.detect.outputs.ci-state == 'wait'
     runs-on: ubuntu-slim
     timeout-minutes: 60
     permissions:
@@ -141,6 +164,9 @@ jobs:
     # Planning only: the 1-vCPU runner costs a third of ubuntu-latest.
     runs-on: ubuntu-slim
     timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
       builds: ${{ steps.plan.outputs.builds }}
@@ -150,6 +176,7 @@ jobs:
       - name: Plan image matrix
         id: plan
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TASKS: ${{ needs.detect.outputs.tasks }}
           TARGET: ${{ inputs.target || 'affected' }}
         run: python .github/scripts/plan-cd.py
@@ -159,10 +186,10 @@ jobs:
     name: ${{ matrix.service }}${{ matrix.variant.suffix }} (image)
     needs: plan-images
     if: ${{ needs.plan-images.outputs.builds != '[]' }}
-    # Shared with cancel-images, which stops these builds by entering the group.
+    # Per-image group shared only with its matching cancel-images matrix job, so sibling images never cancel each other.
     concurrency:
-      group: images-${{ github.run_id }}
-      cancel-in-progress: true
+      group: images-${{ github.run_id }}-${{ matrix.service }}${{ matrix.variant.suffix }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 90
     permissions:
@@ -246,16 +273,23 @@ jobs:
   # Images of a commit that failed CI are never tagged, and the next push waits for this run: stop building them. The checks
   # themselves always finish, so one run shows every failure. Nothing is cut midway: the images have no tag yet.
   cancel-images:
-    name: Stop image builds
-    needs: [ci, wait-ci]
-    if: ${{ !cancelled() && (needs.ci.result == 'failure' || needs.wait-ci.result == 'failure') }}
+    name: Stop ${{ matrix.service }}${{ matrix.variant.suffix }} build
+    needs: [ci, wait-ci, plan-images]
+    if: >-
+      !cancelled() &&
+      needs.plan-images.outputs.builds != '[]' &&
+      (needs.ci.result == 'failure' || needs.wait-ci.result == 'failure')
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan-images.outputs.builds) }}
     concurrency:
-      group: images-${{ github.run_id }}
+      group: images-${{ github.run_id }}-${{ matrix.service }}${{ matrix.variant.suffix }}
       cancel-in-progress: true
     runs-on: ubuntu-slim
     timeout-minutes: 5
     steps:
-      - run: echo "CI failed, so the image builds were cancelled." >> "$GITHUB_STEP_SUMMARY"
+      - run: echo "CI failed, so the image build was cancelled." >> "$GITHUB_STEP_SUMMARY"
 
   report-failures:
     name: Failures
@@ -275,10 +309,10 @@ jobs:
   # The publication: only with CI green and every image built do `nightly` and `sha-<commit>` move, all together.
   tag-images:
     name: Tag images
-    needs: [ci, wait-ci, plan-images, images]
+    needs: [detect, ci, wait-ci, plan-images, images]
     if: >-
       !cancelled() &&
-      (needs.ci.result == 'success' || needs.wait-ci.result == 'success') &&
+      (needs.detect.outputs.ci-state == 'passed' || needs.ci.result == 'success' || needs.wait-ci.result == 'success') &&
       needs.ci.result != 'failure' && needs.wait-ci.result != 'failure' &&
       needs.plan-images.result == 'success' &&
       (needs.images.result == 'success' || needs.images.result == 'skipped') &&
@@ -341,7 +375,7 @@ jobs:
     name: Nightly apps
     needs: [detect, ci, wait-ci]
     if: >-
-      (needs.ci.result == 'success' || needs.wait-ci.result == 'success') &&
+      (needs.detect.outputs.ci-state == 'passed' || needs.ci.result == 'success' || needs.wait-ci.result == 'success') &&
       needs.ci.result != 'failure' && needs.wait-ci.result != 'failure' && (
         (github.event_name == 'push' && needs.detect.outputs.frontend == 'true') ||
         (github.event_name == 'workflow_dispatch' && inputs.platform != 'none'))
