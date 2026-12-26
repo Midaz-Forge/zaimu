@@ -67,11 +67,11 @@ jobs:
       - name: Record the commit
         id: commit
         run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-      - parallel:
-          - uses: ./.github/actions/setup-bun
-          - uses: ./.github/actions/service-images
-          - name: Install Claude Code
-            run: npm install --global "@anthropic-ai/claude-code@$CLAUDE_CODE_VERSION"
+      # One after the other: both download actions/cache, and doing it at the same time can fail.
+      - uses: ./.github/actions/setup-bun
+      - uses: ./.github/actions/service-images
+      - name: Install Claude Code
+        run: npm install --global "@anthropic-ai/claude-code@$CLAUDE_CODE_VERSION"
       - name: Generate sources
         run: bunx turbo run export generate --filter="backend..."
       # SPLIT_TESTS_MODEL and SPLIT_TESTS_EFFORT.

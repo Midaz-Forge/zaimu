@@ -25,7 +25,8 @@ Each job family runs in its own reusable workflow, so the run page groups it und
 
 Independent steps inside a job run concurrently: `parallel` for a self-contained group, `background` with `wait`/`wait-all` when a
 chain has to overlap others. Outputs and environment changes of a background step (the SOPS secrets included) exist only after the
-wait, and composite actions cannot use these keywords internally, though a whole one can run in the background.
+wait, and composite actions cannot use these keywords internally, though a whole one can run in the background. Never run two local
+composite actions that use the same third-party action at the same time: each downloads it when it starts, and the downloads collide.
 
 `nightly.yml` publishes only if CI passes (CI is called as a reusable workflow, so the checks run once per commit):
 
@@ -293,7 +294,7 @@ GitHub bills Linux 1x, Windows 2x and macOS 10x. To spend the least:
 - Each build only bundles what is published; `CARGO_INCREMENTAL=0` keeps caches small.
 - Android also caches Gradle. CI cancels superseded PR runs (and build-only app
   dispatches; publishing runs are never cancelled), caches the Postgres/Valkey/RabbitMQ
-  test images, installs dependencies while the images load, and only spawns the test
+  test images, and only spawns the test
   jobs that will run (`detect` plans the matrix). Stable tags rerun nothing: images are
   retagged and only the apps are rebuilt (their embedded version must change).
 - **Planning and bookkeeping jobs run on `ubuntu-slim`** (1 vCPU, 5 GB, unprivileged

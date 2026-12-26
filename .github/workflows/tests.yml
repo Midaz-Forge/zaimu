@@ -27,18 +27,13 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      # The dependency install and the service images are independent chains: the install runs in the background.
+      # Not in the background: it and service-images download actions/cache, and doing it at the same time can fail.
       - name: Set up Bun and install dependencies
-        id: dependencies
-        background: true
         uses: ./.github/actions/setup-bun
 
       - name: Prepare service images
         if: matrix.category != 'unit'
         uses: ./.github/actions/service-images
-
-      - name: Wait for the dependencies
-        wait: dependencies
 
       - name: Check shared runner types and failure regressions
         if: matrix.package == 'backend' && matrix.category == 'unit'
