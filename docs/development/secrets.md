@@ -167,7 +167,7 @@ they do not exist (`scripts/sops-keys.ts`, also `bun run sops:keys`): a key per 
 | Workflow                                                            | Environment                                                                                   |
 | ------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
 | `nightly.yml` images, `grafana-dashboards.yml`, `infra.yml` staging | `staging`                                                                                     |
-| `apps.yml`                                                          | `inputs.channel` (`nightly` → `staging`, `stable` → `prod`), including the Google Play upload |
+| `apps-plan.yml`, `apps.yml`, `apps-publish.yml`                     | `inputs.channel` (`nightly` → `staging`, `stable` → `prod`), including the Google Play upload |
 | `infra.yml` prod                                                    | `prod`                                                                                        |
 
 Not migrated, because they are needed before any decryption or are issued by GitHub: `GITHUB_TOKEN`, the OIDC role,

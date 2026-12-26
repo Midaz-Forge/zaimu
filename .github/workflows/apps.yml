@@ -1,9 +1,7 @@
 name: Apps
 
-# Native apps for one channel, called by nightly.yml and stable.yml. Plans the platforms and version, builds each
-# platform, publishes the GitHub release (and the updater mirror) and uploads the Android bundle to Google Play.
-# A nightly is published with the platforms that were built, even if others failed (the run still fails); a stable
-# release needs all of them. Re-running the failed jobs publishes the nightly again with what was missing.
+# Native app builds of one channel, called by nightly.yml and stable.yml with the plan of apps-plan.yml. Nothing is published
+# here: the installers stay as artifacts of the run until apps-publish.yml. nightly.yml runs this alongside CI.
 on:
   workflow_call:
     inputs:
@@ -11,14 +9,10 @@ on:
         description: nightly or stable
         type: string
         required: true
-      platform:
-        description: all, desktop, android or ios (publishing needs all)
+      plan:
+        description: Outputs of apps-plan.yml, as JSON
         type: string
-        default: all
-      publish:
-        description: Publish the release and the Google Play upload; otherwise only Actions artifacts
-        type: boolean
-        default: false
+        required: true
       sha:
         description: Commit to build instead of the caller's (stable.yml builds the release commit it just tagged)
         type: string
@@ -31,99 +25,19 @@ env:
   SOURCE_SHA: ${{ inputs.sha || github.sha }}
 
 jobs:
-  plan:
-    name: App plan
-    runs-on: ubuntu-slim
-    timeout-minutes: 10
-    outputs:
-      matrix: ${{ steps.plan.outputs.matrix }}
-      variants: ${{ steps.plan.outputs.variants }}
-      publish: ${{ steps.plan.outputs.publish }}
-      tag: ${{ steps.plan.outputs.tag }}
-      version: ${{ steps.plan.outputs.version }}
-      base: ${{ steps.plan.outputs.base }}
-      build: ${{ steps.plan.outputs.build }}
-      channel: ${{ steps.plan.outputs.channel }}
-      track: ${{ steps.plan.outputs.track }}
-      android: ${{ steps.plan.outputs.android }}
-      name: ${{ steps.plan.outputs.name }}
-      ai: ${{ steps.ai.outputs.enabled }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          ref: ${{ env.SOURCE_SHA }}
-          # Full history so `git rev-list --count HEAD` produces the monotonic `r<N>` revision number.
-          fetch-depth: 0
-      - name: Load SOPS secrets
-        uses: ./.github/actions/sops-env
-        with:
-          environment: ${{ inputs.channel == 'stable' && 'prod' || 'staging' }}
-          age-key: ${{ inputs.channel == 'stable' && secrets.SOPS_AGE_KEY_PRODUCTION || secrets.SOPS_AGE_KEY_STAGING }}
-      - name: Plan platforms and version
-        id: plan
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          CD_MODE: apps
-          CHANNEL: ${{ inputs.channel }}
-          PLATFORM: ${{ inputs.platform }}
-          PUBLISH: ${{ inputs.publish }}
-        run: python .github/scripts/plan-cd.py
-      - name: Validate production web URLs
-        run: python .github/scripts/validate-build-urls.py
-      - name: Validate Android release signing
-        env:
-          PUBLISH: ${{ steps.plan.outputs.publish }}
-        run: |
-          python - <<'PYTHON'
-          import os
-          if os.environ['PUBLISH'] == 'true':
-              for key in ('ANDROID_KEYSTORE_BASE64', 'ANDROID_KEYSTORE_PASSWORD', 'ANDROID_KEY_ALIAS'):
-                  if not os.environ[key]:
-                      raise SystemExit(f'{key} required for a signed Android release')
-          PYTHON
-      # Fails before anything is built: an APK signed with another key can never be installed over the previous ones.
-      - name: Verify the Android signing certificate
-        if: steps.plan.outputs.publish == 'true' && steps.plan.outputs.android != '[]'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: python .github/scripts/android-certificate.py check
-      - name: Reject an already published stable version
-        if: steps.plan.outputs.publish == 'true' && steps.plan.outputs.channel == 'stable'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ steps.plan.outputs.tag }}
-        run: |
-          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases" > "$RUNNER_TEMP/releases.json"
-          python - <<'PYTHON'
-          import json, os
-          from pathlib import Path
-          for release in (r for page in json.loads((Path(os.environ['RUNNER_TEMP']) / 'releases.json').read_text()) for r in page):
-              if release['tag_name'] == os.environ['TAG'] and not release['draft']:
-                  raise SystemExit('Version already published; release another version')
-          PYTHON
-      - name: Check AI environment
-        id: ai
-        if: steps.plan.outputs.publish == 'true'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          if gh api --paginate "repos/$GITHUB_REPOSITORY/environments?per_page=100" --jq '.environments[].name' | grep -qx 'ai-workflows'; then
-            echo "enabled=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "enabled=false" >> "$GITHUB_OUTPUT"
-          fi
-
   platforms:
     name: ${{ matrix.platform }}${{ matrix.variant.suffix }} (app build)
-    needs: plan
-    if: needs.plan.outputs.matrix != '[]'
+    # Per-platform group shared only with its matching cancel-apps job in nightly.yml, so platforms never cancel each other.
+    concurrency:
+      group: apps-${{ github.run_id }}-${{ matrix.platform }}${{ matrix.variant.suffix }}
+      cancel-in-progress: false
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     strategy:
       fail-fast: false
       max-parallel: 5
       matrix:
-        include: ${{ fromJSON(needs.plan.outputs.matrix) }}
+        include: ${{ fromJSON(fromJSON(inputs.plan).matrix) }}
     env:
       # Pin compiler and Bun (packageManager) for every platform.
       RUST_TOOLCHAIN: "1.95.0"
@@ -134,11 +48,11 @@ jobs:
       VARIANT: ${{ matrix.variant.slug }}
       CARGO_TARGET_DIR: ${{ github.workspace }}/frontend/src-tauri/target
       PLATFORM: ${{ matrix.platform }}
-      EXPECTED_VERSION: ${{ needs.plan.outputs.version }}
-      BASE_VERSION: ${{ needs.plan.outputs.base }}
-      BUILD_NUMBER: ${{ needs.plan.outputs.build }}
+      EXPECTED_VERSION: ${{ fromJSON(inputs.plan).version }}
+      BASE_VERSION: ${{ fromJSON(inputs.plan).base }}
+      BUILD_NUMBER: ${{ fromJSON(inputs.plan).build }}
       PACK_SITE: ${{ matrix.site }}
-      CHANNEL: ${{ needs.plan.outputs.channel }}
+      CHANNEL: ${{ fromJSON(inputs.plan).channel }}
       # Written by the bootstrap (infra/cloud/bootstrap); the frontend build and the updater endpoints read it.
       VITE_CDN_URL: ${{ vars.VITE_CDN_URL }}
     defaults:
@@ -247,295 +161,3 @@ jobs:
         if: always()
         run: |
           rm -f frontend/src-tauri/gen/android/keystore.properties "$RUNNER_TEMP/release.p12"
-
-  # Runs only after the builds succeed (or any nightly build finishes) so no tokens are spent on a release that will not
-  # be published, while keeping the OmniRoute key separate from the release write token.
-  notes:
-    name: Generate release notes
-    needs: [plan, platforms]
-    if: >-
-      !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.publish == 'true' &&
-      needs.plan.outputs.ai == 'true' &&
-      (needs.platforms.result == 'success' ||
-        (needs.plan.outputs.channel == 'nightly' && needs.platforms.result != 'skipped'))
-    runs-on: ubuntu-slim
-    timeout-minutes: 5
-    environment: ai-workflows
-    continue-on-error: true
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          ref: ${{ env.SOURCE_SHA }}
-          fetch-depth: 0
-          persist-credentials: false
-      # AI_MODEL.
-      - name: Load committed variables
-        run: python3 .github/scripts/load-vars.py .github/vars/staging.env
-      - name: Generate release notes from commits
-        env:
-          CHANNEL: ${{ needs.plan.outputs.channel }}
-          VERSION: ${{ needs.plan.outputs.version }}
-          RELEASE_TAG: ${{ needs.plan.outputs.tag }}
-          OUTPUT_FILE: ${{ runner.temp }}/release-notes/notes.md
-          OMNIROUTE_URL: ${{ secrets.OMNIROUTE_URL }}
-          OMNIROUTE_API_KEY: ${{ secrets.OMNIROUTE_API_KEY }}
-        run: python3 .github/scripts/release-notes.py
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: release-notes
-          path: ${{ runner.temp }}/release-notes/notes.md
-          if-no-files-found: ignore
-          retention-days: 14
-          overwrite: true
-
-  release:
-    name: Publish ${{ needs.plan.outputs.channel }} app release
-    needs: [plan, platforms, notes]
-    if: >-
-      !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.publish == 'true' &&
-      (needs.platforms.result == 'success' ||
-        (needs.plan.outputs.channel == 'nightly' && needs.platforms.result != 'skipped'))
-    runs-on: ubuntu-slim
-    timeout-minutes: 15
-    outputs:
-      android: ${{ steps.gather.outputs.android }}
-      missing: ${{ steps.gather.outputs.missing }}
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          ref: ${{ env.SOURCE_SHA }}
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with:
-          pattern: app-*
-          path: downloaded
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        if: needs.notes.result == 'success'
-        continue-on-error: true
-        with:
-          name: release-notes
-          path: release-notes
-      - name: Validate and gather the built platforms
-        id: gather
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          CHANNEL: ${{ needs.plan.outputs.channel }}
-          BUILD_NUMBER: ${{ needs.plan.outputs.build }}
-          MATRIX: ${{ needs.plan.outputs.matrix }}
-          EXPECTED_VERSION: ${{ needs.plan.outputs.version }}
-          RELEASE_TAG: ${{ needs.plan.outputs.tag }}
-        run: python .github/scripts/prepare-release.py
-      # Stable: an immutable `vX.Y.Z` release, published through a draft so it is all or nothing.
-      - name: Publish stable release through a draft
-        if: needs.plan.outputs.channel == 'stable'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ needs.plan.outputs.tag }}
-          TITLE: ${{ needs.plan.outputs.name }} ${{ needs.plan.outputs.tag }}
-        run: |
-          if gh release view "$TAG" --json isDraft > "$RUNNER_TEMP/release.json"; then
-            jq -e '.isDraft == true' "$RUNNER_TEMP/release.json"
-            if [ -s release-notes/notes.md ]; then
-              gh release edit "$TAG" --notes-file release-notes/notes.md
-            fi
-          elif [ -s release-notes/notes.md ]; then
-            gh release create "$TAG" --verify-tag --draft --title "$TITLE" --notes-file release-notes/notes.md
-          else
-            gh release create "$TAG" --verify-tag --draft --title "$TITLE" --generate-notes
-          fi
-          # A retry may find assets from an interrupted draft upload.
-          gh release view "$TAG" --json assets --jq '.assets[].name' > "$RUNNER_TEMP/old-assets"
-          while IFS= read -r asset; do
-            gh release delete-asset "$TAG" "$asset" --yes
-          done < "$RUNNER_TEMP/old-assets"
-          gh release upload "$TAG" release-assets/*
-          gh release edit "$TAG" --draft=false --latest
-          # Nightly installs graduate to the stable build: the nightly channel's GitHub manifest serves it too.
-          if gh release view nightly >/dev/null 2>&1; then
-            shopt -s nullglob
-            gh release upload nightly release-assets/updater*.json release-assets/site*.json --clobber
-          fi
-          printf 'Published [%s](https://github.com/%s/releases/tag/%s) from `%s`\n' "$TAG" "$GITHUB_REPOSITORY" "$TAG" "$SOURCE_SHA" >> "$GITHUB_STEP_SUMMARY"
-      # Nightly: one `r<N>` prerelease per main build (re-running a failed job replaces that same `r<N>`).
-      - name: Publish nightly prerelease
-        if: needs.plan.outputs.channel == 'nightly'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          NAME: ${{ needs.plan.outputs.name }}
-          TAG: ${{ needs.plan.outputs.tag }}
-          VERSION: ${{ needs.plan.outputs.version }}
-          TITLE: ${{ needs.plan.outputs.name }} ${{ needs.plan.outputs.tag }}
-          MISSING: ${{ steps.gather.outputs.missing }}
-        run: |
-          notes="Nightly build \`$TAG\` (\`$VERSION\`) from $SOURCE_SHA. Not a stable release."
-          if [ -n "$MISSING" ]; then
-            notes+=$'\n\n'"Not in this build, because it failed: $MISSING."
-            echo "::warning::Nightly published without: $MISSING"
-          fi
-          if [ -s release-notes/notes.md ]; then
-            notes+=$'\n\n'"$(cat release-notes/notes.md)"
-          fi
-          gh release delete "$TAG" --cleanup-tag --yes 2>/dev/null || true
-          gh release create "$TAG" --target "$SOURCE_SHA" --draft --prerelease --title "$TITLE" \
-            --notes "$notes"
-          gh release upload "$TAG" release-assets/*
-          gh release edit "$TAG" --draft=false --prerelease --latest=false
-          # Barebones `nightly` pointer release so `releases/download/nightly/{updater,site}*.json` keeps working.
-          shopt -s nullglob
-          manifests=(release-assets/updater*.json release-assets/site*.json)
-          if [ "${#manifests[@]}" -gt 0 ]; then
-            pointer_notes="Auto-update pointer for the latest nightly build ([\`$TAG\`](https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG))."
-            if gh release view nightly >/dev/null 2>&1; then
-              gh release edit nightly --target "$SOURCE_SHA" --prerelease --latest=false --notes "$pointer_notes"
-            else
-              gh release create nightly --target "$SOURCE_SHA" --prerelease --latest=false \
-                --title "$NAME nightly" --notes "$pointer_notes"
-            fi
-            gh release upload nightly "${manifests[@]}" --clobber
-          fi
-          printf 'Published [%s](https://github.com/%s/releases/tag/%s) (`%s`) from `%s`\n' "$TAG" "$GITHUB_REPOSITORY" "$TAG" "$VERSION" "$SOURCE_SHA" >> "$GITHUB_STEP_SUMMARY"
-      # Optional CDN mirror so installed apps can update from a private repository. Failure never undoes the
-      # release: apps fall back to the GitHub manifest.
-      - name: Load SOPS secrets
-        uses: ./.github/actions/sops-env
-        with:
-          environment: ${{ inputs.channel == 'stable' && 'prod' || 'staging' }}
-          age-key: ${{ inputs.channel == 'stable' && secrets.SOPS_AGE_KEY_PRODUCTION || secrets.SOPS_AGE_KEY_STAGING }}
-      - name: Mirror updater to CDN
-        continue-on-error: true
-        env:
-          # The bucket, endpoint, CDN URL and credentials are written by the bootstrap (infra/cloud/bootstrap);
-          # S3_PREFIX (optional) comes from .github/vars/<environment>.env.
-          AWS_ACCESS_KEY_ID: ${{ secrets.S3_ACCESS_KEY_ID }}
-          AWS_DEFAULT_REGION: auto
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.S3_SECRET_ACCESS_KEY }}
-          CDN_URL: ${{ vars.VITE_CDN_URL }}
-          S3_BUCKET: ${{ vars.S3_BUCKET }}
-          S3_ENDPOINT: ${{ vars.S3_ENDPOINT }}
-          CHANNEL: ${{ needs.plan.outputs.channel }}
-        run: python .github/scripts/publish-updater-cdn.py
-
-  # The Play bundle comes from this same run and is uploaded right after the release: nothing to
-  # promote later, and no artifact can expire before it is used. Nightly -> `beta` track (Google Play's name for open testing), stable -> `production`
-  # (add required reviewers to the `google-play-production` environment to gate it).
-  bundles:
-    name: Google Play${{ matrix.variant.suffix }} / ${{ needs.plan.outputs.track }}
-    needs: [plan, release]
-    # Without a status function, a platform that failed would skip this job even after a successful release.
-    if: ${{ !cancelled() && needs.release.result == 'success' && needs.release.outputs.android != '[]' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    environment: google-play-${{ needs.plan.outputs.track }}
-    permissions:
-      contents: read
-      actions: read
-    env:
-      # Left in the run once Google Play has this build: it refuses the same versionCode twice.
-      RECEIPT: google-play${{ matrix.variant.suffix }}-${{ needs.plan.outputs.build }}
-    # Uploads serialize across tags and branches; a nightly never races a stable upload.
-    concurrency:
-      group: google-play-${{ github.repository }}
-      cancel-in-progress: false
-    strategy:
-      fail-fast: false
-      max-parallel: 3
-      matrix:
-        include: ${{ fromJSON(needs.release.outputs.android) }}
-    steps:
-      # Re-running another platform's failed build publishes the nightly again and gets here with the same bundle.
-      - name: Check whether this run already uploaded the bundle
-        id: receipt
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          count=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=$RECEIPT" --jq .total_count)
-          echo "count=$count" >> "$GITHUB_OUTPUT"
-          if [ "$count" != "0" ]; then echo "Google Play already has this build." >> "$GITHUB_STEP_SUMMARY"; fi
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        if: steps.receipt.outputs.count == '0'
-        with:
-          ref: ${{ env.SOURCE_SHA }}
-      - parallel:
-          - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-            if: steps.receipt.outputs.count == '0'
-            with:
-              name: app-android${{ matrix.variant.suffix }}
-              path: android
-          - name: Load SOPS secrets
-            if: steps.receipt.outputs.count == '0'
-            uses: ./.github/actions/sops-env
-            with:
-              environment: ${{ inputs.channel == 'stable' && 'prod' || 'staging' }}
-              age-key: ${{ inputs.channel == 'stable' && secrets.SOPS_AGE_KEY_PRODUCTION || secrets.SOPS_AGE_KEY_STAGING }}
-      - name: Verify the signed store bundle
-        id: verify
-        if: steps.receipt.outputs.count == '0'
-        env:
-          EXPECTED_VERSION: ${{ needs.plan.outputs.version }}
-          EXPECTED_VARIANT: ${{ matrix.variant.slug }}
-        run: python .github/scripts/verify-play.py
-      - uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1
-        if: steps.receipt.outputs.count == '0'
-        with:
-          serviceAccountJsonPlainText: ${{ env.PLAY_SERVICE_ACCOUNT_JSON }}
-          packageName: ${{ steps.verify.outputs.identifier }}
-          releaseFiles: android/store/*.aab
-          track: ${{ needs.plan.outputs.track }}
-          status: completed
-      - name: Record the upload
-        if: steps.receipt.outputs.count == '0'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: ${{ env.RECEIPT }}
-          path: android/metadata.json
-          if-no-files-found: error
-          retention-days: 30
-      - name: Upload summary
-        if: steps.receipt.outputs.count == '0'
-        env:
-          PACKAGE: ${{ steps.verify.outputs.identifier }}
-          VERSION: ${{ needs.plan.outputs.version }}
-          TRACK: ${{ needs.plan.outputs.track }}
-          BUILD_NUMBER: ${{ steps.verify.outputs.build-number }}
-        run: printf 'Uploaded `%s` version `%s` (%s) to `%s`\n' "$PACKAGE" "$VERSION" "$BUILD_NUMBER" "$TRACK" >> "$GITHUB_STEP_SUMMARY"
-
-  summary:
-    name: App delivery summary
-    needs: [plan, platforms, release, bundles]
-    if: always() && needs.plan.result != 'skipped'
-    runs-on: ubuntu-slim
-    timeout-minutes: 5
-    permissions:
-      actions: write
-    steps:
-      - name: Delete nightly app artifacts after complete publication
-        if: >-
-          needs.plan.outputs.channel == 'nightly' &&
-          needs.plan.outputs.publish == 'true' &&
-          needs.platforms.result == 'success' &&
-          needs.release.result == 'success' &&
-          (needs.bundles.result == 'success' || needs.bundles.result == 'skipped')
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" \
-            --jq '.artifacts[] | select((.name | startswith("app-")) and (.expired | not)) | .id' |
-          while IFS= read -r id; do
-            [ -n "$id" ] || continue
-            gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id"
-          done
-      - name: Build and publication status
-        env:
-          PLAN: ${{ needs.plan.result }}
-          BUILDS: ${{ needs.platforms.result }}
-          RELEASE: ${{ needs.release.result }}
-          PLAY: ${{ needs.bundles.result }}
-          MISSING: ${{ needs.release.outputs.missing || 'none' }}
-          VERSION: ${{ needs.plan.outputs.version }}
-          CHANNEL: ${{ needs.plan.outputs.channel }}
-        run: |
-          printf 'Commit: `%s`\n\nChannel: %s\n\nVersion: `%s`\n\nPlan: %s\n\nBuilds: %s\n\nPublication: %s\n\nPlatforms left out: %s\n\nGoogle Play: %s\n' "$SOURCE_SHA" "$CHANNEL" "$VERSION" "$PLAN" "$BUILDS" "$RELEASE" "$MISSING" "$PLAY" >> "$GITHUB_STEP_SUMMARY"

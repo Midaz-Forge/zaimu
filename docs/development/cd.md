@@ -11,12 +11,14 @@ against staging and stable against prod. Names fixed by third parties stay as th
 `production` tracks.
 Delivery is split by trigger, so each run only contains what applies to it:
 
-| Workflow      | Trigger                                                    | Does                                                                                                             |
-| ------------- | ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `ci.yml`      | pull request, push to `main`                               | checks (type-check, build, tests of the affected packages), test timings, and failure reporting                  |
-| `nightly.yml` | push to `main` (parallel with `ci.yml`)                    | image builds alongside `ci.yml`, then tags, staging promotion and apps once `ci.yml` passes                      |
-| `stable.yml`  | manual dispatch with `version` (`X.Y.Z`) on `main`         | verifies the commit's CI verdict and images, commits and tags the release, promotes the images, then stable apps |
-| `apps.yml`    | called by the two above (`channel`, `platform`, `publish`) | plan, native builds, GitHub release, updater mirror, Google Play                                                 |
+| Workflow           | Trigger                                                  | Does                                                                                                             |
+| ------------------ | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `ci.yml`           | pull request, push to `main`                             | checks (type-check, build, tests of the affected packages), test timings, and failure reporting                  |
+| `nightly.yml`      | push to `main` (parallel with `ci.yml`)                  | image and app builds alongside `ci.yml`, then tags, staging promotion and apps once `ci.yml` passes              |
+| `stable.yml`       | manual dispatch with `version` (`X.Y.Z`) on `main`       | verifies the commit's CI verdict and images, commits and tags the release, promotes the images, then stable apps |
+| `apps-plan.yml`    | called by `nightly.yml` and `stable.yml`                 | plans the platforms and the version; `sha` selects the commit to build (default: the caller's)                   |
+| `apps.yml`         | called by `nightly.yml` and `stable.yml`, with that plan | native builds, kept as artifacts of the run                                                                      |
+| `apps-publish.yml` | called by `nightly.yml` and `stable.yml`, with that plan | GitHub release, updater mirror, Google Play, from the artifacts of the same run                                  |
 
 `ci.yml` runs the `.github/actions/detect` composite action (what is affected) and calls `checks.yml` (the checks), whose
 `Passed` job is the verdict of the whole set. `nightly.yml` runs alongside `ci.yml` on `main` pushes: it runs `detect`
@@ -99,6 +101,10 @@ The images build while CI runs and are pushed by digest, without a tag. Only whe
 in the registry. When CI fails, `cancel-images` stops the image builds still running, while every check finishes, so one run shows all
 the failures. Do not prune untagged versions blindly: the per-platform manifests of tagged images are untagged too.
 
+The native apps also build while CI runs: `apps-plan` and `apps` need only `detect`, and `apps-publish` waits for both CI and the
+builds, so nothing is released from a commit that failed. When a CI job fails, `cancel-apps` stops every platform still building,
+each through its own concurrency group.
+
 When a check fails in `ci.yml`, `.github/actions/report-failures` writes a report to the run summary and to the
 `ci-failures` artifact: each failed job, the relevant part of its log and the command that repeats it. On `main`, `fix-ci.yml` then
 opens a pull request with a fix ([guide](ai.md#fixing-failed-ci-runs)). Image build failures in `nightly.yml` write their own failure report without dispatching `fix-ci.yml`.
@@ -159,7 +165,7 @@ Workflow secrets (signing keys, store credentials, Grafana, `DATABASE_URL`) live
 `hyoretsu/gh-actions` actions used by `ci.yml` track `@main`; pin them to a commit SHA once the
 action repository's changes are pushed.
 
-- **Nightly apps** build on a main push whose CI passed and affected the frontend. By default only
+- **Nightly apps** build on a main push that affected the frontend, and publish once CI passes. By default only
   Windows, Linux and Android build, because macOS and iOS runners cost ten times a Linux one; set
   `NIGHTLY_APP_PLATFORMS` in `.github/vars/staging.env` (for example `all`, or `windows,linux,macos,android`) to
   change it. Each build publishes its own prerelease tagged `r<rev>` (where `<rev>` is the git commit count,

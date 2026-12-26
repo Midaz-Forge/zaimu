@@ -183,16 +183,39 @@ jobs:
             printf 'Promoted `%s@%s` to `stable` and `%s`\n' "$image" "$(digest "$image:stable")" "$VERSION" >> "$GITHUB_STEP_SUMMARY"
           done
 
-  apps:
-    name: Stable apps
+  apps-plan:
+    name: Stable apps plan
     needs: [release, promote]
-    permissions:
-      contents: write
-      actions: write
-    uses: ./.github/workflows/apps.yml
+    uses: ./.github/workflows/apps-plan.yml
     secrets: inherit
     with:
       channel: stable
       platform: all
       publish: true
+      sha: ${{ needs.release.outputs.sha }}
+
+  apps:
+    name: Stable apps
+    needs: [release, apps-plan]
+    if: needs.apps-plan.outputs.matrix != '[]'
+    uses: ./.github/workflows/apps.yml
+    secrets: inherit
+    with:
+      channel: stable
+      plan: ${{ toJSON(needs.apps-plan.outputs) }}
+      sha: ${{ needs.release.outputs.sha }}
+
+  apps-publish:
+    name: Publish stable apps
+    needs: [release, apps-plan, apps]
+    if: ${{ !cancelled() && needs.apps-plan.result == 'success' }}
+    permissions:
+      contents: write
+      actions: write
+    uses: ./.github/workflows/apps-publish.yml
+    secrets: inherit
+    with:
+      channel: stable
+      plan: ${{ toJSON(needs.apps-plan.outputs) }}
+      builds: ${{ needs.apps.result }}
       sha: ${{ needs.release.outputs.sha }}

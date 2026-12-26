@@ -1,6 +1,6 @@
 name: CD - nightly
 
-# Every push to main: image builds run alongside ci.yml; once ci.yml passes and every image is built, the `nightly` +
+# Every push to main: image and app builds run alongside ci.yml; once ci.yml passes and every image is built, the `nightly` +
 # `sha-<commit>` tags are applied and (when the frontend changed) the nightly apps publish: rolling `nightly` prerelease
 # and Google Play `beta` track. Manual dispatches run checks.yml directly. Stable releases live in stable.yml.
 on:
@@ -102,7 +102,7 @@ jobs:
       type-packages: ${{ needs.detect.outputs.type-packages }}
       frontend: ${{ needs.detect.outputs.frontend }}
 
-  # Watches ci.yml for this commit and fails as soon as any CI job fails, so cancel-images stops image builds right away.
+  # Watches ci.yml for this commit and fails as soon as any CI job fails, so cancel-images and cancel-apps stop the builds right away.
   wait-ci:
     name: Wait for CI
     needs: detect
@@ -370,21 +370,64 @@ jobs:
   # A version tag never rebuilds images: it promotes the exact images main already built and CI-verified.
 
   # Nightly apps: main pushes that affected the frontend, or a manual dispatch with platform != 'none'.
-  apps:
-    name: Nightly apps
-    needs: [detect, ci, wait-ci]
+  # The plan and the builds run alongside CI, and only the publication waits for it: a broken commit costs cancelled builds, never a release.
+  apps-plan:
+    name: Nightly apps plan
+    needs: detect
     if: >-
-      !cancelled() &&
-      (needs.detect.outputs.ci-state == 'passed' || needs.ci.result == 'success' || needs.wait-ci.result == 'success') &&
-      needs.ci.result != 'failure' && needs.wait-ci.result != 'failure' && (
-        (github.event_name == 'push' && needs.detect.outputs.frontend == 'true') ||
-        (github.event_name == 'workflow_dispatch' && inputs.platform != 'none'))
-    permissions:
-      contents: write
-      actions: write
-    uses: ./.github/workflows/apps.yml
+      !cancelled() && (
+      (github.event_name == 'push' && needs.detect.outputs.frontend == 'true') ||
+      (github.event_name == 'workflow_dispatch' && inputs.platform != 'none'))
+    uses: ./.github/workflows/apps-plan.yml
     secrets: inherit
     with:
       channel: nightly
       platform: ${{ inputs.platform || 'all' }}
       publish: true
+
+  apps:
+    name: Nightly apps
+    needs: apps-plan
+    if: ${{ !cancelled() && needs.apps-plan.result == 'success' && needs.apps-plan.outputs.matrix != '[]' }}
+    uses: ./.github/workflows/apps.yml
+    secrets: inherit
+    with:
+      channel: nightly
+      plan: ${{ toJSON(needs.apps-plan.outputs) }}
+
+  # The app counterpart of a failed CI: stops every platform still building. Their artifacts were never published.
+  cancel-apps:
+    name: Stop ${{ matrix.platform }}${{ matrix.variant.suffix }} app build
+    needs: [ci, wait-ci, apps-plan]
+    if: >-
+      !cancelled() &&
+      needs.apps-plan.result == 'success' && needs.apps-plan.outputs.matrix != '[]' &&
+      (needs.ci.result == 'failure' || needs.wait-ci.result == 'failure')
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.apps-plan.outputs.matrix) }}
+    concurrency:
+      group: apps-${{ github.run_id }}-${{ matrix.platform }}${{ matrix.variant.suffix }}
+      cancel-in-progress: true
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - run: echo "CI failed, so the app build was cancelled." >> "$GITHUB_STEP_SUMMARY"
+
+  apps-publish:
+    name: Publish nightly apps
+    needs: [detect, ci, wait-ci, apps-plan, apps]
+    if: >-
+      !cancelled() && needs.apps-plan.result == 'success' &&
+      (needs.detect.outputs.ci-state == 'passed' || needs.ci.result == 'success' || needs.wait-ci.result == 'success') &&
+      needs.ci.result != 'failure' && needs.wait-ci.result != 'failure'
+    permissions:
+      contents: write
+      actions: write
+    uses: ./.github/workflows/apps-publish.yml
+    secrets: inherit
+    with:
+      channel: nightly
+      plan: ${{ toJSON(needs.apps-plan.outputs) }}
+      builds: ${{ needs.apps.result }}

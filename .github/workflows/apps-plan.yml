@@ -1,0 +1,137 @@
+name: Apps plan
+
+# Platforms and version of the native apps of one channel, called by nightly.yml and stable.yml before apps.yml (builds)
+# and apps-publish.yml (publication), which receive every output of this workflow as the JSON input `plan`.
+on:
+  workflow_call:
+    inputs:
+      channel:
+        description: nightly or stable
+        type: string
+        required: true
+      platform:
+        description: all, desktop, android or ios (publishing needs all)
+        type: string
+        default: all
+      publish:
+        description: Publish the release and the Google Play upload; otherwise only Actions artifacts
+        type: boolean
+        default: false
+      sha:
+        description: Commit to build instead of the caller's (stable.yml builds the release commit it just tagged)
+        type: string
+        default: ""
+    outputs:
+      matrix:
+        value: ${{ jobs.plan.outputs.matrix }}
+      variants:
+        value: ${{ jobs.plan.outputs.variants }}
+      publish:
+        value: ${{ jobs.plan.outputs.publish }}
+      tag:
+        value: ${{ jobs.plan.outputs.tag }}
+      version:
+        value: ${{ jobs.plan.outputs.version }}
+      base:
+        value: ${{ jobs.plan.outputs.base }}
+      build:
+        value: ${{ jobs.plan.outputs.build }}
+      channel:
+        value: ${{ jobs.plan.outputs.channel }}
+      track:
+        value: ${{ jobs.plan.outputs.track }}
+      android:
+        value: ${{ jobs.plan.outputs.android }}
+      name:
+        value: ${{ jobs.plan.outputs.name }}
+      ai:
+        value: ${{ jobs.plan.outputs.ai }}
+
+permissions:
+  contents: read
+
+env:
+  SOURCE_SHA: ${{ inputs.sha || github.sha }}
+
+jobs:
+  plan:
+    name: App plan
+    runs-on: ubuntu-slim
+    timeout-minutes: 10
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      variants: ${{ steps.plan.outputs.variants }}
+      publish: ${{ steps.plan.outputs.publish }}
+      tag: ${{ steps.plan.outputs.tag }}
+      version: ${{ steps.plan.outputs.version }}
+      base: ${{ steps.plan.outputs.base }}
+      build: ${{ steps.plan.outputs.build }}
+      channel: ${{ steps.plan.outputs.channel }}
+      track: ${{ steps.plan.outputs.track }}
+      android: ${{ steps.plan.outputs.android }}
+      name: ${{ steps.plan.outputs.name }}
+      ai: ${{ steps.ai.outputs.enabled }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ env.SOURCE_SHA }}
+          # Full history so `git rev-list --count HEAD` produces the monotonic `r<N>` revision number.
+          fetch-depth: 0
+      - name: Load SOPS secrets
+        uses: ./.github/actions/sops-env
+        with:
+          environment: ${{ inputs.channel == 'stable' && 'prod' || 'staging' }}
+          age-key: ${{ inputs.channel == 'stable' && secrets.SOPS_AGE_KEY_PRODUCTION || secrets.SOPS_AGE_KEY_STAGING }}
+      - name: Plan platforms and version
+        id: plan
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CD_MODE: apps
+          CHANNEL: ${{ inputs.channel }}
+          PLATFORM: ${{ inputs.platform }}
+          PUBLISH: ${{ inputs.publish }}
+        run: python .github/scripts/plan-cd.py
+      - name: Validate production web URLs
+        run: python .github/scripts/validate-build-urls.py
+      - name: Validate Android release signing
+        env:
+          PUBLISH: ${{ steps.plan.outputs.publish }}
+        run: |
+          python - <<'PYTHON'
+          import os
+          if os.environ['PUBLISH'] == 'true':
+              for key in ('ANDROID_KEYSTORE_BASE64', 'ANDROID_KEYSTORE_PASSWORD', 'ANDROID_KEY_ALIAS'):
+                  if not os.environ[key]:
+                      raise SystemExit(f'{key} required for a signed Android release')
+          PYTHON
+      # Fails before anything is built: an APK signed with another key can never be installed over the previous ones.
+      - name: Verify the Android signing certificate
+        if: steps.plan.outputs.publish == 'true' && steps.plan.outputs.android != '[]'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python .github/scripts/android-certificate.py check
+      - name: Reject an already published stable version
+        if: steps.plan.outputs.publish == 'true' && steps.plan.outputs.channel == 'stable'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.plan.outputs.tag }}
+        run: |
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases" > "$RUNNER_TEMP/releases.json"
+          python - <<'PYTHON'
+          import json, os
+          from pathlib import Path
+          for release in (r for page in json.loads((Path(os.environ['RUNNER_TEMP']) / 'releases.json').read_text()) for r in page):
+              if release['tag_name'] == os.environ['TAG'] and not release['draft']:
+                  raise SystemExit('Version already published; release another version')
+          PYTHON
+      - name: Check AI environment
+        id: ai
+        if: steps.plan.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh api --paginate "repos/$GITHUB_REPOSITORY/environments?per_page=100" --jq '.environments[].name' | grep -qx 'ai-workflows'; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          fi
