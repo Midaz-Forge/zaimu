@@ -184,7 +184,7 @@ jobs:
           done
 
   apps-plan:
-    name: Stable apps plan
+    name: "Apps: plan"
     needs: [release, promote]
     uses: ./.github/workflows/apps-plan.yml
     secrets: inherit
@@ -195,7 +195,7 @@ jobs:
       sha: ${{ needs.release.outputs.sha }}
 
   apps:
-    name: Stable apps
+    name: "Apps: build"
     needs: [release, apps-plan]
     if: needs.apps-plan.outputs.matrix != '[]'
     uses: ./.github/workflows/apps.yml
@@ -206,7 +206,7 @@ jobs:
       sha: ${{ needs.release.outputs.sha }}
 
   apps-publish:
-    name: Publish stable apps
+    name: "Apps: publish"
     needs: [release, apps-plan, apps]
     if: ${{ !cancelled() && needs.apps-plan.result == 'success' }}
     permissions:
