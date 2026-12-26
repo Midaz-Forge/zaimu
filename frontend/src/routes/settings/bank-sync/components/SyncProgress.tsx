@@ -33,7 +33,7 @@ export function SyncProgress({ onChanged }: { onChanged: () => Promise<void> }) 
 				<h2 className="font-semibold">Busca e importação</h2>
 				<ActionGroup className="ml-auto">
 					{[
-						{ full: true, label: "Reconsultar tudo", variant: "ghost" as const },
+						{ full: true, label: "Reconsultar tudo", variant: "outline" as const },
 						{
 							full: false,
 							label: running ? "Buscando..." : "Buscar agora",
@@ -59,17 +59,32 @@ export function SyncProgress({ onChanged }: { onChanged: () => Promise<void> }) 
 			) : (
 				<>
 					{run && (
-						<div className="grid gap-2 text-sm sm:grid-cols-5">
-							<p>{run.processed} registros consultados</p>
-							<p>{run.imported} importados</p>
-							<p>{run.linked} vinculados</p>
-							<p>{run.pending} pendências nesta busca</p>
-							{/* Records already up to date: what makes the four counts add up to the consulted total. */}
-							<p>
-								{Math.max(0, run.processed - run.imported - run.linked - run.pending)} sem
-								alterações
-							</p>
-						</div>
+						<dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+							{[
+								{ label: "Registros consultados", value: run.processed },
+								{ label: "Importados", value: run.imported },
+								{ label: "Vinculados", value: run.linked },
+								{ label: "Pendências nesta busca", value: run.pending },
+								{
+									// Records already up to date: what makes the four counts add up to the consulted total.
+									label: "Sem alterações",
+									value: Math.max(
+										0,
+										run.processed - run.imported - run.linked - run.pending,
+									),
+								},
+							].map(({ label, value }) => (
+								<div
+									className="bg-muted/30 rounded-lg border px-3 py-2.5 last:col-span-2 sm:last:col-span-1"
+									key={label}
+								>
+									<dt className="text-muted-foreground text-xs">{label}</dt>
+									<dd className="mt-1 text-lg font-semibold tabular-nums">
+										{value.toLocaleString("pt-BR")}
+									</dd>
+								</div>
+							))}
+						</dl>
 					)}
 					{running && (
 						<div className="flex flex-col items-center gap-3 py-4">
