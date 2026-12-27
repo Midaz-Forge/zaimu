@@ -83,18 +83,19 @@ def existing_digests(names):
                 continue
     return found
 
-def plan_images(selected):
+def plan_images():
     affected = json.loads(os.environ["TASKS"]).get("build", [])
     target = os.environ.get("TARGET", "affected")
     services = [("backend", "backend", "backend/Dockerfile"),
                 ("worker", "backend", "backend/Dockerfile.worker"),
                 ("frontend", "frontend", "frontend/Dockerfile")]
+    # Docker images are variant-agnostic: branding is resolved at runtime via VARIANT env / GET /branding.
+    default_variant = {"slug": "", "suffix": ""}
     candidates = []
     for service, package, dockerfile in services:
-        for variant in selected:
-            build = target in ("all", service) or target == "affected" and package in affected
-            if build or target == "affected":
-                candidates.append((service, dockerfile, variant, build))
+        build = target in ("all", service) or target == "affected" and package in affected
+        if build or target == "affected":
+            candidates.append((service, dockerfile, default_variant, build))
     reused = existing_digests([f"{s}{v['suffix']}" for s, _, v, b in candidates if b])
     matrix = []
     for service, dockerfile, variant, build in candidates:
@@ -163,7 +164,7 @@ def plan():
     selected = variants()
     outputs = {"variants": selected}
     if os.environ.get("CD_MODE", "images") == "images":
-        outputs.update(plan_images(selected))
+        outputs.update(plan_images())
     else:
         outputs.update(plan_apps(selected))
     return outputs
