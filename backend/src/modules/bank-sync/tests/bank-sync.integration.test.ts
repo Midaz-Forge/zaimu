@@ -1879,6 +1879,41 @@ describe("bank sync local integration", () => {
 			),
 		).not.toBe("linked");
 	});
+	test("money taken from a pocket and sent away at once links to its transfer, not held back by the outflow", async () => {
+		await sql.executeRaw(
+			`WITH inserted AS (INSERT INTO "FinancialAccount" ("id","userId","type","name") VALUES ('pocket-passthrough','owner','SAVINGS','Passagem') RETURNING "id") INSERT INTO "FinancialAccountAsset" ("financialAccountId","assetCode","balance") SELECT "id",'BRL',0 FROM inserted`,
+		);
+		await sql.executeRaw(
+			`INSERT INTO "Transaction" ("id","userId","amount","date","time","type","originFinancialAccountId","destinationFinancialAccountId") VALUES ('passthrough-in','owner',1482.37,'2026-04-14','13:45:00','TRANSFER','pocket-passthrough','account'),('passthrough-out','owner',1482.37,'2026-04-14','13:46:00','EXPENSE','account',NULL)`,
+		);
+		const withdraw = remote("passthrough-in", {
+			amount: 1482.37,
+			date: "2026-04-14",
+			description: "Dinheiro retirado Passagem",
+			purchaseTime: "13:45:00",
+		});
+		const send = remote("passthrough-out", {
+			amount: -1482.37,
+			date: "2026-04-14",
+			description: "Pix enviado - Fulano",
+			purchaseTime: "13:46:00",
+		});
+		expect(await processRemote(withdraw)).toBe("linked");
+		expect(await processRemote(send)).toBe("linked");
+		expect(
+			await sql.queryRaw(
+				`SELECT "identity","localId","state" FROM "BankSyncRecord" WHERE "identity" LIKE 'polp:passthrough-%' ORDER BY "identity"`,
+			),
+		).toMatchObject([
+			{ localId: "passthrough-in", state: "APPLIED" },
+			{ localId: "passthrough-out", state: "APPLIED" },
+		]);
+		expect(
+			await sql.queryRaw(
+				`SELECT "type","originFinancialAccountId" FROM "Transaction" WHERE "id"='passthrough-in'`,
+			),
+		).toMatchObject([{ originFinancialAccountId: "pocket-passthrough", type: "TRANSFER" }]);
+	});
 	test("a recurrence entry the bank confirms takes the bank's value and keeps its name", async () => {
 		await sql.executeRaw(
 			`INSERT INTO "Recurrence" ("id","userId","name","amount","movement","unit","interval","dayOfMonth","startDate","materializedThrough","originFinancialAccountId") VALUES ('rec-net','owner','Netflix',55.9,'EXPENSE','MONTH',1,10,'2026-04-01','2026-04-30','account');

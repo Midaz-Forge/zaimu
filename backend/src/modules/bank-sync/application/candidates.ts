@@ -258,6 +258,10 @@ export async function findCandidates(
 	const distinct = candidates.filter(
 		c => c.source !== "REVIEW" || !localIds.has(String(c.raw.reconciledCreditPurchaseId)),
 	);
+	// Money that came in and left again at once leaves two entries of the same value: once an entry of the record's own
+	// side matches it, the opposite one is the other movement, not a second option.
+	if (!card && distinct.some(candidate => candidate.auto))
+		return distinct.filter(candidate => Math.sign(candidate.amount) === Math.sign(remote.amount));
 	// A same-day purchase is the right one: the day-apart ones are only candidates while none is on the same day.
 	return card && distinct.some(candidate => !candidate.dateShifted)
 		? distinct.filter(candidate => !candidate.dateShifted)
