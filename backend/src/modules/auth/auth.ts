@@ -62,7 +62,6 @@ export const auth = betterAuth({
 		window: 60,
 	},
 	secondaryStorage: authSecondaryStorage,
-	secret: process.env.BETTER_AUTH_SECRET,
 	session: {
 		cookieCache: { enabled: false },
 		deferSessionRefresh: true,

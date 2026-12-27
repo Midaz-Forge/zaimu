@@ -6,7 +6,7 @@ import type { CashbackProgramInput } from "../application/cashback-actions";
 
 process.env.DATABASE_URL = requireFixtureUrl("DATABASE_URL");
 process.env.REDIS_URL = requireFixtureUrl("CACHE_TEST_REDIS_URL");
-process.env.BETTER_AUTH_SECRET = "local-cashback-rewards-secret-123456789";
+process.env.BETTER_AUTH_SECRETS = "1:local-cashback-rewards-secret-123456789";
 process.env.BETTER_AUTH_URL = "http://localhost:3333";
 
 const sql = await import("~/shared/infra/sql");

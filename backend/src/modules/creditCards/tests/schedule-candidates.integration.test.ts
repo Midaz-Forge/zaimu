@@ -23,7 +23,7 @@ let materialize: typeof import("../application/materialize-credit-card-schedules
 
 beforeAll(async () => {
 	process.env.DATABASE_URL = url;
-	process.env.BETTER_AUTH_SECRET ??= "local-schedule-candidates-secret-123456789";
+	process.env.BETTER_AUTH_SECRETS ??= "1:local-schedule-candidates-secret-123456789";
 	process.env.BETTER_AUTH_URL ??= "http://localhost:3333";
 	client = new Client({ connectionString: url });
 	await client.connect();

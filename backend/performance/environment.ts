@@ -13,7 +13,7 @@ export function configurePerformanceEnvironment() {
 	// Never inherit shared endpoints from .env or the caller.
 	Object.assign(process.env, {
 		APP_URL: "http://127.0.0.1:5173",
-		BETTER_AUTH_SECRET: "zaimu-local-performance-secret-at-least-32-characters",
+		BETTER_AUTH_SECRETS: "1:zaimu-local-performance-secret-at-least-32-characters",
 		BETTER_AUTH_URL: PERFORMANCE_API_ORIGIN,
 		DATABASE_URL: `${PERFORMANCE_DATABASE_URL}?options=${encodeURIComponent(`-c zaimu.business_date=${PERFORMANCE_REFERENCE_DATE}`)}`,
 		NODE_ENV: "test",

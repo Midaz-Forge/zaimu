@@ -32,7 +32,7 @@ const asActor = async <T>(actor: string, run: (client: Client) => Promise<T>) =>
 
 beforeAll(async () => {
 	process.env.DATABASE_URL = url;
-	process.env.BETTER_AUTH_SECRET ??= "local-shared-writes-secret-123456789";
+	process.env.BETTER_AUTH_SECRETS ??= "1:local-shared-writes-secret-123456789";
 	process.env.BETTER_AUTH_URL ??= "http://localhost:3333";
 	const client = new Client({ connectionString: url });
 	await client.connect();

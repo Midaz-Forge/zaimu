@@ -22,7 +22,7 @@ describe("import file drain claim", () => {
 	beforeAll(async () => {
 		process.env.DATABASE_URL = url;
 		process.env.REDIS_URL = requireFixtureUrl("CACHE_TEST_REDIS_URL");
-		process.env.BETTER_AUTH_SECRET = "local-import-drain-secret-123456789";
+		process.env.BETTER_AUTH_SECRETS = "1:local-import-drain-secret-123456789";
 		process.env.BETTER_AUTH_URL = "http://localhost:3333";
 		await client.connect();
 		await installContractFixture(

@@ -418,7 +418,7 @@ bun install
 cp backend/.env.example backend/.env
 cp frontend/.env.example frontend/.env
 cp packages/sql/.env.example packages/sql/.env
-echo "BETTER_AUTH_SECRET=$(openssl rand -hex 32)" >> backend/.env
+echo "BETTER_AUTH_SECRETS=1:$(openssl rand -hex 32)" >> backend/.env
 ```
 
 Set `DATABASE_URL` to the same database in `backend/.env` and `packages/sql/.env`, and check `REDIS_URL` and `RABBITMQ_URL` in `backend/.env`. Then:

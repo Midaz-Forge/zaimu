@@ -22,7 +22,7 @@ target.searchParams.set("options", `-c zaimu.business_date=${PERFORMANCE_REFEREN
 process.env.DATABASE_URL = target.href;
 process.env.REDIS_URL = PERFORMANCE_REDIS_URL;
 process.env.SERVICE_NAMESPACE = "zaimu_performance";
-process.env.BETTER_AUTH_SECRET = "local-performance-profile-secret-at-least-32";
+process.env.BETTER_AUTH_SECRETS = "1:local-performance-profile-secret-at-least-32";
 const started = performance.now();
 const { getDashboardComparison } =
 	await import("../src/modules/dashboard/application/get-dashboard-comparison");

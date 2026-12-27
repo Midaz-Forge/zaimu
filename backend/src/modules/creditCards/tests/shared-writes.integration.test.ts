@@ -15,7 +15,7 @@ let credit: typeof import("../application/normalized-credit-book");
 
 beforeAll(async () => {
 	process.env.DATABASE_URL = url;
-	process.env.BETTER_AUTH_SECRET ??= "local-shared-cards-secret-123456789";
+	process.env.BETTER_AUTH_SECRETS ??= "1:local-shared-cards-secret-123456789";
 	process.env.BETTER_AUTH_URL ??= "http://localhost:3333";
 	const client = new Client({ connectionString: url });
 	await client.connect();

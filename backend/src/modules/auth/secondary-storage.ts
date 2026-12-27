@@ -6,6 +6,7 @@ import { HttpException } from "~/shared/errors";
 import { RedisBudget } from "~/shared/infra/cache/RedisBudget";
 import { createRecoveringRedisClient } from "~/shared/infra/redis-connection";
 import { cacheKey } from "~/shared/infra/service-namespace";
+import { currentAuthSecret } from "./auth-secrets";
 
 interface StorageContext {
 	generation?: string;
@@ -37,9 +38,7 @@ export class AuthSecondaryStorage {
 		if (this.url) await this.client.connect();
 	}
 	private key(key: string) {
-		const secret = process.env.BETTER_AUTH_SECRET;
-		if (!secret) throw new Error("BETTER_AUTH_SECRET required for auth cache key protection");
-		return cacheKey(`auth:entry:${createHmac("sha256", secret).update(key).digest("hex")}`);
+		return cacheKey(`auth:entry:${createHmac("sha256", currentAuthSecret()).update(key).digest("hex")}`);
 	}
 	private async safely<Result>(operation: () => Promise<Result>) {
 		try {

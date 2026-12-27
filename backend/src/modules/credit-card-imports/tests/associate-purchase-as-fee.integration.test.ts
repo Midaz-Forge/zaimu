@@ -9,7 +9,7 @@ let ids: { fee: string; target: string; installment: string };
 beforeAll(async () => {
 	process.env.DATABASE_URL = testUrl;
 	process.env.REDIS_URL = requireFixtureUrl("CACHE_TEST_REDIS_URL");
-	process.env.BETTER_AUTH_SECRET = "local-purchase-fee-tests-secret-123456789";
+	process.env.BETTER_AUTH_SECRETS = "1:local-purchase-fee-tests-secret-123456789";
 	process.env.BETTER_AUTH_URL = "http://localhost:3333";
 	associate = (await import("../application/associate-purchase-as-fee")).associatePurchaseAsFee;
 	client = new Client({ connectionString: testUrl });

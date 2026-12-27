@@ -20,7 +20,7 @@ const status = async (batch: string) =>
 beforeAll(async () => {
 	process.env.DATABASE_URL = testUrl;
 	process.env.REDIS_URL = requireFixtureUrl("CACHE_TEST_REDIS_URL");
-	process.env.BETTER_AUTH_SECRET = "local-discard-import-secret-123456789";
+	process.env.BETTER_AUTH_SECRETS = "1:local-discard-import-secret-123456789";
 	process.env.BETTER_AUTH_URL = "http://localhost:3333";
 	discard = (await import("../application/discard-import-item")).discardImportItem;
 	client = new Client({ connectionString: testUrl });

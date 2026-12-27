@@ -9,7 +9,7 @@ let approve: typeof import("../application/import-service").approveItems;
 beforeAll(async () => {
 	process.env.DATABASE_URL = testUrl;
 	process.env.REDIS_URL = requireFixtureUrl("CACHE_TEST_REDIS_URL");
-	process.env.BETTER_AUTH_SECRET = "local-import-tax-tests-secret-123456789";
+	process.env.BETTER_AUTH_SECRETS = "1:local-import-tax-tests-secret-123456789";
 	process.env.BETTER_AUTH_URL = "http://localhost:3333";
 	associate = (await import("../application/associate-import-tax")).associateImportedTax;
 	approve = (await import("../application/import-service")).approveItems;

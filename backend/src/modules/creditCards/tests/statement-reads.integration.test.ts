@@ -19,7 +19,7 @@ let sql: typeof import("~/shared/infra/sql");
 
 beforeAll(async () => {
 	process.env.DATABASE_URL = url;
-	process.env.BETTER_AUTH_SECRET = "local-statement-reads-secret-123456789";
+	process.env.BETTER_AUTH_SECRETS = "1:local-statement-reads-secret-123456789";
 	process.env.REDIS_URL = requireFixtureUrl("CACHE_TEST_REDIS_URL");
 	process.env.BETTER_AUTH_URL = "http://localhost:3333";
 	reads = await import("../application/statement-reads");

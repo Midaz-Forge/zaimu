@@ -194,7 +194,7 @@ try {
 		...process.env,
 		ALL_PROXY: "",
 		APP_URL: "http://127.0.0.1:5173",
-		BETTER_AUTH_SECRET: "local-disposable-test-secret-with-32-characters",
+		BETTER_AUTH_SECRETS: "1:local-disposable-test-secret-with-32-characters",
 		BETTER_AUTH_URL: "http://127.0.0.1:3333",
 		HTTP_PROXY: "",
 		HTTPS_PROXY: "",

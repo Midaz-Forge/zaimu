@@ -107,7 +107,7 @@ suite("Prisma 8 SQL query builder", () => {
 	beforeAll(async () => {
 		process.env.DATABASE_URL = databaseTestUrl!;
 		process.env.NODE_ENV = "test";
-		process.env.BETTER_AUTH_SECRET ??= "zaimu-e2e-secret-with-at-least-32-characters";
+		process.env.BETTER_AUTH_SECRETS ??= "1:zaimu-e2e-secret-with-at-least-32-characters";
 		({ server } = await import("../src/server"));
 		({ closeDatabase, db, executeStatement, queryRows } = await import("sql"));
 	});

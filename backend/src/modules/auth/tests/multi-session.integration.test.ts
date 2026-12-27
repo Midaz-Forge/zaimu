@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
+import { createHmac } from "node:crypto";
 import nodemailer from "nodemailer";
 import { Client } from "pg";
 import { installContractFixture } from "../../../../../packages/sql/tests/contract-fixture";
@@ -109,5 +110,40 @@ describe("várias contas no mesmo dispositivo", () => {
 		store(await get("/device-accounts/list"));
 		store(await post("/sign-in/email", { email: "b@example.com", password }, cookies()));
 		expect(await accounts()).toEqual(["a@example.com", "b@example.com"]);
+	});
+});
+
+describe("segredo versionado", () => {
+	/** The value `BETTER_AUTH_SECRET` had before it became `BETTER_AUTH_SECRETS=1:<value>`. */
+	const previousSecret = () => process.env.BETTER_AUTH_SECRETS!.replace(/^1:/, "");
+
+	test("um cookie assinado com o segredo único anterior continua válido", async () => {
+		jar.clear();
+		await register("versioned@example.com");
+		store(await post("/sign-in/email", { email: "versioned@example.com", password }));
+		const name = [...jar.keys()].find(key => key.endsWith(".session_token"))!;
+		const token = decodeURIComponent(jar.get(name)!).split(".")[0]!;
+		const session = async (secret: string) => {
+			jar.clear();
+			const signature = createHmac("sha256", secret).update(token).digest("base64");
+			jar.set(name, encodeURIComponent(`${token}.${signature}`));
+			return (await (await get("/get-session")).json()) as { user: { email: string } } | null;
+		};
+		expect((await session(previousSecret()))?.user.email).toBe("versioned@example.com");
+		expect(await session("another-secret-with-at-least-32-characters")).toBeNull();
+	});
+
+	test("as chaves do Redis continuam derivadas do segredo sem a versão", async () => {
+		const { cacheKey } = await import("~/shared/infra/service-namespace");
+		await storage.run(() => storage.set("versioned-key", "value"));
+		const digest = createHmac("sha256", previousSecret()).update("versioned-key").digest("hex");
+		expect(await storage.client.exists(cacheKey(`auth:entry:${digest}`))).toBeTrue();
+	});
+
+	test("um valor ausente ou sem versão falha com a causa", async () => {
+		const { currentAuthSecret } = await import("../auth-secrets");
+		expect(currentAuthSecret("2:new:value, 1:old")).toBe("new:value");
+		for (const invalid of ["", "no-version", "1:", "v1:secret"])
+			expect(() => currentAuthSecret(invalid)).toThrow("BETTER_AUTH_SECRETS is required");
 	});
 });
