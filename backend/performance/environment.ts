@@ -23,6 +23,7 @@ export function configurePerformanceEnvironment() {
 		RABBITMQ_URL: PERFORMANCE_RABBITMQ_URL,
 		REDIS_URL: PERFORMANCE_REDIS_URL,
 		SERVICE_NAMESPACE: "zaimu_performance",
+		TRUSTED_PROXIES: "127.0.0.1",
 	});
 	globalThis.fetch = createPerformanceFetch(globalThis.fetch);
 }

@@ -141,6 +141,11 @@ services:
 
   backend:
     <<: *backend
+    environment:
+      <<: *env
+      # Caddy reaches the API through a container network and sets X-Real-IP to the client address.
+      TRUSTED_PROXIES: 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
+      CLIENT_IP_HEADER: x-real-ip
     command:
       - |
         date +%s > /tmp/zaimu-dev-started-at

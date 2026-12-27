@@ -417,6 +417,24 @@ uploads require their respective runners and configured credentials.
 
 `stable.yml` pushes the release commit and tag to `main` itself (`[skip ci]`, so it does not trigger a nightly run). The release GitHub App must be allowed to push to `main`; the next version is chosen by the `version` input of the next release.
 
+## Client address behind the proxies
+
+Rate limits and session records use the address resolved by `backend/src/shared/infra/elysia/client-ip.ts`. A forwarding
+header counts only when the connection comes from `TRUSTED_PROXIES`; the proxy decides the header, the API decides whom
+to believe.
+
+| Deployment | `TRUSTED_PROXIES`      | `CLIENT_IP_HEADER` | Why                                                                                                                               |
+| ---------- | ---------------------- | ------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
+| Kubernetes | `10.42.0.0/16`         | `cf-connecting-ip` | Traefik connects from the pod network and rewrites `X-Forwarded-For` and `X-Real-IP` with the address of the proxy in front of it |
+| Compose    | Private network ranges | `x-real-ip`        | Caddy's `proxy` snippet sets it to the client address                                                                             |
+
+The proxy must own the header. Traefik passes `CF-Connecting-IP` through unchanged, so whatever
+is in front of it must overwrite the header: Cloudflare always does, and a Caddy that also accepts direct connections
+needs `header_up CF-Connecting-IP {client_ip}` in the site's `reverse_proxy`. Otherwise whoever skips Cloudflare can
+forge the address. With `TRUSTED_PROXIES`
+empty or wrong, every client behind the proxy shares one rate limit. Change the range if the cluster's pod network is not
+the k3s default.
+
 ## Kubernetes and Argo CD
 
 Manifests live in `infra/kubernetes/` (Kustomize): `base/` holds the migrate hook, backend, worker, frontend and

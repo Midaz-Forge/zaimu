@@ -54,6 +54,7 @@ export async function startPerformanceApi() {
 		PERFORMANCE_FIXTURE_DATABASE_URL: databaseUrl,
 		PERFORMANCE_METRICS_HEADERS: "true",
 		REDIS_URL: redisUrl,
+		TRUSTED_PROXIES: "127.0.0.1",
 	});
 	const { closeDatabase } = await import("sql");
 	const { FIXTURE_PASSWORD, seedFixture } = await import("../../performance/seed-fixture");

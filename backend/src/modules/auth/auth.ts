@@ -1,6 +1,7 @@
 import { betterAuth } from "better-auth/minimal";
 import { bearer } from "better-auth/plugins/bearer";
 import { multiSession } from "better-auth/plugins/multi-session";
+import { VERIFIED_IP_HEADER } from "~/shared/infra/elysia/client-ip";
 import { deviceAccounts } from "./device-accounts";
 import { sendPasswordResetEmail, sendVerificationEmail } from "./email";
 import { disabledOtpPaths, otpPlugin } from "./otp";
@@ -22,6 +23,8 @@ export const auth = betterAuth({
 		// Tauri webviews call the API cross-site; default SameSite=Lax cookies would never be stored or sent.
 		defaultCookieAttributes:
 			process.env.NODE_ENV === "production" ? { sameSite: "none", secure: true } : undefined,
+		// Resolved by the server from the trusted proxies; the default X-Forwarded-For can be forged.
+		ipAddress: { ipAddressHeaders: [VERIFIED_IP_HEADER] },
 	},
 	appName: "Zaimu",
 	basePath: "/api/auth",

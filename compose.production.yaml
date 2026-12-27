@@ -20,6 +20,10 @@ services:
     <<: *after-migrate
     image: *backend-image
     env_file: .env
+    environment:
+      # Caddy reaches the API through a container network and sets X-Real-IP to the client address.
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-172.16.0.0/12,192.168.0.0/16,10.0.0.0/8}
+      CLIENT_IP_HEADER: ${CLIENT_IP_HEADER:-x-real-ip}
     networks:
       - postgres
       - proxy

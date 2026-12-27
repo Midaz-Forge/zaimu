@@ -6,7 +6,9 @@ const databaseTestUrl = requireFixtureUrl("DATABASE_TEST_URL");
 const suite = describe;
 
 interface Server {
-	handle(request: Request): Response | Promise<Response>;
+	listen(options: { hostname: string; port: number }): unknown;
+	server: { port?: number } | null;
+	stop(closeActiveConnections?: boolean): Promise<unknown>;
 }
 
 let server: Server;
@@ -30,8 +32,8 @@ const nativeHoldings = (assets: Array<{ assetCode: string; balance: string; netw
 	}));
 
 const jsonRequest = (path: string, method: string, body?: unknown, cookie?: string) =>
-	server.handle(
-		new Request(`http://localhost${path}`, {
+	fetch(
+		new Request(`http://127.0.0.1:${server.server?.port}${path}`, {
 			body: body === undefined ? undefined : JSON.stringify(body),
 			headers: {
 				...(cookie ? { cookie } : {}),
@@ -108,11 +110,15 @@ suite("Prisma 8 SQL query builder", () => {
 		process.env.DATABASE_URL = databaseTestUrl!;
 		process.env.NODE_ENV = "test";
 		process.env.BETTER_AUTH_SECRETS ??= "1:zaimu-e2e-secret-with-at-least-32-characters";
+		// Every request comes from a different client through this machine, which acts as the trusted proxy.
+		process.env.TRUSTED_PROXIES = "127.0.0.1";
 		({ server } = await import("../src/server"));
+		server.listen({ hostname: "127.0.0.1", port: 0 });
 		({ closeDatabase, db, executeStatement, queryRows } = await import("sql"));
 	});
 
 	afterAll(async () => {
+		await server?.stop(true);
 		if (userIds.length > 0) {
 			// Profiles and proposals reference users/institutions with RESTRICT, so remove owned ones first.
 			const ownedInstitutions = await queryRows(

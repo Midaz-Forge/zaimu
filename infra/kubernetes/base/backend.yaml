@@ -27,6 +27,12 @@ spec:
           env:
             - name: PORT
               value: "3333"
+            # Client address for rate limits and sessions. Trusts the cluster's pod network (k3s default), where Traefik
+            # connects from. Traefik rewrites X-Forwarded-For, but passes on the address Cloudflare and Caddy report.
+            - name: TRUSTED_PROXIES
+              value: "10.42.0.0/16"
+            - name: CLIENT_IP_HEADER
+              value: cf-connecting-ip
           envFrom:
             - secretRef:
                 name: zaimu-env

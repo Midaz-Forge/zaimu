@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { createHmac } from "node:crypto";
 import nodemailer from "nodemailer";
 import { Client } from "pg";
+import { VERIFIED_IP_HEADER } from "~/shared/infra/elysia/client-ip";
 import { installContractFixture } from "../../../../../packages/sql/tests/contract-fixture";
 import { requireFixtureUrl } from "../../../../../scripts/testing/fixture";
 
@@ -25,7 +26,7 @@ const post = (path: string, body: object, cookie?: string) =>
 					"content-type": "application/json",
 					...(cookie ? { cookie } : {}),
 					origin: "http://127.0.0.1:5173",
-					"x-forwarded-for": `10.0.${Math.floor(++client / 250)}.${client % 250}`,
+					[VERIFIED_IP_HEADER]: `10.0.${Math.floor(++client / 250)}.${client % 250}`,
 				},
 				method: "POST",
 			}),
@@ -50,7 +51,7 @@ const get = (path: string) =>
 				headers: {
 					cookie: cookies(),
 					origin: "http://127.0.0.1:5173",
-					"x-forwarded-for": `10.1.${Math.floor(++client / 250)}.${client % 250}`,
+					[VERIFIED_IP_HEADER]: `10.1.${Math.floor(++client / 250)}.${client % 250}`,
 				},
 			}),
 		),
