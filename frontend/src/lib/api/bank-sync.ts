@@ -1,6 +1,7 @@
 import type { BankSyncBinding } from "./domain";
 import { deleteBankSync } from "./generated/api/clients/deleteBankSync";
 import { deleteBankSyncConnectionsById } from "./generated/api/clients/deleteBankSyncConnectionsById";
+import { deleteBankSyncSync } from "./generated/api/clients/deleteBankSyncSync";
 import { getBankSync } from "./generated/api/clients/getBankSync";
 import { getBankSyncConnectionsByIdAccountsByAccountIdCardCalendar } from "./generated/api/clients/getBankSyncConnectionsByIdAccountsByAccountIdCardCalendar";
 import { getBankSyncConnectionsByIdAccountsByAccountIdTransactions } from "./generated/api/clients/getBankSyncConnectionsByIdAccountsByAccountIdTransactions";
@@ -32,6 +33,7 @@ export type BankLoan = Awaited<ReturnType<typeof getBankSyncLoans>>["data"][numb
 export type BankLoanResolution = Parameters<typeof postBankSyncLoansByIdResolve>[0]["body"];
 
 export const bankSyncApi = {
+	cancelSync: () => deleteBankSyncSync({}).then(result => result.data),
 	cardCalendar: (connectionId: string, accountId: string) =>
 		getBankSyncConnectionsByIdAccountsByAccountIdCardCalendar({
 			path: { accountId, id: connectionId },

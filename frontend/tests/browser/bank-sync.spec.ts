@@ -47,6 +47,7 @@ test("Bank sync connection flow, bindings, review, return triggers and disconnec
 		updatedAt: "2026-01-01",
 		userId: "owner",
 	};
+	const syncBodies: unknown[] = [];
 	let run: BankSyncSyncStatus["run"] = null,
 		reviews: BankSyncSyncStatus["reviews"] = [];
 	await page.route("**/*", async route => {
@@ -146,7 +147,11 @@ test("Bank sync connection flow, bindings, review, return triggers and disconnec
 				? [{ connectionId: "connection", id: "binding", ...input }]
 				: [];
 			data = { success: true };
+		} else if (path === "/bank-sync/sync" && req.method() === "DELETE") {
+			run = { ...run!, finishedAt: "2026-10-03T00:02:00Z", status: "CANCELED" };
+			data = { success: true };
 		} else if (path === "/bank-sync/sync" && req.method() === "POST") {
+			syncBodies.push(req.postDataJSON());
 			if (rejectSync && req.postDataJSON()?.force) {
 				rejectSync = false;
 				return route.fulfill({
@@ -281,7 +286,10 @@ test("Bank sync connection flow, bindings, review, return triggers and disconnec
 	]);
 	// Every product is requested: the form no longer sends a product list.
 	expect(connectBodies[0]).not.toHaveProperty("products");
-	await expect(page.getByText("expira em cerca de 1 minuto", { exact: false }).first()).toBeVisible();
+	// The connection form, which mentions the same deadline, is collapsed by then.
+	await expect(
+		page.getByText("expira em cerca de 1 minuto", { exact: false }).filter({ visible: true }).first(),
+	).toBeVisible();
 	await expect(page.getByText("Aguardando autorização no banco")).toBeVisible();
 	await page.evaluate(() => {
 		Reflect.deleteProperty(window, "isTauri");
@@ -289,6 +297,7 @@ test("Bank sync connection flow, bindings, review, return triggers and disconnec
 		Reflect.deleteProperty(window, "__authorizeOpenCalls");
 	});
 	statusAfterRefresh = "AUTHORISED";
+	await page.locator("main").getByRole("button", { exact: true, name: "Expandir" }).first().click();
 	await page.getByRole("button", { name: "Verificar autorização" }).click();
 	await expect(page.getByText("Autorizada")).toBeVisible();
 	// The bank may release the accounts only after the authorization: the empty connection can be refreshed.
@@ -322,7 +331,9 @@ test("Bank sync connection flow, bindings, review, return triggers and disconnec
 		},
 	];
 	await page.getByRole("button", { name: "Buscar agora" }).click();
-	await expect(page.getByText("9 importados", { exact: true })).toBeVisible();
+	await expect(
+		page.locator("dl > div").filter({ hasText: "Importados" }).getByText("9", { exact: true }),
+	).toBeVisible();
 	await page.getByRole("button", { name: "Revisar conta Conta local (1 registro)" }).click();
 	await expect(page.getByRole("dialog")).toBeVisible();
 	await page.getByRole("button", { exact: true, name: "Editar" }).click();
@@ -352,6 +363,29 @@ test("Bank sync connection flow, bindings, review, return triggers and disconnec
 	await expect(purchaseDialog.getByRole("textbox", { name: "Vencimento da fatura" })).toBeVisible();
 	await purchaseDialog.getByRole("button", { exact: true, name: "Descartar" }).click();
 	await page.keyboard.press("Escape");
+	// A search in progress can be canceled, which frees the full one.
+	const completedRun = run;
+	run = { ...run, finishedAt: null, imported: 0, pending: 0, processed: 0, status: "RUNNING" };
+	await page.getByRole("button", { name: "Buscar agora" }).click();
+	const cancelSearch = page.getByRole("button", { exact: true, name: "Cancelar busca" });
+	const searchEverything = page.getByRole("button", { exact: true, name: "Reconsultar tudo" });
+	await expect(cancelSearch).toBeEnabled();
+	await expect(searchEverything).toHaveCount(0);
+	await cancelSearch.scrollIntoViewIfNeeded();
+	await page.screenshot({ path: "/tmp/zaimu-bank-sync-running.png" });
+	await page.setViewportSize({ height: 844, width: 390 });
+	await expect(cancelSearch).toBeVisible();
+	await cancelSearch.scrollIntoViewIfNeeded();
+	await page.screenshot({ path: "/tmp/zaimu-bank-sync-running-mobile.png" });
+	await page.setViewportSize({ height: 720, width: 1280 });
+	await cancelSearch.click();
+	await expect(page.getByText("Busca cancelada.")).toBeVisible();
+	await expect(cancelSearch).toHaveCount(0);
+	await page.screenshot({ path: "/tmp/zaimu-bank-sync-canceled.png" });
+	run = completedRun;
+	await searchEverything.click();
+	await expect.poll(() => syncBodies.at(-1)).toEqual({ force: true, full: true });
+	await expect(searchEverything).toBeEnabled();
 	await page.setViewportSize({ height: 844, width: 390 });
 	await expect(page.getByRole("heading", { exact: true, name: "Sincronização bancária" })).toBeVisible();
 	// The mobile shell lazy-loads the screen; scrolling before it renders would be lost.
@@ -362,6 +396,8 @@ test("Bank sync connection flow, bindings, review, return triggers and disconnec
 	if (!noOverflow) throw new Error("Horizontal overflow on mobile");
 	// The shell owns mobile scrolling. A capped nested viewport clipped the setup cards.
 	// The bank list scrolls on its own by design, so only a viewport wrapping the screen counts.
+	// With a connection the form starts collapsed; it is the last section that expands.
+	await page.locator("main").getByRole("button", { exact: true, name: "Expandir" }).last().click();
 	await expect(page.getByRole("list", { name: "Bancos disponíveis" })).toBeVisible();
 	await expect(
 		page
@@ -398,7 +434,8 @@ test("Bank sync connection flow, bindings, review, return triggers and disconnec
 			name: "Desconectar todas as conexões e apagar vínculos? Histórico será preservado.",
 		})
 		.click();
-	await expect(page.getByText("Nenhuma conexão ainda. Conecte um banco acima para começar.")).toBeVisible();
+	await expect(page.getByRole("heading", { name: "Conexões e destinos" })).toHaveCount(0);
+	await expect(page.getByRole("list", { name: "Bancos disponíveis" })).toBeVisible();
 	// Countries without a provider see no connection form and no tax document field.
 	country = "US";
 	await page.reload({ waitUntil: "commit" });

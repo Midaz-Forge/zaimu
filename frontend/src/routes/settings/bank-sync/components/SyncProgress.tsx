@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { LuFileCheck2, LuRefreshCw } from "react-icons/lu";
+import { LuFileCheck2, LuRefreshCw, LuX } from "react-icons/lu";
 import { CreditCardImportsReviewDialog } from "@/components/credit-card-imports/CreditCardImportsReviewDialog";
 import { TransactionImportReviewDialog } from "@/components/transaction-imports/TransactionImportReviewDialog";
 import { ActionGroup } from "@/components/ui/ActionGroup";
@@ -12,6 +12,7 @@ import { showToast } from "@/stores";
 export function SyncProgress({ onChanged }: { onChanged: () => Promise<void> }) {
 	const status = useBankSyncStatus(true);
 	const [starting, setStarting] = useState(false);
+	const [canceling, setCanceling] = useState(false);
 	const [review, setReview] = useState<{ id: string; kind: string } | null>(null);
 	const run = status.data?.run;
 	const start = async (full: boolean) => {
@@ -26,25 +27,43 @@ export function SyncProgress({ onChanged }: { onChanged: () => Promise<void> }) 
 			setStarting(false);
 		}
 	};
-	const running = starting || ["QUEUED", "RUNNING"].includes(run?.status ?? "");
+	const cancel = async () => {
+		setCanceling(true);
+		try {
+			const { success } = await bankSyncApi.cancelSync();
+			await status.refetch();
+			showToast(success ? "Busca cancelada." : "A busca já tinha terminado.", "info");
+		} catch (error) {
+			showToast(
+				error instanceof Error ? error.message : "Não foi possível cancelar a busca",
+				"negative",
+			);
+		} finally {
+			setCanceling(false);
+		}
+	};
+	const active = ["QUEUED", "RUNNING"].includes(run?.status ?? "");
+	const running = starting || active;
 	return (
 		<section aria-live="polite" className="space-y-4 rounded-xl border p-5">
 			<div className="flex flex-wrap items-center justify-between gap-3">
 				<h2 className="font-semibold">Busca e importação</h2>
 				<ActionGroup className="ml-auto">
-					{[
-						{ full: true, label: "Reconsultar tudo", variant: "outline" as const },
-						{
-							full: false,
-							label: running ? "Buscando..." : "Buscar agora",
-							variant: "outline" as const,
-						},
-					].map(({ full, label, variant }) => (
-						<Button disabled={running} key={label} onClick={() => start(full)} variant={variant}>
-							{running && !full ? <CatSpinner size={20} /> : <LuRefreshCw />}
-							{label}
+					{active ? (
+						<Button disabled={canceling} onClick={cancel} variant="outline">
+							<LuX />
+							{canceling ? "Cancelando..." : "Cancelar busca"}
 						</Button>
-					))}
+					) : (
+						<Button disabled={running} onClick={() => start(true)} variant="outline">
+							<LuRefreshCw />
+							Reconsultar tudo
+						</Button>
+					)}
+					<Button disabled={running} onClick={() => start(false)} variant="outline">
+						{running ? <CatSpinner size={20} /> : <LuRefreshCw />}
+						{running ? "Buscando..." : "Buscar agora"}
+					</Button>
 				</ActionGroup>
 			</div>
 			<p className="text-muted-foreground text-sm">
