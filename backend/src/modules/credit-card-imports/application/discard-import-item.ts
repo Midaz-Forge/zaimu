@@ -1,6 +1,5 @@
 import { HttpException } from "~/shared/errors";
 import { db, executeStatement, queryRaw, withRawTransaction } from "~/shared/infra/sql";
-import { forgetExternalRecords } from "../../bank-sync/application/review-tracking";
 import { type ImportReviewProgress, importReviewProgress } from "./import-review-progress";
 import { cleanupItemTags, getImport, markStatementAsFullySynced } from "./import-service";
 
@@ -33,13 +32,6 @@ export async function discardImportItem(
 		);
 		if (dependent)
 			throw new HttpException("Outros itens da fatura dependem deste item; descarte-os primeiro", 409);
-		// Apagar uma pendência volta o cursor da sincronização até a data do registro, para o banco
-		// coletá-lo de novo na próxima leitura e nenhum lançamento se perder.
-		const records = await queryRaw<{ id: string; userId: string; remoteAccountId: string }>(
-			'SELECT "id", "userId", "remoteAccountId" FROM "BankSyncRecord" WHERE "reviewItemId"=$1',
-			[itemId],
-		);
-		await forgetExternalRecords(records);
 		await cleanupItemTags([itemId]);
 		await executeStatement(
 			db.sql.public.CreditCardImportItem.delete()
