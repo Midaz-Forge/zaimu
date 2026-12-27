@@ -22,10 +22,11 @@ test("rejects an imported third installment before the original purchase can rea
 	).not.toThrow();
 });
 
-test("honors whether the card closing day includes purchases made on it", () => {
+test("accepts an imported purchase made on the statement closing day itself", () => {
 	const closing = new Date(2026, 10, 10);
-	expect(() => assertImportedInstallmentChronology(closing, closing, 1, true)).not.toThrow();
-	expect(() => assertImportedInstallmentChronology(closing, closing, 1, false)).toThrow(
+	const dayAfter = new Date(2026, 10, 11);
+	expect(() => assertImportedInstallmentChronology(closing, closing, 1)).not.toThrow();
+	expect(() => assertImportedInstallmentChronology(dayAfter, closing, 1)).toThrow(
 		"A data da compra é incompatível",
 	);
 });

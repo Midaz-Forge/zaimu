@@ -845,6 +845,17 @@ export function creditBookEffects(
 	);
 }
 
+/**
+ * Whether a purchase may sit on the statement closing on `closing`. An imported first installment keeps the statement
+ * its source billed it on even when that closes on the purchase day, whatever the card's own closing-day rule.
+ */
+function firstStatementAccepts(book: CreditBook, purchase: BookPurchase, closing: string) {
+	return (
+		statementIncludesDate(book.card, closing, purchase.purchaseDate) ||
+		(closing === purchase.purchaseDate && Boolean(purchase.installmentImportedNumbers?.includes(1)))
+	);
+}
+
 export function materializeBookInstallments(book: CreditBook, asOf = currentDateKey()) {
 	assertDateKey(asOf);
 	// A previous import may have corrected a cutoff without rebuilding its concrete links.
@@ -853,7 +864,7 @@ export function materializeBookInstallments(book: CreditBook, asOf = currentDate
 		const statement = first && book.statements.find(item => item.id === first.statementId);
 		// Concrete invoice is authoritative; a stale saved plan must not hide its corrected cutoff.
 		const closing = statement?.statementDate ?? purchase.installmentStatementDates?.[0]?.statementDate;
-		return closing && !statementIncludesDate(book.card, closing, purchase.purchaseDate);
+		return closing && !firstStatementAccepts(book, purchase, closing);
 	});
 	if (invalid.length) recomposeBookInstallments(book, invalid);
 	const canceled = new Map<string, Set<number>>();
@@ -1671,8 +1682,9 @@ function recomposeBookInstallments(book: CreditBook, purchases = book.purchases)
 			purchase.installmentImportedNumbers?.includes(index + 1) &&
 			previous?.[index] &&
 			(index > 0 ||
-				statementIncludesDate(
-					book.card,
+				firstStatementAccepts(
+					book,
+					purchase,
 					book.statements.find(
 						statement =>
 							statement.id ===
@@ -1680,7 +1692,6 @@ function recomposeBookInstallments(book: CreditBook, purchases = book.purchases)
 								item => item.purchaseId === purchase.id && item.number === 1,
 							)?.statementId,
 					)?.statementDate ?? previous[index]!.statementDate,
-					purchase.purchaseDate,
 				))
 				? previous[index]!
 				: dates,

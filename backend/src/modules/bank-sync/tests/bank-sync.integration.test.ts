@@ -2223,6 +2223,19 @@ describe("bank sync local integration", () => {
 			target,
 		};
 	}
+	test("a purchase billed on the statement closing that same day is imported and stays on it", async () => {
+		const { line, target } = await ruleCard("closing-day-card");
+		const day = { date: "2026-04-15", purchaseDate: "2026-04-15" };
+		expect(await processRemote(line("fuel", 274.6, "POSTO", day), target)).toBe("imported");
+		expect(await installments("closing-day-card")).toEqual([{ statementDate: "2026-04-15" }]);
+		// Any later change of the card rebuilds invalid allocations: this one is valid.
+		expect(await processRemote(line("other", 10, "PADARIA"), target)).toBe("imported");
+		expect((await installments("closing-day-card")).map(row => row.statementDate)).toEqual([
+			"2026-04-15",
+			"2026-04-15",
+		]);
+		expect(await pendingItems("closing-day-card")).toEqual([]);
+	});
 	const installments = (card: string) =>
 		sql.queryRaw<{ statementDate: string }>(
 			`SELECT s."statementDate"::text FROM "CreditInstallmentRecord" i JOIN "CreditPurchaseRecord" p ON p."id"=i."purchaseId" JOIN "CreditCardStatement" s ON s."id"=i."statementId" WHERE p."creditCardId"=$1 ORDER BY i."number"`,

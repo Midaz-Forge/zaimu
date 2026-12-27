@@ -14,12 +14,12 @@ export function assertImportedInstallmentChronology(
 	purchaseDate: Date,
 	statementDate: Date,
 	currentInstallment: number,
-	closingInclusive = false,
 ) {
 	const firstStatement = addMonths(statementDate, 1 - currentInstallment);
 	const first = firstStatement.toISOString().slice(0, 10);
 	const purchase = purchaseDate.toISOString().slice(0, 10);
-	if (closingInclusive ? first < purchase : first <= purchase)
+	// A purchase made on the closing day itself can still land in that statement depending on the bank's cutoff time.
+	if (first < purchase)
 		throw new RangeError(
 			"A data da compra é incompatível com a parcela e a fatura importada. Confira se esta é a mesma compra.",
 		);
