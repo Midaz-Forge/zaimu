@@ -1,17 +1,17 @@
 diff --git a/package.json b/package.json
-index 41648f3e89aa0395382b52dd2eef4acb3db79f5e..94d4f8c837ac5f4cb40631dc0a58708cc61e6890 100644
+index d266d4cc5a599809fa5fb63ac9a8295a3f9bce72..3d931b009cf160980ffdcd322db38a3156bdc469 100644
 --- a/package.json
 +++ b/package.json
 @@ -495,10 +495,8 @@
    "dependencies": {
-     "@better-auth/core": "1.7.30",
-     "@better-auth/drizzle-adapter": "1.7.30",
--    "@better-auth/kysely-adapter": "1.7.30",
-     "@better-auth/memory-adapter": "1.7.30",
-     "@better-auth/mongo-adapter": "1.7.30",
--    "@better-auth/prisma-adapter": "1.7.30",
-     "@better-auth/telemetry": "1.7.30",
-     "@better-auth/utils": "0.5.2",
+     "@better-auth/core": "1.7.31",
+     "@better-auth/drizzle-adapter": "1.7.31",
+-    "@better-auth/kysely-adapter": "1.7.31",
+     "@better-auth/memory-adapter": "1.7.31",
+     "@better-auth/mongo-adapter": "1.7.31",
+-    "@better-auth/prisma-adapter": "1.7.31",
+     "@better-auth/telemetry": "1.7.31",
+     "@better-auth/utils": "0.5.3",
      "@better-fetch/fetch": "1.3.3",
 @@ -507,7 +505,6 @@
      "better-call": "1.4.6",
