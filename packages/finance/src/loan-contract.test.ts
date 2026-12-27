@@ -3,7 +3,10 @@ import { shiftMonths } from "./financial-indicators";
 import {
 	activeLoanVersion,
 	applyLoanSimulation,
+	assertLoanQuoteAccepted,
 	buildContractSchedule,
+	contractedLoanTerms,
+	correctLoanReceiptAmount,
 	createLoanContract,
 	loanContractSummary,
 	type LoanContractTerms,
@@ -335,4 +338,99 @@ test("discounts an advance over 30-day months when the contract accrues by elaps
 		[93.13, 3.41],
 		[137.21, 7.6],
 	]);
+});
+
+describe("a payoff registered with the wrong amount", () => {
+	const loan = () =>
+		createLoanContract(
+			"loan",
+			"bank",
+			terms({
+				charges: [{ amount: 16.03, financed: true, name: "IOF", recurring: false }],
+				dayCount: "ACTUAL_30",
+				firstDueDate: "2027-01-06",
+				principalAmount: 600,
+				rate: { fixedPeriod: "MONTHLY", fixedRate: 3.75 },
+				startDate: "2026-11-30",
+				totalInstallments: 18,
+				workingDueDate: true,
+			}),
+		);
+	const quote = (quotedAmount: number, overrides = {}) =>
+		simulateLoanOperation(loan(), { date: "2026-12-25", mode: "PAYOFF", quotedAmount, ...overrides });
+	test("needs an explicit confirmation, unlike the lender's real quote", () => {
+		const typo = quote(135.17);
+		expect(typo.quoteShortfall).toBeCloseTo(500, -1);
+		expect(() => assertLoanQuoteAccepted(typo)).toThrow("muito abaixo");
+		expect(() => assertLoanQuoteAccepted(typo, true)).not.toThrow();
+		expect(quote(635.17).quoteShortfall).toBeUndefined();
+		// The last installments are legitimately worth much less than their face value.
+		expect(quote(25.19, { count: 1, mode: "BACK" }).quoteShortfall).toBeUndefined();
+	});
+	test("is corrected in place, keeping what was contracted", () => {
+		const book = loan();
+		const paid = applyLoanSimulation(book, quote(135.17), payment);
+		const fixed = correctLoanReceiptAmount(paid, "p1", { accountAmount: 635.17, amount: 635.17 });
+		const right = applyLoanSimulation(book, quote(635.17), { ...payment, accountAmount: 635.17 });
+		expect(fixed.receipts).toEqual(right.receipts);
+		expect(loanContractSummary(fixed)).toMatchObject({
+			paidInstallments: 18,
+			remainingInstallments: 0,
+			totalInstallments: 18,
+			totalPaid: 635.17,
+		});
+		expect(contractedLoanTerms(fixed)).toEqual(contractedLoanTerms(book));
+	});
+});
+
+test("correcting a regular payment allocates it again, only while it is the last operation", () => {
+	const book = createLoanContract("loan", "bank", terms());
+	const input = { ...payment, date: "2026-02-01", expectedRevision: 1 };
+	const paid = recordLoanPayment(book, { ...input, amount: 150 });
+	const fixed = correctLoanReceiptAmount(paid, "p1", { accountAmount: 500, amount: 500 });
+	const right = recordLoanPayment(book, { ...input, accountAmount: 500, amount: 500 });
+	expect(fixed.receipts).toEqual(right.receipts);
+	expect(loanScheduleTotal(outstandingLoanSchedule(fixed), "BRL")).toBe(
+		loanScheduleTotal(outstandingLoanSchedule(right), "BRL"),
+	);
+	expect(fixed.revision).toBe(paid.revision + 1);
+	const reversed = reverseLoanReceipt(fixed, "p1", "r1", "2026-02-02", fixed.revision);
+	expect(loanScheduleTotal(outstandingLoanSchedule(reversed), "BRL")).toBe(
+		loanScheduleTotal(outstandingLoanSchedule(book), "BRL"),
+	);
+	const later = recordLoanPayment(paid, { ...input, amount: 100, expectedRevision: 2, id: "p2" });
+	expect(() => correctLoanReceiptAmount(later, "p1", { accountAmount: 500, amount: 500 })).toThrow(
+		"posteriores",
+	);
+});
+
+test("editing the terms after a payment keeps the contracted principal and the installments already paid", () => {
+	const book = createLoanContract("loan", "bank", terms());
+	const [first] = activeLoanVersion(book).schedule;
+	const paid = recordLoanPayment(book, {
+		...payment,
+		amount: first!.principal + first!.interest,
+		date: "2026-02-01",
+		expectedRevision: 1,
+	});
+	const rows = outstandingLoanSchedule(paid);
+	const edited = terms({
+		firstDueDate: rows[0]!.dueDate,
+		principalAmount: rows.reduce((sum, row) => sum + row.principal, 0),
+		totalInstallments: rows.length,
+	});
+	paid.revision++;
+	paid.versions.push({
+		effectiveDate: "2026-02-01",
+		reason: "EDIT",
+		revision: paid.revision,
+		schedule: buildContractSchedule(edited, paid.revision),
+		terms: edited,
+	});
+	expect(contractedLoanTerms(paid).principalAmount).toBe(10000);
+	expect(loanContractSummary(paid)).toMatchObject({
+		paidInstallments: 1,
+		remainingInstallments: 11,
+		totalInstallments: 12,
+	});
 });

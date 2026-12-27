@@ -111,7 +111,11 @@ export interface LoanSimulation {
 	afterTotal: number;
 	beforeMaturity: string;
 	afterMaturity: string;
+	/** How far the quoted amount falls below what the installments are worth; absent when it is plausible. */
+	quoteShortfall?: number;
 }
+/** A lender's own quote may differ a little from the calculated one; beyond this it is likely a typo. */
+const QUOTE_TOLERANCE = 0.05;
 const positive = (value: number, zero = true) => {
 	if (!Number.isFinite(value) || (zero ? value < 0 : value <= 0))
 		throw new Error("Valor financeiro inválido");
@@ -516,8 +520,10 @@ export function simulateLoanOperation(
 	}
 	amount = round(amount);
 	discount = round(discount);
+	let quoteShortfall = 0;
 	if (input.quotedAmount !== undefined) {
 		positive(input.quotedAmount, false);
+		quoteShortfall = shortfallOfQuote(book, input, reference);
 		const delta = round(amount - input.quotedAmount);
 		amount = round(input.quotedAmount);
 		discount = round(discount + delta);
@@ -541,9 +547,38 @@ export function simulateLoanOperation(
 		discount,
 		input: structuredClone(input),
 		interestSaved: round(beforeTotal - amount - afterTotal),
+		...(quoteShortfall > 0 && { quoteShortfall }),
 		revision: book.revision,
 		schedule,
 	};
+}
+/** Compares with the present value, so a legitimate early-payment discount is never mistaken for a typo. */
+function shortfallOfQuote(
+	book: LoanContractBook,
+	{ quotedAmount, ...input }: LoanSimulationInput,
+	reference?: LoanReference,
+): number {
+	const version = activeLoanVersion(book);
+	const { amount } = simulateLoanOperation(
+		{
+			...book,
+			versions: [
+				...book.versions.slice(0, -1),
+				{ ...version, terms: { ...version.terms, discount: "PRESENT_VALUE" } },
+			],
+		},
+		input,
+		reference,
+	);
+	const missing = roundMoney(amount - quotedAmount!, version.terms.currency);
+	return missing > amount * QUOTE_TOLERANCE ? missing : 0;
+}
+/** Settling installments for far less than they are worth forgives debt: it must be explicitly accepted. */
+export function assertLoanQuoteAccepted(simulation: LoanSimulation, accepted?: boolean): void {
+	if (simulation.quoteShortfall && !accepted)
+		throw new Error(
+			"Valor real muito abaixo do valor das parcelas. Confira o valor ou confirme o desconto do credor",
+		);
 }
 export function applyLoanSimulation(
 	book: LoanContractBook,
@@ -732,6 +767,64 @@ export function reverseLoanReceipt(
 	return next;
 }
 
+/**
+ * Corrects how much a standing payment really cost, e.g. after its account expense was fixed. The installments an
+ * advance or payoff settled were chosen by the user, so only its discount changes; a regular payment is allocated
+ * again, which is possible only while nothing was built on top of it.
+ */
+export function correctLoanReceiptAmount(
+	book: LoanContractBook,
+	receiptId: string,
+	input: { amount: number; accountAmount: number | null },
+): LoanContractBook {
+	positive(input.amount, false);
+	const { currency } = activeLoanVersion(book).terms;
+	const amount = roundMoney(input.amount, currency);
+	const next = structuredClone(book);
+	const receipt = next.receipts.find(row => row.id === receiptId);
+	if (
+		!receipt ||
+		receipt.kind === "REVERSAL" ||
+		receipt.kind === "REFINANCE" ||
+		next.receipts.some(row => row.reversesId === receiptId)
+	)
+		throw new Error("Pagamento não encontrado");
+	const delta = roundMoney(receipt.amount - amount, currency);
+	receipt.accountAmount = input.accountAmount;
+	if (!delta) return next;
+	const [first] = receipt.allocations;
+	if (!first || receipt.kind !== "PAYMENT" || receipt.allocations.some(row => row.discount)) {
+		receipt.amount = amount;
+		if (first) first.discount = roundMoney(first.discount + delta, currency);
+		return next;
+	}
+	const operation = next.versions.findIndex(row => row.receiptId === receiptId);
+	if (operation < 1 || activeLoanVersion(book).receiptId !== receiptId)
+		throw new Error("Reverta alterações posteriores ao pagamento primeiro");
+	const previous = next.versions[operation - 1]!;
+	const replayed = recordLoanPayment(
+		{
+			...next,
+			receipts: next.receipts.filter(row => row.id !== receiptId),
+			revision: previous.revision,
+			versions: next.versions.slice(0, operation),
+		},
+		{ ...receipt, amount, expectedRevision: previous.revision },
+	);
+	const { allocations, lateCharges } = replayed.receipts.at(-1)!;
+	Object.assign(receipt, { allocations, amount, lateCharges });
+	next.revision++;
+	next.versions.push({
+		...activeLoanVersion(replayed),
+		revision: next.revision,
+		schedule: activeLoanVersion(replayed).schedule.map(row => ({
+			...row,
+			id: `${next.revision}:${row.number}`,
+		})),
+	});
+	return next;
+}
+
 /** Refinancing settles debt without inventing an income/outflow; any cash difference is booked explicitly. */
 export function restructureLoanContract(
 	book: LoanContractBook,
@@ -788,7 +881,31 @@ export function sameLoanContract(a: unknown, b: unknown): boolean {
 	return canonicalLoanValue(a) === canonicalLoanValue(b);
 }
 
-/** Receipt counts never stand in for settled installments (partial payments may be repeated). */
+/** What was contracted: edits made after the first payment restate only what was still due. */
+export function contractedLoanTerms(book: LoanContractBook): LoanContractTerms {
+	const paid = book.versions.findIndex(version => version.receiptId);
+	if (paid > 0) return book.versions[paid - 1]!.terms;
+	return (book.receipts.length ? book.versions[0]! : activeLoanVersion(book)).terms;
+}
+/** Installments settled before the current terms, which count only the ones that were still due when edited. */
+function installmentsBeforeTerms(book: LoanContractBook): number {
+	let settled = 0;
+	for (const [index, version] of book.versions.entries()) {
+		const previous = book.versions[index - 1];
+		if (
+			previous &&
+			version.reason === "EDIT" &&
+			!version.receiptId &&
+			// A schedule aligned to the bank keeps the terms and the original numbering.
+			version.schedule[0]?.number === 1 &&
+			version.schedule.length === version.terms.totalInstallments
+		)
+			settled +=
+				previous.terms.totalInstallments -
+				previous.schedule.filter(row => row.principal || row.interest || row.charges).length;
+	}
+	return settled;
+}
 /**
  * What the contract costs its holder in total: net payments made (reversals cancel, the REFINANCE
  * settlement is excluded because its successor carries that balance) plus the schedule still due.
@@ -799,21 +916,23 @@ export function loanContractCost(book: LoanContractBook): number {
 	const summary = loanContractSummary(book);
 	return roundMoney(summary.totalPaid + summary.remainingTotal, activeLoanVersion(book).terms.currency);
 }
+/** Receipt counts never stand in for settled installments (partial payments may be repeated). */
 export function loanContractSummary(book: LoanContractBook) {
 	const terms = activeLoanVersion(book).terms;
+	const totalInstallments = installmentsBeforeTerms(book) + terms.totalInstallments;
 	const rows = outstandingLoanSchedule(book);
 	return {
 		installmentAmount: rows[0]
 			? roundMoney(rows[0].principal + rows[0].interest + rows[0].charges, terms.currency)
 			: 0,
-		paidInstallments: Math.max(0, terms.totalInstallments - rows.length),
+		paidInstallments: Math.max(0, totalInstallments - rows.length),
 		remainingInstallments: rows.length,
 		remainingPrincipal: roundMoney(
 			rows.reduce((sum, row) => sum + row.principal, 0),
 			terms.currency,
 		),
 		remainingTotal: loanScheduleTotal(rows, terms.currency),
-		totalInstallments: terms.totalInstallments,
+		totalInstallments,
 		totalPaid: roundMoney(
 			book.receipts.filter(row => row.kind !== "REFINANCE").reduce((sum, row) => sum + row.amount, 0),
 			terms.currency,
