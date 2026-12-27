@@ -66,74 +66,85 @@ export function AppSidebar() {
 			}}
 		>
 			<div style={{ display: "flex", flexDirection: "column", gap: 28, height: "100%" }}>
-				<Link
-					aria-label="Visão geral"
+				<div
 					style={{
 						alignItems: "center",
 						display: "flex",
-						gap: collapsed ? 0 : 12,
-						justifyContent: collapsed ? "center" : "flex-start",
-						padding: "4px 8px",
-						textDecoration: "none",
-						transition: "gap .4s",
+						flexDirection: collapsed ? "column" : "row",
+						gap: collapsed ? 12 : 8,
+						justifyContent: collapsed ? "center" : "space-between",
 					}}
-					title="Visão geral"
-					to="/"
 				>
-					<img
-						alt=""
-						src="/zaimu-icon.svg"
-						style={{ borderRadius: 11, flexShrink: 0, height: 38, width: 38 }}
-					/>
-					<div style={{ display: "flex", flexDirection: "column", gap: 2, ...fade(180) }}>
+					<Link
+						aria-label="Visão geral"
+						style={{
+							alignItems: "center",
+							display: "flex",
+							flex: collapsed ? "0 0 auto" : "1 1 auto",
+							gap: collapsed ? 0 : 10,
+							justifyContent: collapsed ? "center" : "flex-start",
+							minWidth: 0,
+							padding: "4px 0",
+							textDecoration: "none",
+							transition: "gap .4s",
+						}}
+						title="Visão geral"
+						to="/"
+					>
 						<img
-							alt="Zaimu"
-							src="/brand/zaimu-wordmark.svg"
-							style={{
-								alignSelf: "flex-start",
-								filter: "invert(1)",
-								height: 17,
-								width: "auto",
-							}}
+							alt=""
+							src="/zaimu-icon.svg"
+							style={{ borderRadius: 11, flexShrink: 0, height: 38, width: 38 }}
 						/>
-						<span style={{ color: "#8b8b9e", fontSize: 11, whiteSpace: "nowrap" }}>
-							Seu dinheiro, sem ruído.
-						</span>
-					</div>
-				</Link>
-				<button
-					aria-label={collapseLabel}
-					className="z-shell-btn"
-					onClick={toggleCollapsed}
-					style={{
-						alignItems: "center",
-						alignSelf: collapsed ? "center" : "flex-end",
-						background: "rgba(255,255,255,.04)",
-						border: "1px solid rgba(255,255,255,.08)",
-						borderRadius: 10,
-						color: "#a3a3b4",
-						cursor: "pointer",
-						display: "flex",
-						height: 32,
-						justifyContent: "center",
-						marginTop: -16,
-						padding: 0,
-						transition: "background .2s, color .2s",
-						width: 32,
-					}}
-					title={collapseLabel}
-					type="button"
-				>
-					<HoverIcon kind="slide">
-						<LuPanelLeftClose
-							size={16}
-							style={{
-								transform: collapsed ? "scaleX(-1)" : "none",
-								transition: "transform .4s",
-							}}
-						/>
-					</HoverIcon>
-				</button>
+						<div style={{ display: "flex", flexDirection: "column", gap: 2, ...fade(160) }}>
+							<img
+								alt="Zaimu"
+								src="/brand/zaimu-wordmark.svg"
+								style={{
+									alignSelf: "flex-start",
+									filter: "invert(1)",
+									height: 17,
+									width: "auto",
+								}}
+							/>
+							<span style={{ color: "#8b8b9e", fontSize: 11, whiteSpace: "nowrap" }}>
+								Seu dinheiro, sem ruído.
+							</span>
+						</div>
+					</Link>
+					<button
+						aria-label={collapseLabel}
+						className="z-shell-btn"
+						onClick={toggleCollapsed}
+						style={{
+							alignItems: "center",
+							background: "rgba(255,255,255,.04)",
+							border: "1px solid rgba(255,255,255,.08)",
+							borderRadius: 10,
+							color: "#a3a3b4",
+							cursor: "pointer",
+							display: "flex",
+							flexShrink: 0,
+							height: 32,
+							justifyContent: "center",
+							padding: 0,
+							transition: "background .2s, color .2s",
+							width: 32,
+						}}
+						title={collapseLabel}
+						type="button"
+					>
+						<HoverIcon kind="slide">
+							<LuPanelLeftClose
+								size={16}
+								style={{
+									transform: collapsed ? "scaleX(-1)" : "none",
+									transition: "transform .4s",
+								}}
+							/>
+						</HoverIcon>
+					</button>
+				</div>
 				<nav
 					aria-label="Navegação principal"
 					style={{ display: "flex", flexDirection: "column", gap: 4 }}
