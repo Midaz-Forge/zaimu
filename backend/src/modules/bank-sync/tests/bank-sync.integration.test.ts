@@ -2236,6 +2236,37 @@ describe("bank sync local integration", () => {
 		]);
 		expect(await pendingItems("closing-day-card")).toEqual([]);
 	});
+	test("a purchase the bank repeats on another bill links to the entry already claimed in the run", async () => {
+		const { line, target } = await ruleCard("repeated-card");
+		const day = { date: "2026-04-15", purchaseDate: "2026-04-15" };
+		const later = { closingDate: "2026-05-15", dueDate: "2026-05-22", id: "repeated-later" };
+		const next = normalizeTransaction(
+			{
+				accountId: target.remoteAccountId,
+				amount: 214.9,
+				billId: later.id,
+				description: "POSTO",
+				id: "repeated-card-next",
+				provider: "POLP",
+				...day,
+			},
+			true,
+			[later],
+		);
+		expect(await processRemote(next, target)).toBe("imported");
+		const context: RecordContext = { claimed: new Set(), twins: [] };
+		expect(await processRemote(next, target, "owner", context)).toBe("unchanged");
+		expect(context.claimed.size).toBe(1);
+		expect(await processRemote(line("first", 214.9, "POSTO", day), target, "owner", context)).toBe(
+			"linked",
+		);
+		expect(await installments("repeated-card")).toHaveLength(1);
+		// Two identical records on one bill are still two purchases.
+		expect(await processRemote(line("second", 214.9, "POSTO", day), target, "owner", context)).toBe(
+			"imported",
+		);
+		expect(await installments("repeated-card")).toHaveLength(2);
+	});
 	const installments = (card: string) =>
 		sql.queryRaw<{ statementDate: string }>(
 			`SELECT s."statementDate"::text FROM "CreditInstallmentRecord" i JOIN "CreditPurchaseRecord" p ON p."id"=i."purchaseId" JOIN "CreditCardStatement" s ON s."id"=i."statementId" WHERE p."creditCardId"=$1 ORDER BY i."number"`,

@@ -40,6 +40,12 @@ export interface Candidate {
 /** The bank may book a card purchase a day apart from the local entry; the bank's date then wins. */
 const CARD_DATE_TOLERANCE_DAYS = 1;
 const NO_CONTEXT: RecordContext = { claimed: new Set(), twins: [] };
+/** Some banks list one purchase on two bills: an installment is billed once, so the other bill's record is the same one. */
+const repeatedOnAnotherBill = (remote: NormalizedRecord, boundBills: unknown) =>
+	Boolean(remote.billId) &&
+	Array.isArray(boundBills) &&
+	boundBills.length > 0 &&
+	boundBills.every(bill => bill && bill !== remote.billId);
 export async function findCandidates(
 	userId: string,
 	binding: Binding,
@@ -72,7 +78,8 @@ export async function findCandidates(
 						? `SELECT ch.*, ch."chargeDate" AS "date", ch."amount" AS "installmentAmount", ch."amount" AS "totalAmount", 1 AS "installments", 1 AS "currentInstallment", true AS "hasImportedAmount", 'LOCAL' AS "source", NULL::text AS "importId" FROM "CreditStatementCharge" ch JOIN "CreditCardStatement" s ON s."id"=ch."statementId" JOIN "CreditCard" c ON c."id"=s."creditCardId" JOIN "FinancialAccount" a ON a."id"=c."financialAccountId" WHERE a."userId"=$1 AND c."id"=$2`
 						: card
 							? `SELECT p.*, 'LOCAL' AS "source", NULL::text AS "importId", e."amount" AS "installmentAmount", e."hasImportedAmount", e."number" AS "currentInstallment", p."totalAmount" AS "totalAmount", (SELECT count(*)::integer FROM "CreditInstallmentPlan" x WHERE x."purchaseId"=p."id") AS "installments", p."purchaseDate" AS "date",
-   (SELECT count(*)::integer FROM "BankSyncRecord" k WHERE k."localId"=p."id" AND k."state"='APPLIED' AND k."id"<>$4 AND (k."snapshot"->>'installmentNumber')::integer=$3) AS "boundRecords"
+   (SELECT count(*)::integer FROM "BankSyncRecord" k WHERE k."localId"=p."id" AND k."state"='APPLIED' AND k."id"<>$4 AND (k."snapshot"->>'installmentNumber')::integer=$3) AS "boundRecords",
+   (SELECT json_agg(k."snapshot"->>'billId') FROM "BankSyncRecord" k WHERE k."localId"=p."id" AND k."state"='APPLIED' AND k."id"<>$4 AND (k."snapshot"->>'installmentNumber')::integer=$3) AS "boundBills"
    FROM "CreditPurchaseRecord" p LEFT JOIN "CreditInstallmentPlan" e ON e."purchaseId"=p."id" AND e."number"=$3
    WHERE p."userId"=$1 AND p."creditCardId"=$2
 `
@@ -105,7 +112,7 @@ export async function findCandidates(
 			card && raw.source === "LOCAL" && remote.operation !== "CHARGE"
 				? installmentClaim(String(raw.id), remote.installmentNumber)
 				: String(raw.id);
-		if (taken.has(claim)) continue;
+		if (taken.has(claim) && !(card && repeatedOnAnotherBill(remote, raw.boundBills))) continue;
 		// One bank transaction is one entry. Another record of the same remote account already holds it, so this one
 		// is a different transaction (a transfer is still seen once from each of its two accounts, and a reconnection
 		// brings a new remote account that may adopt the entries of the old one).
