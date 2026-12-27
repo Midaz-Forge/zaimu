@@ -518,6 +518,11 @@ is attached with a Workers custom domain (DNS record and certificate included) t
 Replacing the Lambda never changes the public URL. CI needs `CLOUDFLARE_API_TOKEN` (secret), `CLOUDFLARE_ACCOUNT_ID` and `BASE_DOMAIN`
 (variables, passed as `TF_VAR_*`); the bootstrap writes all three.
 
+**Alarms.** Each environment has two CloudWatch alarms, on the age of the oldest message and on a non-empty DLQ. They
+notify the SNS topics listed in `ALARM_TOPIC_ARNS` of `.github/vars/<environment>.env` (a JSON list, passed as
+`TF_VAR_alarm_topic_arns`). The list is empty, so nobody is notified until a topic is created in the bootstrap's region,
+subscribed to and added there.
+
 The app's hostnames (`zaimu.me`, `api.`, `staging.`, `staging-api.`) are not managed by OpenTofu: the shared Cloudflare Tunnel routes
 them and creates their DNS records from the dashboard. A new app hostname needs a route added there (Zero Trust > Networks >
 Tunnels > the tunnel > Routes).

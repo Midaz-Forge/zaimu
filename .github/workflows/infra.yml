@@ -71,12 +71,14 @@ jobs:
       - name: Plan
         working-directory: infra/cloud/envs/staging
         env:
+          TF_VAR_alarm_topic_arns: ${{ env.ALARM_TOPIC_ARNS || '[]' }}
           TF_VAR_polp_webhook_secret: ${{ env.POLP_WEBHOOK_SECRET }}
         run: tofu plan -input=false -out=staging.tfplan
       - name: Apply
         if: github.event_name != 'pull_request'
         working-directory: infra/cloud/envs/staging
         env:
+          TF_VAR_alarm_topic_arns: ${{ env.ALARM_TOPIC_ARNS || '[]' }}
           TF_VAR_polp_webhook_secret: ${{ env.POLP_WEBHOOK_SECRET }}
         run: tofu apply -input=false staging.tfplan
       - name: Summarize outputs
@@ -126,6 +128,7 @@ jobs:
       - name: Plan and apply
         working-directory: infra/cloud/envs/prod
         env:
+          TF_VAR_alarm_topic_arns: ${{ env.ALARM_TOPIC_ARNS || '[]' }}
           TF_VAR_polp_webhook_secret: ${{ env.POLP_WEBHOOK_SECRET }}
         run: |
           tofu plan -input=false -out=prod.tfplan

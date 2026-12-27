@@ -39,6 +39,12 @@ variable "base_domain" {
   description = "Cloudflare zone of the project; the webhook is served from webhook.<base_domain>."
 }
 
+variable "alarm_topic_arns" {
+  type        = list(string)
+  default     = []
+  description = "SNS topics the queue alarms notify (ALARM_TOPIC_ARNS of .github/vars/prod.env). With none, the alarms notify nobody."
+}
+
 variable "cloudflare_account_id" {
   type = string
 }
@@ -54,10 +60,11 @@ provider "aws" {
 }
 
 module "webhook_edge" {
-  source        = "../../modules/webhook-edge"
-  name_prefix   = "zaimu-prod"
-  lambda_bundle = var.lambda_bundle
-  secret_env    = { POLP_WEBHOOK_SECRET = var.polp_webhook_secret }
+  source           = "../../modules/webhook-edge"
+  name_prefix      = "zaimu-prod"
+  lambda_bundle    = var.lambda_bundle
+  alarm_topic_arns = var.alarm_topic_arns
+  secret_env       = { POLP_WEBHOOK_SECRET = var.polp_webhook_secret }
 }
 
 module "webhook_domain" {
