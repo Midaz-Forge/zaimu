@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import {
 	DeleteMessageBatchCommand,
 	type Message,
@@ -9,7 +10,8 @@ import { parseWebhookQueueMessage } from "../domain/WebhookQueueMessage";
 
 export interface WebhookQueueClient {
 	delete(ids: { id: string; receipt: string }[]): Promise<void>;
-	receive(): Promise<Message[]>;
+	/** `signal` ends the long poll early. */
+	receive(signal: AbortSignal): Promise<Message[]>;
 }
 
 export const sqsWebhookQueue = (queueUrl: string, client = new SQSClient({})): WebhookQueueClient => ({
@@ -22,9 +24,10 @@ export const sqsWebhookQueue = (queueUrl: string, client = new SQSClient({})): W
 			}),
 		);
 	},
-	async receive() {
+	async receive(signal) {
 		const result = await client.send(
 			new ReceiveMessageCommand({ MaxNumberOfMessages: 10, QueueUrl: queueUrl, WaitTimeSeconds: 20 }),
+			{ abortSignal: signal },
 		);
 		return result.Messages ?? [];
 	},
@@ -36,13 +39,15 @@ export const sqsWebhookQueue = (queueUrl: string, client = new SQSClient({})): W
  * the queue and returns after the visibility timeout, and the queue's redrive policy moves it to the DLQ.
  */
 export class WebhookQueueConsumer {
-	private running = false;
+	private readonly stopping = new AbortController();
+	private loop?: Promise<void>;
 	constructor(
 		private readonly queue: WebhookQueueClient,
 		private readonly handlers: Readonly<Record<string, WebhookHandler>>,
 		private readonly onError: (error: unknown) => void = error =>
 			console.error("Webhook queue consumer failed", error),
-		private readonly pause = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms)),
+		private readonly pause = (ms: number, signal: AbortSignal): Promise<unknown> =>
+			sleep(ms, undefined, { signal }).catch(() => undefined),
 	) {}
 
 	/** Handles one received batch; returns how many messages were removed from the queue. */
@@ -73,18 +78,26 @@ export class WebhookQueueConsumer {
 		}
 	}
 
-	async run() {
-		this.running = true;
-		while (this.running) {
+	run() {
+		this.loop ??= this.poll();
+		return this.loop;
+	}
+	/** @otel-ignore The loop's lifetime is not an operation. */
+	private async poll() {
+		const { signal } = this.stopping;
+		while (!signal.aborted) {
 			try {
-				await this.drain(await this.queue.receive());
+				await this.drain(await this.queue.receive(signal));
 			} catch (error) {
+				if (signal.aborted) return;
 				this.onError(error);
-				await this.pause(5_000);
+				await this.pause(5_000, signal);
 			}
 		}
 	}
-	stop() {
-		this.running = false;
+	/** Ends the long poll and resolves once the batch in progress is handled and deleted. */
+	async stop() {
+		this.stopping.abort();
+		await this.loop;
 	}
 }

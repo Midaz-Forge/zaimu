@@ -1,4 +1,4 @@
-import { describe, expect, mock, spyOn, test } from "bun:test";
+import { describe, expect, mock, test } from "bun:test";
 import { createEventEnvelope } from "~/shared/application/events";
 import type { EventBrokerPort } from "~/shared/application/ports";
 import { OutboxPublisher } from "./OutboxPublisher";
@@ -34,7 +34,7 @@ describe("OutboxPublisher", () => {
 	test("backs off while idle and returns to the base interval after work", async () => {
 		const claims = [[], [], [], [{ ...event, attempts: 1 }], [], []];
 		let publisher: OutboxPublisher;
-		const sleep = spyOn(Bun, "sleep").mockImplementation((async () => {}) as typeof Bun.sleep);
+		const pauses: number[] = [];
 		const outbox = {
 			claim: mock(async () => {
 				const next = claims.shift();
@@ -47,10 +47,13 @@ describe("OutboxPublisher", () => {
 			markPublishedMany: mock(async () => {}),
 			release: mock(async () => {}),
 		} as unknown as PostgresOutbox;
-		publisher = new OutboxPublisher({ publish: async () => {} } as unknown as EventBrokerPort, outbox);
+		publisher = new OutboxPublisher(
+			{ publish: async () => {} } as unknown as EventBrokerPort,
+			outbox,
+			async ms => pauses.push(ms),
+		);
 		await publisher.run(10, 40);
-		expect(sleep.mock.calls.map(call => call[0])).toEqual([10, 20, 40, 10, 20, 40]);
-		sleep.mockRestore();
+		expect(pauses).toEqual([10, 20, 40, 10, 20, 40]);
 	});
 
 	test("releases an event when publisher confirmation fails", async () => {

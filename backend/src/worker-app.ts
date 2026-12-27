@@ -1,5 +1,5 @@
 import { markOperationFailed, operation } from "@zaimu/observability";
-import { shutdown as shutdownTelemetry } from "@zaimu/observability/sdk";
+import { closeDatabase } from "sql";
 import { handleBankSyncSignal } from "./modules/bank-sync/application/signals";
 import { handleBankSyncSync, recoverBankSyncRuns } from "./modules/bank-sync/application/sync";
 import { refreshHeldAssetQuotes } from "./modules/financial-history/application/asset-quote-refresh";
@@ -26,6 +26,7 @@ import {
 	runReferenceRateWrite,
 } from "./shared/infra/cache/worker-cache-commands";
 import { OutboxPublisher } from "./shared/infra/outbox";
+import { onShutdown, shutdownSignal } from "./shared/infra/shutdown";
 
 const broker = new RabbitMqBroker();
 const publisher = new OutboxPublisher(broker);
@@ -35,18 +36,25 @@ const webhookQueue = process.env.WEBHOOK_QUEUE_URL
 	: null;
 const scheduleIntervalMs = Number(process.env.SCHEDULE_MATERIALIZATION_INTERVAL_MS ?? 60_000);
 let scheduleTimer: ReturnType<typeof setInterval> | undefined;
+const ticks = new Set<Promise<unknown>>();
 
-const shutdown = async () => {
-	publisher.stop();
-	webhookQueue?.stop();
-	await cacheInvalidation.flush().catch(() => {});
-	if (scheduleTimer) clearInterval(scheduleTimer);
-	await broker.close();
-	await shutdownTelemetry();
-	process.exit(0);
-};
-process.on("SIGINT", shutdown);
-process.on("SIGTERM", shutdown);
+onShutdown({
+	close: async () => {
+		await broker.close();
+		await closeDatabase();
+	},
+	drain: async () => {
+		clearInterval(scheduleTimer);
+		await Promise.all([
+			webhookQueue?.stop(),
+			broker.drain(),
+			publisher.stop(),
+			Promise.allSettled(ticks),
+		]);
+		// Handled events may still wait in the invalidation window.
+		await cacheInvalidation.flush();
+	},
+});
 
 await broker.start();
 await broker.consume("cache-invalidation", event => cacheInvalidation.handle(event));
@@ -74,7 +82,8 @@ await recoverHistoryCollections();
 void refreshHeldAssetQuotes().catch(() => console.warn("Held asset quote refresh unavailable"));
 scheduleTimer = setInterval(
 	/* @otel-ignore */ () => {
-		void operation("schedule.tick", async () => {
+		if (shutdownSignal.aborted) return;
+		const tick = operation("schedule.tick", async () => {
 			await Promise.all([
 				deliverNotifications(),
 				settleCashback(),
@@ -91,6 +100,8 @@ scheduleTimer = setInterval(
 				console.error("Failed to publish scheduled commands", error);
 			});
 		});
+		ticks.add(tick);
+		void tick.finally(() => ticks.delete(tick));
 	},
 	scheduleIntervalMs,
 );

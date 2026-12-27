@@ -1,12 +1,16 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import { enabled, linkedOperation, recordOutboxBacklog } from "@zaimu/observability";
 import type { EventBrokerPort } from "~/shared/application/ports";
 import { PostgresOutbox } from "./PostgresOutbox";
 
 export class OutboxPublisher {
-	private running = false;
+	private readonly stopping = new AbortController();
+	private loop?: Promise<void>;
 	constructor(
 		private readonly broker: EventBrokerPort,
 		private readonly outbox = new PostgresOutbox(),
+		private readonly pause = (ms: number, signal: AbortSignal): Promise<unknown> =>
+			sleep(ms, undefined, { signal }).catch(() => undefined),
 	) {}
 	async publishBatch() {
 		const startedAt = performance.now();
@@ -46,11 +50,16 @@ export class OutboxPublisher {
 		return events.length;
 	}
 	/** @otel-ignore Scheduler lifetime is not an operation; each publication batch has its own budget. */
-	async run(pollIntervalMs = 500, maxIdleIntervalMs = 2000) {
-		this.running = true;
+	run(pollIntervalMs = 500, maxIdleIntervalMs = 2000) {
+		this.loop ??= this.poll(pollIntervalMs, maxIdleIntervalMs);
+		return this.loop;
+	}
+	/** @otel-ignore The loop's lifetime is not an operation. */
+	private async poll(pollIntervalMs: number, maxIdleIntervalMs: number) {
+		const { signal } = this.stopping;
 		let delay = pollIntervalMs;
 		let observedAt = 0;
-		while (this.running) {
+		while (!signal.aborted) {
 			if (enabled() && Date.now() - observedAt >= 15000) {
 				observedAt = Date.now();
 				try {
@@ -68,7 +77,7 @@ export class OutboxPublisher {
 			// Idle polling backs off (doubling up to the cap) so an empty outbox stops claiming twice a second;
 			// any claimed work returns to the base interval.
 			if (count === 0) {
-				await Bun.sleep(delay);
+				await this.pause(delay, signal);
 				delay = Math.min(
 					Math.max(delay * 2, pollIntervalMs),
 					Math.max(maxIdleIntervalMs, pollIntervalMs),
@@ -76,7 +85,9 @@ export class OutboxPublisher {
 			} else delay = pollIntervalMs;
 		}
 	}
-	stop() {
-		this.running = false;
+	/** Resolves once the batch in progress is published and recorded. */
+	async stop() {
+		this.stopping.abort();
+		await this.loop;
 	}
 }

@@ -10,3 +10,5 @@ server.listen(process.env.PORT || 3333);
 // Pre-load the comparison worker after the port is open so API boot does not wait on its module imports.
 void startComparisonStandby();
 console.log(`Zaimu API running at ${app.server?.hostname}:${app.server?.port}`);
+
+export { server };

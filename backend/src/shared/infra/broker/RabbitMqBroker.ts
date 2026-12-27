@@ -17,6 +17,9 @@ export class RabbitMqBroker implements EventBrokerPort {
 	private connection?: ChannelModel;
 	private starting?: Promise<void>;
 	private stopped = false;
+	private draining = false;
+	private readonly inFlight = new Set<Promise<unknown>>();
+	private readonly tags = new Map<string, { channel: ConfirmChannel; tag: string }>();
 	private retryTimer?: ReturnType<typeof setTimeout>;
 	private readonly consumers = new Map<string, (event: EventEnvelope) => Promise<void>>();
 	private readonly deduplicator = new ConsumerDeduplicator();
@@ -120,10 +123,13 @@ export class RabbitMqBroker implements EventBrokerPort {
 		queue: string,
 		handler: (event: EventEnvelope) => Promise<void>,
 	) {
-		await channel.consume(
+		// Publishing may still reconnect while draining, but must not take new messages.
+		if (this.draining) return;
+		const { consumerTag } = await channel.consume(
 			brokerQueue(queue),
 			/* @otel-ignore */ message => {
 				if (!message) return;
+				if (this.draining) return channel.nack(message, false, true);
 				const startedAt = performance.now();
 				let carrier: Record<string, string> | undefined;
 				try {
@@ -131,7 +137,7 @@ export class RabbitMqBroker implements EventBrokerPort {
 				} catch {
 					/* Invalid envelopes follow the existing DLQ policy. */
 				}
-				linkedOperation("messaging.process", carrier, () =>
+				const delivery = linkedOperation("messaging.process", carrier, () =>
 					instrumentJob(
 						queue,
 						message.properties.timestamp,
@@ -169,9 +175,12 @@ export class RabbitMqBroker implements EventBrokerPort {
 						/* Connection loss requeues unacknowledged messages. */
 					}
 				});
+				this.inFlight.add(delivery);
+				void delivery.finally(() => this.inFlight.delete(delivery));
 			},
 			{ noAck: false },
 		);
+		this.tags.set(queue, { channel, tag: consumerTag });
 	}
 	async consume(queue: string, handler: (event: EventEnvelope) => Promise<void>) {
 		await this.start();
@@ -183,6 +192,16 @@ export class RabbitMqBroker implements EventBrokerPort {
 			this.retryConnection();
 			throw error;
 		}
+	}
+	/** Stops taking messages and waits for the ones being handled; publishing keeps working until `close`. */
+	async drain() {
+		this.draining = true;
+		await this.starting?.catch(() => {});
+		// A closed channel has nothing to cancel: the broker already requeued its messages.
+		await Promise.allSettled(
+			[...this.tags.values()].map(async ({ channel, tag }) => channel.cancel(tag)),
+		);
+		await Promise.allSettled(this.inFlight);
 	}
 	async close() {
 		this.stopped = true;
