@@ -371,6 +371,8 @@ test("Bank sync connection flow, bindings, review, return triggers and disconnec
 	const searchEverything = page.getByRole("button", { exact: true, name: "Reconsultar tudo" });
 	await expect(cancelSearch).toBeEnabled();
 	await expect(searchEverything).toHaveCount(0);
+	// The large loader already tells a search is running: canceling is the only action offered.
+	await expect(page.getByRole("button", { name: /Buscando|Buscar agora/ })).toHaveCount(0);
 	await cancelSearch.scrollIntoViewIfNeeded();
 	await page.screenshot({ path: "/tmp/zaimu-bank-sync-running.png" });
 	await page.setViewportSize({ height: 844, width: 390 });

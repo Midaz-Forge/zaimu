@@ -5,7 +5,7 @@ import { TransactionImportReviewDialog } from "@/components/transaction-imports/
 import { ActionGroup } from "@/components/ui/ActionGroup";
 import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { CatSpinner, FillLoader } from "@/components/ui/ZaimuLoader";
+import { FillLoader } from "@/components/ui/ZaimuLoader";
 import { useBankSyncStatus } from "@/hooks/use-bank-sync";
 import { bankSyncApi } from "@/lib/api";
 import { showToast } from "@/stores";
@@ -49,21 +49,24 @@ export function SyncProgress({ onChanged }: { onChanged: () => Promise<void> }) 
 			<div className="flex flex-wrap items-center justify-between gap-3">
 				<h2 className="font-semibold">Busca e importação</h2>
 				<ActionGroup className="ml-auto">
-					{active ? (
-						<Button disabled={canceling} onClick={cancel} variant="outline">
+					{running ? (
+						// The run only exists once the start request answers.
+						<Button disabled={canceling || !active} onClick={cancel} variant="outline">
 							<LuX />
 							{canceling ? "Cancelando..." : "Cancelar busca"}
 						</Button>
 					) : (
-						<Button disabled={running} onClick={() => start(true)} variant="outline">
-							<LuRefreshCw />
-							Reconsultar tudo
-						</Button>
+						<>
+							<Button onClick={() => start(true)} variant="outline">
+								<LuRefreshCw />
+								Reconsultar tudo
+							</Button>
+							<Button onClick={() => start(false)} variant="outline">
+								<LuRefreshCw />
+								Buscar agora
+							</Button>
+						</>
 					)}
-					<Button disabled={running} onClick={() => start(false)} variant="outline">
-						{running ? <CatSpinner size={20} /> : <LuRefreshCw />}
-						{running ? "Buscando..." : "Buscar agora"}
-					</Button>
 				</ActionGroup>
 			</div>
 			<p className="text-muted-foreground text-sm">
