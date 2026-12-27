@@ -610,6 +610,64 @@ describe("bank sync local integration", () => {
 			globalThis.fetch = previousFetch;
 		}
 	}, 120000);
+	test("a canceled search stops without a result, keeps its checkpoint and frees a full one", async () => {
+		await sql.executeRaw(`UPDATE "BankSyncBinding" SET "syncedThrough"=NULL`);
+		const { cancelSync } = await import("../application/cancel-sync");
+		const { handleBankSyncSync, syncStatus } = await import("../application/sync");
+		const statusOf = async (runId: string) => (await syncStatus("owner", runId)).run;
+		const previousFetch = globalThis.fetch;
+		let onRead: (() => Promise<unknown>) | null = null;
+		let reads = 0;
+		const respond = polpMock(request => {
+			const accountId = request.path.match(/^\/accounts\/([^/]+)\/transactions$/)?.[1];
+			if (!accountId) return null;
+			reads++;
+			return Response.json({
+				data: accountId === "remote" ? [accountTransaction("canceled", "8.00")] : [],
+				meta: {},
+			});
+		});
+		globalThis.fetch = (async (...args: Parameters<typeof fetch>) => {
+			const response = await respond(...args);
+			if (reads && onRead) {
+				const cancel = onRead;
+				onRead = null;
+				await cancel();
+			}
+			return response;
+		}) as unknown as typeof fetch;
+		const imported = () =>
+			sql.queryRaw(`SELECT 1 FROM "Transaction" WHERE "description"='Worker canceled'`);
+		try {
+			expect(await cancelSync("owner")).toEqual({ success: false });
+
+			const queued = (await startSync("owner", true)).runId!;
+			expect(await cancelSync("other")).toEqual({ success: false });
+			expect(await cancelSync("owner")).toEqual({ success: true });
+			await handleBankSyncSync(syncEvent(queued));
+			expect(await statusOf(queued)).toMatchObject({ processed: 0, status: "CANCELED" });
+			expect(reads).toBe(0);
+
+			// Canceled while the bank answers: the page already requested is not imported.
+			const running = (await startSync("owner", true)).runId!;
+			onRead = () => cancelSync("owner");
+			await handleBankSyncSync(syncEvent(running));
+			expect(await statusOf(running)).toMatchObject({ errors: [], processed: 0, status: "CANCELED" });
+			expect(reads).toBe(1);
+			expect(await imported()).toHaveLength(0);
+			expect(
+				await sql.queryRaw(`SELECT 1 FROM "BankSyncBinding" WHERE "syncedThrough" IS NOT NULL`),
+			).toHaveLength(0);
+
+			const full = (await startSync("owner", true, true)).runId!;
+			expect(full).not.toBe(running);
+			await handleBankSyncSync(syncEvent(full));
+			expect(await statusOf(full)).toMatchObject({ status: "COMPLETED" });
+			expect(await imported()).toHaveLength(1);
+		} finally {
+			globalThis.fetch = previousFetch;
+		}
+	}, 120000);
 	test("runs push their progress, final status and what they changed to the owner after committing", async () => {
 		await sql.executeRaw(`UPDATE "BankSyncBinding" SET "syncedThrough"=NULL`);
 		const { userEventBus } = await import("~/shared/infra/realtime");

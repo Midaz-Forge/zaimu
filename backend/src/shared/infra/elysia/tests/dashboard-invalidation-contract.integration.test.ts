@@ -53,6 +53,11 @@ const exceptions: Exception[] = [
 		reason: "Webhooks de provedores só enfileiram sinais (outbox); a gravação ocorre no worker, cercada e invalidada ao terminar.",
 	},
 	{
+		method: "DELETE",
+		pattern: /^\/bank-sync\/sync$/,
+		reason: "Só marca a execução como cancelada; o que ela já gravou foi invalidado pelo worker.",
+	},
+	{
 		method: "POST",
 		pattern: /^\/bank-sync\/sync$/,
 		reason: "Só enfileira uma execução; a gravação ocorre no worker, cercada e invalidada ao terminar.",

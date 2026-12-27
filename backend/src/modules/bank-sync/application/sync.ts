@@ -284,6 +284,7 @@ async function processBinding(input: {
 			bills = await provider.bills({ id: binding.remoteAccountId });
 			input.billsByCard?.set(binding.remoteAccountId, { bills, creditCardId: binding.creditCardId });
 		} catch (error) {
+			if (error instanceof LockLost) throw error;
 			input.errors.push({
 				connectionId: input.connectionId,
 				message: failureMessage(error, "Não foi possível consultar faturas"),
@@ -433,6 +434,7 @@ async function processBinding(input: {
 				userId,
 			});
 		} catch (error) {
+			if (error instanceof LockLost) throw error;
 			logUnexpected("bank-sync balance failed", error);
 			input.errors.push({
 				connectionId: input.connectionId,
@@ -688,15 +690,16 @@ export async function handleBankSyncSync(event: EventEnvelope) {
 			if (scope || seen.size === before) break;
 		}
 		await yields.flush(yieldCause);
+		// A canceled run keeps that status: only a run still going gets a result.
 		await executeRaw(
-			`UPDATE "BankSyncRun" SET "status"=$3, "errors"=$4::jsonb, "finishedAt"=now(), "lockedUntil"=NULL WHERE "id"=$1 AND "workerToken"=$2`,
+			`UPDATE "BankSyncRun" SET "status"=$3, "errors"=$4::jsonb, "finishedAt"=now(), "lockedUntil"=NULL WHERE "id"=$1 AND "workerToken"=$2 AND "status"='RUNNING'`,
 			[runId, token, errors.length ? "PARTIAL" : "COMPLETED", JSON.stringify(errors)],
 		);
 	} catch (error) {
 		// Records already committed still need their yields replayed.
 		await yields.flush(yieldCause).catch(() => undefined);
 		await executeRaw(
-			`UPDATE "BankSyncRun" SET "status"='FAILED', "finishedAt"=now(), "lockedUntil"=NULL, "errors"=$3::jsonb WHERE "id"=$1 AND "workerToken"=$2`,
+			`UPDATE "BankSyncRun" SET "status"='FAILED', "finishedAt"=now(), "lockedUntil"=NULL, "errors"=$3::jsonb WHERE "id"=$1 AND "workerToken"=$2 AND "status"='RUNNING'`,
 			[
 				runId,
 				token,

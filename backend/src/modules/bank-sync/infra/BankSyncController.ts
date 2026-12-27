@@ -2,6 +2,7 @@ import Elysia, { t } from "elysia";
 import { requireUserId } from "~/modules/auth";
 import { invalidateUserCaches } from "~/shared/infra/cache/global-invalidation";
 import { withWorkerCacheWrite } from "~/shared/infra/cache/worker-cache-write";
+import { cancelSync } from "../application/cancel-sync";
 import {
 	createConnection,
 	disconnect,
@@ -174,6 +175,10 @@ export const BankSyncController = new Elysia({ prefix: "/bank-sync" })
 			response: SyncStartReturn,
 		},
 	)
+	.delete("/sync", async ({ request }) => cancelSync(await requireUserId(request)), {
+		detail: { operationId: "deleteBankSyncSync" },
+		response: SuccessReturn,
+	})
 	.get("/sync", async ({ request, query }) => syncStatus(await requireUserId(request), query.runId), {
 		detail: { operationId: "getBankSyncSync" },
 		query: t.Object({ runId: t.Optional(t.String({ maxLength: 36 })) }),
