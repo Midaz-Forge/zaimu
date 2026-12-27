@@ -1,5 +1,5 @@
 import { useOwnerAccent } from "@/components/sharing";
-import { buttonVariants } from "@/components/ui/Button";
+import { buttonVariants } from "@/components/ui/button-variants";
 import { useUrlModalSelection } from "@/hooks/use-url-modal-selection";
 import type { FinancialAccount, FinancialInstitution } from "@/lib/api";
 import { getFinancialAccountMoneyPositions } from "@/lib/financial-account";

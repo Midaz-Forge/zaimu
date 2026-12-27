@@ -70,4 +70,4 @@ function TabsContent({ className, ...props }: ComponentProps<typeof TabsPrimitiv
 	);
 }
 
-export { Tabs, TabsContent, TabsList, TabsTrigger, tabsListVariants };
+export { Tabs, TabsContent, TabsList, TabsTrigger };

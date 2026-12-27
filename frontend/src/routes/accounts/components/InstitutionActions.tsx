@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { LuEllipsis, LuSend } from "react-icons/lu";
 import { AccountTransferDialog } from "@/components/account-transfers";
-import { Button, buttonVariants } from "@/components/ui/Button";
+import { Button } from "@/components/ui/Button";
+import { buttonVariants } from "@/components/ui/button-variants";
 import { MenuItem, MenuPanel } from "@/components/ui/MenuPanel";
 import { Popover, PopoverTrigger } from "@/components/ui/Popover";
 import type { FinancialInstitution } from "@/lib/api";

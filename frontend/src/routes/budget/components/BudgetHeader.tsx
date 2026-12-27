@@ -1,7 +1,8 @@
 import { Link } from "@tanstack/react-router";
 import { LuArrowLeft, LuPlus } from "react-icons/lu";
 import { ViewScopeSelect } from "@/components/sharing";
-import { Button, buttonVariants } from "@/components/ui/Button";
+import { Button } from "@/components/ui/Button";
+import { buttonVariants } from "@/components/ui/button-variants";
 import { PageActions } from "@/components/ui/PageActions";
 
 /** Back link, title, scope and the create action; phones keep the action in the floating menu. */

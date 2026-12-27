@@ -19,7 +19,8 @@ import {
 	supportsTransactionImport,
 	TransactionImportReviewDialog,
 } from "@/components/transaction-imports";
-import { Button, buttonVariants } from "@/components/ui/Button";
+import { Button } from "@/components/ui/Button";
+import { buttonVariants } from "@/components/ui/button-variants";
 import { Card } from "@/components/ui/Card";
 import { Chip } from "@/components/ui/Chip";
 import { ConfirmActionButton } from "@/components/ui/ConfirmActionButton";
