@@ -75,3 +75,45 @@ test("discarding the last item closes the batch", async () => {
 	expect(await status("discard-batch-2")).toBe("APPROVED");
 	await expect(discard("discard-user", "discard-batch-2", "discard-only")).rejects.toThrow();
 });
+
+test("discarding a pending item rewinds the sync cursor to its bank date", async () => {
+	await client.query(`
+		INSERT INTO "CreditCardImportItem" ("id", "creditCardImportId", "externalId", "purchaseDate", "description", "totalAmount", "installmentAmount", "isStatementCharge", "metadataMissing") VALUES
+		('discard-rewind', 'discard-batch', 'discard-ext-rewind', '2026-06-05', 'Rewind alvo', 5, 5, false, '[]'::json);
+		INSERT INTO "BankSyncConnection" ("id", "userId", "provider", "externalId", "bankName", "status", "remoteAccounts") VALUES ('discard-conn', 'discard-user', 'POLP', 'item', 'Bank', 'AUTHORISED', '[]');
+		INSERT INTO "BankSyncBinding" ("id", "connectionId", "creditCardId", "remoteAccountId", "syncedThrough") VALUES ('discard-binding', 'discard-conn', 'discard-card', 'discard-remote', '2026-06-10T00:00:00Z');
+		INSERT INTO "BankSyncRecord" ("id", "identity", "userId", "remoteAccountId", "reviewItemId", "snapshot", "state") VALUES ('discard-record', 'polp:discard-rewind', 'discard-user', 'discard-remote', 'discard-rewind', '{"date":"2026-06-05"}'::jsonb, 'REVIEW');
+	`);
+	try {
+		const cursor = async () =>
+			new Date(
+				String(
+					(
+						await client.query<{ syncedThrough: unknown }>(
+							`SELECT "syncedThrough" FROM "BankSyncBinding" WHERE "id"='discard-binding'`,
+						)
+					).rows[0]!.syncedThrough,
+				),
+			)
+				.toISOString()
+				.slice(0, 10);
+		expect(await cursor()).toBe("2026-06-10");
+
+		expect(await discard("discard-user", "discard-batch", "discard-rewind")).toEqual({
+			finished: false,
+			pendingItemCount: 2,
+			removedItemIds: ["discard-rewind"],
+		});
+		expect(await cursor()).toBe("2026-06-05");
+		expect(
+			(await client.query(`SELECT 1 FROM "BankSyncRecord" WHERE "id"='discard-record'`)).rows,
+		).toHaveLength(0);
+	} finally {
+		await client.query(`
+			DELETE FROM "BankSyncRecord" WHERE "id"='discard-record';
+			DELETE FROM "BankSyncBinding" WHERE "id"='discard-binding';
+			DELETE FROM "BankSyncConnection" WHERE "id"='discard-conn';
+			DELETE FROM "CreditCardImportItem" WHERE "id"='discard-rewind';
+		`);
+	}
+});
