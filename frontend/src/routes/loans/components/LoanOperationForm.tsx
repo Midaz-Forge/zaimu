@@ -31,6 +31,7 @@ import { formatCurrency } from "./loan-format";
 import { LoanPaymentAccountSelect } from "./LoanPaymentAccountSelect";
 import { useLoanPaymentAccounts } from "./use-loan-payment-accounts";
 type Operation = "FRONT" | "BACK";
+const reveal = (node: HTMLElement | null) => node?.scrollIntoView({ block: "center" });
 
 export function LoanOperationForm({
 	book,
@@ -115,7 +116,13 @@ export function LoanOperationForm({
 					quotedAmount: quoted > 0 ? quoted : undefined,
 				});
 			if (execute) {
-				await loanContractService.execute(book.loanId, preview ?? (await simulate()), booking);
+				const simulation = preview ?? (await simulate());
+				// Shown first: only a second, explicit press books a payment that forgives debt.
+				if (simulation.quoteShortfall && !preview) return setPreview(simulation);
+				await loanContractService.execute(book.loanId, simulation, {
+					...booking,
+					acceptShortfall: !!simulation.quoteShortfall,
+				});
 				setPreview(null);
 				await onChanged();
 				showToast("Antecipação registrada", "positive");
@@ -223,7 +230,7 @@ export function LoanOperationForm({
 					value={actual}
 				/>
 			)}
-			{preview && (
+			{preview && !preview.quoteShortfall && (
 				<div className="bg-muted/30 space-y-2 rounded-xl border p-4">
 					<p>
 						Desembolso: <strong>{formatCurrency(preview.amount, terms.currency)}</strong>
@@ -234,6 +241,24 @@ export function LoanOperationForm({
 					<p className="text-muted-foreground text-xs">
 						Estimativa contratual. Informe o valor real se o credor cobrar outro. Planejador
 						compara impacto nos saldos e rendimentos.
+					</p>
+				</div>
+			)}
+			{!!preview?.quoteShortfall && (
+				<div
+					className="border-destructive/40 bg-destructive/10 text-destructive space-y-1 rounded-xl border px-4 py-3 text-sm"
+					ref={reveal}
+					role="alert"
+				>
+					<p className="font-medium">Confira o valor real</p>
+					<p>
+						{formatCurrency(preview.amount, terms.currency)} está{" "}
+						{formatCurrency(preview.quoteShortfall, terms.currency)} abaixo do que{" "}
+						{preview.allocations.length === 1
+							? "esta parcela vale"
+							: `estas ${preview.allocations.length} parcelas valem`}{" "}
+						hoje. Se confirmar, a diferença será registrada como desconto do credor e{" "}
+						{preview.allocations.length === 1 ? "ela ficará quitada" : "elas ficarão quitadas"}.
 					</p>
 				</div>
 			)}
@@ -253,9 +278,14 @@ export function LoanOperationForm({
 					<LuCalculator />
 					Simular
 				</Button>
-				<Button disabled={blocked} onClick={() => void run(true)} type="button">
+				<Button
+					disabled={blocked}
+					onClick={() => void run(true)}
+					type="button"
+					variant={preview?.quoteShortfall ? "destructive" : undefined}
+				>
 					<LuCheck />
-					Registrar antecipação
+					{preview?.quoteShortfall ? "Confirmar desconto" : "Registrar antecipação"}
 				</Button>
 			</ActionGroup>
 		</form>

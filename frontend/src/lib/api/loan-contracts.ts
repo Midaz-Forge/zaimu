@@ -19,6 +19,8 @@ export interface LoanBooking {
 	id: string;
 	accountId: string | null;
 	accountAmount: number | null;
+	/** Confirms that a quote far below the installments' value is a real discount. */
+	acceptShortfall?: boolean;
 	time?: string | null;
 }
 export interface SavedLoanScenario {
@@ -118,7 +120,8 @@ export const loanContractsApi = {
 			institutionId: string;
 			/** Omitted keeps the current account; null clears it. */
 			paymentAccountId?: string | null;
-			terms: LoanContractTerms;
+			/** Omitted keeps the conditions and the history untouched. */
+			terms?: LoanContractTerms;
 			expectedRevision: number;
 		},
 	) => request<LoanContractBook>("PATCH", `/loans/${encodeURIComponent(id)}/contract`, input),

@@ -1,6 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
 	activeLoanVersion,
+	contractedLoanTerms,
+	loanContractSummary,
 	type LoanSimulationInput,
 	outstandingLoanSchedule,
 } from "@zaimu/finance/loan-contract";
@@ -58,6 +60,7 @@ export function LoanContractDialog({
 	};
 	const readOnly = isReadOnly(loan);
 	const version = book.data ? activeLoanVersion(book.data) : null;
+	const contracted = book.data ? contractedLoanTerms(book.data) : null;
 	const rows = book.data ? outstandingLoanSchedule(book.data) : [];
 	return (
 		<>
@@ -90,10 +93,12 @@ export function LoanContractDialog({
 									Tentar novamente
 								</Button>
 							</div>
-						) : book.data && version ? (
+						) : book.data && version && contracted ? (
 							<div className="space-y-4">
 								<p>
-									{version.terms.amortization} | {version.terms.totalInstallments} parcelas
+									{formatCurrency(contracted.principalAmount, contracted.currency)} |{" "}
+									{version.terms.amortization} |{" "}
+									{loanContractSummary(book.data).totalInstallments} parcelas
 								</p>
 								{!book.data.institutionId && (
 									<p className="text-muted-foreground">
@@ -113,62 +118,77 @@ export function LoanContractDialog({
 									summary={`${book.data.receipts.length} registros`}
 									title="Histórico de pagamentos"
 								>
-									{book.data.receipts.map(row => (
-										<div
-											className="flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3"
-											key={row.id}
-										>
-											<span>
-												{row.date} -{" "}
-												{row.kind === "REVERSAL"
-													? "Estorno"
-													: row.kind === "REFINANCE"
-														? "Refinanciamento"
-														: row.kind === "ADVANCE"
-															? "Antecipação"
-															: row.kind === "PAYOFF"
-																? "Quitação"
-																: "Pagamento"}
-											</span>
-											<strong>
-												{formatCurrency(row.amount, version.terms.currency)}
-											</strong>
-											{!readOnly &&
-												book.data!.versions.at(-1)?.receiptId === row.id &&
-												!book.data!.receipts.some(
-													receipt => receipt.reversesId === row.id,
-												) &&
-												row.kind !== "REVERSAL" &&
-												row.kind !== "REFINANCE" && (
-													<Button
-														disabled={reversing}
-														onClick={async () => {
-															setReversing(true);
-															try {
-																await loanContractService.reverse(
-																	loanId,
-																	row.id,
-																	book.data!.revision,
-																);
-																await refresh();
-																showToast("Pagamento estornado", "positive");
-															} catch {
-																showToast(
-																	"Não foi possível estornar. Atualize contrato antes de tentar novamente.",
-																	"negative",
-																);
-															} finally {
-																setReversing(false);
-															}
-														}}
-														variant="outline"
-													>
-														<LuUndo2 />
-														Estornar
-													</Button>
-												)}
-										</div>
-									))}
+									{book.data.receipts.map(row => {
+										const discount = row.allocations.reduce(
+											(sum, allocation) => sum + allocation.discount,
+											0,
+										);
+										return (
+											<div
+												className="flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3"
+												key={row.id}
+											>
+												<span>
+													{row.date} -{" "}
+													{row.kind === "REVERSAL"
+														? "Estorno"
+														: row.kind === "REFINANCE"
+															? "Refinanciamento"
+															: row.kind === "ADVANCE"
+																? "Antecipação"
+																: row.kind === "PAYOFF"
+																	? "Quitação"
+																	: "Pagamento"}
+													{discount > 0.005 && (
+														<span className="text-muted-foreground block text-xs">
+															Desconto de{" "}
+															{formatCurrency(discount, version.terms.currency)}
+														</span>
+													)}
+												</span>
+												<strong>
+													{formatCurrency(row.amount, version.terms.currency)}
+												</strong>
+												{!readOnly &&
+													book.data!.versions.at(-1)?.receiptId === row.id &&
+													!book.data!.receipts.some(
+														receipt => receipt.reversesId === row.id,
+													) &&
+													row.kind !== "REVERSAL" &&
+													row.kind !== "REFINANCE" && (
+														<Button
+															disabled={reversing}
+															onClick={async () => {
+																setReversing(true);
+																try {
+																	await loanContractService.reverse(
+																		loanId,
+																		row.id,
+																		book.data!.revision,
+																	);
+																	await refresh();
+																	showToast(
+																		"Pagamento estornado",
+																		"positive",
+																	);
+																} catch {
+																	showToast(
+																		"Não foi possível estornar. Atualize contrato antes de tentar novamente.",
+																		"negative",
+																	);
+																} finally {
+																	setReversing(false);
+																}
+															}}
+															variant="outline"
+														>
+															<LuUndo2 />
+															Estornar
+														</Button>
+													)}
+											</div>
+										);
+									})}
 								</FormSection>
 							</div>
 						) : null}

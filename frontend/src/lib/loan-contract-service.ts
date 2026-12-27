@@ -3,7 +3,9 @@ import { loanAccountAmounts } from "@zaimu/finance/loan";
 import {
 	activeLoanVersion,
 	applyLoanSimulation,
+	assertLoanQuoteAccepted,
 	buildContractSchedule,
+	contractedLoanTerms,
 	createLoanContract,
 	type LoanContractBook,
 	loanContractSummary,
@@ -78,9 +80,8 @@ export function loanPresentation(book: LoanContractBook, previous?: Loan): Loan 
 		interestRate: (terms.rate.fixedRate ?? 0) / 100,
 		lender: previous?.lender ?? "Instituição",
 		...loanContractSummary(book),
-		principalAmount: terms.principalAmount,
+		principalAmount: contractedLoanTerms(book).principalAmount,
 		startDate: terms.startDate,
-		totalInstallments: terms.totalInstallments,
 		userId: previous?.userId ?? useAuthStore.getState().user?.id ?? useAuthStore.getState().guestId,
 	};
 }
@@ -215,6 +216,7 @@ export const loanContractService = {
 	},
 	async execute(id: string, simulation: LoanSimulation, input: LoanBooking) {
 		if (!useAuthStore.getState().isGuestMode) return loanContractsApi.execute(id, simulation, input);
+		assertLoanQuoteAccepted(simulation, input.acceptShortfall);
 		const identity = owner();
 		const book = await this.get(id);
 		const reference = activeLoanVersion(book).terms.rate.indicator
@@ -327,7 +329,8 @@ export const loanContractService = {
 			description?: string;
 			institutionId: string;
 			paymentAccountId?: string | null;
-			terms: LoanContractTerms;
+			/** Omitted keeps the conditions and the history untouched. */
+			terms?: LoanContractTerms;
 			expectedRevision: number;
 		},
 	) {
@@ -335,28 +338,30 @@ export const loanContractService = {
 		const identity = owner();
 		const book = await this.get(id);
 		if (book.revision !== input.expectedRevision) throw new Error("Contrato mudou");
-		const prior = activeLoanVersion(book).terms;
-		if (
-			book.receipts.length &&
-			(input.terms.currency !== prior.currency ||
-				Math.abs(
-					input.terms.principalAmount -
-						outstandingLoanSchedule(book).reduce((sum, row) => sum + row.principal, 0),
-				) > 0.005)
-		)
-			throw new Error("Preserve moeda e principal restante do histórico");
-		const reference = input.terms.rate.indicator
-			? loanReference(await loanIndicatorContext())
-			: undefined;
-		book.revision++;
 		book.institutionId = input.institutionId;
-		book.versions.push({
-			effectiveDate: getLocalDateKey(),
-			reason: "EDIT",
-			revision: book.revision,
-			schedule: buildContractSchedule(input.terms, book.revision, reference),
-			terms: input.terms,
-		});
+		if (input.terms) {
+			const prior = activeLoanVersion(book).terms;
+			if (
+				book.receipts.length &&
+				(input.terms.currency !== prior.currency ||
+					Math.abs(
+						input.terms.principalAmount -
+							outstandingLoanSchedule(book).reduce((sum, row) => sum + row.principal, 0),
+					) > 0.005)
+			)
+				throw new Error("Preserve moeda e principal restante do histórico");
+			const reference = input.terms.rate.indicator
+				? loanReference(await loanIndicatorContext())
+				: undefined;
+			book.revision++;
+			book.versions.push({
+				effectiveDate: getLocalDateKey(),
+				reason: "EDIT",
+				revision: book.revision,
+				schedule: buildContractSchedule(input.terms, book.revision, reference),
+				terms: input.terms,
+			});
+		}
 		return storeBook(
 			book,
 			input.expectedRevision,

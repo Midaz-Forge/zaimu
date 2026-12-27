@@ -3,7 +3,9 @@ import { shiftMonths } from "@zaimu/finance/financial-indicators";
 import { resolveInstitutionCardRules } from "@zaimu/finance/institution-card-rules";
 import {
 	activeLoanVersion,
+	contractedLoanTerms,
 	type LoanContractBook,
+	loanContractSummary,
 	type LoanContractTerms,
 	outstandingLoanSchedule,
 	validateLoanTerms,
@@ -80,6 +82,8 @@ export function LoanContractEditor({
 	const identity = useCacheIdentity();
 	const client = useQueryClient();
 	const currency = useCurrencyStore(s => s.currency);
+	// Nothing left to schedule: the conditions are history and only the registration data can change.
+	const settled = !!book && !restructure && !outstandingLoanSchedule(book).length;
 	const [draft, setDraft] = useState<LoanContractTerms>(() =>
 		book
 			? {
@@ -272,7 +276,7 @@ export function LoanContractEditor({
 						try {
 							let backfilled: number | undefined;
 							const terms = submittedLoanTerms(event.currentTarget, effectiveDraft);
-							validateLoanTerms(terms);
+							if (!settled) validateLoanTerms(terms);
 							if (!institutionId) throw new Error("Selecione instituição financeira");
 							// Read from the form: the last keystrokes may still be inside the debounce window.
 							const typed = new FormData(event.currentTarget).get("loan-description");
@@ -301,7 +305,7 @@ export function LoanContractEditor({
 									...(paymentAccountChoice === undefined
 										? {}
 										: { paymentAccountId: paymentAccountId || null }),
-									terms,
+									...(settled ? {} : { terms }),
 								});
 								if (payrollEnabled && purchaseChanged)
 									await loanContractService.setPurchase(book.loanId, {
@@ -623,11 +627,28 @@ export function LoanContractEditor({
 									value={settlement}
 								/>
 							)}
-							<LoanContractFields
-								hideCounting={!!lenderLoanRules}
-								onChange={changeTerms}
-								value={effectiveDraft}
-							/>
+							{settled ? (
+								<div className="bg-muted/30 space-y-1 rounded-xl border p-4">
+									<p className="font-medium">
+										{formatCurrency(
+											contractedLoanTerms(book).principalAmount,
+											draft.currency,
+										)}{" "}
+										em {loanContractSummary(book).totalInstallments} parcelas (
+										{draft.amortization})
+									</p>
+									<p className="text-muted-foreground text-xs">
+										Empréstimo quitado: as condições contratadas fazem parte do histórico.
+										Para corrigi-las, estorne o último pagamento.
+									</p>
+								</div>
+							) : (
+								<LoanContractFields
+									hideCounting={!!lenderLoanRules}
+									onChange={changeTerms}
+									value={effectiveDraft}
+								/>
+							)}
 							{pending && (
 								<p className="flex items-center gap-2" role="status">
 									<CatSpinner size={20} />

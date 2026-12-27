@@ -107,9 +107,14 @@ export function LoanCard({
 			{/* Details */}
 			<div className="border-primary-50 grid grid-cols-2 gap-3 border-t pt-2">
 				<div className="min-w-0">
-					<p className="text-foreground-muted mb-1 text-xs">Parcela</p>
+					<p className="text-foreground-muted mb-1 text-xs">
+						{isPaid ? "Valor contratado" : "Parcela"}
+					</p>
 					<p className="text-foreground truncate font-bold">
-						{formatCurrency(loan.installmentAmount, loan.currency)}
+						{formatCurrency(
+							isPaid ? loan.principalAmount : loan.installmentAmount,
+							loan.currency,
+						)}
 					</p>
 				</div>
 				<div className="min-w-0 text-right">
