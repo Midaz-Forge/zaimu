@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { ImportDialog, ImportDialogContent } from "@/components/imports";
 import { DialogBody, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/Dialog";
 import { isBankSyncCreditCardImport } from "@/lib/credit-card-import-label";
@@ -50,8 +50,20 @@ export function CreditCardImportsReviewDialog({
 	)
 		// Fewest pending items first, then the most recent statement.
 		.sort((a, b) => a.pendingItemCount - b.pendingItemCount || b.dueDate.localeCompare(a.dueDate));
+	// Once a card is reviewed in sections it stays so until none is left: the requested import may be the one
+	// already gone, and the remaining section keeps its state.
+	const [sectionedCardId, setSectionedCardId] = useState<null | string>(null);
+	if (!open) {
+		if (sectionedCardId !== null) setSectionedCardId(null);
+	} else if (siblings.length > 1 && sectionedCardId !== cardId) setSectionedCardId(cardId);
+	const sectioned = siblings.length > 1 || (cardId !== null && sectionedCardId === cardId);
+	const finished = open && sectioned && pending.data !== undefined && siblings.length === 0;
+	const close = useEffectEvent(() => onOpenChange(false));
+	useEffect(() => {
+		if (finished) close();
+	}, [finished]);
 	// Keep the single-review dialog until the siblings are known; a lone import never needs sections.
-	if (siblings.length < 2)
+	if (!sectioned)
 		return <CreditCardImportReviewDialog importId={importId} onOpenChange={onOpenChange} open={open} />;
 	const toggle = (id: string) =>
 		setExpanded(current => ({
@@ -64,8 +76,9 @@ export function CreditCardImportsReviewDialog({
 				<DialogHeader>
 					<DialogTitle>Revisar importações do cartão</DialogTitle>
 					<DialogDescription>
-						{siblings.length} importações aguardando revisão. Expanda uma para revisar seus
-						lançamentos.
+						{siblings.length === 1
+							? "1 importação aguardando revisão. Expanda para revisar seus lançamentos."
+							: `${siblings.length} importações aguardando revisão. Expanda uma para revisar seus lançamentos.`}
 					</DialogDescription>
 				</DialogHeader>
 				<DialogBody>
