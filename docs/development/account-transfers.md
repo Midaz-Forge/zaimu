@@ -20,7 +20,7 @@ All settings below belong to the backend environment. Never commit private keys 
 | Web Push | `WEB_PUSH_PUBLIC_KEY`, `WEB_PUSH_PRIVATE_KEY`, `WEB_PUSH_SUBJECT` (a `mailto:` contact or HTTPS origin)                                             |
 | Android  | `FCM_SERVICE_ACCOUNT_JSON` for backend OAuth; public client settings `FCM_ANDROID_APP_ID`, `FCM_ANDROID_API_KEY`, `FCM_PROJECT_ID`, `FCM_SENDER_ID` |
 | iOS      | `APNS_PRIVATE_KEY` (PKCS#8 ES256), `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_TOPIC`, `APNS_ENVIRONMENT` (`production` or `development`)                  |
-| Links    | `PUBLIC_WEB_URL` must point to the web application                                                                                                  |
+| Links    | `APP_URL` must point to the web application                                                                                                         |
 
 Web Push requires HTTPS outside localhost and browser/PWA notification support. Browser delivery uses `frontend/public/push-sw.js`; payloads contain navigation hints, without balances or account names. Register from the transfer screen through **Ativar push**. Registration, token renewal and logout honor the current session.
 

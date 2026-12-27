@@ -70,7 +70,7 @@ Executa fixtures 10/10 mil/100 mil com worker parado/ativo, API release reinicia
 Navegador usa API dedicada e frontend release. Construir com destino local antes de executar:
 
 ```bash
-VITE_API_URL=http://127.0.0.1:3335 VITE_PUBLIC_WEB_URL=http://127.0.0.1:5173 bunx turbo run build --filter=frontend --env-mode=loose
+VITE_API_URL=http://127.0.0.1:3335 VITE_APP_URL=http://127.0.0.1:5173 bunx turbo run build --filter=frontend --env-mode=loose
 bunx turbo run performance:test --filter=frontend --env-mode=loose
 ```
 

@@ -8,7 +8,7 @@ const base = { identifier: "com.example.app", productName: "Example" };
 
 describe("tauri-devserver", () => {
 	test("prefers the explicit URL and falls back to the public web URL", () => {
-		const web = { VITE_PUBLIC_WEB_URL: "https://web.example.com" };
+		const web = { VITE_APP_URL: "https://web.example.com" };
 		expect(devServerUrl(web)).toBe("https://web.example.com/");
 		expect(devServerUrl({ ...web, TAURI_DEVSERVER_URL: "http://localhost:5173" })).toBe(
 			"http://localhost:5173/",

@@ -3,13 +3,13 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Dialog } from "@/components/ui/Dialog";
 
-const previousWebUrl = process.env.VITE_PUBLIC_WEB_URL;
-process.env.VITE_PUBLIC_WEB_URL = "http://localhost:4177";
+const previousWebUrl = process.env.VITE_APP_URL;
+process.env.VITE_APP_URL = "http://localhost:4177";
 const { getCurrentCacheIdentity, queryKeys } = await import("@/lib/query-cache");
 const { useAuthStore } = await import("@/stores/auth");
 const { EditRecurringDialog } = await import("./EditRecurringDialog");
-if (previousWebUrl === undefined) delete process.env.VITE_PUBLIC_WEB_URL;
-else process.env.VITE_PUBLIC_WEB_URL = previousWebUrl;
+if (previousWebUrl === undefined) delete process.env.VITE_APP_URL;
+else process.env.VITE_APP_URL = previousWebUrl;
 
 import type { RecurringListItemData } from "./types";
 

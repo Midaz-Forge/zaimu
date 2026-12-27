@@ -77,7 +77,7 @@ changes to Rust, plugins, capabilities or native configuration need a rebuild. E
 `android` builds one APK per architecture, under
 `frontend/src-tauri/gen/android/app/build/outputs/apk/<abi>/debug/` (phones use `arm64`).
 
-The URL is `TAURI_DEVSERVER_URL`, else `VITE_PUBLIC_WEB_URL`. `sops-run` injects it from `frontend/local.enc.env`, like the database
+The URL is `TAURI_DEVSERVER_URL`, else `VITE_APP_URL`. `sops-run` injects it from `frontend/local.enc.env`, like the database
 URLs (see [secrets](secrets.md)); it is baked into the build. A phone needs an address it can reach: the public `https` host, or
 `http://localhost:5173` with `adb reverse tcp:5173 tcp:5173` on Android.
 

@@ -31,7 +31,7 @@ export default defineConfig({
 		command:
 			"bunx --no-install vite --config vite.single-select.config.ts --configLoader runner --host 127.0.0.1",
 		// The API address is never reached: every scenario intercepts requests leaving the dev server.
-		env: { PORT: String(port), VITE_API_URL: "http://127.0.0.1:55452", VITE_PUBLIC_WEB_URL: "" },
+		env: { PORT: String(port), VITE_API_URL: "http://127.0.0.1:55452", VITE_APP_URL: "" },
 		reuseExistingServer: false,
 		timeout: 120000,
 		url: baseURL,

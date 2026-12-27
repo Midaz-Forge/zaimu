@@ -14,7 +14,7 @@
  * `staging` builds `com.midazforge.zaimu.staging` / "Zaimu Staging", so it installs alongside the
  * staging app instead of the production one.
  *
- * The URL is `TAURI_DEVSERVER_URL`, else `VITE_PUBLIC_WEB_URL`, injected by `sops-run` from `frontend/local.enc.env`.
+ * The URL is `TAURI_DEVSERVER_URL`, else `VITE_APP_URL`, injected by `sops-run` from `frontend/local.enc.env`.
  */
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -26,9 +26,8 @@ export type Platform = (typeof platforms)[number];
 export type Profile = string;
 
 export function devServerUrl(env: Record<string, string | undefined>): string {
-	const value = env.TAURI_DEVSERVER_URL?.trim() || env.VITE_PUBLIC_WEB_URL?.trim();
-	if (!value)
-		throw new Error("Set TAURI_DEVSERVER_URL or VITE_PUBLIC_WEB_URL (sops frontend/local.enc.env)");
+	const value = env.TAURI_DEVSERVER_URL?.trim() || env.VITE_APP_URL?.trim();
+	if (!value) throw new Error("Set TAURI_DEVSERVER_URL or VITE_APP_URL (sops frontend/local.enc.env)");
 	const url = URL.parse(value);
 	if (url?.protocol !== "http:" && url?.protocol !== "https:")
 		throw new Error("The dev server URL must be an http(s) URL");

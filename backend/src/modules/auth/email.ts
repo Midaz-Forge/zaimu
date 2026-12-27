@@ -18,7 +18,7 @@ interface AuthEmail {
 	url?: string;
 }
 
-const publicWebUrl = () => (process.env.PUBLIC_WEB_URL ?? "http://localhost:5173").replace(/\/$/, "");
+const publicWebUrl = () => (process.env.APP_URL ?? "http://localhost:5173").replace(/\/$/, "");
 
 const createTransport = () => {
 	if (process.env.NODE_ENV === "test") return nodemailer.createTransport({ jsonTransport: true });

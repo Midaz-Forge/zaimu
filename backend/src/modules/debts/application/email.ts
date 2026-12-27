@@ -1,6 +1,6 @@
 import { sendEmail } from "~/modules/auth/email";
 
-const debtsUrl = () => `${(process.env.PUBLIC_WEB_URL ?? "http://localhost:5173").replace(/\/$/, "")}/debts`;
+const debtsUrl = () => `${(process.env.APP_URL ?? "http://localhost:5173").replace(/\/$/, "")}/debts`;
 
 export const sendDebtInvitationEmail = (input: { recipientEmail: string; requesterName: string }) =>
 	sendEmail({

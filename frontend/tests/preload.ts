@@ -4,7 +4,7 @@
  */
 import { plugin } from "bun";
 
-process.env.VITE_PUBLIC_WEB_URL ||= "http://localhost:5173";
+process.env.VITE_APP_URL ||= "http://localhost:5173";
 
 plugin({
 	name: "vite-asset-urls",

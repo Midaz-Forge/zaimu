@@ -3,11 +3,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { TooltipProvider } from "@/components/ui/Tooltip";
 import type { CreditCardImportItem } from "@/lib/api";
 
-const previousWebUrl = process.env.VITE_PUBLIC_WEB_URL;
-process.env.VITE_PUBLIC_WEB_URL = "http://localhost:4177";
+const previousWebUrl = process.env.VITE_APP_URL;
+process.env.VITE_APP_URL = "http://localhost:4177";
 const { CreditCardImportItemRow } = await import("./CreditCardImportItemRow");
-if (previousWebUrl === undefined) delete process.env.VITE_PUBLIC_WEB_URL;
-else process.env.VITE_PUBLIC_WEB_URL = previousWebUrl;
+if (previousWebUrl === undefined) delete process.env.VITE_APP_URL;
+else process.env.VITE_APP_URL = previousWebUrl;
 
 const item: CreditCardImportItem = {
 	createdAt: "2026-09-04",

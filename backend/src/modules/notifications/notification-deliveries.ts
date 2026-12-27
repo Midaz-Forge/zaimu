@@ -34,7 +34,7 @@ export async function deliverNotifications(adapters = { sendEmail, sendPush }) {
 				continue;
 			}
 			const info = await transferEmailInfo(delivery.transferId);
-			const url = `${(process.env.PUBLIC_WEB_URL ?? "http://localhost:5173").replace(/\/$/, "")}/?transfer=${encodeURIComponent(delivery.transferId)}`;
+			const url = `${(process.env.APP_URL ?? "http://localhost:5173").replace(/\/$/, "")}/?transfer=${encodeURIComponent(delivery.transferId)}`;
 			const title =
 				delivery.event === "PENDING"
 					? "Convite de transferência de contas"

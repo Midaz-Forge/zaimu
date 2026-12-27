@@ -7,7 +7,7 @@ import { GlobalPlugin } from "./global";
 import { OpenAPI } from "./openapi";
 
 const trustedOrigins = [
-	process.env.PUBLIC_WEB_URL ?? "http://localhost:5173",
+	process.env.APP_URL ?? "http://localhost:5173",
 	"tauri://localhost",
 	"http://tauri.localhost",
 	"https://tauri.localhost",

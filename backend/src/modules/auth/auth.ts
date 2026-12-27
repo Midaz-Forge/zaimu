@@ -9,7 +9,7 @@ import { prismaNextAdapter } from "./prisma-next-adapter";
 import { authSecondaryStorage } from "./secondary-storage";
 import { verificationDelivery } from "./verification-delivery";
 
-const publicWebUrl = (process.env.PUBLIC_WEB_URL ?? "http://localhost:5173").replace(/\/$/, "");
+const publicWebUrl = (process.env.APP_URL ?? "http://localhost:5173").replace(/\/$/, "");
 const apiUrl = (process.env.BETTER_AUTH_URL ?? "http://localhost:3333").replace(/\/$/, "");
 
 const sendVerificationCode = async (email: string): Promise<void> => {

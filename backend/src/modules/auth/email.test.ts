@@ -1,16 +1,16 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { authEmailHtml, resetPasswordUrl, verificationUrl } from "./email";
 
-const previousWebUrl = process.env.PUBLIC_WEB_URL;
+const previousWebUrl = process.env.APP_URL;
 
 afterEach(() => {
-	if (previousWebUrl === undefined) delete process.env.PUBLIC_WEB_URL;
-	else process.env.PUBLIC_WEB_URL = previousWebUrl;
+	if (previousWebUrl === undefined) delete process.env.APP_URL;
+	else process.env.APP_URL = previousWebUrl;
 });
 
 describe("links de autenticação", () => {
 	test("gera URLs HTTPS web que preservam tokens", () => {
-		process.env.PUBLIC_WEB_URL = "https://app.zaimu.com/";
+		process.env.APP_URL = "https://app.zaimu.com/";
 		expect(verificationUrl("a+b/c")).toBe("https://app.zaimu.com/auth/verify-email?token=a%2Bb%2Fc");
 		expect(resetPasswordUrl("token único")).toBe(
 			"https://app.zaimu.com/auth/reset-password?token=token%20%C3%BAnico",
@@ -20,7 +20,7 @@ describe("links de autenticação", () => {
 
 describe("identidade dos e-mails de autenticação", () => {
 	test("renderiza banner e cores da marca com links absolutos", () => {
-		process.env.PUBLIC_WEB_URL = "https://app.zaimu.com/";
+		process.env.APP_URL = "https://app.zaimu.com/";
 		const html = authEmailHtml({
 			actionLabel: "Confirmar e-mail",
 			preview: "Proteja sua conta.",

@@ -31,7 +31,7 @@ const apiProxy: Record<string, ProxyOptions> | undefined = apiProxyTarget
 		}
 	: undefined;
 
-const publicWebUrl = process.env.VITE_PUBLIC_WEB_URL ? new URL(process.env.VITE_PUBLIC_WEB_URL) : undefined;
+const publicWebUrl = process.env.VITE_APP_URL ? new URL(process.env.VITE_APP_URL) : undefined;
 
 // Vite owns the local dev-server port. The reverse proxy terminates TLS on 443,
 // so only the browser-facing HMR connection uses the public HTTPS port.

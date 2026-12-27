@@ -8,20 +8,18 @@ const required = (name: string) => {
 	return value;
 };
 
-const webUrlValue = required("PUBLIC_WEB_URL");
+const webUrlValue = required("APP_URL");
 const appleTeamId = required("APPLE_TEAM_ID");
 const androidFingerprint = required("ANDROID_SHA256_CERT_FINGERPRINT");
 const bundleId = process.env.TAURI_BUNDLE_ID?.trim() || "com.midazforge.zaimu";
 
 if (!webUrlValue || !appleTeamId || !androidFingerprint) {
-	console.info(
-		"App Links não gerados: defina PUBLIC_WEB_URL, APPLE_TEAM_ID e ANDROID_SHA256_CERT_FINGERPRINT.",
-	);
+	console.info("App Links não gerados: defina APP_URL, APPLE_TEAM_ID e ANDROID_SHA256_CERT_FINGERPRINT.");
 	process.exit(0);
 }
 
 const webUrl = new URL(webUrlValue);
-if (webUrl.protocol !== "https:") throw new Error("PUBLIC_WEB_URL deve usar HTTPS em builds associados.");
+if (webUrl.protocol !== "https:") throw new Error("APP_URL deve usar HTTPS em builds associados.");
 
 const wellKnownDirectory = path.resolve(import.meta.dir, "../public/.well-known");
 await Bun.$`mkdir -p ${wellKnownDirectory}`;

@@ -193,13 +193,13 @@ try {
 	const env: Record<string, string | undefined> = {
 		...process.env,
 		ALL_PROXY: "",
+		APP_URL: "http://127.0.0.1:5173",
 		BETTER_AUTH_SECRET: "local-disposable-test-secret-with-32-characters",
 		BETTER_AUTH_URL: "http://127.0.0.1:3333",
 		HTTP_PROXY: "",
 		HTTPS_PROXY: "",
 		NO_PROXY: "localhost,127.0.0.1,::1",
 		NODE_ENV: "test",
-		PUBLIC_WEB_URL: "http://127.0.0.1:5173",
 		SERVICE_NAMESPACE: namespace,
 	};
 	/** Existing servers (global or local .env) are used only through namespaced/ephemeral resources; otherwise start containers. */
