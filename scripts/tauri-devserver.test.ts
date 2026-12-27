@@ -2,13 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-	buildCommands,
-	devConfig,
-	devServerUrl,
-	suffixDebugApplicationId,
-	withFiles,
-} from "./tauri-devserver";
+import { buildCommands, devConfig, devServerUrl, withFiles } from "./tauri-devserver";
 
 const base = { identifier: "com.example.app", productName: "Example" };
 
@@ -23,13 +17,15 @@ describe("tauri-devserver", () => {
 		expect(() => devServerUrl({ TAURI_DEVSERVER_URL: "localhost:5173" })).toThrow();
 	});
 
-	test("keeps the Android identifier, which names the Kotlin package", () => {
+	test("keeps the Android identifier and sets debugApplicationIdSuffix", () => {
 		const android = devConfig("android", "https://web.example.com/", base);
 		expect(android).not.toHaveProperty("identifier");
 		expect(android).toHaveProperty("app.androidTauriProtocolHostname", "com.example.app.dev");
+		expect(android).toHaveProperty("bundle.android.debugApplicationIdSuffix", ".dev");
 		const ios = devConfig("ios", "https://web.example.com/", base);
 		expect(ios).toHaveProperty("identifier", "com.example.app.dev");
 		expect(ios).not.toHaveProperty("app");
+		expect(ios).not.toHaveProperty("bundle");
 	});
 
 	test("gives desktop builds a distinct mainBinaryName so installers do not collide", () => {
@@ -57,6 +53,7 @@ describe("tauri-devserver", () => {
 		const android = devConfig("android", "https://web.example.com/", base, "staging");
 		expect(android).not.toHaveProperty("identifier");
 		expect(android).toHaveProperty("app.androidTauriProtocolHostname", "com.example.app.staging");
+		expect(android).toHaveProperty("bundle.android.debugApplicationIdSuffix", ".staging");
 
 		const ios = devConfig("ios", "https://web.example.com/", base, "staging");
 		expect(ios).toHaveProperty("identifier", "com.example.app.staging");
@@ -77,32 +74,28 @@ describe("tauri-devserver", () => {
 		expect(commands[0]?.slice(-2)).toEqual(["--target", "aarch64"]);
 	});
 
-	test("suffixes the application id of the checked-in Android project", () => {
-		const gradle = readFileSync(
-			join(import.meta.dir, "../frontend/src-tauri/gen/android/app/build.gradle.kts"),
-			"utf8",
-		);
-		expect(suffixDebugApplicationId(gradle)).toContain('applicationIdSuffix = ".dev"');
-		expect(suffixDebugApplicationId(gradle, "staging")).toContain('applicationIdSuffix = ".staging"');
-		expect(() => suffixDebugApplicationId("android {}")).toThrow();
-	});
-
 	test("restores changed files and removes created ones, even after a failure", async () => {
 		const directory = mkdtempSync(join(tmpdir(), "tauri-devserver-"));
 		const existing = join(directory, "existing");
+		const modifiedByTask = join(directory, "modified-by-task");
 		const created = join(directory, "nested/created");
 		writeFileSync(existing, "original");
-		const changes = new Map([
+		writeFileSync(modifiedByTask, "original-gradle");
+		const changes = new Map<string, string | undefined>([
 			[existing, "changed"],
+			[modifiedByTask, undefined],
 			[created, "new"],
 		]);
 		await expect(
 			withFiles(changes, async () => {
 				expect(readFileSync(existing, "utf8")).toBe("changed");
+				expect(readFileSync(modifiedByTask, "utf8")).toBe("original-gradle");
+				writeFileSync(modifiedByTask, "mutated-by-tauri-cli");
 				throw new Error("build failed");
 			}),
 		).rejects.toThrow("build failed");
 		expect(readFileSync(existing, "utf8")).toBe("original");
+		expect(readFileSync(modifiedByTask, "utf8")).toBe("original-gradle");
 		expect(existsSync(created)).toBe(false);
 		rmSync(directory, { force: true, recursive: true });
 	});

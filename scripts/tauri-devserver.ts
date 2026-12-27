@@ -52,10 +52,13 @@ export function devConfig(
 	const label = profile.charAt(0).toUpperCase() + profile.slice(1);
 	return {
 		...(platform === "android"
-			? { app: { androidTauriProtocolHostname: `${base.identifier}.${profile}` } }
+			? {
+					app: { androidTauriProtocolHostname: `${base.identifier}.${profile}` },
+					bundle: { android: { debugApplicationIdSuffix: `.${profile}` } },
+				}
 			: {}),
 		build: { beforeBuildCommand: "", frontendDist: url },
-		// Android derives the Kotlin package and JNI symbols from the identifier: Gradle suffixes it instead.
+		// Android derives the Kotlin package and JNI symbols from the identifier: debugApplicationIdSuffix suffixes it instead.
 		...(platform === "android" ? {} : { identifier: `${base.identifier}.${profile}` }),
 		// Desktop installers otherwise share the Cargo binary name and collide on /usr/bin and icons.
 		...(platform === "desktop" || platform === "windows"
@@ -63,12 +66,6 @@ export function devConfig(
 			: {}),
 		productName: `${base.productName} ${label}`,
 	};
-}
-
-export function suffixDebugApplicationId(gradle: string, profile: Profile = "dev"): string {
-	const marker = 'getByName("debug") {';
-	if (!gradle.includes(marker)) throw new Error("Unknown Android Gradle layout: no debug build type");
-	return gradle.replace(marker, `${marker}\n            applicationIdSuffix = ".${profile}"`);
 }
 
 export function buildCommands(platform: Platform, config: object, extra: string[]): string[][] {
@@ -117,14 +114,15 @@ export async function withFiles<T>(changes: Map<string, string | undefined>, tas
 }
 
 /** Files of the generated Android project that the dev build changes. */
-function androidChanges(native: string, name: string, profile: Profile) {
+function androidChanges(native: string, name: string) {
 	const app = join(native, "gen/android/app");
 	const gradle = join(app, "build.gradle.kts");
 	const strings = ["app_name", "main_activity_title"]
 		.map(key => `    <string name="${key}">${name}</string>`)
 		.join("\n");
 	return new Map<string, string | undefined>([
-		[gradle, suffixDebugApplicationId(readFileSync(gradle, "utf8"), profile)],
+		// Tauri CLI writes `applicationIdSuffix` from `bundle.android.debugApplicationIdSuffix`; restore it afterwards.
+		[gradle, undefined],
 		[join(app, "src/debug/res/values/strings.xml"), `<resources>\n${strings}\n</resources>\n`],
 	]);
 }
@@ -171,7 +169,7 @@ if (import.meta.main) {
 		const status = await tauri(["ios", "init"]);
 		if (status !== 0) process.exit(status);
 	}
-	const changes = target === "android" ? androidChanges(native, config.productName, profile) : new Map();
+	const changes = target === "android" ? androidChanges(native, config.productName) : new Map();
 	const status = await withFiles(changes, async () => {
 		for (const command of buildCommands(target, config, tauriExtra)) {
 			const code = await tauri(command);
