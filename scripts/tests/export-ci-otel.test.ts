@@ -78,3 +78,18 @@ print(json.dumps({"traces": traces, "metrics": metrics}))
 	expect(byName.ci_job_billable_minutes.gauge.dataPoints[0].asDouble).toBe(20);
 	expect(byName.ci_step_duration_seconds.gauge.dataPoints).toHaveLength(2);
 });
+
+test("the telemetry workflow listens to workflows that exist", async () => {
+	const directory = path.join(root, ".github/workflows");
+	const read = async (file: string) =>
+		Bun.YAML.parse(await Bun.file(path.join(directory, file)).text()) as {
+			name: string;
+			on: { workflow_run?: { workflows: string[] } };
+		};
+	const names = await Promise.all(
+		[...new Bun.Glob("*.yml").scanSync(directory)].map(async file => (await read(file)).name),
+	);
+	const listened = (await read("ci-telemetry.yml")).on.workflow_run?.workflows ?? [];
+	expect(listened).not.toBeEmpty();
+	expect(listened.filter(name => !names.includes(name))).toEqual([]);
+});
