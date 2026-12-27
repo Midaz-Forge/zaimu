@@ -133,10 +133,14 @@ export const LoanSimulationReturn = t.Object({
 	discount: t.Number(),
 	input: LoanSimulationInputDTO,
 	interestSaved: t.Number(),
+	/** Present when the quoted amount is far below what the installments are worth. */
+	quoteShortfall: t.Optional(t.Number()),
 	revision: t.Integer(),
 	schedule: t.Array(InstallmentDTO),
 });
 export const LoanBookingDTO = t.Object({
+	/** Confirms that a quote with `quoteShortfall` is a real discount from the lender. */
+	acceptShortfall: t.Optional(t.Boolean()),
 	accountAmount: t.Nullable(t.Number({ minimum: 0 })),
 	accountId: t.Nullable(t.String({ maxLength: 36, minLength: 1 })),
 	id: t.String({ maxLength: 36, minLength: 1 }),

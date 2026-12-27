@@ -2,6 +2,7 @@ import { assertBalanceAccountOwnership } from "~/modules/auth";
 import { settleExternalReview } from "~/modules/bank-sync/application/review-tracking";
 import { recalculateStatementPayments } from "~/modules/creditCards/application/statement-payments";
 import { financialAccountCurrency } from "~/modules/currencies/application/financial-money";
+import { followPaymentTransaction } from "~/modules/loans/application/loan-payment-transactions";
 import { confirmCashbackFromImport } from "~/modules/rewards/application/cashback-actions";
 import { refreshCashback } from "~/modules/rewards/application/reconcile-cashback";
 import { resolveStore } from "~/modules/stores/application/resolve-store";
@@ -235,7 +236,7 @@ export async function persistReconciledImportItem(
 	};
 	if (item.reconciledTransactionId) {
 		const previous = await transaction.queryFirst(
-			transaction.db.sql.public.Transaction.select("paymentCreditCardId", "storeName", "userId")
+			transaction.db.sql.public.Transaction.select("date", "paymentCreditCardId", "storeName", "userId")
 				.where((fields, functions) => functions.eq(fields.id, item.reconciledTransactionId!))
 				.limit(1)
 				.build(),
@@ -247,6 +248,16 @@ export async function persistReconciledImportItem(
 				.where((fields, functions) => functions.eq(fields.id, item.reconciledTransactionId!))
 				.build(),
 		);
+		if (previous)
+			await followPaymentTransaction(previous.userId, item.reconciledTransactionId, {
+				accountId: values.originFinancialAccountId,
+				amount: Number(item.amount),
+				currency: money.bookingCurrency,
+				date: values.date,
+				moved: String(previous.date).slice(0, 10) !== values.date,
+				...(values.time && { time: values.time }),
+				type: values.type,
+			});
 		await restoreSeparatedHistory(separated);
 		if (previous?.paymentCreditCardId && previous.paymentCreditCardId !== item.paymentCreditCardId)
 			await recalculateStatementPayments(transaction, [previous.paymentCreditCardId]);

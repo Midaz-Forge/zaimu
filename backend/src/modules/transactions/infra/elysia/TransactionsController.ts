@@ -29,6 +29,7 @@ import {
 import { DebtSplitInputDTO } from "~/modules/debts/infra/elysia/DebtSplitsDTO";
 import {
 	assertNotLoanPayment,
+	followPaymentTransaction,
 	followSourceTransactionDate,
 } from "~/modules/loans/application/loan-payment-transactions";
 import { materializeRecurrence } from "~/modules/recurring/application/recurrences";
@@ -1431,9 +1432,6 @@ export const TransactionsController = new Elysia({
 				});
 			}
 
-			if (historyEntries.length > 0) {
-				await executeStatement(db.sql.public.TransactionHistory.insert(historyEntries).build());
-			}
 			if (relinked) {
 				// The old other side goes away: the new accounts either make it one row again or get a fresh one.
 				const previous = await editableCounterpart(actor, existing.counterpartTransactionId);
@@ -1452,54 +1450,69 @@ export const TransactionsController = new Elysia({
 					);
 				}
 			}
-			const separated = await releaseSeparatedHistory([params.id]);
-			const transaction = await queryFirst(
-				db.sql.public.Transaction.update({
-					...(relinked && {
-						counterpartFinancialAccountId: null,
-						counterpartTransactionId: null,
-						linkedByUserId: null,
-					}),
-					...(sides && {
-						conversionSource: sides.conversionSource,
-						destinationAmount: nullableNumeric<38, 18>(sides.destinationAmount),
-						destinationCurrency: sides.destinationCurrency,
-						paymentAmount: nullableNumeric<38, 18>(sides.paymentAmount),
-						paymentCurrency: sides.paymentCurrency,
-					}),
-					...(money && {
-						amount: numeric<38, 18>(money.amount),
-						bookingCurrency: money.bookingCurrency,
-						currency: money.currency,
-						exchangeRate: nullableNumeric<38, 18>(money.exchangeRate),
-						fees: money.fees.map(fee => ({ ...fee })),
-						originalAmount: numeric<38, 18>(money.originalAmount),
-					}),
-					...(body.date && { date: body.date }),
-					...(body.time !== undefined && { time: body.time }),
-					...(body.description !== undefined && { description: body.description }),
-					...(body.storeName !== undefined && { storeName: body.storeName }),
-					...(body.isHidden !== undefined && { isHidden: body.isHidden }),
-					...(body.type && { type: body.type }),
-					...(body.paymentCreditCardId !== undefined && {
-						paymentCreditCardId: body.paymentCreditCardId,
-					}),
-					...(body.originFinancialAccountId !== undefined && {
-						originFinancialAccountId: body.originFinancialAccountId,
-					}),
-					...(body.destinationFinancialAccountId !== undefined && {
-						destinationFinancialAccountId: body.destinationFinancialAccountId,
-					}),
-					...(networks && {
-						destinationNetworkId: networks.destinationNetworkId,
-						originNetworkId: networks.originNetworkId,
-					}),
-					updatedAt: new Date(),
-				})
-					.where((f, fn) => fn.eq(f.id, params.id))
-					.returning(...transactionColumns)
-					.build(),
-			);
+			const { separated, transaction } = await withRawTransaction(async () => {
+				if (historyEntries.length > 0)
+					await executeStatement(db.sql.public.TransactionHistory.insert(historyEntries).build());
+				const separated = await releaseSeparatedHistory([params.id]);
+				const saved = await queryFirst(
+					db.sql.public.Transaction.update({
+						...(relinked && {
+							counterpartFinancialAccountId: null,
+							counterpartTransactionId: null,
+							linkedByUserId: null,
+						}),
+						...(sides && {
+							conversionSource: sides.conversionSource,
+							destinationAmount: nullableNumeric<38, 18>(sides.destinationAmount),
+							destinationCurrency: sides.destinationCurrency,
+							paymentAmount: nullableNumeric<38, 18>(sides.paymentAmount),
+							paymentCurrency: sides.paymentCurrency,
+						}),
+						...(money && {
+							amount: numeric<38, 18>(money.amount),
+							bookingCurrency: money.bookingCurrency,
+							currency: money.currency,
+							exchangeRate: nullableNumeric<38, 18>(money.exchangeRate),
+							fees: money.fees.map(fee => ({ ...fee })),
+							originalAmount: numeric<38, 18>(money.originalAmount),
+						}),
+						...(body.date && { date: body.date }),
+						...(body.time !== undefined && { time: body.time }),
+						...(body.description !== undefined && { description: body.description }),
+						...(body.storeName !== undefined && { storeName: body.storeName }),
+						...(body.isHidden !== undefined && { isHidden: body.isHidden }),
+						...(body.type && { type: body.type }),
+						...(body.paymentCreditCardId !== undefined && {
+							paymentCreditCardId: body.paymentCreditCardId,
+						}),
+						...(body.originFinancialAccountId !== undefined && {
+							originFinancialAccountId: body.originFinancialAccountId,
+						}),
+						...(body.destinationFinancialAccountId !== undefined && {
+							destinationFinancialAccountId: body.destinationFinancialAccountId,
+						}),
+						...(networks && {
+							destinationNetworkId: networks.destinationNetworkId,
+							originNetworkId: networks.originNetworkId,
+						}),
+						updatedAt: new Date(),
+					})
+						.where((f, fn) => fn.eq(f.id, params.id))
+						.returning(...transactionColumns)
+						.build(),
+				);
+				if (saved)
+					await followPaymentTransaction(userId, saved.id, {
+						accountId: saved.originFinancialAccountId,
+						amount: Number(saved.amount),
+						currency: saved.bookingCurrency,
+						date: String(saved.date).slice(0, 10),
+						moved: String(saved.date).slice(0, 10) !== String(existing.date).slice(0, 10),
+						...(body.time !== undefined && { time: saved.time }),
+						type: saved.type,
+					});
+				return { separated, transaction: saved };
+			});
 			if (!transaction) throw new HttpException("Transaction not found", 404);
 			if (body.date && String(transaction.date).slice(0, 10) !== String(existing.date).slice(0, 10))
 				await followSourceTransactionDate(

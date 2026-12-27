@@ -222,7 +222,7 @@ const LegacyLoansController = new Elysia({ detail: { tags: ["Loans"] }, prefix: 
 			const cached = await distributedCache.remember(
 				userId,
 				"loans:list",
-				viewCacheParameters(view, { version: 5 }),
+				viewCacheParameters(view, { version: 6 }),
 				async () => {
 					const loans = await queryRaw<LoanListRow>(
 						`SELECT loan."institutionId", loan."recurrenceId", loan."debtPersonId", loan."paymentAccountId", loan."contractBook", loan."currency", loan."id", loan."userId", loan."lender", loan."principalAmount", loan."interestRate", loan."totalInstallments", loan."installmentAmount", loan."dueDay", loan."startDate", loan."firstDueDate", loan."description", loan."amortization", loan."storeName", loan."time"::text AS "time", loan."cashbackAmount", loan."cashbackCurrency", loan."userId" AS "ownerId", ${accessSql("loan", "Loan", scope)} AS "access", COALESCE((SELECT array_agg(assignment."tag" ORDER BY assignment."tag" COLLATE "C") FROM "TagAssignment" assignment WHERE assignment."entityType"='LOAN' AND assignment."entityId"=loan."id"), '{}') AS "tags", COUNT(payment."id") FILTER (WHERE payment."paidDate" IS NOT NULL) AS "paidInstallments",

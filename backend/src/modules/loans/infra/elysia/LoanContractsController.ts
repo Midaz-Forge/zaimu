@@ -3,6 +3,7 @@ import { loanAccountAmounts } from "@zaimu/finance/loan";
 import {
 	activeLoanVersion,
 	applyLoanSimulation,
+	assertLoanQuoteAccepted,
 	buildContractSchedule,
 	outstandingLoanSchedule,
 	recordLoanPayment,
@@ -47,6 +48,8 @@ import {
 	attachTransactionToLatestReceipt,
 	createLoanPaymentTransaction,
 	deleteLoanPaymentTransaction,
+	detachReceiptTransaction,
+	isBankConfirmed,
 } from "../../application/loan-payment-transactions";
 import { loanPlannerContext } from "../../application/loan-planner-context";
 import { assertLoanPurchaseInput } from "../../application/loan-purchase";
@@ -342,17 +345,25 @@ export const LoanContractsController = new Elysia({ detail: { tags: ["Loans"] },
 				const book = await loadLoanBook(userId, params.id, true);
 				if (book.revision !== body.expectedRevision)
 					throw new HttpException("Contrato mudou; revise alterações", 409);
-				if (book.receipts.length && body.terms.currency !== activeLoanVersion(book).terms.currency)
-					throw new HttpException("Moeda do histórico não pode mudar", 400);
-				const remaining = outstandingLoanSchedule(book).reduce((sum, row) => sum + row.principal, 0);
-				if (book.receipts.length && Math.abs(body.terms.principalAmount - remaining) > 0.005)
-					throw new HttpException(
-						"Edição deve preservar principal restante; use renegociação",
-						400,
+				if (body.terms) {
+					if (
+						book.receipts.length &&
+						body.terms.currency !== activeLoanVersion(book).terms.currency
+					)
+						throw new HttpException("Moeda do histórico não pode mudar", 400);
+					const remaining = outstandingLoanSchedule(book).reduce(
+						(sum, row) => sum + row.principal,
+						0,
 					);
-				civilDate(effectiveDate);
-				if (effectiveDate < activeLoanVersion(book).effectiveDate)
-					throw new HttpException("Alteração anterior ao histórico do contrato", 400);
+					if (book.receipts.length && Math.abs(body.terms.principalAmount - remaining) > 0.005)
+						throw new HttpException(
+							"Edição deve preservar principal restante; use renegociação",
+							400,
+						);
+					civilDate(effectiveDate);
+					if (effectiveDate < activeLoanVersion(book).effectiveDate)
+						throw new HttpException("Alteração anterior ao histórico do contrato", 400);
+				}
 				// Written before the book so the linked debt is renamed by the same save.
 				if (body.description !== undefined)
 					await queryRaw('UPDATE "Loan" SET "description"=$1 WHERE "id"=$2 AND "userId"=$3', [
@@ -361,14 +372,16 @@ export const LoanContractsController = new Elysia({ detail: { tags: ["Loans"] },
 						userId,
 					]);
 				book.institutionId = body.institutionId;
-				book.revision++;
-				book.versions.push({
-					effectiveDate,
-					reason: "EDIT",
-					revision: book.revision,
-					schedule: buildContractSchedule(body.terms, book.revision, context.reference),
-					terms: body.terms,
-				});
+				if (body.terms) {
+					book.revision++;
+					book.versions.push({
+						effectiveDate,
+						reason: "EDIT",
+						revision: book.revision,
+						schedule: buildContractSchedule(body.terms, book.revision, context.reference),
+						terms: body.terms,
+					});
+				}
 				await saveLoanBook(userId, book);
 				if (body.paymentAccountId !== undefined)
 					await setLoanPaymentAccount(userId, params.id, body.paymentAccountId);
@@ -383,7 +396,8 @@ export const LoanContractsController = new Elysia({ detail: { tags: ["Loans"] },
 				institutionId: t.String({ maxLength: 36, minLength: 1 }),
 				/** Omitted keeps the current account; null clears it. */
 				paymentAccountId: t.Optional(t.Nullable(t.String({ maxLength: 36, minLength: 1 }))),
-				terms: LoanContractTermsDTO,
+				/** Omitted keeps the conditions and the history untouched, as in a settled contract. */
+				terms: t.Optional(LoanContractTermsDTO),
 			}),
 			params: Params,
 			response: LoanContractBookDTO,
@@ -528,6 +542,11 @@ export const LoanContractsController = new Elysia({ detail: { tags: ["Loans"] },
 		async ({ params, body, request }) => {
 			const actorId = await requireUserId(request);
 			const userId = await requireEditableOwner("Loan", params.id, actorId);
+			try {
+				assertLoanQuoteAccepted(body.simulation, body.booking.acceptShortfall);
+			} catch (error) {
+				throw new HttpException((error as Error).message, 400);
+			}
 			const context = await loanReferenceContext(businessNow().toISOString().slice(0, 10));
 			return withRawTransaction(async () => {
 				const book = await loadLoanBook(userId, params.id, true);
@@ -658,11 +677,12 @@ export const LoanContractsController = new Elysia({ detail: { tags: ["Loans"] },
 					body.date,
 					body.expectedRevision,
 				);
-				const original = book.receipts.find(row => row.id === body.receiptId);
+				const transactionId = book.receipts.find(row => row.id === body.receiptId)?.transactionId;
+				const confirmed = !!transactionId && (await isBankConfirmed(transactionId));
+				if (confirmed) detachReceiptTransaction(next, transactionId);
 				await saveLoanBook(userId, next);
 				// Deleting last lets the FK fall back both rows of the pair to the account, netting zero.
-				if (original?.transactionId)
-					await deleteLoanPaymentTransaction(userId, original.transactionId);
+				if (transactionId && !confirmed) await deleteLoanPaymentTransaction(userId, transactionId);
 				return next;
 			});
 		},

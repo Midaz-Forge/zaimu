@@ -1,4 +1,11 @@
-import type { LoanContractBook } from "@zaimu/finance/loan-contract";
+import {
+	activeLoanVersion,
+	correctLoanReceiptAmount,
+	type LoanContractBook,
+	type LoanReceipt,
+} from "@zaimu/finance/loan-contract";
+import { roundMoney } from "@zaimu/finance/money";
+import { getCurrencyRate } from "~/modules/currencies/infra/currency-exchange";
 import { enqueueAccountYieldRecalculation } from "~/modules/reference-rates/application/reference-rate-jobs";
 import { userFinancialTime } from "~/shared/application/financial-date";
 import { HttpException } from "~/shared/errors";
@@ -135,6 +142,110 @@ export async function deleteLoanPaymentTransaction(userId: string, transactionId
 		);
 }
 
+/** Whether a bank statement already vouches for the movement, whoever registered it first. */
+export async function isBankConfirmed(transactionId: string) {
+	const [confirmed] = await queryRaw(
+		`SELECT 1 FROM "TransactionExternalReference" WHERE "transactionId"=$1
+ UNION ALL SELECT 1 FROM "BankSyncRecord" WHERE "localId"=$1 AND "state"='APPLIED' LIMIT 1`,
+		[transactionId],
+	);
+	return !!confirmed;
+}
+
+/** The movement stays in the account and may pay another contract; the reversed pair no longer touches it. */
+export function detachReceiptTransaction(book: LoanContractBook, transactionId: string) {
+	for (const receipt of book.receipts)
+		if (receipt.transactionId === transactionId)
+			Object.assign(receipt, {
+				accountAmount: null,
+				accountCurrency: null,
+				accountId: null,
+				transactionId: null,
+			});
+}
+
+/** Moves a receipt to another day; false when it would precede the operation before it. */
+function moveReceipt(book: LoanContractBook, receipt: LoanReceipt, date: string) {
+	const index = book.versions.findIndex(
+		version => version.receiptId === receipt.id && version.reason !== "REVERSAL",
+	);
+	const previous = book.versions[index - 1];
+	if (index < 0 || (previous && date < previous.effectiveDate)) return false;
+	receipt.date = date;
+	book.versions[index]!.effectiveDate = date;
+	return true;
+}
+
+/**
+ * The expense is the cash movement of the payment it is linked to: once it changes, the contract must tell the same
+ * story. Also repairs receipts that diverged before. Run it in the transaction that saves the expense.
+ */
+export async function followPaymentTransaction(
+	userId: string,
+	transactionId: string,
+	movement: {
+		accountId: string | null;
+		amount: number;
+		currency: string;
+		date: string;
+		/** Whether the day changed: a bank payment may legitimately differ a few days from its expense. */
+		moved: boolean;
+		/** Omitted keeps the receipt's. */
+		time?: string | null;
+		type: string;
+	},
+) {
+	const [linked] = await queryRaw<{ loanId: string }>(
+		'SELECT "loanId" FROM "LoanPayment" WHERE "transactionId"=$1 LIMIT 1',
+		[transactionId],
+	);
+	if (!linked) return;
+	if (movement.type !== "EXPENSE" || !movement.accountId)
+		throw new HttpException("Este lançamento paga um empréstimo: estorne o pagamento no contrato", 409);
+	let book = await loadLoanBook(userId, linked.loanId, true);
+	const reversed = new Set(book.receipts.map(row => row.reversesId));
+	const find = () =>
+		book.receipts.find(
+			row => row.transactionId === transactionId && row.kind !== "REVERSAL" && !reversed.has(row.id),
+		);
+	const receipt = find();
+	if (!receipt) return;
+	const loanCurrency = activeLoanVersion(book).terms.currency;
+	const debited = roundMoney(movement.amount, movement.currency);
+	const previous = receipt.accountAmount ?? receipt.amount;
+	const sameCurrency = (receipt.accountCurrency ?? loanCurrency) === movement.currency;
+	let changed = false;
+	if (!sameCurrency || previous !== debited) {
+		// The rate the payment was registered with still holds while the account currency is the same.
+		const rate = sameCurrency
+			? receipt.amount / previous
+			: await getCurrencyRate(new Date(movement.date), movement.currency, loanCurrency);
+		try {
+			book = correctLoanReceiptAmount(book, receipt.id, {
+				accountAmount: debited,
+				amount: movement.currency === loanCurrency && !sameCurrency ? debited : debited * rate,
+			});
+		} catch (error) {
+			throw new HttpException((error as Error).message, 409);
+		}
+		changed = true;
+	}
+	const current = find()!;
+	if (current.accountId !== movement.accountId || current.accountCurrency !== movement.currency) {
+		current.accountId = movement.accountId;
+		current.accountCurrency = movement.currency;
+		changed = true;
+	}
+	const time = movement.time?.slice(0, 5) ?? null;
+	if (movement.time !== undefined && (current.time ?? null) !== time) {
+		current.time = time;
+		changed = true;
+	}
+	if (movement.moved && current.date !== movement.date && moveReceipt(book, current, movement.date))
+		changed = true;
+	if (changed) await saveLoanBook(userId, book);
+}
+
 /**
  * Payroll deductions stay bound to the salary transaction that triggered them: when that
  * transaction moves to another day, the payment receipt and its expense move with it.
@@ -158,14 +269,8 @@ export async function followSourceTransactionDate(userId: string, sourceTransact
 				receipt.date === date
 			)
 				continue;
-			const index = book.versions.findIndex(
-				version => version.receiptId === receipt.id && version.reason !== "REVERSAL",
-			);
-			const previous = book.versions[index - 1];
-			if (index < 0 || (previous && date < previous.effectiveDate)) continue;
 			const from = receipt.date < date ? receipt.date : date;
-			receipt.date = date;
-			book.versions[index]!.effectiveDate = date;
+			if (!moveReceipt(book, receipt, date)) continue;
 			if (receipt.transactionId)
 				await queryRaw(
 					'UPDATE "Transaction" SET "date"=$1::date,"updatedAt"=now() WHERE "id"=$2 AND "userId"=$3',
