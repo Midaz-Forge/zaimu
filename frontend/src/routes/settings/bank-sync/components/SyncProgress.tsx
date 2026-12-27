@@ -69,11 +69,6 @@ export function SyncProgress({ onChanged }: { onChanged: () => Promise<void> }) 
 					)}
 				</ActionGroup>
 			</div>
-			<p className="text-muted-foreground text-sm">
-				Primeira busca consulta todo histórico disponível. Novos dados chegam automaticamente quando o
-				banco atualiza; buscar agora consulta só o que mudou desde a última busca completa, e
-				reconsultar tudo lê de novo todo o histórico já coletado.
-			</p>
 			{status.isPending ? (
 				<Skeleton className="h-24" />
 			) : status.isError ? (
