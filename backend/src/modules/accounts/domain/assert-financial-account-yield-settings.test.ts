@@ -4,7 +4,11 @@ import { assertFinancialAccountYieldSettings } from "./assert-financial-account-
 describe("assertFinancialAccountYieldSettings", () => {
 	test("accepts a complete positive yield setting", () => {
 		expect(() =>
-			assertFinancialAccountYieldSettings({ type: "SAVINGS", yieldFixedRate: 0.95, yieldPeriod: "MONTHLY" }),
+			assertFinancialAccountYieldSettings({
+				type: "SAVINGS",
+				yieldFixedRate: 0.95,
+				yieldPeriod: "MONTHLY",
+			}),
 		).not.toThrow();
 	});
 
@@ -36,9 +40,31 @@ describe("assertFinancialAccountYieldSettings", () => {
 		).toThrow("Informe a taxa de referência e o percentual juntos");
 	});
 
+	test("accepts every reference rate the forms offer and rejects unknown ones", () => {
+		for (const yieldReferenceType of ["CDI", "SELIC", "IPCA", "TR"])
+			expect(() =>
+				assertFinancialAccountYieldSettings({
+					type: "SAVINGS",
+					yieldReferencePercentage: 100,
+					yieldReferenceType,
+				}),
+			).not.toThrow();
+		expect(() =>
+			assertFinancialAccountYieldSettings({
+				type: "SAVINGS",
+				yieldReferencePercentage: 100,
+				yieldReferenceType: "LIBOR",
+			}),
+		).toThrow("Selecione uma taxa de referência válida");
+	});
+
 	test("rejects credit-card yield", () => {
 		expect(() =>
-			assertFinancialAccountYieldSettings({ type: "CREDIT_CARD", yieldFixedRate: 12, yieldPeriod: "YEARLY" }),
+			assertFinancialAccountYieldSettings({
+				type: "CREDIT_CARD",
+				yieldFixedRate: 12,
+				yieldPeriod: "YEARLY",
+			}),
 		).toThrow("Cartão de crédito não pode ter rendimento");
 	});
 

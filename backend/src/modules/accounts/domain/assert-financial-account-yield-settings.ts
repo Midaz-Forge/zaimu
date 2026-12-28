@@ -39,6 +39,6 @@ export function assertFinancialAccountYieldSettings(settings: {
 		throw new HttpException("A alíquota de imposto deve estar entre 0% e 100%", 400);
 	if (hasPeriod && settings.yieldPeriod !== "MONTHLY" && settings.yieldPeriod !== "YEARLY")
 		throw new HttpException("Selecione um período de rendimento válido", 400);
-	if (hasReferenceType && settings.yieldReferenceType !== "CDI" && settings.yieldReferenceType !== "SELIC")
+	if (hasReferenceType && !["CDI", "SELIC", "IPCA", "TR"].includes(settings.yieldReferenceType!))
 		throw new HttpException("Selecione uma taxa de referência válida", 400);
 }
