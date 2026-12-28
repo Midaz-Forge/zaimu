@@ -42,6 +42,9 @@ interface TransactionSummaryRow {
 	access: "EDIT" | "OWNER" | "VIEW";
 	amount: string;
 	createdAt: Date;
+	createdByName: null | string;
+	/** Who created the entry; absent when unknown (bank sync, older rows), meaning its owner. */
+	createdByUserId: null | string;
 	cursorCreatedAt: string;
 	cursorDate: string;
 	creditCardId: null | string;
@@ -196,7 +199,7 @@ WITH combined AS (
   SELECT
     t."id", t."amount"::numeric AS "amount", t."currency", t."bookingCurrency", t."destinationAmount", t."destinationCurrency", t."conversionSource", t."originalAmount", t."fees", t."exchangeRate", t."bookingCurrency" AS "targetCurrency", t."date", t."time"::text AS "time",
     t."description", t."storeName", t."isHidden", t."type"::text AS "type",
-    t."createdAt", t."userId" AS "ownerId", ${access("t", "Transaction")} AS "access",
+    t."createdAt", creator."id" AS "createdByUserId", creator."name" AS "createdByName", t."userId" AS "ownerId", ${access("t", "Transaction")} AS "access",
     t."originFinancialAccountId", t."destinationFinancialAccountId",
     t."originNetworkId", t."destinationNetworkId",
     origin."type"::text AS "originAccountType", destination."type"::text AS "destinationAccountType",
@@ -253,6 +256,7 @@ WITH combined AS (
   LEFT JOIN "FinancialAccount" counterpart ON counterpart."id" = t."counterpartFinancialAccountId"
   LEFT JOIN "FinancialInstitution" counterpart_institution ON counterpart_institution."id" = counterpart."institutionId"
   LEFT JOIN "user" counterpart_owner ON counterpart_owner."id" = counterpart."userId"
+  LEFT JOIN "user" creator ON creator."id" = t."createdByUserId"
   LEFT JOIN "CreditCard" payment_card ON payment_card."id" = t."paymentCreditCardId"
   LEFT JOIN "FinancialAccount" payment_account ON payment_account."id" = payment_card."financialAccountId"
   LEFT JOIN "FinancialInstitution" payment_institution ON payment_institution."id" = payment_account."institutionId"
@@ -268,7 +272,7 @@ WITH combined AS (
     purchase."id", abs(purchase."totalAmount")::numeric AS "amount", purchase_record."currency", purchase_record."bookingCurrency", NULL::numeric AS "destinationAmount", NULL::text AS "destinationCurrency", NULL::text AS "conversionSource", purchase_record."originalAmount", purchase_record."fees", purchase_record."exchangeRate", card."currency" AS "targetCurrency", purchase."purchaseDate" AS "date",
     purchase."time"::text AS "time", purchase."description", purchase."storeName", false AS "isHidden",
     CASE WHEN purchase."isRefund" THEN 'REFUND' ELSE 'EXPENSE' END AS "type",
-    purchase."createdAt", purchase."userId" AS "ownerId", ${access("purchase_record", "CreditPurchaseRecord")} AS "access",
+    purchase."createdAt", creator."id" AS "createdByUserId", creator."name" AS "createdByName", purchase."userId" AS "ownerId", ${access("purchase_record", "CreditPurchaseRecord")} AS "access",
     account."id" AS "originFinancialAccountId", NULL::text AS "destinationFinancialAccountId",
     NULL::text AS "originNetworkId", NULL::text AS "destinationNetworkId",
     'CREDIT_CARD' AS "originAccountType", NULL::text AS "destinationAccountType",
@@ -305,6 +309,8 @@ WITH combined AS (
        WHERE assignment."entityType" = 'CREDIT_PURCHASE' AND assignment."entityId" = purchase."purchaseId")) AS search_text
   FROM "CreditConsumption" purchase
   LEFT JOIN "CreditPurchaseRecord" purchase_record ON purchase_record."id"=purchase."purchaseId"
+  LEFT JOIN "CreditRefundRecord" refund_record ON purchase."isRefund" AND refund_record."id"=purchase."id"
+  LEFT JOIN "user" creator ON creator."id"=CASE WHEN purchase."isRefund" THEN refund_record."createdByUserId" ELSE purchase_record."createdByUserId" END
   LEFT JOIN "CreditCardStatement" statement ON statement."id" = purchase."statementId"
   JOIN "CreditCard" card ON card."id" = purchase."creditCardId"
   JOIN "FinancialAccount" account ON account."id" = card."financialAccountId"

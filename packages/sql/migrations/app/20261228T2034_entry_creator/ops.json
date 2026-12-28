@@ -1,0 +1,199 @@
+[
+  {
+    "id": "column.public.CreditPurchaseRecord.createdByUserId",
+    "label": "Add column \"createdByUserId\" to \"CreditPurchaseRecord\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "createdByUserId",
+        "table": "CreditPurchaseRecord"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"createdByUserId\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "CreditPurchaseRecord",
+          "createdByUserId"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"createdByUserId\" on \"CreditPurchaseRecord\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"createdByUserId\"",
+        "sql": "ALTER TABLE \"public\".\"CreditPurchaseRecord\" ADD COLUMN \"createdByUserId\" character varying(36) DEFAULT (NULLIF(current_setting('zaimu.request_user'::text, true), ''::text))"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"createdByUserId\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "CreditPurchaseRecord",
+          "createdByUserId"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"createdByUserId\" on \"CreditPurchaseRecord\""
+        }
+      },
+      {
+        "description": "verify column \"createdByUserId\" has type \"character varying(36)\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "CreditPurchaseRecord",
+          "createdByUserId",
+          "character varying(36)"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.CreditRefundRecord.createdByUserId",
+    "label": "Add column \"createdByUserId\" to \"CreditRefundRecord\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "createdByUserId",
+        "table": "CreditRefundRecord"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"createdByUserId\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "CreditRefundRecord",
+          "createdByUserId"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"createdByUserId\" on \"CreditRefundRecord\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"createdByUserId\"",
+        "sql": "ALTER TABLE \"public\".\"CreditRefundRecord\" ADD COLUMN \"createdByUserId\" character varying(36) DEFAULT (NULLIF(current_setting('zaimu.request_user'::text, true), ''::text))"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"createdByUserId\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "CreditRefundRecord",
+          "createdByUserId"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"createdByUserId\" on \"CreditRefundRecord\""
+        }
+      },
+      {
+        "description": "verify column \"createdByUserId\" has type \"character varying(36)\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "CreditRefundRecord",
+          "createdByUserId",
+          "character varying(36)"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.Transaction.createdByUserId",
+    "label": "Add column \"createdByUserId\" to \"Transaction\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "createdByUserId",
+        "table": "Transaction"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"createdByUserId\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Transaction",
+          "createdByUserId"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"createdByUserId\" on \"Transaction\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"createdByUserId\"",
+        "sql": "ALTER TABLE \"public\".\"Transaction\" ADD COLUMN \"createdByUserId\" character varying(36) DEFAULT (NULLIF(current_setting('zaimu.request_user'::text, true), ''::text))"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"createdByUserId\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Transaction",
+          "createdByUserId"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"createdByUserId\" on \"Transaction\""
+        }
+      },
+      {
+        "description": "verify column \"createdByUserId\" has type \"character varying(36)\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "Transaction",
+          "createdByUserId",
+          "character varying(36)"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "transaction.backfillCreator",
+    "invariantId": "transaction.backfillCreator.v1",
+    "label": "Record who created the existing transfers between people",
+    "operationClass": "data",
+    "target": {
+      "id": "postgres"
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "Copy the linker of pairs created in one step",
+        "sql": "-- Both rows of a transfer between people created in one step share the exact creation instant, and the person who\n-- linked them is who created them. Pairs linked later keep an unknown creator, shown as each row's owner.\nDO $$\nBEGIN\n  PERFORM set_config('zaimu.account_transfer', 'on', true);\n  UPDATE \"Transaction\" t\n  SET \"createdByUserId\" = t.\"linkedByUserId\"\n  FROM \"Transaction\" twin\n  WHERE twin.\"id\" = t.\"counterpartTransactionId\"\n    AND twin.\"counterpartTransactionId\" = t.\"id\"\n    AND twin.\"createdAt\" = t.\"createdAt\"\n    AND twin.\"linkedByUserId\" = t.\"linkedByUserId\";\n  PERFORM set_config('zaimu.account_transfer', 'off', true);\nEND $$;\n"
+      }
+    ],
+    "postcheck": []
+  }
+]

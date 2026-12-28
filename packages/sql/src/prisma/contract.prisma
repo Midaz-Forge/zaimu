@@ -1337,6 +1337,7 @@ namespace public {
     fees Json @default(sql`'[]'::json`)
     id                   Varchar(36) @id(map: "CreditPurchaseRecord_pkey")
     userId               Varchar(36)
+    createdByUserId      Varchar(36)? @default(sql`NULLIF(current_setting('zaimu.request_user'::text, true), ''::text)`)
     creditCardId         Varchar(36)
     description          Varchar(500)
     storeName            Varchar(200)?
@@ -1428,6 +1429,7 @@ namespace public {
   }
 
   model CreditRefundRecord {
+    createdByUserId      Varchar(36)? @default(sql`NULLIF(current_setting('zaimu.request_user'::text, true), ''::text)`)
     currency Varchar(3) @default("BRL")
 
     id                   Varchar(36) @id(map: "CreditRefundRecord_pkey")
@@ -1948,6 +1950,7 @@ namespace public {
     counterpartFinancialAccountId Varchar(36)?
     counterpartTransactionId      Varchar(36)?
     linkedByUserId                Varchar(36)?
+    createdByUserId               Varchar(36)? @default(sql`NULLIF(current_setting('zaimu.request_user'::text, true), ''::text)`)
     createdAt                     TimestampJsDate(3)             @default(now())
     updatedAt                     TimestampJsDate(3)             @default(now())
     transactionHistories          TransactionHistory[]

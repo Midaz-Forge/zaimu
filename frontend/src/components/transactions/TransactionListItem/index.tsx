@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { LuPencil, LuTrash2 } from "react-icons/lu";
 import { MoneyFees, OriginalMoneyDetails } from "@/components/currency";
 import { NetworkName } from "@/components/network-suggestions";
-import { isForeign, isReadOnly, OwnerBadge, useOwnerStripe } from "@/components/sharing";
+import { CreatorBadge, foreignCreatorId, isReadOnly, useOwnerAccent } from "@/components/sharing";
 import { ListItemLayout } from "@/components/ui/ListItemLayout";
 import type { Transaction } from "@/lib/api";
 import { formatLocalDate, formatLocalTime } from "@/lib/date";
@@ -11,6 +11,7 @@ import { createCurrencyFormatter } from "@/lib/format-currency";
 import { getTransactionTitle } from "@/lib/transaction-title";
 import { getTransferDirection } from "@/lib/transfer-direction";
 import { cn } from "@/lib/utils";
+import { useAuthStore } from "@/stores/auth";
 import { StatementRow, StatementRowActions } from "../StatementRow";
 import { StatementRowTile } from "../StatementRowTile";
 import { SyncedIndicator } from "../SyncedIndicator";
@@ -60,7 +61,10 @@ export function TransactionListItem({
 	title?: ReactNode;
 	transaction: Transaction;
 }) {
-	const ownerStripe = useOwnerStripe();
+	const accent = useOwnerAccent();
+	const viewerId = useAuthStore(state => state.user?.id);
+	const creatorId = showOwner ? foreignCreatorId(transaction, viewerId) : "";
+	const creatorStripe = creatorId && `border-l-4 ${accent(creatorId).stripe}`;
 	const currencyCode = transaction.bookingCurrency ?? "BRL";
 	const formatCurrency = (value: number) =>
 		createCurrencyFormatter(currencyCode, undefined, { exact: transaction.type === "TRANSFER" }).format(
@@ -126,10 +130,9 @@ export function TransactionListItem({
 	const compactActions = forceCompactActions || allActionItems.length >= 3;
 	const debtBadge = formatDebtSplitBadge(transaction.debtSplitSummary ?? transaction.debtSplit);
 	const isSynced = transaction.isSynced ?? Boolean(transaction.externalIds?.length);
-	const ownerBadge =
-		showOwner && isForeign(transaction) ? (
-			<OwnerBadge access={transaction.access ?? "OWNER"} ownerId={transaction.ownerId ?? ""} />
-		) : null;
+	const creatorBadge = creatorId ? (
+		<CreatorBadge creatorId={creatorId} creatorName={transaction.createdByName} readOnly={readOnly} />
+	) : null;
 
 	if (layout === "statement") {
 		const statementColor =
@@ -202,7 +205,7 @@ export function TransactionListItem({
 						</div>
 					</>
 				}
-				className={cn(className, showOwner && ownerStripe(transaction))}
+				className={cn(className, creatorStripe)}
 				icon={
 					icon ?? (
 						<StatementRowTile>
@@ -239,7 +242,7 @@ export function TransactionListItem({
 								<SyncedIndicator />
 							</span>
 						) : null}
-						{ownerBadge}
+						{creatorBadge}
 					</>
 				}
 			/>
@@ -291,7 +294,7 @@ export function TransactionListItem({
 					/>
 				</div>
 			}
-			className={cn(className, showOwner && ownerStripe(transaction))}
+			className={cn(className, creatorStripe)}
 			icon={
 				icon ?? (
 					<div
@@ -323,7 +326,7 @@ export function TransactionListItem({
 						</p>
 					)}
 					{isSynced ? <SyncedIndicator /> : null}
-					{ownerBadge}
+					{creatorBadge}
 				</div>
 			}
 		/>

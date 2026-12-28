@@ -127,6 +127,7 @@ const transactionColumns = [
 	"type",
 	"counterpartFinancialAccountId",
 	"counterpartTransactionId",
+	"createdByUserId",
 	"linkedByUserId",
 	"paymentCreditCardId",
 	"recurrenceId",
@@ -1570,7 +1571,7 @@ export const TransactionsController = new Elysia({
 						? transaction.destinationFinancialAccountId
 						: transaction.originFinancialAccountId;
 				const counterpartRow = counterpartRowOf(
-					transaction,
+					{ ...transaction, createdByUserId: transaction.createdByUserId ?? userId },
 					{ ...foreignSide, networkId: null },
 					ownAccountId!,
 					actor,

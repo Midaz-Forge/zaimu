@@ -823,6 +823,9 @@ export const TransactionReturn = t.Object({
 	counterpartOwnerName: t.Optional(t.Union([t.Null(), t.String()])),
 	counterpartTransactionId: t.Optional(t.Union([t.Null(), t.String()])),
 	createdAt: t.String(),
+	/** Who created the entry; absent when unknown, meaning its owner. */
+	createdByName: t.Optional(t.Union([t.Null(), t.String()])),
+	createdByUserId: t.Optional(t.Union([t.Null(), t.String()])),
 	creditCardId: t.Optional(t.Nullable(t.String())),
 	creditCardName: t.Optional(t.Union([t.Null(), t.String()])),
 	creditCardStatementDate: t.Optional(t.Union([t.Null(), t.String()])),

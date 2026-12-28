@@ -176,14 +176,15 @@ export async function moveFinancialHistory(input: {
 			.filter(Boolean)
 			.map(String);
 		if (!refs.some(id => selected.has(id))) continue;
-		const moving: TransferRow = { ...transaction, userId: recipientId };
+		// The history now belongs to the recipient: nobody else is shown as its creator.
+		const moving: TransferRow = { ...transaction, createdByUserId: null, userId: recipientId };
 		if (transaction.recurrenceId && !recurrenceIds.includes(String(transaction.recurrenceId))) {
 			moving.recurrenceId = null;
 			moving.recurrenceOccurrenceDate = null;
 		}
 		if (refs.every(id => selected.has(id))) {
 			await queryRaw(
-				`UPDATE "Transaction" SET "userId"=$1,"recurrenceId"=$2,"recurrenceOccurrenceDate"=$3,"updatedAt"=now() WHERE "id"=$4`,
+				`UPDATE "Transaction" SET "userId"=$1,"createdByUserId"=NULL,"recurrenceId"=$2,"recurrenceOccurrenceDate"=$3,"updatedAt"=now() WHERE "id"=$4`,
 				[recipientId, moving.recurrenceId, moving.recurrenceOccurrenceDate, transaction.id],
 			);
 			movedEntities.add(String(transaction.id));
@@ -455,6 +456,13 @@ export async function moveFinancialHistory(input: {
 		`UPDATE "DetachedFinancialRecord" record SET "userId"=$1 WHERE "entityType"='Transaction' AND EXISTS(SELECT 1 FROM "Transaction" movement WHERE movement."id"=record."entityId" AND movement."userId"=$1)`,
 		[recipientId],
 	);
+	for (const [table, field] of [
+		["CreditPurchaseRecord", "id"],
+		["CreditRefundRecord", "purchaseId"],
+	] as const)
+		await queryRaw(`UPDATE "${table}" SET "createdByUserId"=NULL WHERE "${field}"=ANY($1)`, [
+			purchaseIds,
+		]);
 	await queryRaw(`UPDATE "CreditBookTombstone" SET "userId"=$1 WHERE "creditCardId"=ANY($2)`, [
 		recipientId,
 		cardIds,

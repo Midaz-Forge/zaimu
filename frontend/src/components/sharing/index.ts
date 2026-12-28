@@ -7,6 +7,7 @@ export {
 	canViewDebts,
 	type CreateForDetail,
 } from "./can-create-for";
+export { CreatorBadge } from "./CreatorBadge";
 export { CreateForField } from "./CreateForField";
 export { ForeignOwner } from "./ForeignOwner";
 export { rowsOwnedBy } from "./owned-rows";
@@ -16,6 +17,7 @@ export { ownerColorKeys, ownerColorLabels, ownerPalette } from "./owner-colors";
 export { useOwnerAccent, useOwnerStripe } from "./use-owner-accent";
 export { ViewScopeSelect } from "./ViewScopeSelect";
 export {
+	foreignCreatorId,
 	groupRowsByOwner,
 	isForeign,
 	isReadOnly,

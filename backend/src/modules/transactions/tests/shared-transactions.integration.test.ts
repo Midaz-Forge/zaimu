@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { Client } from "pg";
 import { ownView, type ViewContext } from "~/modules/auth/view-context";
-import { closeDatabase, queryRaw } from "~/shared/infra/sql";
+import { closeDatabase, queryRaw, withRawTransaction } from "~/shared/infra/sql";
 import { installContractFixture } from "../../../../../packages/sql/tests/contract-fixture";
 import { requireFixtureUrl } from "../../../../../scripts/testing/fixture";
 import { listTransactionsPage } from "../application/list-transactions-page";
@@ -142,6 +142,39 @@ describe("shared transactions list", () => {
 		test("matches the institution alias on credit purchases", async () => {
 			expect(await search(ownView(owner), "roxinho")).toEqual(["stx-purchase"]);
 		});
+	});
+
+	test("a transfer between people reports who created it, not the owner of the listed row", async () => {
+		await queryRaw(`UPDATE "DataShareRule" SET "permission"='EDIT' WHERE "id"='stx-rule'`);
+		const createPair = (actor: string, prefix: string) =>
+			withRawTransaction(async () => {
+				await queryRaw(`SELECT set_config('zaimu.request_user',$1,true)`, [actor]);
+				await queryRaw(
+					`INSERT INTO "Transaction" ("id","userId","amount","date","type","originFinancialAccountId","destinationFinancialAccountId","counterpartFinancialAccountId","counterpartTransactionId","linkedByUserId") VALUES
+					 ($1||'-mine',$2,9,'2026-01-14','TRANSFER','stx-mine',NULL,'stx-shared',$1||'-theirs',$4),
+					 ($1||'-theirs',$3,9,'2026-01-14','TRANSFER',NULL,'stx-shared','stx-mine',$1||'-mine',$4)`,
+					[prefix, viewer, owner, actor],
+				);
+			});
+		await createPair(viewer, "stx-pair");
+		const listed = async () =>
+			(
+				await listTransactionsPage(viewer, { endDate: "2026-01-14", startDate: "2026-01-14" }, shared)
+			).days
+				.flatMap(day => day.transactions)
+				.map(item => item as unknown as Record<string, unknown>);
+		expect(await listed()).toMatchObject([
+			{ createdByName: viewer, createdByUserId: viewer, id: "stx-pair-theirs", ownerId: owner },
+		]);
+
+		// Rows from before the column: the migration recovers the creator of pairs created in one step.
+		await queryRaw(`UPDATE "Transaction" SET "createdByUserId"=NULL WHERE "id" LIKE 'stx-pair-%'`);
+		expect((await listed())[0]).not.toHaveProperty("createdByUserId");
+		await queryRaw(
+			await sql("../../../../../packages/sql/migrations/app/20261228T2034_entry_creator/backfill.sql"),
+		);
+		expect((await listed())[0]?.createdByUserId).toBe(viewer);
+		await queryRaw(`DELETE FROM "Transaction" WHERE "id" LIKE 'stx-pair-%'`);
 	});
 
 	test("revoked share is excluded", async () => {

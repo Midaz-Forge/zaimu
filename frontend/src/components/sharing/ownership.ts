@@ -10,6 +10,16 @@ export const isReadOnly = (row?: Ownable | null) => row?.access === "VIEW";
 export const isForeign = (row?: Ownable | null): row is Required<Ownable> =>
 	Boolean(row?.ownerId) && Boolean(row?.access) && row?.access !== "OWNER";
 
+interface Authored extends Ownable {
+	createdByUserId?: string | null;
+}
+
+/** Another user who created the entry (its owner when the creator is unknown); empty for the viewer's own entries. */
+export const foreignCreatorId = (row: Authored, viewerId?: string) => {
+	if (!row.createdByUserId) return isForeign(row) ? row.ownerId : "";
+	return row.createdByUserId === viewerId ? "" : row.createdByUserId;
+};
+
 const asOwnable = (row?: object | null) => (row ?? undefined) as Ownable | undefined;
 
 /** Key identifying who owns a record; own records share the empty key. */

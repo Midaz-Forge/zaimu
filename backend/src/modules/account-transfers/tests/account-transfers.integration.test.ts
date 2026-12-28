@@ -66,7 +66,7 @@ describe("account ownership transfers", () => {
 	test("moves account history, preserves balance and prevents source writes", async () => {
 		await account("solo");
 		await queryRaw(
-			`INSERT INTO "Transaction" ("id","userId","amount","date","type","destinationFinancialAccountId") VALUES ('solo-in',$1,123.45,'2026-01-01','INCOME','solo')`,
+			`INSERT INTO "Transaction" ("id","userId","amount","date","type","destinationFinancialAccountId","createdByUserId") VALUES ('solo-in',$1,123.45,'2026-01-01','INCOME','solo',$1)`,
 			[sender],
 		);
 		const invitation = await invite(["solo"]);
@@ -80,6 +80,9 @@ describe("account ownership transfers", () => {
 		expect((await queryRaw(`SELECT "userId" FROM "FinancialAccount" WHERE "id"='solo'`))[0]?.userId).toBe(
 			recipient,
 		);
+		expect(
+			await queryRaw(`SELECT "userId","createdByUserId" FROM "Transaction" WHERE "id"='solo-in'`),
+		).toEqual([{ createdByUserId: null, userId: recipient }]);
 		await expect(
 			withRawTransaction(async () => {
 				await queryRaw(`SELECT set_config('zaimu.request_user',$1,true)`, [sender]);

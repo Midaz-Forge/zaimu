@@ -1,7 +1,7 @@
 import { useIncomingShares } from "@/hooks/use-data-shares";
 
 /** Display name of a data owner who shares with the signed-in user. */
-export function useOwnerName(ownerId: string) {
+export function useOwnerName(ownerId: string, fallback = "Outra pessoa") {
 	const shares = useIncomingShares();
-	return shares.find(share => share.ownerId === ownerId)?.ownerName ?? "Outra pessoa";
+	return shares.find(share => share.ownerId === ownerId)?.ownerName ?? fallback;
 }

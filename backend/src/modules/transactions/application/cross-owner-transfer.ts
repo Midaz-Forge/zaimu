@@ -109,6 +109,7 @@ export function counterpartRowOf(
 		amount: unknown;
 		bookingCurrency: string;
 		conversionSource?: null | string;
+		createdByUserId: string;
 		date: string | Date;
 		description?: string | null;
 		id: string;
@@ -126,6 +127,8 @@ export function counterpartRowOf(
 		conversionSource: row.conversionSource ?? undefined,
 		counterpartFinancialAccountId: ownAccountId,
 		counterpartTransactionId: row.id,
+		// Splitting an existing transfer does not change who created it.
+		createdByUserId: row.createdByUserId,
 		currency: row.bookingCurrency,
 		date: day(row.date),
 		description: row.description ?? undefined,
