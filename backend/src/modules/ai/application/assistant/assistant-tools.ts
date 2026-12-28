@@ -129,13 +129,17 @@ export const createAssistantTools = (dispatch: AssistantDispatch): LlmTool[] => 
 	),
 	defineTool(
 		"list_transactions",
-		`Lista movimentações (conta e cartão) com filtros; no máximo ${MAX_TOOL_ROWS} linhas, das mais recentes para as mais antigas. Use datas ISO.`,
+		`Lista movimentações (conta, cartão e crédito da loja, source LOAN) com filtros; no máximo ${MAX_TOOL_ROWS} linhas, das mais recentes para as mais antigas. Use datas ISO.`,
 		Type.Object({
 			endDate: Type.Optional(IsoDate),
 			limit: Type.Optional(Type.Integer({ maximum: MAX_TOOL_ROWS, minimum: 1 })),
 			search: Type.Optional(Type.String({ maxLength: 100 })),
 			source: Type.Optional(
-				Type.Union([Type.Literal("CREDIT_CARD"), Type.Literal("FINANCIAL_ACCOUNT")]),
+				Type.Union([
+					Type.Literal("CREDIT_CARD"),
+					Type.Literal("FINANCIAL_ACCOUNT"),
+					Type.Literal("LOAN"),
+				]),
 			),
 			startDate: Type.Optional(IsoDate),
 			tag: Type.Optional(Type.String({ maxLength: 50 })),

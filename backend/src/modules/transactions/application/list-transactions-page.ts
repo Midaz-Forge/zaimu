@@ -9,6 +9,7 @@ import {
 	accessSql,
 	accountScopeSql,
 	linkedTwinHiddenSql,
+	loanScopeSql,
 	movementScopeSql,
 	type ScopeParams,
 } from "~/modules/sharing/application/shared-scope";
@@ -22,7 +23,7 @@ interface ListTransactionsPageInput {
 	financialAccountId?: string;
 	limit?: number;
 	search?: string;
-	source?: "CREDIT_CARD" | "FINANCIAL_ACCOUNT";
+	source?: "CREDIT_CARD" | "FINANCIAL_ACCOUNT" | "LOAN";
 	startDate?: string;
 	tag?: string;
 	type?: "EXPENSE" | "INCOME" | "REFUND" | "TRANSFER";
@@ -85,7 +86,7 @@ interface TransactionSummaryRow {
 	parentId: null | string;
 	recurrenceId: null | string;
 	refundOfPurchaseId: null | string;
-	source: "CREDIT_CARD" | "FINANCIAL_ACCOUNT";
+	source: "CREDIT_CARD" | "FINANCIAL_ACCOUNT" | "LOAN";
 	sourceName: null | string;
 	sourceRank: number;
 	statementId: null | string;
@@ -163,6 +164,33 @@ const purchaseScope = (view: ViewContext, alias: string) =>
 	view.includeShared
 		? `${alias}."purchaseId" IN (SELECT scoped_purchase."id" FROM "CreditPurchaseRecord" scoped_purchase WHERE ${movementScopeSql(view, "scoped_purchase", scopeParams, "CREDIT_PURCHASE")})`
 		: movementScopeSql(view, alias, scopeParams, "CREDIT_PURCHASE");
+
+/**
+ * Loans that are purchases financed by a store: listed once, on the contracting date. Successor contracts
+ * (renegotiation, portability) would repeat the purchase, and a disbursed loan is already a transaction.
+ */
+const loanPurchaseSql = (view: ViewContext, alias: string) =>
+	`${loanScopeSql(view, alias, scopeParams)} AND NULLIF(btrim(${alias}."storeName"), '') IS NOT NULL
+    AND ${alias}."contractBook"->>'predecessorLoanId' IS NULL
+    AND ${alias}."contractBook"->>'disbursementTransactionId' IS NULL`;
+
+/** SQL counterpart of `contractedLoanTerms`: totals of the schedule contracted before any payment changed it. */
+const contractedLoanSql = `SELECT sum(row_total."total") AS "total", count(*)::smallint AS "installments",
+      (array_agg(row_total."total" ORDER BY row_total."position"))[1] AS "installmentAmount"
+    FROM (
+      SELECT version."value", version."position",
+        min(version."position") FILTER (WHERE version."value"->>'receiptId' IS NOT NULL) OVER () AS "paidPosition",
+        count(*) OVER () AS "versions"
+      FROM jsonb_array_elements(loan."contractBook"::jsonb->'versions') WITH ORDINALITY version("value", "position")
+    ) versions
+    CROSS JOIN LATERAL (
+      SELECT installment."position",
+        (installment."value"->>'principal')::numeric + (installment."value"->>'interest')::numeric + (installment."value"->>'charges')::numeric AS "total"
+      FROM jsonb_array_elements(versions."value"->'schedule') WITH ORDINALITY installment("value", "position")
+    ) row_total
+    WHERE versions."position" = CASE
+      WHEN jsonb_array_length(loan."contractBook"::jsonb->'receipts') = 0 THEN versions."versions"
+      ELSE GREATEST(COALESCE(versions."paidPosition", 2) - 1, 1) END`;
 
 const buildListSql = (view: ViewContext) => {
 	const originName = maskedAccount(
@@ -321,6 +349,45 @@ WITH combined AS (
   LEFT JOIN "FinancialInstitution" institution ON institution."id" = account."institutionId"
   LEFT JOIN "DebtSplit" debt_split ON debt_split."creditPurchaseId" = purchase."id" AND debt_split."userId" = purchase."userId"
   WHERE ${purchaseScope(view, "purchase")} AND purchase."currentInstallment" = 1
+
+  UNION ALL
+
+  SELECT
+    loan."id", loan_total."amount", loan."currency", loan."currency" AS "bookingCurrency", NULL::numeric AS "destinationAmount", NULL::text AS "destinationCurrency", NULL::text AS "conversionSource", loan_total."amount" AS "originalAmount", NULL AS "fees", NULL AS "exchangeRate", loan."currency" AS "targetCurrency", loan."startDate" AS "date",
+    loan."time"::text AS "time", loan."description", loan."storeName", false AS "isHidden",
+    'EXPENSE' AS "type",
+    loan."createdAt", NULL::text AS "createdByUserId", NULL::text AS "createdByName", loan."userId" AS "ownerId", ${access("loan", "Loan")} AS "access",
+    NULL::text AS "originFinancialAccountId", NULL::text AS "destinationFinancialAccountId",
+    NULL::text AS "originNetworkId", NULL::text AS "destinationNetworkId",
+    NULL::text AS "originAccountType", NULL::text AS "destinationAccountType",
+    NULL::text AS "originAccountRewardsKind", NULL::text AS "destinationAccountRewardsKind",
+    loan."lender" AS "originName",
+    NULL::text AS "destinationName",
+    NULL::text AS "counterpartFinancialAccountId", NULL::text AS "counterpartTransactionId", NULL::text AS "linkedByUserId", NULL::text AS "counterpartAccountType", NULL::text AS "counterpartAccountName", NULL::text AS "counterpartOwnerId",
+    NULL::text AS "counterpartOwnerName", NULL::text AS "counterpartOwnerImage",
+    NULL::text AS "recurrenceId", NULL::text AS "paymentCreditCardId",
+    NULL::text AS "debtSourceId", NULL::text AS "debtSourceAmount",
+    NULL::date AS "creditCardStatementDate", NULL::text AS "creditCardId",
+    NULL::text AS "creditCardName",
+    'LOAN' AS "source", loan."lender" AS "sourceName",
+    NULL::boolean AS "isRefund", NULL::boolean AS "hasRefund",
+    NULL::text AS "refundOfPurchaseId", NULL::smallint AS "currentInstallment", loan_total."installments",
+    loan_total."installmentAmount", NULL::text AS "parentId", NULL::text AS "statementId", 2 AS "sourceRank",
+    concat_ws(' ', loan_total."amount"::text,
+      concat('R$ ', translate(to_char(loan_total."amount", 'FM999,999,999,990.00'), ',.', '.,')),
+      to_char(loan."startDate", 'DD/MM/YYYY'), to_char(loan."startDate", 'YYYY-MM-DD'),
+      loan."time"::text, loan."description", loan."storeName", loan."lender", 'Saída', 'Crédito da loja',
+      concat(loan_total."installments", 'x'), loan_total."installmentAmount"::text,
+      (SELECT string_agg(assignment."tag", ' ') FROM "TagAssignment" assignment
+       WHERE assignment."entityType" = 'LOAN' AND assignment."entityId" = loan."id")) AS search_text
+  FROM "Loan" loan
+  LEFT JOIN LATERAL (${contractedLoanSql}) contracted ON loan."contractBook" IS NOT NULL
+  CROSS JOIN LATERAL (
+    SELECT COALESCE(contracted."total", loan."installmentAmount" * loan."totalInstallments")::numeric AS "amount",
+      COALESCE(contracted."installmentAmount", loan."installmentAmount")::numeric AS "installmentAmount",
+      COALESCE(contracted."installments", loan."totalInstallments")::smallint AS "installments"
+  ) loan_total
+  WHERE ${loanPurchaseSql(view, "loan")}
 )
 -- Preserve the database's timestamp without time zone for the next page boundary.
 SELECT combined.*, to_char("date", 'YYYY-MM-DD') AS "cursorDate",
@@ -331,8 +398,8 @@ WHERE ($2::date IS NULL OR "date" >= $2::date)
   AND ($4::text IS NULL OR "type" = $4::text)
   AND ($5::text IS NULL OR EXISTS (
     SELECT 1 FROM "TagAssignment" assignment
-    WHERE assignment."entityId" = CASE WHEN combined."sourceRank"=0 THEN combined."id" ELSE COALESCE((SELECT "purchaseId" FROM "CreditEntryReference" WHERE "id"=combined."id"),combined."id") END AND assignment."tag" = $5::text
-      AND assignment."entityType" = CASE WHEN combined."sourceRank" = 0 THEN 'TRANSACTION' ELSE 'CREDIT_PURCHASE' END
+    WHERE assignment."entityId" = CASE WHEN combined."sourceRank" IN (0,2) THEN combined."id" ELSE COALESCE((SELECT "purchaseId" FROM "CreditEntryReference" WHERE "id"=combined."id"),combined."id") END AND assignment."tag" = $5::text
+      AND assignment."entityType" = CASE combined."sourceRank" WHEN 0 THEN 'TRANSACTION' WHEN 1 THEN 'CREDIT_PURCHASE' ELSE 'LOAN' END
   ))
   AND ($6::text IS NULL OR "originFinancialAccountId" = $6::text OR "destinationFinancialAccountId" = $6::text)
   AND ($7::text IS NULL OR ($7::text = 'hidden' AND "isHidden") OR ($7::text = 'visible' AND NOT "isHidden"))
@@ -396,6 +463,13 @@ export async function listTransactionsPage(
 				AND ($4::text IS NULL OR CASE WHEN p."isRefund" THEN 'REFUND' ELSE 'EXPENSE' END=$4)
 				AND ($6::text IS NULL OR c."financialAccountId"=$6)
 				AND ($7::text IS NULL OR $7='visible')
+				UNION ALL
+				SELECT l."id", l."startDate", l."createdAt", 2
+				FROM "Loan" l
+				WHERE ${loanPurchaseSql(view, "l")}
+				AND ($2::date IS NULL OR l."startDate">=$2) AND ($3::date IS NULL OR l."startDate"<=$3)
+				AND ($4::text IS NULL OR $4='EXPENSE') AND $6::text IS NULL
+				AND ($7::text IS NULL OR $7='visible')
 			) entries
 			WHERE ($10::date IS NULL OR ("date", "createdAt", "sourceRank", "id") < ($10::date, $11::timestamp, $12::integer, $13::text))
 			ORDER BY "date" DESC, "createdAt" DESC, "sourceRank" DESC, "id" DESC LIMIT $14
@@ -409,6 +483,10 @@ export async function listTransactionsPage(
 			.replace(
 				'FROM "CreditConsumption" purchase\n',
 				'FROM "CreditConsumption" purchase JOIN candidates candidate ON candidate."id"=purchase."id" AND candidate."sourceRank"=1\n',
+			)
+			.replace(
+				'FROM "Loan" loan\n',
+				'FROM "Loan" loan JOIN candidates candidate ON candidate."id"=loan."id" AND candidate."sourceRank"=2\n',
 			);
 	}
 	const rows = await queryRawDecimal<TransactionSummaryRow>(sql, [
@@ -438,10 +516,12 @@ export async function listTransactionsPage(
 	);
 	const transactionIds = page.filter(row => row.sourceRank === 0).map(row => row.id);
 	const purchaseIds = page.filter(row => row.sourceRank === 1).map(row => row.id);
+	const loanIds = page.filter(row => row.sourceRank === 2).map(row => row.id);
 	// None of these reads depends on another: run them together, including the per-day balances.
 	const [
 		transactionTags,
 		purchaseTags,
+		loanTags,
 		externalReferences,
 		purchaseInstallments,
 		transactionDebtSplits,
@@ -451,6 +531,7 @@ export async function listTransactionsPage(
 	] = await Promise.all([
 		getTagsByEntity(tagEntityType.transaction, transactionIds),
 		getTagsByEntity(tagEntityType.creditPurchase, purchaseIds),
+		getTagsByEntity(tagEntityType.loan, loanIds),
 		transactionIds.length
 			? queryRows(
 					db.sql.public.TransactionExternalReference.select("transactionId", "externalId")
@@ -535,7 +616,7 @@ export async function listTransactionsPage(
 			debtSourceAmount: _debtSourceAmount,
 			...row
 		}) => {
-			const tags = (sourceRank === 0 ? transactionTags : purchaseTags).get(row.id) ?? [];
+			const tags = [transactionTags, purchaseTags, loanTags][sourceRank]?.get(row.id) ?? [];
 			const references = externalIds.get(row.id) ?? [];
 			return omitNullish({
 				...row,

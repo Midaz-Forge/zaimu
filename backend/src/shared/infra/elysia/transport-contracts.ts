@@ -957,7 +957,9 @@ export const TransactionReturn = t.Object({
 		}),
 	),
 	refundOfPurchaseId: t.Optional(t.Union([t.Null(), t.String()])),
-	source: t.Optional(t.Union([t.Literal("CREDIT_CARD"), t.Literal("FINANCIAL_ACCOUNT")])),
+	source: t.Optional(
+		t.Union([t.Literal("CREDIT_CARD"), t.Literal("FINANCIAL_ACCOUNT"), t.Literal("LOAN")]),
+	),
 	sourceName: t.Optional(t.Nullable(t.String())),
 	statementId: t.Optional(t.Union([t.Null(), t.String()])),
 	storeName: t.Optional(t.Union([t.Null(), t.String()])),

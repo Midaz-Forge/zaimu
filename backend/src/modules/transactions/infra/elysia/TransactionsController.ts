@@ -172,7 +172,11 @@ const TransactionFilterType = t.Union([
 	t.Literal("REFUND"),
 ]);
 const TransactionType = t.Union([t.Literal("INCOME"), t.Literal("EXPENSE"), t.Literal("TRANSFER")]);
-const TransactionSource = t.Union([t.Literal("CREDIT_CARD"), t.Literal("FINANCIAL_ACCOUNT")]);
+const TransactionSource = t.Union([
+	t.Literal("CREDIT_CARD"),
+	t.Literal("FINANCIAL_ACCOUNT"),
+	t.Literal("LOAN"),
+]);
 const TransactionVisibility = t.Union([t.Literal("hidden"), t.Literal("visible")]);
 const timePattern = /^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/;
 
@@ -614,7 +618,7 @@ export const TransactionsController = new Elysia({
 			const cached = await distributedCache.remember(
 				userId,
 				"transactions:list",
-				viewCacheParameters(view, { format: 8, ...query }),
+				viewCacheParameters(view, { format: 9, ...query }),
 				async () => {
 					// The statement of a shared account follows the access to it, whatever view is chosen.
 					const scope = query.financialAccountId
