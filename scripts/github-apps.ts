@@ -95,18 +95,18 @@ export function upsertSortedDotenv(text: string, entries: Record<string, string>
 		.join("");
 }
 
-/** Re-encrypts a dotenv map, lines sorted alphabetically by name, never writing plaintext to disk. */
-function storeVariables(entries: Record<string, string>) {
-	const decrypted = Bun.spawnSync(["sops", "decrypt", SECRETS], { stderr: "pipe", stdout: "pipe" });
+/** Adds variables to an encrypted dotenv file and re-encrypts it, lines sorted alphabetically by name, never writing plaintext to disk. */
+export function storeVariables(entries: Record<string, string>, file = SECRETS) {
+	const decrypted = Bun.spawnSync(["sops", "decrypt", file], { stderr: "pipe", stdout: "pipe" });
 	if (decrypted.exitCode !== 0)
-		throw new Error(`cannot decrypt ${SECRETS}: ${decrypted.stderr.toString().trim()}`);
+		throw new Error(`cannot decrypt ${file}: ${decrypted.stderr.toString().trim()}`);
 	const dotenv = upsertSortedDotenv(decrypted.stdout.toString(), entries);
 	const reencrypted = Bun.spawnSync(
 		[
 			"sops",
 			"encrypt",
 			"--filename-override",
-			SECRETS,
+			file,
 			"--input-type",
 			"dotenv",
 			"--output-type",
@@ -118,7 +118,7 @@ function storeVariables(entries: Record<string, string>) {
 	if (reencrypted.exitCode !== 0)
 		throw new Error(`sops encrypt failed: ${reencrypted.stderr.toString().trim()}`);
 	if (reencrypted.stdout.length === 0) throw new Error("sops encrypt produced no output");
-	writeFileSync(SECRETS, reencrypted.stdout);
+	writeFileSync(file, reencrypted.stdout);
 }
 
 const escapeHtml = (text: string) => text.replace(/[&<>"]/g, character => `&#${character.charCodeAt(0)};`);

@@ -1,0 +1,592 @@
+#!/usr/bin/env bun
+/**
+ * Guided setup for a person who has just cloned the repository (docs/development/onboarding.md).
+ *
+ *   bun run onboard                 asks whether you are joining or own the project, then walks through what is missing
+ *   bun run onboard --owner         same, without asking (`--member` for someone joining)
+ *   bun run onboard status          only reports what is missing; asks and changes nothing
+ *   bun run onboard <step>...       runs only those steps, even when they look done: tools, key, access, env, github, aws, secrets,
+ *                                   bootstrap
+ *
+ * Every step checks the current state first, so the command can be interrupted and repeated. Values are typed without echo, stored
+ * through `sops` from stdin and never printed. Only `bootstrap` creates anything outside this machine, after a confirmation and with
+ * OpenTofu's own approval of the plan.
+ */
+import { randomBytes } from "node:crypto";
+import {
+	appendFileSync,
+	chmodSync,
+	copyFileSync,
+	existsSync,
+	mkdirSync,
+	readFileSync,
+	writeFileSync,
+} from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { createInterface } from "node:readline/promises";
+import { Writable } from "node:stream";
+import { unquoteDotenv } from "./dotenv-unquote";
+import { storeVariables } from "./github-apps";
+
+type Role = "member" | "owner";
+type Env = Record<string, string | undefined>;
+
+interface Step {
+	/** What is missing, or undefined when there is nothing to do. */
+	check: (role: Role) => string | undefined;
+	ownerOnly?: boolean;
+	run: (role: Role) => Promise<void> | void;
+	title: string;
+}
+
+const root = resolve(import.meta.dir, "..");
+const BOOTSTRAP = "infra/cloud/bootstrap.enc.env";
+const BOOTSTRAP_STATE = "infra/cloud/bootstrap/terraform.tfstate";
+const DEV_FILES = ["backend/dev.enc.env", "frontend/dev.enc.env"];
+const CI_FILES = [".github/secrets/staging.enc.yaml", ".github/secrets/prod.enc.yaml"];
+const COMPOSE = "infra/compose/production.enc.env";
+const KUBERNETES_FILES = ["staging", "prod"].map(name => `infra/kubernetes/overlays/${name}/secret.enc.yaml`);
+const PACKAGES = ["backend", "frontend", "packages/sql"];
+const PERSONAL_URLS = ["DATABASE_URL", "REDIS_URL", "RABBITMQ_URL"];
+const REQUIRED = [
+	"CLOUDFLARE_API_TOKEN",
+	"GITHUB_TOKEN",
+	"TF_SECRET",
+	"TF_VAR_base_domain",
+	"TF_VAR_cloudflare_account_id",
+	"TF_VAR_prod_reviewer_ids",
+];
+const HELP: Record<string, string> = {
+	BETTER_AUTH_SECRETS: "auth signing secret, as <version>:<random>",
+	CLOUDFLARE_API_TOKEN:
+		"account token; its permissions are listed in docs/development/cd.md (dash.cloudflare.com > Manage account > API tokens)",
+	GITHUB_TOKEN: "token that administers this repository (github.com/settings/personal-access-tokens)",
+	TF_SECRET: "passphrase of the OpenTofu state",
+	TF_VAR_base_domain: "domain of the project's Cloudflare zone, e.g. example.com",
+	TF_VAR_cloudflare_account_id: "dash.cloudflare.com > the account's menu > Copy account ID",
+	TF_VAR_prod_reviewer_ids: "who approves production, as a JSON list of numeric GitHub user ids",
+};
+const TOOLS: Record<string, { owner?: boolean; url: string }> = {
+	"age-keygen": { url: "https://github.com/FiloSottile/age#installation" },
+	aws: {
+		owner: true,
+		url: "https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html",
+	},
+	gh: { owner: true, url: "https://cli.github.com" },
+	git: { url: "https://git-scm.com/downloads" },
+	sops: { url: "https://github.com/getsops/sops/releases" },
+	tofu: { owner: true, url: "https://opentofu.org/docs/intro/install/" },
+};
+
+const has = (path: string) => existsSync(join(root, path));
+const read = (path: string) => readFileSync(join(root, path), "utf8");
+
+function capture(command: string[], options: { env?: Env; stdin?: string } = {}) {
+	const result = Bun.spawnSync(command, {
+		cwd: root,
+		env: { ...process.env, ...options.env },
+		stderr: "pipe",
+		stdin: options.stdin === undefined ? "inherit" : Buffer.from(options.stdin),
+		stdout: "pipe",
+	});
+	return {
+		error: result.stderr.toString().trim(),
+		ok: result.exitCode === 0,
+		out: result.stdout.toString(),
+	};
+}
+
+/** Hands the terminal to another program, for its own prompts. */
+async function interactive(command: string[], env: Env = {}) {
+	const child = Bun.spawn(command, {
+		cwd: root,
+		env: { ...process.env, ...env },
+		stderr: "inherit",
+		stdin: "inherit",
+		stdout: "inherit",
+	});
+	return (await child.exited) === 0;
+}
+
+/** Empty without a terminal, so every question falls back to its default there. */
+async function ask(question: string, { hidden = false } = {}) {
+	if (!process.stdin.isTTY) return "";
+	const output = hidden ? new Writable({ write: (_chunk, _encoding, done) => done() }) : process.stdout;
+	const terminal = createInterface({ input: process.stdin, output, terminal: true });
+	terminal.on("SIGINT", () => {
+		process.stdout.write("\n");
+		process.exit(130);
+	});
+	// Written once the terminal no longer echoes, so nothing typed after it can show up.
+	if (hidden) process.stdout.write(`${question} `);
+	const answer = await terminal.question(hidden ? "" : `${question} `);
+	terminal.close();
+	if (hidden) process.stdout.write("\n");
+	return answer.trim();
+}
+
+const confirm = async (question: string) => /^y(es)?$/i.test(await ask(`${question} [y/N]`));
+
+// --- key -----------------------------------------------------------------------------------------------------------------------
+
+/** The file `sops` itself reads: writing anywhere else would leave the person with a key that decrypts nothing. */
+function keysFile() {
+	if (process.env.SOPS_AGE_KEY_FILE) return process.env.SOPS_AGE_KEY_FILE;
+	const config =
+		process.env.XDG_CONFIG_HOME ??
+		join(homedir(), process.platform === "darwin" ? "Library/Application Support" : ".config");
+	return join(config, "sops/age/keys.txt");
+}
+const personalFile = () =>
+	join(process.env.SOPS_KEYS_DIR ?? join(homedir(), ".config/sops/age"), "personal.txt");
+
+function publicKeys(file: string) {
+	if (!existsSync(file) || !Bun.which("age-keygen")) return [];
+	return capture(["age-keygen", "-y", file]).out.split("\n").filter(Boolean);
+}
+const myKey = () => publicKeys(personalFile())[0] ?? publicKeys(keysFile())[0];
+
+function setUpKey() {
+	const keys = keysFile();
+	const personal = personalFile();
+	if (!myKey()) {
+		// An unreadable key file may be the only copy of a key: never replace it.
+		for (const file of [personal, keys])
+			if (existsSync(file))
+				throw new Error(`${file} exists but holds no readable age key; fix or move it first`);
+		mkdirSync(dirname(personal), { mode: 0o700, recursive: true });
+		const made = capture(["age-keygen", "-pq=false", "-o", personal]);
+		if (!made.ok) throw new Error(`age-keygen failed: ${made.error}`);
+		chmodSync(personal, 0o600);
+		console.log(
+			`Created ${personal}. Back it up in a password manager: without it you lose every file it opens.`,
+		);
+	}
+	const key = myKey() as string;
+	if (!publicKeys(keys).includes(key)) {
+		mkdirSync(dirname(keys), { mode: 0o700, recursive: true });
+		if (existsSync(keys)) appendFileSync(keys, `\n${readFileSync(personal, "utf8")}`);
+		else copyFileSync(personal, keys);
+		chmodSync(keys, 0o600);
+		console.log(`Added it to ${keys}, where sops looks for keys.`);
+	}
+	console.log(`Your public key: ${key}`);
+}
+
+// --- access --------------------------------------------------------------------------------------------------------------------
+
+const encryptedFiles = () => capture(["git", "ls-files", "--", "*.enc.*"]).out.split("\n").filter(Boolean);
+const canDecrypt = (file: string) => capture(["sops", "decrypt", file]).ok;
+const lockedFiles = (role: Role) =>
+	(role === "owner" ? encryptedFiles() : DEV_FILES.filter(has)).filter(file => !canDecrypt(file));
+
+/** The document without its SOPS metadata, or undefined when it holds any encrypted value. */
+export function emptyDocument(file: string, text: string) {
+	let plain = file.endsWith(".env")
+		? text.replace(/^sops_.*\n?/gm, "")
+		: text.replace(/^sops:\n(?:[ \t].*\n?|\n)*/m, "");
+	// A SopsSecret also encrypts the name of the Secret it creates, which is not a secret: it repeats `metadata.name`.
+	const name = /^kind: SopsSecret\nmetadata:\n +name: (\S+)$/m.exec(plain)?.[1];
+	const encryptedName = /^( +- name: )ENC\[.*\]$/gm;
+	if (name && plain.match(encryptedName)?.length === 1) plain = plain.replace(encryptedName, `$1${name}`);
+	return plain.includes("ENC[") ? undefined : plain;
+}
+
+/**
+ * Makes `key` the only recipient of a fresh copy of the template. Nobody but the template's maintainer can re-key its files, but
+ * they hold no value, so they are encrypted again instead. Refuses anything that looks like a project already in use.
+ */
+export function takeOver(key: string) {
+	const config = read(".sops.yaml");
+	const recipients = new Set(config.match(/\bage1[a-z0-9]{58}\b/g));
+	if (recipients.size !== 1) throw new Error(".sops.yaml lists several people: ask one of them for access");
+	const documents = encryptedFiles().map(file => ({ file, plain: emptyDocument(file, read(file)) }));
+	const filled = documents.filter(({ plain }) => plain === undefined).map(({ file }) => file);
+	if (filled.length)
+		throw new Error(`already holds values, ask its owner for access: ${filled.join(", ")}`);
+
+	writeFileSync(join(root, ".sops.yaml"), config.replaceAll([...recipients][0] as string, key));
+	try {
+		const encrypted = documents.map(({ file, plain }) => {
+			const type = file.endsWith(".env") ? "dotenv" : "yaml";
+			const args = [
+				"--filename-override",
+				file,
+				"--input-type",
+				type,
+				"--output-type",
+				type,
+				"/dev/stdin",
+			];
+			const result = capture(["sops", "encrypt", ...args], { stdin: plain });
+			if (!result.ok || !result.out) throw new Error(`could not encrypt ${file}: ${result.error}`);
+			return { file, text: result.out };
+		});
+		for (const { file, text } of encrypted) writeFileSync(join(root, file), text);
+	} catch (error) {
+		writeFileSync(join(root, ".sops.yaml"), config);
+		throw error;
+	}
+}
+
+async function getAccess(role: Role) {
+	const locked = lockedFiles(role);
+	if (!locked.length) return console.log("Your key opens the files you need.");
+	const key = myKey();
+	if (!key) throw new Error("no age key yet: run `bun run onboard key`");
+	console.log(`Your key does not open: ${locked.join(", ")}`);
+	if (
+		role === "owner" &&
+		(await confirm(
+			"Is this a new project copied from the template, with secrets still empty? Make you its only recipient?",
+		))
+	) {
+		takeOver(key);
+		return console.log("Done. Review `git diff`, then commit .sops.yaml and the *.enc.* files together.");
+	}
+	console.log(
+		`Only someone who already has access can grant it. Send them this (the key is public, safe to share):\n\n  bun run sops:add ${key} --to ${role === "owner" ? "all" : "dev"}\n\nAfter they commit and push, pull and run \`bun run onboard\` again. The other steps do not depend on it.`,
+	);
+}
+
+// --- env -----------------------------------------------------------------------------------------------------------------------
+
+const packagesWithoutEnv = () =>
+	PACKAGES.filter(
+		name => has(`${name}/.env.example`) && !has(`${name}/local.enc.env`) && !has(`${name}/.env`),
+	);
+
+/** Non-empty variables of an `.env.example`, unquoted because SOPS keeps dotenv values verbatim, with the answers applied. */
+export function localVariables(example: string, answers: Record<string, string>) {
+	const lines = unquoteDotenv(example).split("\n");
+	return lines
+		.flatMap(line => {
+			const match = /^([A-Za-z_]\w*)=(.+)$/.exec(line);
+			return match ? [`${match[1]}=${answers[match[1] as string] || match[2]}\n`] : [];
+		})
+		.sort()
+		.join("");
+}
+
+async function setUpEnv() {
+	const key = myKey();
+	if (!key) throw new Error("no age key yet: run `bun run onboard key`");
+	const missing = packagesWithoutEnv();
+	if (!missing.length) return console.log("Already there; edit with `sops <package>/local.enc.env`.");
+	const examples = missing.map(name => ({ name, text: read(`${name}/.env.example`) }));
+	console.log("Addresses of your own local services. Enter keeps the example's value; typing is hidden.");
+	const answers: Record<string, string> = {};
+	for (const name of PERSONAL_URLS) {
+		const example = examples
+			.map(({ text }) => new RegExp(`^${name}=(.+)$`, "m").exec(text)?.[1])
+			.find(Boolean);
+		if (example)
+			answers[name] =
+				(await ask(`${name} (${example}):`, { hidden: true })) ||
+				unquoteDotenv(`${name}=${example}`).slice(name.length + 1);
+	}
+	for (const { name, text } of examples) {
+		const file = `${name}/local.enc.env`;
+		// `--age` rather than the .sops.yaml rule: the file is yours alone and works before anyone grants you access.
+		const args = [
+			"--age",
+			key,
+			"--filename-override",
+			file,
+			"--input-type",
+			"dotenv",
+			"--output-type",
+			"dotenv",
+		];
+		const result = capture(["sops", "encrypt", ...args, "/dev/stdin"], {
+			stdin: localVariables(text, answers),
+		});
+		if (!result.ok || !result.out) throw new Error(`could not encrypt ${file}: ${result.error}`);
+		writeFileSync(join(root, file), result.out, { mode: 0o600 });
+		console.log(`Created ${file} (encrypted, ignored by Git).`);
+	}
+}
+
+// --- accounts ------------------------------------------------------------------------------------------------------------------
+
+const profile = process.env.AWS_BOOTSTRAP_PROFILE ?? "tofu";
+const awsEnv = { AWS_PROFILE: undefined };
+/** The same choice as scripts/bootstrap.ts: credentials of the environment first, otherwise the profile. */
+const awsIdentity = () =>
+	capture(
+		[
+			"aws",
+			"sts",
+			"get-caller-identity",
+			"--output",
+			"json",
+			...(process.env.AWS_ACCESS_KEY_ID ? [] : ["--profile", profile]),
+		],
+		{ env: awsEnv },
+	);
+const awsGet = (name: string, from: string) =>
+	capture(["aws", "configure", "get", name, "--profile", from], { env: awsEnv }).out.trim();
+
+async function awsLogin(name: string) {
+	const sso = awsGet("sso_session", name) || awsGet("sso_start_url", name);
+	return interactive(["aws", ...(sso ? ["sso", "login"] : ["login"]), "--profile", name], awsEnv);
+}
+
+async function setUpAws() {
+	const profiles = capture(["aws", "configure", "list-profiles"], { env: awsEnv })
+		.out.split("\n")
+		.filter(Boolean);
+	if (!awsIdentity().ok && !profiles.includes(profile)) {
+		console.log(`The bootstrap uses an AWS CLI profile named "${profile}", able to create IAM roles. How do you sign in?
+  1) with the AWS console's user and password
+  2) with IAM Identity Center (SSO)
+  3) through a role assumed from another profile (${profiles.join(", ") || "none yet"})`);
+		const choice = await ask("1, 2 or 3:");
+		if (choice === "1") await interactive(["aws", "login", "--profile", profile], awsEnv);
+		else if (choice === "2") await interactive(["aws", "configure", "sso", "--profile", profile], awsEnv);
+		else if (choice === "3") {
+			const settings = {
+				role_arn: await ask("Role ARN (arn:aws:iam::<account>:role/<name>):"),
+				source_profile: await ask("Source profile:"),
+			};
+			if (!settings.role_arn || !profiles.includes(settings.source_profile))
+				throw new Error("a role ARN and an existing source profile are needed");
+			for (const [name, value] of Object.entries(settings))
+				capture(["aws", "configure", "set", name, value, "--profile", profile], { env: awsEnv });
+		}
+	}
+	if (!awsIdentity().ok) await awsLogin(awsGet("source_profile", profile) || profile);
+	const identity = awsIdentity();
+	if (!identity.ok) return console.log(identity.error);
+	const { Account, Arn } = JSON.parse(identity.out) as { Account: string; Arn: string };
+	console.log(
+		`Signed in to account ${Account} as ${Arn}. Check that this is where the project should live.`,
+	);
+}
+
+// --- secrets -------------------------------------------------------------------------------------------------------------------
+
+/** Names whose value is empty. SOPS leaves names and empty values in plaintext, so nothing is decrypted. */
+export const emptyKeys = (text: string) =>
+	[...text.matchAll(/^(?!sops_)([A-Za-z_]\w*)(?:=|: "")$/gm)].map(match => match[1] as string);
+const isFilled = (text: string, name: string) => new RegExp(`^${name}=.`, "m").test(text);
+const missingRequired = () =>
+	has(BOOTSTRAP) ? REQUIRED.filter(name => !isFilled(read(BOOTSTRAP), name) && !process.env[name]) : [];
+
+/** Reads `@path` answers. Certificates and keystores are binary and stored as base64 (docs/development/secrets.md). */
+export function fileValue(name: string, path: string) {
+	const content = readFileSync(path.replace(/^~(?=\/)/, homedir()));
+	return /_BASE64$|^IOS_(CERTIFICATE|MOBILE_PROVISION)$/.test(name)
+		? content.toString("base64")
+		: content.toString("utf8").trim();
+}
+
+/** Values the person does not have to look up: used when they just press Enter. */
+function suggestion(name: string): { label: string; value: string } | undefined {
+	if (name === "TF_SECRET" && !has(BOOTSTRAP_STATE))
+		return { label: "a new random one", value: randomBytes(32).toString("base64url") };
+	if (name === "BETTER_AUTH_SECRETS")
+		return { label: "a new random one", value: `1:${randomBytes(32).toString("base64url")}` };
+	if (name === "TF_VAR_prod_reviewer_ids") {
+		const id = capture(["gh", "api", "user", "--jq", ".id"]).out.trim();
+		if (/^\d+$/.test(id)) return { label: `[${id}], you`, value: `[${id}]` };
+	}
+	return undefined;
+}
+
+async function fillFile(file: string, names: string[]) {
+	if (!names.length) return;
+	// Checked first, so nobody types values that cannot be stored.
+	if (!canDecrypt(file))
+		throw new Error(`your key does not open ${file}: run \`bun run onboard access --owner\``);
+	const suggestions = new Map(names.map(name => [name, suggestion(name)]));
+	const entries: Record<string, string> = {};
+	for (const name of names) {
+		const suggested = suggestions.get(name);
+		const help = HELP[name] ? ` - ${HELP[name]}` : "";
+		const answer = await ask(`${name}${help} (Enter: ${suggested?.label ?? "skip"}):`, { hidden: true });
+		const value = answer.startsWith("@") ? fileValue(name, answer.slice(1)) : answer || suggested?.value;
+		if (value) entries[name] = value;
+	}
+	const filled = Object.keys(entries);
+	if (!filled.length) return;
+	if (file.endsWith(".env")) {
+		const multiline = filled.filter(name => entries[name]?.includes("\n"));
+		if (multiline.length)
+			throw new Error(`${file} cannot hold multi-line values: ${multiline.join(", ")}`);
+		storeVariables(entries, join(root, file));
+	} else
+		for (const [name, value] of Object.entries(entries)) {
+			const stored = capture(["sops", "set", "--value-stdin", file, `["${name}"]`], {
+				stdin: JSON.stringify(value),
+			});
+			if (!stored.ok) throw new Error(`could not store ${name}: ${stored.error}`);
+		}
+	console.log(`Stored in ${file}: ${filled.join(", ")}.`);
+	if (entries.TF_SECRET)
+		console.log(
+			`Copy TF_SECRET to a password manager (\`sops ${file}\` shows it): losing it loses the OpenTofu state.`,
+		);
+}
+
+async function fillSecrets() {
+	if (!process.stdin.isTTY) throw new Error("needs a terminal");
+	console.log("Typing is hidden. Enter skips a value, and @path reads it from a file.");
+	if (has(BOOTSTRAP)) await fillFile(BOOTSTRAP, missingRequired());
+	const optional = [
+		{ files: DEV_FILES, label: "development secrets shared by the team" },
+		{ files: CI_FILES, label: "CI secrets (app signing, stores, Grafana)" },
+		{ files: [COMPOSE], label: "production secrets of the Compose deploy" },
+	];
+	for (const { files, label } of optional)
+		for (const file of files.filter(has)) {
+			const names = emptyKeys(read(file));
+			if (names.length && (await confirm(`\n${file}: ${names.length} empty ${label}. Fill some now?`)))
+				await fillFile(file, names);
+		}
+	// Nested documents: the editor sops opens is clearer than a list of questions.
+	for (const file of KUBERNETES_FILES.filter(has))
+		if (await confirm(`\n${file}: Kubernetes secrets. Open it in your editor?`))
+			await interactive(["sops", file]);
+	console.log(
+		"\nCommit the *.enc.* files you changed. Settings that are not secret go in .github/vars/<environment>.env.",
+	);
+}
+
+// --- bootstrap -----------------------------------------------------------------------------------------------------------------
+
+async function bootstrap() {
+	const missing = missingRequired();
+	if (missing.length)
+		throw new Error(`fill these first with \`bun run onboard secrets\`: ${missing.join(", ")}`);
+	console.log(
+		"This creates real resources: an AWS role, Cloudflare R2 buckets and tokens, GitHub Apps, environments, secrets and a branch rule.",
+	);
+	if (!(await confirm("Continue? OpenTofu still shows its plan and asks before applying."))) return;
+	const shared = await confirm(
+		"Does another repository already use this bootstrap in the same AWS and Cloudflare accounts?",
+	);
+	const script = join(root, "scripts/bootstrap.ts");
+	if (!(await interactive(["bun", script, "apps"]))) throw new Error("creating the GitHub Apps failed");
+	if (!(await interactive(["bun", script, shared ? "adopt" : "apply"])))
+		throw new Error("the bootstrap failed");
+	console.log(`Commit ${BOOTSTRAP_STATE}, ${BOOTSTRAP}, .sops.yaml and the re-keyed *.enc.* files.`);
+}
+
+// --- steps ---------------------------------------------------------------------------------------------------------------------
+
+const missingTools = (role: Role) =>
+	Object.keys(TOOLS).filter(name => (role === "owner" || !TOOLS[name]?.owner) && !Bun.which(name));
+
+export const STEPS: Record<string, Step> = {
+	access: {
+		check: role => {
+			const locked = lockedFiles(role);
+			return locked.length ? `your key does not open ${locked.join(", ")}` : undefined;
+		},
+		run: getAccess,
+		title: "Access to the project's secrets (SOPS)",
+	},
+	aws: {
+		check: () => (awsIdentity().ok ? undefined : `no valid session for the "${profile}" profile`),
+		ownerOnly: true,
+		run: setUpAws,
+		title: "AWS",
+	},
+	bootstrap: {
+		check: () => (has(BOOTSTRAP_STATE) ? undefined : "never applied (no committed state)"),
+		ownerOnly: true,
+		run: bootstrap,
+		title: "Cloud and GitHub resources (OpenTofu)",
+	},
+	env: {
+		check: () => packagesWithoutEnv().join(", ") || undefined,
+		run: setUpEnv,
+		title: "Your local variables",
+	},
+	github: {
+		check: () => (capture(["gh", "auth", "status"]).ok ? undefined : "gh is not signed in"),
+		ownerOnly: true,
+		run: async () => {
+			if (!capture(["gh", "auth", "status"]).ok) await interactive(["gh", "auth", "login"]);
+		},
+		title: "GitHub",
+	},
+	key: {
+		check: () => {
+			const key = myKey();
+			if (!key) return "no age key on this machine";
+			return publicKeys(keysFile()).includes(key) ? undefined : `your key is not in ${keysFile()}`;
+		},
+		run: setUpKey,
+		title: "Your encryption key (age)",
+	},
+	secrets: {
+		check: () => (missingRequired().length ? `empty: ${missingRequired().join(", ")}` : undefined),
+		ownerOnly: true,
+		run: fillSecrets,
+		title: "Values of the encrypted files",
+	},
+	tools: {
+		check: role => missingTools(role).join(", ") || undefined,
+		run: role => {
+			for (const name of missingTools(role)) console.log(`Install ${name}: ${TOOLS[name]?.url}`);
+		},
+		title: "Programs",
+	},
+};
+
+async function main() {
+	const args = process.argv.slice(2);
+	const names = args.filter(arg => !arg.startsWith("-"));
+	const flags = args.filter(arg => arg.startsWith("-"));
+	const reportOnly = names[0] === "status" && names.length === 1;
+	const unknown = [
+		...flags.filter(flag => !["--member", "--owner"].includes(flag)),
+		...(reportOnly ? [] : names.filter(name => !Object.hasOwn(STEPS, name))),
+	];
+	if (unknown.length) {
+		console.error(
+			`Usage: bun run onboard [status | ${Object.keys(STEPS).join(" | ")}]... [--member | --owner]`,
+		);
+		return flags.some(flag => flag === "--help" || flag === "-h") ? 0 : 2;
+	}
+	// sops looks for .sops.yaml from the working directory.
+	process.chdir(root);
+
+	const explicit = names.length > 0 && !reportOnly;
+	let role: Role = flags.includes("--owner") ? "owner" : "member";
+	if (!flags.length && !explicit && process.stdin.isTTY) {
+		console.log(
+			"1) I am joining a project that someone else set up\n2) I own this project and its cloud accounts",
+		);
+		if ((await ask("1 or 2:")) === "2") role = "owner";
+	}
+
+	const pending: string[] = [];
+	for (const [name, step] of Object.entries(STEPS)) {
+		if (explicit ? !names.includes(name) : step.ownerOnly && role !== "owner") continue;
+		let problem = step.check(role);
+		console.log(`\n${problem ? "[ ]" : "[x]"} ${step.title}${problem ? `: ${problem}` : ""}`);
+		if (!reportOnly && (problem || explicit)) {
+			try {
+				await step.run(role);
+			} catch (error) {
+				console.error(`onboard: ${(error as Error).message}`);
+			}
+			problem = step.check(role);
+		}
+		if (!problem) continue;
+		pending.push(name);
+		// The other steps run these programs.
+		if (name === "tools") break;
+	}
+	if (pending.length)
+		console.log(`\nStill pending: ${pending.join(", ")}. Run \`bun run onboard\` again to continue.`);
+	else if (!explicit)
+		console.log("\nAll set. Start with `bun run dev`, or `bun run dev:up` for the containers.");
+	return pending.length ? 1 : 0;
+}
+
+if (import.meta.main) process.exit(await main());

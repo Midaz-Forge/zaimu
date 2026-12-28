@@ -1,0 +1,39 @@
+# Onboarding
+
+After cloning and running `bun install`:
+
+```sh
+bun run onboard          # asks what it needs and walks through what is missing
+bun run onboard status   # only reports what is missing
+```
+
+Every step checks the current state first, so stop and repeat the command whenever you like. Name steps to run only those, even when
+they look done: `bun run onboard aws secrets`. Outside the full walk, pass `--owner` where the role matters (`access`, `status`).
+
+| Step        | Who      | Does                                                                                                                   |
+| ----------- | -------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `tools`     | everyone | lists the programs to install                                                                                          |
+| `key`       | everyone | creates your age key, or uses the one you have, and puts it where `sops` looks                                         |
+| `access`    | everyone | checks that your key opens the encrypted files; otherwise prints the command to send to someone who has access         |
+| `env`       | everyone | creates an encrypted `local.enc.env` per package from its `.env.example`, asking for your database, Redis and RabbitMQ |
+| `github`    | owner    | signs in to `gh`                                                                                                       |
+| `aws`       | owner    | creates or renews the `tofu` AWS profile and shows the account it reaches                                              |
+| `secrets`   | owner    | asks for the bootstrap credentials and, if you want, the development, CI and production secrets                        |
+| `bootstrap` | owner    | creates the GitHub Apps, then runs `infra:bootstrap apply` or `adopt`                                                  |
+
+## Joining a project
+
+You cannot grant yourself access: `access` prints `bun run sops:add <your public key> --to dev` for a teammate to run, commit and
+push. The public key is safe to share; the private one never leaves your machine. The remaining steps work without access.
+
+## Owning a project
+
+- **New copy of the template:** its files are encrypted for the template's maintainer but hold no value. `access` offers to make you
+  the only recipient, and refuses when any file already holds a value or `.sops.yaml` lists several people.
+- **Secrets:** typing is hidden and values go straight to `sops`. Enter skips a value or accepts the suggestion; `@path` reads a file
+  (certificates and keystores become base64). Copy `TF_SECRET` to a password manager. Kubernetes secrets open in your editor.
+- **Bootstrap:** the only step that changes anything outside your machine. It asks first, and OpenTofu asks again after showing its
+  plan. The permissions each credential needs are in the [continuous delivery guide](cd.md).
+
+The script commits nothing: review `git diff` and commit the files it names. Settings that are not secret, such as the public URLs, go
+in `.github/vars/<environment>.env` by hand. See the [secrets guide](secrets.md) for everyday use of the encrypted files.

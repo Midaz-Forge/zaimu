@@ -48,6 +48,8 @@ cannot add themselves to it. Granting access therefore always passes through som
 manage is review, not self-service. Keep `.sops.yaml` and `*.enc.*` under required review (CODEOWNERS plus branch
 protection), and re-key only after confirming whose key it is.
 
+`bun run onboard` ([guide](onboarding.md)) does step 1 below and prints the command of step 2 for the teammate to send you.
+
 Adding a teammate or a new cluster/CI identity:
 
 1. They generate their own key and send you only the public key (`age1...`): `age-keygen -pq=false -o ~/.config/sops/age/keys.txt`

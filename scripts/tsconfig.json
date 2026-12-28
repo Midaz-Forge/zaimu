@@ -11,6 +11,7 @@
 		"dotenv-unquote.ts",
 		"fix-ci.ts",
 		"github-apps.ts",
+		"onboard.ts",
 		"github-apps.test.ts",
 		"prune-caches.ts",
 		"prune-caches.test.ts",

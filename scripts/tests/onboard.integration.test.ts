@@ -1,0 +1,179 @@
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import {
+	cpSync,
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	statSync,
+	writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { emptyDocument, emptyKeys, localVariables } from "../onboard";
+
+const available = Boolean(Bun.which("sops") && Bun.which("age-keygen") && Bun.which("git"));
+const scripts = join(import.meta.dir, "..");
+let root = "";
+let home = "";
+
+// The real scripts run from a throwaway checkout with their own home: the keys of whoever runs the tests are never touched.
+beforeEach(() => {
+	root = mkdtempSync(join(tmpdir(), "onboard-"));
+	home = join(root, "home");
+	mkdirSync(join(root, "scripts"));
+	for (const name of ["onboard.ts", "github-apps.ts", "sops-keys.ts", "sops-add.ts", "dotenv-unquote.ts"])
+		cpSync(join(scripts, name), join(root, "scripts", name));
+	run(["git", "init", "-q"]);
+});
+afterEach(() => rmSync(root, { force: true, recursive: true }));
+
+function run(command: string[], env: Record<string, string> = {}, stdin = "") {
+	const result = Bun.spawnSync(command, {
+		cwd: root,
+		env: { HOME: home, PATH: process.env.PATH, ...env },
+		stdin: Buffer.from(stdin),
+	});
+	return { code: result.exitCode, out: result.stdout.toString(), text: `${result.stdout}${result.stderr}` };
+}
+const onboard = (...args: string[]) => run([process.execPath, join(root, "scripts/onboard.ts"), ...args]);
+const evaluate = (code: string) =>
+	run([process.execPath, "-e", `process.chdir(${JSON.stringify(root)}); ${code}`]);
+const keys = () => join(home, ".config/sops/age/keys.txt");
+const personal = () => join(home, ".config/sops/age/personal.txt");
+const read = (path: string) => readFileSync(join(root, path), "utf8");
+const publicKey = (file: string) => run(["age-keygen", "-y", file]).out.trim();
+function write(path: string, text: string) {
+	mkdirSync(dirname(join(root, path)), { recursive: true });
+	writeFileSync(join(root, path), text);
+}
+function newKey(file: string) {
+	mkdirSync(dirname(file), { recursive: true });
+	run(["age-keygen", "-pq=false", "-o", file]);
+	return publicKey(file);
+}
+/** Encrypted for somebody else, like the files of a fresh clone. */
+function project(files: Record<string, string>) {
+	const other = newKey(join(root, "other.txt"));
+	write(".sops.yaml", `creation_rules:\n  - path_regex: .*\n    age: ${other}\n`);
+	for (const [file, text] of Object.entries(files)) {
+		const type = file.endsWith(".env") ? "dotenv" : "yaml";
+		const args = ["--filename-override", file, "--input-type", type, "--output-type", type, "/dev/stdin"];
+		write(file, run(["sops", "encrypt", ...args], {}, text).out);
+		run(["git", "add", file]);
+	}
+	return other;
+}
+
+test("empty names are listed without decrypting, and filled documents are recognized", () => {
+	expect(emptyKeys("A=\nB=ENC[x]\nsops_mac=\n")).toEqual(["A"]);
+	expect(emptyKeys('A: ""\nB: ENC[x]\nsops:\n  age: ""\n')).toEqual(["A"]);
+	expect(emptyDocument("a.enc.env", "A=\nsops_mac=ENC[x]\n")).toBe("A=\n");
+	expect(emptyDocument("a.enc.yaml", 'A: ""\nsops:\n  mac: ENC[x]\n')).toBe('A: ""\n');
+	expect(emptyDocument("a.enc.env", "A=ENC[x]\nsops_mac=ENC[x]\n")).toBeUndefined();
+	const secret = (name: string, value: string) =>
+		`kind: SopsSecret\nmetadata:\n  name: app-env\nspec:\n  secretTemplates:\n    - name: ${name}\n      stringData:\n        A: ${value}\n`;
+	expect(emptyDocument("s.enc.yaml", `${secret("ENC[x]", '""')}sops:\n  mac: ENC[x]\n`)).toBe(
+		secret("app-env", '""'),
+	);
+	expect(emptyDocument("s.enc.yaml", secret("ENC[x]", "ENC[y]"))).toBeUndefined();
+});
+
+test("local variables are unquoted, sorted and answered", () => {
+	expect(localVariables("# note\nB='two'\nEMPTY=\nA=1\n", { A: "mine" })).toBe("A=mine\nB=two\n");
+});
+
+test("key creates a private key sops can use and is repeatable", () => {
+	if (!available) return;
+	expect(onboard("key").code).toBe(0);
+	const before = readFileSync(keys(), "utf8");
+	expect(before).toContain("AGE-SECRET-KEY-");
+	expect(statSync(keys()).mode & 0o777).toBe(0o600);
+	const again = onboard("key");
+	expect(again.text).toContain(publicKey(personal()));
+	expect(again.text).not.toContain("AGE-SECRET-KEY-");
+	expect(readFileSync(keys(), "utf8")).toBe(before);
+});
+
+test("key keeps the keys that already exist", () => {
+	if (!available) return;
+	const existing = newKey(keys());
+	expect(onboard("key").text).toContain(existing);
+	expect(existsSync(personal())).toBe(false);
+	const mine = newKey(personal());
+	expect(onboard("key").code).toBe(0);
+	expect(publicKey(keys()).split("\n")).toEqual([existing, mine]);
+});
+
+test("an unreadable key file is never replaced", () => {
+	if (!available) return;
+	mkdirSync(dirname(keys()), { recursive: true });
+	writeFileSync(keys(), "damaged\n");
+	expect(onboard("key").code).toBe(1);
+	expect(readFileSync(keys(), "utf8")).toBe("damaged\n");
+	expect(existsSync(personal())).toBe(false);
+});
+
+test("someone without access gets the command to send and changes nothing", () => {
+	if (!available) return;
+	project({ "backend/dev.enc.env": "A=\n" });
+	onboard("key");
+	const before = read(".sops.yaml");
+	const { code, text } = onboard("access");
+	expect(code).toBe(1);
+	expect(text).toContain(`bun run sops:add ${publicKey(personal())} --to dev`);
+	expect(read(".sops.yaml")).toBe(before);
+});
+
+test("local variables are encrypted for the person alone, before anyone grants access", () => {
+	if (!available) return;
+	const other = project({ "backend/dev.enc.env": "A=\n" });
+	write("backend/.env.example", "DATABASE_URL='postgresql://localhost/example'\nPORT=3333\n");
+	onboard("key");
+	expect(onboard("env").code).toBe(0);
+	const file = read("backend/local.enc.env");
+	expect(file).not.toContain("postgresql");
+	expect(file).not.toContain(other);
+	expect(run(["sops", "decrypt", "backend/local.enc.env"]).out).toBe(
+		"DATABASE_URL=postgresql://localhost/example\nPORT=3333\n",
+	);
+	onboard("env");
+	expect(read("backend/local.enc.env")).toBe(file);
+});
+
+test("a fresh copy of the template changes hands, and its values can then be stored sorted", () => {
+	if (!available) return;
+	const other = project({ "backend/dev.enc.env": "Z=\nA=\n", "ci.enc.yaml": 'K: ""\n' });
+	onboard("key");
+	const key = publicKey(personal());
+	const code = `const m = await import("./scripts/onboard.ts"); m.takeOver("${key}");`;
+	expect(evaluate(code).code).toBe(0);
+	for (const file of [".sops.yaml", "backend/dev.enc.env", "ci.enc.yaml"]) {
+		expect(read(file)).toContain(key);
+		expect(read(file)).not.toContain(other);
+	}
+	expect(run(["sops", "decrypt", "ci.enc.yaml"]).out).toBe('K: ""\n');
+	const store = `const m = await import("./scripts/github-apps.ts"); m.storeVariables({ B: "x" }, "backend/dev.enc.env");`;
+	expect(evaluate(store).code).toBe(0);
+	expect(run(["sops", "decrypt", "backend/dev.enc.env"]).out).toBe("A=\nB=x\nZ=\n");
+});
+
+test("a project that holds values never changes hands", () => {
+	if (!available) return;
+	project({ "backend/dev.enc.env": "A=secret\n" });
+	const before = [read(".sops.yaml"), read("backend/dev.enc.env")];
+	const key = newKey(personal());
+	const { code, text } = evaluate(`const m = await import("./scripts/onboard.ts"); m.takeOver("${key}");`);
+	expect(code).not.toBe(0);
+	expect(text).toContain("already holds values");
+	expect([read(".sops.yaml"), read("backend/dev.enc.env")]).toEqual(before);
+});
+
+test("status changes nothing and unknown options are refused", () => {
+	if (!available) return;
+	expect(onboard("status").code).toBe(1);
+	expect(existsSync(dirname(keys()))).toBe(false);
+	expect(onboard("--dry-run").code).toBe(2);
+	expect(onboard("nope").code).toBe(2);
+});

@@ -41,7 +41,8 @@
 		"lint": "bun run lint:biome . && bun run lint:eslint .",
 		"lint:biome": "bunx biome check --formatter-enabled=false --diagnostic-level=error",
 		"lint:eslint": "bunx eslint --quiet",
-		"lint:fix": "bun run lint:biome --write --unsafe . && bun run lint:eslint --fix . && bun run format"
+		"lint:fix": "bun run lint:biome --write --unsafe . && bun run lint:eslint --fix . && bun run format",
+		"onboard": "bun scripts/onboard.ts"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "^2.6.11",
