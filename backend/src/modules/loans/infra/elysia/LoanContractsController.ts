@@ -42,7 +42,7 @@ import {
 	loanReferenceContext,
 	saveLoanBook,
 } from "../../application/loan-contracts";
-import { setLoanDebtPerson } from "../../application/loan-debt";
+import { setLoanDebtPerson, syncLoanDebtEvent } from "../../application/loan-debt";
 import { inheritLoanPaymentAccount, setLoanPaymentAccount } from "../../application/loan-payment-account";
 import {
 	attachTransactionToLatestReceipt,
@@ -256,6 +256,10 @@ export const LoanContractsController = new Elysia({ detail: { tags: ["Loans"] },
 				);
 				if (body.paymentAccountId)
 					await setLoanPaymentAccount(userId, book.loanId, body.paymentAccountId);
+				if (body.debtPersonId)
+					await setLoanDebtPerson(userId, book, body.debtPersonId, (owner, id) =>
+						loadLoanBook(owner, id),
+					);
 				if (body.disbursementAccountId && body.disbursementTransactionId)
 					throw new HttpException("Selecione apenas criar ou vincular crédito", 400);
 				if (body.disbursementAccountId) {
@@ -320,6 +324,8 @@ export const LoanContractsController = new Elysia({ detail: { tags: ["Loans"] },
 			body: t.Object({
 				cashbackAccountId: t.Optional(t.Nullable(t.String({ maxLength: 36 }))),
 				cashbackRate: t.Optional(t.Nullable(t.Number({ exclusiveMinimum: 0, maximum: 100 }))),
+				/** Person who owes the contract cost, linked in the same transaction. */
+				debtPersonId: t.Optional(t.Nullable(t.String({ maxLength: 36, minLength: 1 }))),
 				description: t.Optional(t.String({ maxLength: 500 })),
 				disbursementAccountId: t.Optional(t.String({ maxLength: 36 })),
 				disbursementTransactionId: t.Optional(t.String({ maxLength: 36 })),
@@ -345,6 +351,8 @@ export const LoanContractsController = new Elysia({ detail: { tags: ["Loans"] },
 				const book = await loadLoanBook(userId, params.id, true);
 				if (book.revision !== body.expectedRevision)
 					throw new HttpException("Contrato mudou; revise alterações", 409);
+				if (!body.institutionId && book.institutionId)
+					throw new HttpException("Informe a instituição do empréstimo", 400);
 				if (body.terms) {
 					if (
 						book.receipts.length &&
@@ -393,7 +401,8 @@ export const LoanContractsController = new Elysia({ detail: { tags: ["Loans"] },
 				/** Omitted keeps the current description; empty clears it. */
 				description: t.Optional(t.String({ maxLength: 500 })),
 				expectedRevision: t.Integer(),
-				institutionId: t.String({ maxLength: 36, minLength: 1 }),
+				/** Null only for a contract that has none, such as a store's own credit line. */
+				institutionId: t.Nullable(t.String({ maxLength: 36, minLength: 1 })),
 				/** Omitted keeps the current account; null clears it. */
 				paymentAccountId: t.Optional(t.Nullable(t.String({ maxLength: 36, minLength: 1 }))),
 				/** Omitted keeps the conditions and the history untouched, as in a settled contract. */
@@ -409,10 +418,15 @@ export const LoanContractsController = new Elysia({ detail: { tags: ["Loans"] },
 			const userId = await requireEditableOwner("Loan", params.id, await requireUserId(request));
 			assertLoanPurchaseInput({ time: body.time });
 			await withRawTransaction(async () => {
+				const book = await loadLoanBook(userId, params.id, true);
+				// Without an institution the store is the creditor, so the lender follows its name.
 				await queryRaw(
-					'UPDATE "Loan" SET "storeName"=$1,"time"=$2,"updatedAt"=now() WHERE "id"=$3 AND "userId"=$4',
+					'UPDATE "Loan" SET "lender"=CASE WHEN "institutionId" IS NULL AND "storeName" IS NOT NULL THEN COALESCE($1,"lender") ELSE "lender" END,"storeName"=$1,"time"=$2,"updatedAt"=now() WHERE "id"=$3 AND "userId"=$4',
 					[body.storeName?.trim() || null, body.time || null, params.id, userId],
 				);
+				// The linked debt is named after the lender.
+				if (!book.institutionId)
+					await syncLoanDebtEvent(userId, book, (owner, id) => loadLoanBook(owner, id));
 				await replaceEntityTags({
 					entityIds: [params.id],
 					entityType: tagEntityType.loan,

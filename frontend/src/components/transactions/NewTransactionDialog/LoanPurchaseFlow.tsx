@@ -3,6 +3,8 @@ import { shiftMonths } from "@zaimu/finance/financial-indicators";
 import { type LoanContractTerms, validateLoanTerms } from "@zaimu/finance/loan-contract";
 import { roundMoney } from "@zaimu/finance/money";
 import { useState } from "react";
+import { LuHandCoins } from "react-icons/lu";
+import { DebtPersonPicker } from "@/components/debts";
 import { rowsOwnedBy } from "@/components/sharing";
 import { StorePicker, useStoreTags } from "@/components/stores";
 import { TagPicker } from "@/components/tags";
@@ -26,6 +28,7 @@ import { flowHint, FlowLayout, useFlowSteps } from "./FlowLayout";
 import { FlowSummary } from "./FlowSummary";
 import { InstallmentStepper } from "./InstallmentStepper";
 import { OptionPicker } from "./OptionPicker";
+import { ToggleTile } from "./ToggleTile";
 import { useAccountOptions } from "./use-account-options";
 
 /**
@@ -62,6 +65,8 @@ export function LoanPurchaseFlow({
 	const [cashbackAccountId, setCashbackAccountId] = useState("");
 	const [cashbackRate, setCashbackRate] = useState("");
 	const [paymentAccountId, setPaymentAccountId] = useState("");
+	const [isDebt, setIsDebt] = useState(false);
+	const [debtPersonId, setDebtPersonId] = useState("");
 	const [tried, setTried] = useState(false);
 
 	const currencyCode = currency ?? defaultCurrency;
@@ -82,6 +87,7 @@ export function LoanPurchaseFlow({
 		["loja", storeName.trim() !== ""],
 		["valor", total > 0],
 		...(cashbackPending ? ([["cashback", false]] as [string, boolean][]) : []),
+		...(isDebt && !debtPersonId ? ([["pessoa da dívida", false]] as [string, boolean][]) : []),
 	];
 	const missing = requirements.filter(([, ok]) => !ok).map(([name]) => name);
 	const canSave = missing.length === 0;
@@ -92,7 +98,9 @@ export function LoanPurchaseFlow({
 	const steps = [
 		{ done: baseReady, label: "Compra", required: true },
 		{
-			done: Boolean(description.trim() || tags.length || cashbackAccountId || paymentAccountId),
+			done: Boolean(
+				description.trim() || tags.length || cashbackAccountId || paymentAccountId || isDebt,
+			),
 			label: "Detalhes",
 			required: false,
 		},
@@ -118,6 +126,7 @@ export function LoanPurchaseFlow({
 			validateLoanTerms(terms);
 			await loanContractService.create({
 				...(cashbackAccountId && rate > 0 ? { cashbackAccountId, cashbackRate: rate } : {}),
+				...(isDebt && debtPersonId ? { debtPersonId } : {}),
 				...(description.trim() ? { description: description.trim() } : {}),
 				...(paymentAccountId ? { paymentAccountId } : {}),
 				storeName: storeName.trim(),
@@ -283,6 +292,36 @@ export function LoanPurchaseFlow({
 			<p className="text-xs text-[#a3a3b4]">
 				O cashback é calculado sobre o total das parcelas e não muda se você quitar por menos.
 			</p>
+			<ToggleTile
+				checked={isDebt}
+				color="#ff6b81"
+				description="Outra pessoa deve o valor desta compra"
+				icon={LuHandCoins}
+				label="É de uma dívida"
+				onCheckedChange={setIsDebt}
+			/>
+			{isDebt ? (
+				<div
+					className="grid gap-2 rounded-2xl border border-white/7 bg-white/2 p-3"
+					style={{ animation: "zcFade .3s ease" }}
+				>
+					<DebtPersonPicker
+						label="Pessoa que deve esta compra"
+						onValueChange={setDebtPersonId}
+						required
+						value={debtPersonId}
+					/>
+					{tried && !debtPersonId ? (
+						<p className="text-destructive text-xs" role="alert">
+							Selecione a pessoa da dívida
+						</p>
+					) : null}
+					<p className="text-xs text-[#a3a3b4]">
+						A pessoa deve o total das parcelas, menos o cashback em dinheiro. Se você antecipar
+						com desconto, a dívida diminui junto.
+					</p>
+				</div>
+			) : null}
 		</>
 	);
 

@@ -60,6 +60,7 @@ export const loanContractsApi = {
 		paymentAccountId?: string | null;
 		cashbackAccountId?: string | null;
 		cashbackRate?: number | null;
+		debtPersonId?: string;
 		storeName?: string | null;
 		tags?: string[];
 		time?: string | null;
@@ -117,7 +118,8 @@ export const loanContractsApi = {
 		id: string,
 		input: {
 			description?: string;
-			institutionId: string;
+			/** Null only for a contract without one, such as a store's own credit line. */
+			institutionId: string | null;
 			/** Omitted keeps the current account; null clears it. */
 			paymentAccountId?: string | null;
 			/** Omitted keeps the conditions and the history untouched. */

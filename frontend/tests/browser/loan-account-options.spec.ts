@@ -80,4 +80,62 @@ for (const viewport of [
 		await expect(cashback.locator("img")).toHaveAttribute("src", "/test-logos/nubank.svg");
 		await shot(page, "contract-selected");
 	});
+
+	test(`a store credit purchase is saved with its debt at ${viewport.width}px`, async ({
+		page,
+		baseURL,
+	}) => {
+		await page.setViewportSize(viewport);
+		await open(page, baseURL, "purchase");
+		await page.getByRole("button", { name: /^Compra/ }).click();
+		await page.getByText("Crédito da loja", { exact: true }).click();
+		await page.route(/\/stores\/?(\?|$)/, route =>
+			route.fulfill({
+				json: {
+					hasMore: false,
+					items: [{ id: "shopee", name: "Shopee", tags: [] }],
+					nextCursor: null,
+				},
+			}),
+		);
+		await page.getByRole("button", { name: "Selecionar loja" }).click();
+		await page.getByRole("option", { name: "Shopee" }).click();
+		await page.locator("#loan-purchase-amount").fill("30000");
+		await page.getByRole("button", { name: "Mais detalhes" }).click();
+
+		const debt = page.getByRole("switch", { name: /É de uma dívida/ });
+		await debt.click();
+		await expect(page.getByText("Falta preencher: pessoa da dívida")).toBeVisible();
+		const person = page.getByRole("button", { name: "Selecionar pessoa da dívida" });
+		await person.scrollIntoViewIfNeeded();
+		await shot(page, "debt-empty");
+		await person.click();
+		await shot(page, "debt-people");
+		await page.getByRole("button", { name: "Ana Souza" }).click();
+		await expect(person).toContainText("Ana Souza");
+		await shot(page, "debt-selected");
+
+		const request = page.waitForRequest(
+			sent => sent.method() === "POST" && sent.url().endsWith("/loans/contracts"),
+		);
+		await page.getByRole("button", { name: "Salvar compra" }).click();
+		expect((await request).postDataJSON()).toMatchObject({ debtPersonId: "ana", storeName: "Shopee" });
+	});
+
+	test(`a saved store credit purchase gains a debt without an institution at ${viewport.width}px`, async ({
+		page,
+		baseURL,
+	}) => {
+		await page.setViewportSize(viewport);
+		await open(page, baseURL, "edit");
+		await expect(page.getByText("Crédito da própria loja")).toBeVisible();
+		await page.getByRole("button", { name: "Selecionar pessoa da dívida" }).click();
+		await page.getByRole("button", { name: "Ana Souza" }).click();
+		await shot(page, "edit-debt");
+		const contract = page.waitForRequest(sent => sent.url().endsWith("/loans/store-loan/contract"));
+		const debt = page.waitForRequest(sent => sent.url().endsWith("/loans/store-loan/debt"));
+		await page.getByRole("button", { exact: true, name: "Salvar" }).click();
+		expect((await contract).postDataJSON()).toMatchObject({ institutionId: null });
+		expect((await debt).postDataJSON()).toEqual({ debtPersonId: "ana" });
+	});
 }

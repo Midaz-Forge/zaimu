@@ -1,6 +1,7 @@
 import "@/index.css";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router";
+import { createLoanContract } from "@zaimu/finance/loan-contract";
 import { createRoot } from "react-dom/client";
 import { NewTransactionDialog } from "@/components/transactions/NewTransactionDialog";
 import { TooltipProvider } from "@/components/ui/Tooltip";
@@ -49,15 +50,43 @@ client.setQueryData(queryKeys.accounts.list(getCurrentCacheIdentity()!), [
 	account("named-rewards", "PicPay", "REWARDS", "Cashback Shopee"),
 ]);
 
-// `?form=contract` opens the loan contract; the default is the store credit purchase.
-const contract = new URLSearchParams(location.search).get("form") === "contract";
+const identity = getCurrentCacheIdentity()!;
+client.setQueryData(queryKeys.debts.ledger(identity), {
+	people: [
+		{ id: "ana", name: "Ana Souza" },
+		{ id: "bruno", name: "Bruno Lima" },
+	],
+});
+// A purchase on the store's own credit line, saved before it had a debt.
+const storeBook = createLoanContract("store-loan", null, {
+	amortization: "PRICE",
+	charges: [],
+	currency: "BRL",
+	discount: "PRESENT_VALUE",
+	firstDueDate: "2027-01-10",
+	graceInterest: "PAY",
+	graceMonths: 0,
+	lateFinePercent: 0,
+	lateMonthlyPercent: 0,
+	principalAmount: 300,
+	rate: { fixedPeriod: "MONTHLY", fixedRate: 0 },
+	startDate: "2026-12-10",
+	totalInstallments: 3,
+});
+client.setQueryData(queryKeys.loans.list(identity), [
+	{ id: "store-loan", lender: "Shopee", storeName: "Shopee", tags: [], userId: "owner" },
+]);
+
+// `?form=contract` opens a new loan contract, `?form=edit` the saved store credit purchase; the default is
+// the store credit purchase flow.
+const form = new URLSearchParams(location.search).get("form");
 
 const router = createRouter({
 	history: createMemoryHistory(),
 	routeTree: createRootRoute({
 		component: () =>
-			contract ? (
-				<LoanContractEditor onClose={() => {}} />
+			form === "contract" || form === "edit" ? (
+				<LoanContractEditor book={form === "edit" ? storeBook : undefined} onClose={() => {}} />
 			) : (
 				<NewTransactionDialog onOpenChange={() => {}} open />
 			),

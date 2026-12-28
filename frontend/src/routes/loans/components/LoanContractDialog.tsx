@@ -37,7 +37,7 @@ export function LoanContractDialog({
 	loan,
 }: {
 	/** Ownership of the loan; `access === "VIEW"` turns the dialog read-only. */
-	loan?: Ownable;
+	loan?: Ownable & { storeName?: string | null };
 	loanId: string;
 	onClose: () => void;
 	initial?: { input: LoanSimulationInput; accountId: string };
@@ -102,7 +102,7 @@ export function LoanContractDialog({
 									{version.terms.amortization} |{" "}
 									{loanContractSummary(book.data).totalInstallments} parcelas
 								</p>
-								{!book.data.institutionId && (
+								{!book.data.institutionId && !loan?.storeName && (
 									<p className="text-muted-foreground">
 										Credor legado preservado. Associe instituição em Editar contrato.
 									</p>

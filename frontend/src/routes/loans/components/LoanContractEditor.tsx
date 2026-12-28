@@ -207,6 +207,8 @@ export function LoanContractEditor({
 	const currentDebtPersonId = currentLoan?.debtPersonId ?? "";
 	const debtPersonId = debtPersonChoice ?? currentDebtPersonId;
 	const currentStore = currentLoan?.storeName ?? "";
+	// The store is the creditor of its own credit line, so there is no institution to ask for.
+	const storeCredit = !!book && !restructure && !book.institutionId && !!currentStore;
 	const currentTime = currentLoan?.time?.slice(0, 5) ?? "";
 	const currentTags = currentLoan?.tags ?? [];
 	// Edit mode: undefined = untouched, so the saved value shows until the person changes it.
@@ -281,7 +283,9 @@ export function LoanContractEditor({
 							let backfilled: number | undefined;
 							const terms = submittedLoanTerms(event.currentTarget, effectiveDraft);
 							if (!settled) validateLoanTerms(terms);
-							if (!institutionId) throw new Error("Selecione instituição financeira");
+							if (!institutionId && !storeCredit)
+								throw new Error("Selecione instituição financeira");
+							if (!institutionId && !shownStore.trim()) throw new Error("Informe a loja");
 							// Read from the form: the last keystrokes may still be inside the debounce window.
 							const typed = new FormData(event.currentTarget).get("loan-description");
 							const submittedDescription = typed === null ? undefined : String(typed).trim();
@@ -305,7 +309,7 @@ export function LoanContractEditor({
 										? { description: submittedDescription }
 										: {}),
 									expectedRevision: book.revision,
-									institutionId,
+									institutionId: institutionId || null,
 									...(paymentAccountChoice === undefined
 										? {}
 										: { paymentAccountId: paymentAccountId || null }),
@@ -341,6 +345,7 @@ export function LoanContractEditor({
 										? disbursementAccountId.slice(5)
 										: undefined,
 									institutionId,
+									...(payrollEnabled && debtPersonId ? { debtPersonId } : {}),
 									...(ownerId ? { ownerId } : {}),
 									...(paymentAccountId ? { paymentAccountId } : {}),
 									...(storeName ? { storeName } : {}),
@@ -351,8 +356,6 @@ export function LoanContractEditor({
 										: {}),
 									terms,
 								});
-								if (payrollEnabled && debtPersonId)
-									await loanContractService.setDebtPerson(created.loanId, debtPersonId);
 								if (payrollEnabled && recurrenceId)
 									backfilled = (
 										await loanContractService.setRecurrence(
@@ -413,15 +416,22 @@ export function LoanContractEditor({
 									<CustomSelect
 										label="Instituição financeira"
 										onValueChange={setInstitutionId}
-										options={institutionsUsableBy(
-											institutions.data ?? [],
-											formOwnerId,
-										).map(row => ({
-											label: row.name,
-											value: row.id,
-										}))}
+										options={[
+											...(storeCredit
+												? [
+														{
+															label: "Crédito da própria loja",
+															special: true,
+															value: "",
+														},
+													]
+												: []),
+											...institutionsUsableBy(institutions.data ?? [], formOwnerId).map(
+												row => ({ label: row.name, value: row.id }),
+											),
+										]}
 										placeholder="Ex: Banco do Brasil"
-										required
+										required={!storeCredit}
 										searchable
 										value={institutionId}
 									/>

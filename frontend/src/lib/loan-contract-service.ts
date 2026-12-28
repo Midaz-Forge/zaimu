@@ -157,6 +157,8 @@ export const loanContractService = {
 		paymentAccountId?: string | null;
 		cashbackAccountId?: string | null;
 		cashbackRate?: number | null;
+		/** Person who owes the contract cost; connected accounts only. */
+		debtPersonId?: string;
 		storeName?: string | null;
 		tags?: string[];
 		time?: string | null;
@@ -327,7 +329,8 @@ export const loanContractService = {
 		id: string,
 		input: {
 			description?: string;
-			institutionId: string;
+			/** Null only for a contract without one, such as a store's own credit line. */
+			institutionId: string | null;
 			paymentAccountId?: string | null;
 			/** Omitted keeps the conditions and the history untouched. */
 			terms?: LoanContractTerms;
