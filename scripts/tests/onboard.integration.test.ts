@@ -11,7 +11,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { emptyDocument, emptyKeys, localVariables } from "../onboard";
+import { emptyDocument, emptyKeys, localVariables, STEP_ORDER, STEPS } from "../onboard";
 
 const available = Boolean(Bun.which("sops") && Bun.which("age-keygen") && Bun.which("git"));
 const scripts = join(import.meta.dir, "..");
@@ -176,4 +176,18 @@ test("status changes nothing and unknown options are refused", () => {
 	expect(existsSync(dirname(keys()))).toBe(false);
 	expect(onboard("--dry-run").code).toBe(2);
 	expect(onboard("nope").code).toBe(2);
+});
+
+test("every step has a place in the order, with the values before the bootstrap", () => {
+	expect([...STEP_ORDER].sort()).toEqual(Object.keys(STEPS).sort());
+	expect(STEP_ORDER.indexOf("secrets")).toBeLessThan(STEP_ORDER.indexOf("bootstrap"));
+});
+
+test("a full run creates the key before the steps that need it", () => {
+	if (!available) return;
+	project({ "backend/dev.enc.env": "A=\n" });
+	write("backend/.env.example", "PORT=3333\n");
+	const { text } = onboard("--member");
+	expect(text).toContain(`bun run sops:add ${publicKey(personal())} --to dev`);
+	expect(run(["sops", "decrypt", "backend/local.enc.env"]).out).toBe("PORT=3333\n");
 });

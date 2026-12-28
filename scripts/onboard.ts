@@ -479,6 +479,9 @@ async function bootstrap() {
 const missingTools = (role: Role) =>
 	Object.keys(TOOLS).filter(name => (role === "owner" || !TOOLS[name]?.owner) && !Bun.which(name));
 
+/** The order matters (a key before the access, the values before the bootstrap) and the linter sorts the keys of `STEPS`. */
+export const STEP_ORDER = ["tools", "key", "access", "env", "github", "aws", "secrets", "bootstrap"];
+
 export const STEPS: Record<string, Step> = {
 	access: {
 		check: role => {
@@ -547,9 +550,7 @@ async function main() {
 		...(reportOnly ? [] : names.filter(name => !Object.hasOwn(STEPS, name))),
 	];
 	if (unknown.length) {
-		console.error(
-			`Usage: bun run onboard [status | ${Object.keys(STEPS).join(" | ")}]... [--member | --owner]`,
-		);
+		console.error(`Usage: bun run onboard [status | ${STEP_ORDER.join(" | ")}]... [--member | --owner]`);
 		return flags.some(flag => flag === "--help" || flag === "-h") ? 0 : 2;
 	}
 	// sops looks for .sops.yaml from the working directory.
@@ -565,7 +566,8 @@ async function main() {
 	}
 
 	const pending: string[] = [];
-	for (const [name, step] of Object.entries(STEPS)) {
+	for (const name of STEP_ORDER) {
+		const step = STEPS[name] as Step;
 		if (explicit ? !names.includes(name) : step.ownerOnly && role !== "owner") continue;
 		let problem = step.check(role);
 		console.log(`\n${problem ? "[ ]" : "[x]"} ${step.title}${problem ? `: ${problem}` : ""}`);
