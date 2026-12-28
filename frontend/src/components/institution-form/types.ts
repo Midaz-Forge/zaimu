@@ -68,6 +68,8 @@ export interface InstitutionFormState {
 	name: string;
 	newProfiles: NewProfileDraft[];
 	policies: PolicyDraft[];
+	/** New names of existing profiles, by profile id. */
+	profileNames: Record<string, string>;
 	/** Rules edited for existing profiles; `null` removes the profile's own rules. */
 	profileRules: Record<string, InstitutionCardRules | null>;
 	/** `null` until chosen explicitly (reserved institutions never receive a default). */

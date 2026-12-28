@@ -26,6 +26,7 @@ import {
 	initialFormState,
 	invalidCardRules,
 	isReservedInstitution,
+	renamedProfiles,
 	reservedCompletionProblem,
 } from "./proposal";
 import { submitInstitutionProposal } from "./submit";
@@ -73,10 +74,11 @@ export function InstitutionForm({
 	// A reserved institution has no profiles yet (and is not readable as one) until it is completed.
 	const reserved = isReservedInstitution(institution);
 	const profilesQuery = useInstitutionProfiles(reserved ? undefined : institution?.id);
-	const profiles = profilesQuery.data ?? NO_PROFILES;
+	const savedProfiles = profilesQuery.data ?? NO_PROFILES;
 	const [state, setState] = useState<InstitutionFormState>(
 		() => recovered?.state ?? initialFormState(institution),
 	);
+	const profiles = renamedProfiles(state, savedProfiles);
 	const [saving, setSaving] = useState(false);
 	const [error, setError] = useState("");
 	const conflictKey = `${INSTITUTION_FORM_RECOVERY_KIND}:${institution?.id ?? "new"}`;
@@ -86,7 +88,7 @@ export function InstitutionForm({
 		setError("");
 		setState(previous => ({ ...previous, ...changes }));
 	};
-	const body = buildProposalBody(state, institution, profiles);
+	const body = buildProposalBody(state, institution, savedProfiles);
 	const changed = Object.keys(body).length > 0;
 	const offersCards = state.accountTypes.includes("CREDIT_CARD");
 	const offersYield =

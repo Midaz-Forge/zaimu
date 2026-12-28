@@ -56,6 +56,7 @@ export function initialFormState(institution?: InstitutionFormSource): Instituti
 		name: institution?.name ?? "",
 		newProfiles: [],
 		policies: [],
+		profileNames: {},
 		profileRules: {},
 		remainderOnFirst: storedRule(institution?.creditInstallmentRemainderOnFirst),
 		removedPolicies: [],
@@ -129,10 +130,14 @@ export function buildProposalBody(
 		body.creditCardRules = state.rules;
 	const profileEntries: NonNullable<InstitutionProposalBody["profiles"]> = [];
 	for (const profile of profiles) {
-		if (!(profile.id in state.profileRules)) continue;
-		const rules = state.profileRules[profile.id];
-		if (sameRules(rules, profile.creditCardRules)) continue;
-		profileEntries.push({ creditCardRules: rules, id: profile.id, name: profile.name });
+		const newName = state.profileNames[profile.id] ?? profile.name;
+		const rules =
+			profile.id in state.profileRules ? state.profileRules[profile.id] : profile.creditCardRules;
+		const entry = {
+			...(sameRules(rules, profile.creditCardRules) ? {} : { creditCardRules: rules }),
+			...(newName === profile.name ? {} : { name: newName }),
+		};
+		if (Object.keys(entry).length) profileEntries.push({ ...entry, id: profile.id });
 	}
 	for (const profile of state.newProfiles) {
 		const profileName = profile.name.trim();
@@ -156,6 +161,37 @@ export function reservedCompletionProblem(state: InstitutionFormState) {
 	if (!state.countries.length) return "Informe ao menos um país de operação.";
 	if (!state.accountTypes.length) return "Marque ao menos um tipo de conta oferecido pela instituição.";
 	return "";
+}
+
+/** Existing profiles carrying the names given in this edit. */
+export const renamedProfiles = (state: InstitutionFormState, profiles: ExistingProfile[]) =>
+	profiles.map(profile => ({ ...profile, name: state.profileNames[profile.id] ?? profile.name }));
+
+/** Reason a profile name cannot be used, given the names of the other profiles. */
+export function profileNameProblem(name: string, others: string[]) {
+	const trimmed = name.trim();
+	if (!trimmed || trimmed.length > 100) return "Informe um nome com até 100 caracteres.";
+	return others.some(other => other.trim().toLowerCase() === trimmed.toLowerCase())
+		? "Já existe um perfil com esse nome."
+		: "";
+}
+
+/** Renames a profile in the edit; drafts of a new profile point to it by name and follow the change. */
+export function renameProfile(
+	state: InstitutionFormState,
+	target: { id?: string; key?: string },
+	name: string,
+): Partial<InstitutionFormState> {
+	if (target.id) return { profileNames: { ...state.profileNames, [target.id]: name } };
+	const previous = state.newProfiles.find(profile => profile.key === target.key)?.name.trim();
+	return {
+		newProfiles: state.newProfiles.map(profile =>
+			profile.key === target.key ? { ...profile, name } : profile,
+		),
+		policies: state.policies.map(draft =>
+			!draft.profileId && draft.profileName === previous ? { ...draft, profileName: name } : draft,
+		),
+	};
 }
 
 /** Names that would collide: new profile names must be unique among existing and new ones. */

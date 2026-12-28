@@ -14,8 +14,10 @@ import {
 import { FormSection } from "@/components/ui/FormSection";
 import { CardRulesSection } from "./CardRulesSection";
 import { CashbackRulesSection } from "./CashbackRulesSection";
+import { DebouncedTextField } from "./DebouncedTextField";
 import { LoanRulesSection } from "./LoanRulesSection";
 import { ProfilePolicies } from "./ProfilePolicies";
+import { profileNameProblem, renameProfile } from "./proposal";
 import type { ExistingProfile, InstitutionFormState } from "./types";
 
 export interface ProfileTarget {
@@ -28,7 +30,7 @@ export interface ProfileTarget {
 
 /**
  * Submodal that edits one profile with the same sections as the institution defaults. Changes go straight
- * to the form state; discarding restores what the profile had when the submodal opened.
+ * to the form state, except the name, applied on close once valid; discarding restores what the profile had when the submodal opened.
  */
 export function ProfileDialog({
 	disabled,
@@ -59,6 +61,20 @@ export function ProfileDialog({
 	}));
 	const existing = profiles.find(profile => profile.id === target.id);
 	const created = state.newProfiles.find(profile => profile.key === target.key);
+	const savedName = (existing ?? created)?.name ?? target.name;
+	const [name, setName] = useState(savedName);
+	const [nameError, setNameError] = useState("");
+	const applyName = () => {
+		const problem = profileNameProblem(
+			name,
+			[
+				...profiles.filter(profile => profile !== existing),
+				...state.newProfiles.filter(profile => profile !== created),
+			].map(profile => profile.name),
+		);
+		if (!problem && name.trim() !== savedName) onChange(renameProfile(state, target, name.trim()));
+		return problem;
+	};
 	const rules: InstitutionCardRules | null = existing
 		? existing.id in state.profileRules
 			? state.profileRules[existing.id]!
@@ -74,16 +90,38 @@ export function ProfileDialog({
 			});
 	};
 	return (
-		<Dialog onOpenChange={open => !open && onClose()} open>
+		<Dialog
+			onOpenChange={open => {
+				if (open) return;
+				applyName();
+				onClose();
+			}}
+			open
+		>
 			<DialogContent className="sm:max-w-3xl">
 				<DialogHeader>
-					<DialogTitle>Perfil {target.name}</DialogTitle>
+					<DialogTitle>Perfil {savedName}</DialogTitle>
 					<DialogDescription>
 						As mesmas seções do padrão da instituição. Sem regras próprias, o perfil segue o
 						padrão. Nada vale até a edição inteira ser salva.
 					</DialogDescription>
 				</DialogHeader>
 				<DialogBody>
+					<DebouncedTextField
+						disabled={disabled}
+						error={nameError}
+						id="institution-form-profile-name"
+						label="Nome do perfil"
+						maxLength={100}
+						name="profile-name"
+						onValueChange={value => {
+							setName(value);
+							setNameError("");
+						}}
+						placeholder="Ex: Meli+"
+						required
+						value={name}
+					/>
 					<CheckboxField
 						checkboxProps={{
 							checked: !!rules,
@@ -115,7 +153,7 @@ export function ProfileDialog({
 						<FormSection summary="Faixas e períodos do perfil" title="Políticas de rendimento">
 							<ProfilePolicies
 								disabled={disabled}
-								groupKey={existing ? `id:${existing.id}` : `name:${target.name.trim()}`}
+								groupKey={existing ? `id:${existing.id}` : `name:${savedName.trim()}`}
 								institutionId={institutionId}
 								onChange={onChange}
 								profiles={profiles}
@@ -135,7 +173,15 @@ export function ProfileDialog({
 					>
 						Descartar
 					</Button>
-					<Button onClick={onClose} type="button">
+					<Button
+						disabled={disabled}
+						onClick={() => {
+							const problem = applyName();
+							setNameError(problem);
+							if (!problem) onClose();
+						}}
+						type="button"
+					>
 						Salvar
 					</Button>
 				</DialogFooter>

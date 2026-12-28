@@ -39,7 +39,8 @@ const remainder = (value: unknown) =>
 interface ProposedProfile {
 	creditCardRules?: InstitutionCardRules | null;
 	id?: string;
-	name: string;
+	/** On an existing profile, present only when it is renamed. */
+	name?: string;
 }
 
 interface ProposedPolicy {
@@ -143,13 +144,23 @@ function ProfilesDiff({
 				const base =
 					known?.creditCardRules ??
 					(current?.creditCardRules as InstitutionCardRules | null | undefined);
+				const renamed = !!known && !!profile.name && profile.name !== known.name;
 				return (
 					<li className="grid gap-1 rounded-xl border p-3" key={profile.id ?? profile.name}>
 						<p className="flex flex-wrap items-center gap-2 font-medium">
-							{profile.name}
-							<Badge variant={profile.id ? "outline" : "secondary"}>
-								{profile.id ? "Regras alteradas" : "Novo perfil"}
-							</Badge>
+							{renamed && (
+								<span className="text-muted-foreground font-normal line-through">
+									{known.name}
+								</span>
+							)}
+							{profile.name ?? known?.name ?? "Perfil"}
+							{!profile.id && <Badge variant="secondary">Novo perfil</Badge>}
+							{(renamed || (profile.id && profile.creditCardRules === undefined)) && (
+								<Badge variant="outline">Nome alterado</Badge>
+							)}
+							{profile.id && profile.creditCardRules !== undefined && (
+								<Badge variant="outline">Regras alteradas</Badge>
+							)}
 						</p>
 						{profile.creditCardRules === undefined ? null : profile.creditCardRules === null ? (
 							<p className="text-muted-foreground">

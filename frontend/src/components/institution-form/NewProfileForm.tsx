@@ -4,6 +4,7 @@ import { ActionGroup } from "@/components/ui/ActionGroup";
 import { Button } from "@/components/ui/Button";
 import { showToast } from "@/stores";
 import { DebouncedTextField } from "./DebouncedTextField";
+import { profileNameProblem } from "./proposal";
 import type { ExistingProfile, InstitutionFormState } from "./types";
 
 /** Name field plus button that adds a new profile to the edit. */
@@ -20,21 +21,14 @@ export function NewProfileForm({
 }) {
 	const [name, setName] = useState("");
 	const [error, setError] = useState("");
-	const taken = (value: string) =>
-		[...profiles, ...state.newProfiles].some(
-			profile => profile.name.trim().toLowerCase() === value.trim().toLowerCase(),
-		);
 	const add = () => {
 		const trimmed = name.trim();
-		if (!trimmed || trimmed.length > 100) {
-			setError("Informe um nome com até 100 caracteres.");
-			return;
-		}
-		if (taken(trimmed)) {
-			setError("Já existe um perfil com esse nome.");
-			return;
-		}
-		setError("");
+		const problem = profileNameProblem(
+			trimmed,
+			[...profiles, ...state.newProfiles].map(profile => profile.name),
+		);
+		setError(problem);
+		if (problem) return;
 		onChange({
 			newProfiles: [...state.newProfiles, { key: crypto.randomUUID(), name: trimmed, rules: null }],
 		});
