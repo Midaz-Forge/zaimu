@@ -1089,7 +1089,7 @@ export function TransactionFlow({
 									currencyCode={draft.currency}
 									onChange={setDebtSplit}
 									ownerId={debtOwnerId}
-									showParticipantDescriptions={kind === "EXPENSE"}
+									showParticipantDescriptions={kind !== "INCOME"}
 									value={debtSplit}
 								/>
 							</div>

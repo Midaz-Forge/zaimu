@@ -589,7 +589,7 @@ export function EditTransactionForm({
 															linkedDebt.ownerId
 														: ownerKey(transaction)) || undefined
 												}
-												showParticipantDescriptions={draft.type === "EXPENSE"}
+												showParticipantDescriptions={draft.type !== "INCOME"}
 												value={debtSplit}
 											/>
 										) : null}
