@@ -71,7 +71,7 @@ export function TransactionListItem({
 			value,
 		);
 	const isCreditCardPurchase = transaction.source === "CREDIT_CARD";
-	const transferDirection = getTransferDirection(transaction, perspectiveAccountId);
+	const transferDirection = getTransferDirection(transaction, perspectiveAccountId, viewerId);
 	const displayType = transferDirection ?? transaction.type;
 	const amountPrefix =
 		Number(transaction.amount) === 0

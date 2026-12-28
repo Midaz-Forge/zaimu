@@ -9,6 +9,7 @@ type TransferSides = Pick<
 	| "access"
 	| "counterpartAccountType"
 	| "counterpartFinancialAccountId"
+	| "counterpartOwnerId"
 	| "destinationFinancialAccountId"
 	| "destinationName"
 	| "originFinancialAccountId"
@@ -19,11 +20,13 @@ type TransferSides = Pick<
 
 /**
  * How a transfer reads for whoever is looking at it: from the statement's account when there is one; otherwise
- * as money in or out when the other account is not visible to the viewer. `undefined` keeps it a transfer.
+ * as money entering or leaving the viewer's own accounts, or the only visible account. `undefined` keeps it a
+ * transfer: both accounts belong to one person, or to two other people the viewer can see.
  */
 export function getTransferDirection(
 	transaction: TransferSides,
 	perspectiveAccountId?: string,
+	viewerId?: string,
 ): "EXPENSE" | "INCOME" | undefined {
 	if (transaction.type !== "TRANSFER") return undefined;
 	const { destinationFinancialAccountId: destination, originFinancialAccountId: origin } = transaction;
@@ -31,6 +34,9 @@ export function getTransferDirection(
 		if (destination === perspectiveAccountId) return "INCOME";
 		if (origin === perspectiveAccountId) return "EXPENSE";
 	}
+	// The other person's row of a transfer with the viewer: its missing side is the viewer's account.
+	if (viewerId && isForeign(transaction) && transaction.counterpartOwnerId === viewerId)
+		return origin ? "INCOME" : "EXPENSE";
 	// Another owner's row only arrives in the shared view, which masks the type of accounts the viewer cannot see.
 	if (
 		transaction.counterpartFinancialAccountId &&

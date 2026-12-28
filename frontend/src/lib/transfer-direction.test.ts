@@ -30,16 +30,37 @@ describe("getTransferDirection", () => {
 		expect(getTransferDirection({ ...transfer, originName: hidden })).toBe("INCOME");
 	});
 
-	test("stays a transfer when the viewer can see the other person's account", () => {
+	test("follows the viewer's own account when the listed row is the other person's", () => {
+		const row = {
+			...transfer,
+			access: "EDIT" as const,
+			counterpartAccountType: "CHECKING" as const,
+			counterpartFinancialAccountId: "mine",
+			counterpartOwnerId: "viewer",
+			ownerId: "other",
+		};
+		const received = { ...row, originFinancialAccountId: null };
+		const sent = { ...row, destinationFinancialAccountId: null };
+		expect(getTransferDirection(received, undefined, "viewer")).toBe("EXPENSE");
+		expect(getTransferDirection(sent, undefined, "viewer")).toBe("INCOME");
+		expect(getTransferDirection(received, "destination", "viewer")).toBe("INCOME");
+	});
+
+	test("stays a transfer between two other people's visible accounts", () => {
 		const row = {
 			...transfer,
 			access: "VIEW" as const,
-			counterpartFinancialAccountId: "mine",
+			counterpartFinancialAccountId: "third",
+			counterpartOwnerId: "third-person",
 			destinationFinancialAccountId: null,
 			ownerId: "other",
 		};
-		expect(getTransferDirection({ ...row, counterpartAccountType: "CHECKING" })).toBeUndefined();
-		expect(getTransferDirection({ ...row, counterpartAccountType: null })).toBe("EXPENSE");
+		expect(
+			getTransferDirection({ ...row, counterpartAccountType: "CHECKING" }, undefined, "viewer"),
+		).toBeUndefined();
+		expect(getTransferDirection({ ...row, counterpartAccountType: null }, undefined, "viewer")).toBe(
+			"EXPENSE",
+		);
 	});
 
 	test("ignores other transaction types", () => {
