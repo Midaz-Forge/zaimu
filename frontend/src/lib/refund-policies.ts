@@ -2,9 +2,9 @@ import type { InstitutionRefundPolicy } from "@zaimu/finance/credit-refund";
 
 /** What happens to open installments when a purchase is fully refunded. */
 export const REFUND_POLICY_LABELS: Record<InstitutionRefundPolicy, string> = {
-	ANTICIPATE_INSTALLMENTS: "Antecipar parcelas futuras e lançar o reembolso",
-	CANCEL_FUTURE_INSTALLMENTS: "Cancelar parcelas futuras e creditar a diferença",
-	KEEP_INSTALLMENTS: "Manter parcelas e creditar tudo",
+	ANTICIPATE_INSTALLMENTS: "Antecipar parcelas futuras",
+	CANCEL_FUTURE_INSTALLMENTS: "Cancelar parcelas futuras",
+	KEEP_INSTALLMENTS: "Manter parcelas futuras",
 };
 
 export const REFUND_POLICY_OPTIONS = (
