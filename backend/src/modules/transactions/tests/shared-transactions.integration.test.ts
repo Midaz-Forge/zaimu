@@ -177,6 +177,54 @@ describe("shared transactions list", () => {
 		await queryRaw(`DELETE FROM "Transaction" WHERE "id" LIKE 'stx-pair-%'`);
 	});
 
+	describe("other side of a transfer between people", () => {
+		const counterpart = async (view: ViewContext, id: string) => {
+			const page = await listTransactionsPage(
+				view.actorId,
+				{ endDate: "2026-02-28", startDate: "2026-02-01" },
+				view,
+			);
+			const item = page.days
+				.flatMap(day => day.transactions)
+				.find(transaction => (transaction as { id: string }).id === id) as
+				| {
+						counterpartAccountName?: string;
+						counterpartAccountType?: string;
+						counterpartOwnerName?: string;
+				  }
+				| undefined;
+			return [item?.counterpartAccountName, item?.counterpartAccountType, item?.counterpartOwnerName];
+		};
+
+		beforeAll(async () => {
+			await queryRaw(
+				`INSERT INTO "Transaction" ("id","userId","amount","date","type","originFinancialAccountId","destinationFinancialAccountId","counterpartFinancialAccountId") VALUES
+				('stx-x-shared',$1,5,'2026-02-10','TRANSFER',NULL,'stx-shared','stx-mine'),
+				('stx-x-to-shared',$2,5,'2026-02-11','TRANSFER','stx-mine',NULL,'stx-shared'),
+				('stx-x-to-private',$2,5,'2026-02-12','TRANSFER','stx-mine',NULL,'stx-private')`,
+				[owner, viewer],
+			);
+		});
+
+		test("names an account the viewer owns or received, whatever the view", async () => {
+			const onlyOwner = { ...shared, ownerIds: [owner] };
+			for (const view of [shared, onlyOwner])
+				expect(await counterpart(view, "stx-x-shared")).toEqual(["Minha", "CHECKING", viewer]);
+			for (const view of [shared, ownView(viewer)])
+				expect(await counterpart(view, "stx-x-to-shared")).toEqual([
+					"Compartilhada",
+					"CHECKING",
+					owner,
+				]);
+		});
+
+		test("names only the person when the account is not shared", async () => {
+			for (const view of [shared, ownView(viewer)])
+				expect(await counterpart(view, "stx-x-to-private")).toEqual([undefined, undefined, owner]);
+			expect(await counterpart(ownView(owner), "stx-x-shared")).toEqual([undefined, undefined, viewer]);
+		});
+	});
+
 	test("revoked share is excluded", async () => {
 		await queryRaw(`UPDATE "DataShare" SET "status"='REVOKED' WHERE "id"='stx-share'`);
 		expect((await ids(shared)).map(item => item.id)).toEqual(["stx-t-mine"]);

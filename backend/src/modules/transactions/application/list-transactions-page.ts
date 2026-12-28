@@ -188,12 +188,16 @@ const buildListSql = (view: ViewContext) => {
 	const access = (alias: string, entity: string) =>
 		view.includeShared ? accessSql(alias, entity, scopeParams) : `'OWNER'`;
 	const nullable = (alias: string, expression: string) => maskedAccount(view, alias, expression, "NULL");
+	/**
+	 * The other side of a transfer between people usually lies outside the selected view (always, in the own view),
+	 * so it follows what the actor may access instead: their own accounts and any account shared with them.
+	 */
+	const counterpartOnly = (expression: string) =>
+		`CASE WHEN counterpart."userId" = ${scopeParams.actor} OR counterpart."id" IN (SELECT shared."accountId" FROM public.zaimu_shared_accounts(${scopeParams.actor}) shared) THEN ${expression} END`;
+	const nicknameOf = (alias: string) =>
+		`(SELECT account_nickname."nickname" FROM "SharedAccountNickname" account_nickname WHERE account_nickname."userId" = ${scopeParams.actor} AND account_nickname."financialAccountId" = ${alias}."id")`;
 	/** The searching user's private nickname for the account, so rows are found by the name the list shows. */
-	const nickname = (alias: string) =>
-		nullable(
-			alias,
-			`(SELECT account_nickname."nickname" FROM "SharedAccountNickname" account_nickname WHERE account_nickname."userId" = ${scopeParams.actor} AND account_nickname."financialAccountId" = ${alias}."id")`,
-		);
+	const nickname = (alias: string) => nullable(alias, nicknameOf(alias));
 	return `
 WITH combined AS (
   SELECT
@@ -208,8 +212,8 @@ WITH combined AS (
     ${originName} AS "originName",
     ${destinationName} AS "destinationName",
     t."counterpartFinancialAccountId", t."counterpartTransactionId", t."linkedByUserId",
-    ${nullable("counterpart", `counterpart."type"::text`)} AS "counterpartAccountType",
-    ${nullable("counterpart", `COALESCE(counterpart."name", counterpart."institutionAlias", counterpart_institution."name")`)} AS "counterpartAccountName",
+    ${counterpartOnly(`counterpart."type"::text`)} AS "counterpartAccountType",
+    ${counterpartOnly(`COALESCE(counterpart."name", counterpart."institutionAlias", counterpart_institution."name")`)} AS "counterpartAccountName",
     counterpart."userId" AS "counterpartOwnerId",
     counterpart_owner."name" AS "counterpartOwnerName",
     counterpart_owner."image" AS "counterpartOwnerImage",
@@ -238,7 +242,7 @@ WITH combined AS (
       ${nullable("origin", `origin."name"`)}, ${nullable("origin", `origin."institutionAlias"`)}, ${nullable("origin", `origin_institution."name"`)},
       ${nullable("destination", `destination."name"`)}, ${nullable("destination", `destination."institutionAlias"`)}, ${nullable("destination", `destination_institution."name"`)},
       ${nullable("payment_account", `payment_account."name"`)}, ${nullable("payment_account", `payment_account."institutionAlias"`)}, ${nullable("payment_account", `payment_institution."name"`)},
-      ${nickname("origin")}, ${nickname("destination")}, ${nickname("payment_account")}, ${nickname("counterpart")},
+      ${nickname("origin")}, ${nickname("destination")}, ${nickname("payment_account")}, ${counterpartOnly(nicknameOf("counterpart"))},
       CASE WHEN debt_split."id" IS NOT NULL THEN 'Dívida' END,
       (SELECT string_agg(concat_ws(' ', person."name", participant."description"), ' ')
        FROM "DebtSplitParticipant" participant
