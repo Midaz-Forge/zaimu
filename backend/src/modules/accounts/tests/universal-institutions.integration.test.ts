@@ -745,6 +745,50 @@ describe("universal institution review and calendar coverage", () => {
 				}),
 			).rejects.toThrow("perfil da política");
 		});
+		test("renames profiles as a set, keeping their rules and policies", async () => {
+			const { institutionId } = await proposeInstitution(
+				"admin",
+				null,
+				"NEW_INSTITUTION",
+				{
+					...composite(),
+					name: "Rename bank",
+					profiles: [...composite().profiles, { name: "Gold" }],
+				},
+				undefined,
+				{ autoApprove: true },
+			);
+			const update = (profiles: { id?: string; name?: string }[]) =>
+				proposeInstitution("admin", institutionId, "INSTITUTION_UPDATE", { profiles }, undefined, {
+					autoApprove: true,
+				});
+			const before = await read(institutionId);
+			const idOf = (name: string) => before.profiles.find(profile => profile.name === name)!.id;
+			const [black, gold, standard] = [idOf("Black"), idOf("Gold"), idOf("Padrão")];
+			await update([
+				{ id: black, name: " Gold " },
+				{ id: gold, name: "Black" },
+			]);
+			await update([{ id: gold, name: "Platinum" }, { name: "Black" }]);
+			const after = await read(institutionId);
+			const names = new Map(after.profiles.map(profile => [profile.id, profile.name]));
+			expect(names.get(black)).toBe("Gold");
+			expect(names.get(gold)).toBe("Platinum");
+			expect([...names.values()].toSorted()).toEqual(["Black", "Gold", "Padrão", "Platinum"]);
+			expect(after.policies).toEqual(before.policies);
+			const [stored] = await queryRaw<{ creditCardRules: InstitutionCardRules | null }>(
+				`SELECT "creditCardRules" FROM "FinancialInstitutionProfile" WHERE "id"=$1`,
+				[black],
+			);
+			expect(stored?.creditCardRules?.workingDueDate).toBe(true);
+			await expect(update([{ id: gold, name: "gold" }])).rejects.toThrow("Já existe");
+			await expect(update([{ id: standard, name: "Outro" }])).rejects.toThrow("Padrão");
+			await expect(update([{ id: "missing", name: "Outro" }])).rejects.toThrow("não encontrado");
+			await expect(update([{}])).rejects.toThrow("Informe um nome");
+			expect((await read(institutionId)).profiles.toSorted((a, b) => a.id.localeCompare(b.id))).toEqual(
+				after.profiles.toSorted((a, b) => a.id.localeCompare(b.id)),
+			);
+		});
 		test("an admin applies directly with autoApprove and stays pending without it", async () => {
 			const direct = await proposeInstitution(
 				"admin",

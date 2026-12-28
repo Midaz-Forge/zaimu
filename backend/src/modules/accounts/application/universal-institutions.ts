@@ -296,7 +296,35 @@ async function removeYieldPolicy(
 interface ProposalProfile {
 	creditCardRules?: InstitutionCardRules | null;
 	id?: string;
-	name: string;
+	/** Required for a new profile; on an existing one it is the new name. */
+	name?: string;
+}
+
+/** Renames existing profiles as one set, so names can be swapped or freed for others in the same proposal. */
+async function renameProfiles(query: RawQuery, institutionId: string, proposed: ProposalProfile[]) {
+	const names = new Map(
+		proposed.flatMap(({ id, name }) => (id && name !== undefined ? [[id, name.trim()] as const] : [])),
+	);
+	if (!names.size) return;
+	const profiles = await query<{ id: string; isDefault: boolean; name: string }>(
+		`SELECT "id","isDefault","name" FROM "FinancialInstitutionProfile" WHERE "institutionId"=$1`,
+		[institutionId],
+	);
+	const known = new Set(profiles.map(profile => profile.id));
+	if ([...names.keys()].some(id => !known.has(id))) throw new HttpException("Perfil não encontrado", 404);
+	const renamed = profiles.filter(({ id, name }) => names.has(id) && names.get(id) !== name);
+	if (!renamed.length) return;
+	if (renamed.some(profile => profile.isDefault))
+		throw new HttpException("O perfil Padrão não pode ser renomeado", 400);
+	const final = new Set(profiles.map(({ id, name }) => (names.get(id) ?? name).trim().toLowerCase()));
+	if (final.size !== profiles.length) throw new HttpException("Já existe um perfil com esse nome", 409);
+	const ids = renamed.map(profile => profile.id);
+	// The unique index is checked row by row: park the rows on their ids before writing the final names.
+	await query(`UPDATE "FinancialInstitutionProfile" SET "name"="id" WHERE "id"=ANY($1::varchar[])`, [ids]);
+	await query(
+		`UPDATE "FinancialInstitutionProfile" p SET "name"=n."name","updatedAt"=NOW() FROM unnest($1::varchar[],$2::varchar[]) n("id","name") WHERE p."id"=n."id"`,
+		[ids, ids.map(id => names.get(id)!)],
+	);
 }
 
 /** Applies the card rules, profiles and policies of a composite proposal in the caller's transaction, without bumping the version. */
@@ -311,7 +339,9 @@ async function applyInstitutionSections(
 		await writeInstitutionCardRules(query, institutionId, rules, undefined, false);
 	}
 	const created = new Map<string, string>();
-	for (const profile of (payload.profiles as ProposalProfile[] | undefined) ?? []) {
+	const proposedProfiles = (payload.profiles as ProposalProfile[] | undefined) ?? [];
+	await renameProfiles(query, institutionId, proposedProfiles);
+	for (const profile of proposedProfiles) {
 		if (profile.id) {
 			if (profile.creditCardRules !== undefined)
 				await writeInstitutionCardRules(
@@ -323,7 +353,8 @@ async function applyInstitutionSections(
 				);
 			continue;
 		}
-		const name = profile.name.trim();
+		const name = (profile.name ?? "").trim();
+		if (!name) throw new HttpException("Informe um nome com até 100 caracteres", 400);
 		const duplicates = await query(
 			`SELECT "id" FROM "FinancialInstitutionProfile" WHERE "institutionId"=$1 AND lower(trim("name"))=lower($2)`,
 			[institutionId, name],

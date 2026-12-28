@@ -3,11 +3,11 @@ import { InstitutionCardRulesDTO } from "./institution-card-rules";
 import { InstitutionCountriesBody } from "./institution-countries";
 import { InstitutionPolicyProposal, InstitutionPolicyRemoval } from "./institution-policy";
 
-/** A profile touched by the proposal: with `id` its card rules change, without it the profile is created. */
+/** A profile touched by the proposal: with `id` only the sent fields change (`name` renames it), without it the profile is created and `name` is required. */
 export const InstitutionProfileProposal = t.Object({
 	creditCardRules: t.Optional(t.Nullable(InstitutionCardRulesDTO)),
 	id: t.Optional(t.String({ maxLength: 36, minLength: 1 })),
-	name: t.String({ maxLength: 100, minLength: 1, pattern: "\\S" }),
+	name: t.Optional(t.String({ maxLength: 100, minLength: 1, pattern: "\\S" })),
 });
 
 /** Only the fields the author changed; the admin reviews them as a single diff against the current catalog entry. */

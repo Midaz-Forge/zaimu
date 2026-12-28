@@ -26,7 +26,7 @@ export function assertSupportedCountries(countryCodes: string[]) {
 interface ProposalProfile {
 	creditCardRules?: Parameters<typeof assertInstitutionCardRules>[0];
 	id?: string;
-	name: string;
+	name?: string;
 }
 interface ProposalPolicy {
 	profileId?: string;
@@ -42,15 +42,15 @@ function normalizeInstitutionSections(payload: Record<string, unknown>, next: Re
 	if (payload.profiles !== undefined) {
 		const seen = new Set<string>();
 		next.profiles = (payload.profiles as ProposalProfile[]).map(profile => {
+			if (profile.creditCardRules !== undefined) assertInstitutionCardRules(profile.creditCardRules);
+			// An existing profile only carries a name when it is renamed.
+			if (profile.id && profile.name === undefined) return profile;
 			const name = String(profile.name ?? "").trim();
 			if (!name || name.length > 100)
 				throw new HttpException("Informe um nome com até 100 caracteres", 400);
-			if (!profile.id) {
-				if (seen.has(name.toLowerCase()))
-					throw new HttpException("Já existe um perfil com esse nome", 409);
-				seen.add(name.toLowerCase());
-			}
-			if (profile.creditCardRules !== undefined) assertInstitutionCardRules(profile.creditCardRules);
+			if (seen.has(name.toLowerCase()))
+				throw new HttpException("Já existe um perfil com esse nome", 409);
+			seen.add(name.toLowerCase());
 			return { ...profile, name };
 		});
 	}
