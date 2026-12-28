@@ -14,7 +14,7 @@ export function BankIdentityFields({
 	onBranchCodeChange: (value: string) => void;
 }) {
 	return (
-		<FormSection collapsible={false} title="Conta bancária">
+		<FormSection collapsible={false} title="Dados bancários">
 			<div className="grid gap-4 sm:grid-cols-2">
 				<FormField
 					autoComplete="off"

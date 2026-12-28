@@ -165,7 +165,7 @@ export function CreateFinancialAccountDialog({
 	);
 	const [ownerId, setOwnerId] = useState("");
 	const isCrypto = type === "CRYPTO";
-	const bankAccount = type === "CHECKING" || type === "SAVINGS";
+	const hasBankDetails = type === "CHECKING";
 	// Crypto accounts have no default currency and never earn yield.
 	const earnsYield = type !== "CREDIT_CARD" && type !== "CRYPTO";
 	const [paymentAccountId, setPaymentAccountId] = useState<string | null>(
@@ -357,8 +357,9 @@ export function CreateFinancialAccountDialog({
 		try {
 			if (calendarTransition) assertCalendarPeriod(calendarTransition);
 			const data = {
-				accountNumber: bankAccount ? accountNumber.trim() || null : null,
-				branchCode: bankAccount ? branchCode.trim() || null : null,
+				// Hidden bank details are omitted, not cleared: bank sync may have filled them.
+				accountNumber: hasBankDetails ? accountNumber.trim() || null : undefined,
+				branchCode: hasBankDetails ? branchCode.trim() || null : undefined,
 				countryCode: isCrypto ? undefined : countryCode,
 				creditCard:
 					type === "CREDIT_CARD"
@@ -717,7 +718,7 @@ export function CreateFinancialAccountDialog({
 								)}
 							</div>
 						)}
-						{bankAccount && (
+						{hasBankDetails && (
 							<BankIdentityFields
 								accountNumber={accountNumber}
 								branchCode={branchCode}
