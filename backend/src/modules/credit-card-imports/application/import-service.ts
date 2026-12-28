@@ -1,5 +1,4 @@
 import { synchronizeImportedStatementDates } from "@zaimu/finance/credit-book";
-import { distributePurchaseCents } from "@zaimu/finance/credit-purchase";
 import { hasMatchingInstallmentSum } from "@zaimu/finance/credit-refund";
 import {
 	importedAnticipation,
@@ -47,6 +46,7 @@ import {
 	withTransaction,
 } from "~/shared/infra/sql";
 import { affectedImportMonths } from "../domain/affected-import-months";
+import { selectAnticipationCandidates } from "../domain/anticipation-candidates";
 import { anticipationRefundPairs } from "../domain/anticipation-refunds";
 import { canBulkApprovePurchase } from "../domain/bulk-approval";
 import {
@@ -123,6 +123,16 @@ export async function getPotentialDuplicates(
 			? await readCreditBook(entries[0].userId, creditCardId)
 			: undefined;
 	const plans = new Map(book?.purchases.map(p => [p.id, p.installmentAmountsCents]));
+	const installmentStatementDatesByPurchase = new Map(
+		book?.purchases.map(p => [p.id, p.installmentStatementDates]),
+	);
+	const [importMeta] = importId
+		? await queryRaw<{ statementDate: string }>(
+				`SELECT to_char("statementDate",'YYYY-MM-DD') AS "statementDate" FROM "CreditCardImport" WHERE "id"=$1`,
+				[importId],
+			)
+		: [];
+	const importStatementDate = importMeta?.statementDate;
 	const children = entries.filter(p => p.parentId && candidates.some(c => c.id === p.parentId));
 	const reconciledItems = await queryRows(
 		db.sql.public.CreditCardImportItem.select("reconciledCreditPurchaseId", "currentInstallment").build(),
@@ -198,7 +208,12 @@ export async function getPotentialDuplicates(
 	}
 	const result = new Map<
 		string,
-		Array<(typeof candidatesWithCounts)[number] & { sameInstallmentAmount?: number }>
+		Array<
+			(typeof candidatesWithCounts)[number] & {
+				isRemainingSumMatch?: boolean;
+				sameInstallmentAmount?: number;
+			}
+		>
 	>();
 	for (const item of items) {
 		if (
@@ -207,40 +222,48 @@ export async function getPotentialDuplicates(
 			pendingPurchaseId(item.description)
 		)
 			continue;
-		const matches = candidatesWithCounts.filter(
-			candidate =>
-				!occupiedCandidateIds.has(`${candidate.id}:${item.currentInstallment}`) &&
-				!(
-					candidate.installments === item.installments &&
-					!importedAnticipation(item.description) &&
-					heldByDraft.has(`${item.id}:${candidate.id}`)
-				) &&
-				(importedAnticipation(item.description)
-					? dateKey(candidate.purchaseDate) <= dateKey(item.purchaseDate) &&
-						hasMatchingInstallmentSum(
-							plans.get(candidate.id) ??
-								distributePurchaseCents(
-									Math.round(Number(candidate.totalAmount) * 100),
-									candidate.installments,
+		let isRemainingSumMatch = false;
+		const matches = importedAnticipation(item.description)
+			? (() => {
+					const selected = selectAnticipationCandidates(
+						item,
+						candidatesWithCounts
+							.filter(
+								candidate =>
+									!occupiedCandidateIds.has(`${candidate.id}:${item.currentInstallment}`),
+							)
+							.map(candidate => ({
+								...candidate,
+								installmentAmountsCents: plans.get(candidate.id),
+								installmentStatementDates: installmentStatementDatesByPurchase.get(
+									candidate.id,
 								),
-							importedAnticipation(item.description)!.reduce(
-								(sum, part) => sum + part.amountCents,
-								0,
-							),
-						)
-					: candidate.id.startsWith("pending:")
-						? false
-						: /^FIN /u.test(item.description)
-							? /^FIN /u.test(candidate.description) &&
-								candidate.installments === item.installments &&
-								dateKey(candidate.purchaseDate) === dateKey(item.purchaseDate)
-							: matchesExistingCreditPurchase(item, candidate, 1) ||
-								matchesRefinancedBalance(item, candidate, plans) ||
-								matchesPlaceholderOriginal(item, candidate) ||
-								(!candidate.isSettled &&
-									!candidate.settledByPurchaseId &&
-									isPotentialPurchaseRefinancing(item, candidate))),
-		);
+							})),
+						importStatementDate,
+					);
+					isRemainingSumMatch = selected.isRemainingSumMatch;
+					return selected.candidates;
+				})()
+			: candidatesWithCounts.filter(
+					candidate =>
+						!occupiedCandidateIds.has(`${candidate.id}:${item.currentInstallment}`) &&
+						!(
+							candidate.installments === item.installments &&
+							heldByDraft.has(`${item.id}:${candidate.id}`)
+						) &&
+						(candidate.id.startsWith("pending:")
+							? false
+							: /^FIN /u.test(item.description)
+								? /^FIN /u.test(candidate.description) &&
+									candidate.installments === item.installments &&
+									dateKey(candidate.purchaseDate) === dateKey(item.purchaseDate)
+								: matchesExistingCreditPurchase(item, candidate, 1) ||
+									matchesRefinancedBalance(item, candidate, plans) ||
+									matchesPlaceholderOriginal(item, candidate) ||
+									(!candidate.isSettled &&
+										!candidate.settledByPurchaseId &&
+										isPotentialPurchaseRefinancing(item, candidate))),
+				);
 		if (!matches.length) continue;
 		// Listed first, so the review dialog preselects it.
 		const exact = findExactPurchaseMatch(item, matches);
@@ -249,6 +272,7 @@ export async function getPotentialDuplicates(
 			item.id,
 			ordered.map(candidate => ({
 				...candidate,
+				...(isRemainingSumMatch && { isRemainingSumMatch: true }),
 				sameInstallmentAmount: installmentAmounts.get(`${candidate.id}:${item.currentInstallment}`),
 			})),
 		);
@@ -327,9 +351,11 @@ async function reconcileUniquePurchases(userId: string, importId: string, credit
 			const item = items.find(item => item.id === itemId)!;
 			if (requiresPurchaseReconciliation(item, bankDrafts.has(itemId))) continue;
 			if (bankDrafts.has(itemId) && held.has(`${candidate.id}:${item.currentInstallment}`)) continue;
-			// Broader value-only review candidates are not proof for automatic linking.
+			// Broader value-only review candidates are not proof for automatic linking,
+			// unless the candidate is the unique full remaining-sum match.
 			if (
 				importedAnticipation(item.description) &&
+				!candidate.isRemainingSumMatch &&
 				(candidate.installments !== item.installments ||
 					!(
 						candidate.description.normalize("NFKC").trim().toLocaleLowerCase("pt-BR") ===
@@ -341,6 +367,19 @@ async function reconcileUniquePurchases(userId: string, importId: string, credit
 					))
 			)
 				continue;
+			if (candidate.id.startsWith("pending:")) {
+				if (!importedAnticipation(item.description)) continue;
+				const sourceId = candidate.id.slice("pending:".length);
+				await executeStatement(
+					db.sql.public.CreditCardImportItem.update({
+						description: withPendingPurchase(item.description, sourceId),
+						updatedAt: new Date(),
+					})
+						.where((f, fn) => fn.eq(f.id, itemId))
+						.build(),
+				);
+				continue;
+			}
 			const original = entries.find(entry => entry.id === candidate.id);
 			if (!original) continue;
 			reconciled++;

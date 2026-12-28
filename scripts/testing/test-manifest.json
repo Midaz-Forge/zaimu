@@ -146,6 +146,7 @@
 		"backend/src/modules/tags/application/tag-text.test.ts",
 		"backend/src/modules/tags/infra/elysia/TagsDTO.test.ts",
 		"backend/src/modules/credit-card-imports/domain/affected-import-months.test.ts",
+		"backend/src/modules/credit-card-imports/domain/anticipation-candidates.test.ts",
 		"backend/src/modules/credit-card-imports/domain/anticipation-refunds.test.ts",
 		"backend/src/modules/credit-card-imports/domain/bulk-approval.test.ts",
 		"backend/src/modules/credit-card-imports/domain/confirmed-import-roots.test.ts",

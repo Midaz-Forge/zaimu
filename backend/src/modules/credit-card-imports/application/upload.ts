@@ -4,8 +4,6 @@ import {
 	synchronizeImportedStatementDates,
 } from "@zaimu/finance/credit-book";
 import { statementEntryKind } from "@zaimu/finance/credit-card";
-import { distributePurchaseCents } from "@zaimu/finance/credit-purchase";
-import { hasMatchingInstallmentSum } from "@zaimu/finance/credit-refund";
 import { importedAnticipation, withoutImportedAnticipation } from "@zaimu/finance/imported-anticipation";
 import type { ParsedCreditCardStatement } from "@zaimu/finance/statement-parsing/credit-card-statement-parser";
 import { format } from "date-fns";
@@ -33,6 +31,7 @@ import {
 	queryRows,
 	withRawTransaction,
 } from "~/shared/infra/sql";
+import { selectAnticipationCandidates } from "../domain/anticipation-candidates";
 import { combineAnticipationRefunds } from "../domain/anticipation-refunds";
 import { confirmedImportRoots } from "../domain/confirmed-import-roots";
 import { assignCreditCardPurchaseExternalIds } from "../domain/credit-card-import-identity";
@@ -361,6 +360,16 @@ async function importStatementIntoBook(context: ImportContext, file: ParsedState
 		selectNewImportPurchases(purchases, existingRoots, existingInstallments, pending),
 		existingCardEntries,
 	);
+	const installmentStatementDatesByPurchase = new Map(
+		book.purchases.map(p => [p.id, p.installmentStatementDates]),
+	);
+	const existingAnticipationCandidates = existingCardEntries
+		.filter(entry => !entry.parentId && !entry.isRefund && !entry.isStatementCharge)
+		.map(entry => ({
+			...entry,
+			installmentAmountsCents: anticipatedPlans.get(entry.id),
+			installmentStatementDates: installmentStatementDatesByPurchase.get(entry.id),
+		}));
 	for (const purchase of newPurchases) {
 		if (
 			purchase.installmentAmount < 0 ||
@@ -368,31 +377,23 @@ async function importStatementIntoBook(context: ImportContext, file: ParsedState
 			purchase.reconciledCreditPurchaseId
 		)
 			continue;
-		const matches = existingCardEntries.filter(
-			entry =>
-				!entry.parentId &&
-				!entry.isRefund &&
-				!entry.isStatementCharge &&
-				entry.installments === purchase.installments &&
-				dateKey(entry.purchaseDate) <= purchase.purchaseDate.slice(0, 10) &&
-				hasMatchingInstallmentSum(
-					anticipatedPlans.get(entry.id) ??
-						distributePurchaseCents(
-							Math.round(Number(entry.totalAmount) * 100),
-							entry.installments,
-						),
-					importedAnticipation(purchase.description)!.reduce(
-						(sum, part) => sum + part.amountCents,
-						0,
-					),
-				) &&
-				entry.description.normalize("NFKC").trim().toLocaleLowerCase("pt-BR") ===
-					withoutImportedAnticipation(purchase.description)
-						.normalize("NFKC")
-						.trim()
-						.toLocaleLowerCase("pt-BR") &&
-				Math.abs(Number(entry.totalAmount) - purchase.totalAmount) <= 1,
+		const selected = selectAnticipationCandidates(
+			purchase,
+			existingAnticipationCandidates,
+			statement.statementDate,
 		);
+		const matches = selected.isRemainingSumMatch
+			? selected.candidates
+			: selected.candidates.filter(
+					entry =>
+						entry.installments === purchase.installments &&
+						entry.description.normalize("NFKC").trim().toLocaleLowerCase("pt-BR") ===
+							withoutImportedAnticipation(purchase.description)
+								.normalize("NFKC")
+								.trim()
+								.toLocaleLowerCase("pt-BR") &&
+						Math.abs(Number(entry.totalAmount) - purchase.totalAmount) <= 1,
+				);
 		if (matches.length === 1) {
 			purchase.reconciledCreditPurchaseId = matches[0]!.id;
 			purchase.purchaseDate = dateKey(matches[0]!.purchaseDate);

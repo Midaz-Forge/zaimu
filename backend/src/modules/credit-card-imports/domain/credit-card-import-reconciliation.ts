@@ -19,7 +19,7 @@ interface ExistingPurchaseShape {
 
 const dateKey = (value: Date | string) => new Date(value).toISOString().slice(0, 10);
 /** Purchase reconciliation margin: R$ 0.50 per installment (e.g. 15x → R$ 7.50 on the total). */
-const toleranceCentsPerInstallment = 50;
+export const toleranceCentsPerInstallment = 50;
 
 export function hasCompatibleInstallmentAmount(
 	importedAmount: number | string,
