@@ -614,7 +614,7 @@ export const TransactionsController = new Elysia({
 			const cached = await distributedCache.remember(
 				userId,
 				"transactions:list",
-				viewCacheParameters(view, { format: 7, ...query }),
+				viewCacheParameters(view, { format: 8, ...query }),
 				async () => {
 					// The statement of a shared account follows the access to it, whatever view is chosen.
 					const scope = query.financialAccountId
