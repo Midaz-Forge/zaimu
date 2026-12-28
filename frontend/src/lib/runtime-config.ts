@@ -14,8 +14,26 @@ const injected: AppConfig = (typeof window !== "undefined" && window.__APP_CONFI
 
 const trimmed = (value: string | undefined) => value?.trim().replace(/\/+$/, "") || undefined;
 
-// Runtime value first, then the build-time one (native apps and local development).
-const apiUrl = trimmed(injected.apiUrl) ?? trimmed(import.meta.env.VITE_API_URL);
+const loopbackHosts = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
+
+function deriveApiUrlFromOrigin(): string | undefined {
+	const origin = typeof location !== "undefined" ? location.origin : undefined;
+	if (!origin) {
+		return undefined;
+	}
+	const url = new URL(origin);
+	if (!/^https?:$/.test(url.protocol)) {
+		return undefined;
+	}
+	if (loopbackHosts.has(url.hostname)) {
+		return undefined;
+	}
+	const apiHost = url.hostname.startsWith("api.") ? url.hostname : `api.${url.hostname}`;
+	return `${url.protocol}//${apiHost}`;
+}
+
+// Runtime value first, then the build-time one (native apps and local development), then a fallback derived from the origin.
+const apiUrl = trimmed(injected.apiUrl) ?? trimmed(import.meta.env.VITE_API_URL) ?? deriveApiUrlFromOrigin();
 if (!apiUrl && import.meta.env.PROD) {
 	throw new Error("apiUrl is not configured: set it in /config.js or build with VITE_API_URL.");
 }
