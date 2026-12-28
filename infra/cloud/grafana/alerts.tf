@@ -10,6 +10,13 @@ variable "prometheus_datasource_uid" {
   default     = "prometheus"
 }
 
+variable "repository" {
+  type        = string
+  description = "Repository name the alert rules watch: every project exports to the same Prometheus."
+  default     = "zaimu"
+}
+
+# Each run exports one sample, which Prometheus stops returning after 5 minutes: last_over_time keeps it long enough for `for`.
 resource "grafana_rule_group" "ci_cd" {
   count = var.enable_ci_alerts ? 1 : 0
 
@@ -42,7 +49,7 @@ resource "grafana_rule_group" "ci_cd" {
         to   = 0
       }
       model = jsonencode({
-        expr          = "min by (workflow) (ci_workflow_run_status{branch=\"main\"})"
+        expr          = "min by (workflow) (last_over_time(ci_workflow_run_status{repository=~\".*/${var.repository}\",branch=\"main\"}[15m]))"
         instant       = true
         intervalMs    = 1000
         maxDataPoints = 43200
@@ -121,7 +128,7 @@ resource "grafana_rule_group" "ci_cd" {
         to   = 0
       }
       model = jsonencode({
-        expr          = "max by (workflow, job, runner) (ci_job_queue_seconds)"
+        expr          = "max by (workflow, job, runner) (last_over_time(ci_job_queue_seconds{repository=~\".*/${var.repository}\"}[15m]))"
         instant       = true
         intervalMs    = 1000
         maxDataPoints = 43200
@@ -200,7 +207,7 @@ resource "grafana_rule_group" "ci_cd" {
         to   = 0
       }
       model = jsonencode({
-        expr          = "max by (workflow) (ci_workflow_duration_seconds{workflow=\"CI\"})"
+        expr          = "max by (workflow) (last_over_time(ci_workflow_duration_seconds{repository=~\".*/${var.repository}\",workflow=\"CI\"}[15m]))"
         instant       = true
         intervalMs    = 1000
         maxDataPoints = 43200
