@@ -45,6 +45,7 @@ const sourceOptions = [
 	{ label: "Todas", special: true, value: "all" },
 	{ label: "Conta", value: "FINANCIAL_ACCOUNT" },
 	{ label: "Cartão de crédito", value: "CREDIT_CARD" },
+	{ label: "Crédito da loja", value: "LOAN" },
 ];
 const visibilityOptions = [
 	{ label: "Todas", special: true, value: "all" },

@@ -54,6 +54,8 @@ export function LoanContractDialog({
 		queryKey: [...queryKeys.loans.all(identity!), "contract", loanId],
 	});
 	const refresh = async () => {
+		// Store credit purchases are listed as transactions; that list must not hold the dialog open.
+		void client.invalidateQueries({ queryKey: queryKeys.transactions.all(identity!) });
 		await client.invalidateQueries({ queryKey: queryKeys.loans.all(identity!) });
 		await client.invalidateQueries({ queryKey: queryKeys.accounts.all(identity!) });
 		await client.invalidateQueries({ queryKey: ["identity", identity, "dashboard"] });

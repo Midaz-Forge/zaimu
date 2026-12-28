@@ -26,7 +26,7 @@ export function getTransactionTitle({
 		const cardName = creditCardName?.trim() || "Cartão de crédito";
 		return `Pagamento do cartão - ${cardName}`;
 	}
-	if (source === "CREDIT_CARD") return "Compra";
+	if (source === "CREDIT_CARD" || source === "LOAN") return "Compra";
 	if (type === "TRANSFER") return "Transferência";
 	return "Transação";
 }

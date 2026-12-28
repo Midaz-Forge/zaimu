@@ -362,6 +362,10 @@ export function LoanContractEditor({
 										)
 									).backfilled;
 							}
+							// Store credit purchases are listed as transactions; that list must not hold the dialog open.
+							void client.invalidateQueries({
+								queryKey: queryKeys.transactions.all(identity!),
+							});
 							await client.invalidateQueries({ queryKey: queryKeys.loans.all(identity!) });
 							await client.invalidateQueries({ queryKey: queryKeys.accounts.all(identity!) });
 							await client.invalidateQueries({ queryKey: queryKeys.debts.all(identity!) });

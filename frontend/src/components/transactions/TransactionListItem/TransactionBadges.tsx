@@ -1,6 +1,7 @@
 import {
 	LuArrowRight,
 	LuCreditCard,
+	LuHandCoins,
 	LuLandmark,
 	LuReceiptText,
 	LuRepeat2,
@@ -29,6 +30,7 @@ export function TransactionBadges({
 	appearance = "default",
 	chipClassName,
 	creditCardPayment,
+	creditorName,
 	debtPersonName,
 	detachedLabel,
 	isRecurring = false,
@@ -41,6 +43,8 @@ export function TransactionBadges({
 	/** Extra classes for every chip (the import review renders them as pills). */
 	chipClassName?: string;
 	creditCardPayment?: { cardName: string; cardId: string; statementDate?: string };
+	/** Who finances a store credit purchase, e.g. "da loja". */
+	creditorName?: string;
 	debtPersonName?: string;
 	detachedLabel?: string;
 	isRecurring?: boolean;
@@ -94,6 +98,16 @@ export function TransactionBadges({
 					</TransactionChip>
 				</li>
 			))}
+			{creditorName ? (
+				<li className="min-w-0">
+					<TransactionChip className={chipClassName} glass={glass}>
+						<LuHandCoins aria-hidden="true" />
+						<span className="min-w-0 truncate">
+							<span className="text-muted-foreground">Crédito</span> {creditorName}
+						</span>
+					</TransactionChip>
+				</li>
+			) : null}
 			{detachedLabel ? (
 				<li>
 					<TransactionChip className={chipClassName} glass={glass}>

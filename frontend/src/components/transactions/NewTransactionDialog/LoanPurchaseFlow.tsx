@@ -15,7 +15,7 @@ import { getCurrentLocalTime, getLocalDateKey } from "@/lib/date";
 import { compareFinancialAccountsByOptionLabel } from "@/lib/financial-account";
 import { loanContractService } from "@/lib/loan-contract-service";
 import { loanPaymentAccounts } from "@/lib/loan-payment-accounts";
-import { queryKeys, useCacheIdentity } from "@/lib/query-cache";
+import { invalidateCacheOperation, queryKeys, useCacheIdentity } from "@/lib/query-cache";
 import { toast } from "@/lib/toast";
 import { useCurrencyStore } from "@/stores/currency";
 import { formatAmount } from "./amount-format";
@@ -132,11 +132,7 @@ export function LoanPurchaseFlow({
 			});
 		},
 		onSuccess: async () => {
-			await Promise.all([
-				queryClient.invalidateQueries({ queryKey: queryKeys.loans.all(identity!) }),
-				queryClient.invalidateQueries({ queryKey: queryKeys.accounts.all(identity!) }),
-				queryClient.invalidateQueries({ queryKey: queryKeys.debts.all(identity!) }),
-			]);
+			await invalidateCacheOperation(queryClient, identity!, "loan");
 			onSaved("Compra salva", summary);
 		},
 	});

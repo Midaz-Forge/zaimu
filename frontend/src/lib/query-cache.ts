@@ -150,7 +150,16 @@ export const cacheOperationDomains = {
 	holiday: ["accountYieldHolidays", "accountYields", "accounts", "dashboard", "transactions"],
 	institution: ["accounts", "creditCards", "dashboard"],
 	invitation: ["debts"],
-	loan: ["balanceAdjustments", "loans", "accounts", "dashboard", "transactions", "budgets"],
+	loan: [
+		"balanceAdjustments",
+		"loans",
+		"accounts",
+		"dashboard",
+		"transactions",
+		"budgets",
+		"debts",
+		"tags",
+	],
 	recurring: [
 		"tags",
 		"budgets",

@@ -61,7 +61,7 @@ export const transactionFiltersSchema = z.object({
 	accountId: viewString,
 	dateRange: viewDateRange,
 	search: viewString,
-	source: z.enum(["all", "FINANCIAL_ACCOUNT", "CREDIT_CARD"]),
+	source: z.enum(["all", "FINANCIAL_ACCOUNT", "CREDIT_CARD", "LOAN"]),
 	tag: viewString,
 	type: z.enum(["all", "INCOME", "EXPENSE", "TRANSFER"]),
 	visibility: z.enum(["all", "hidden", "visible"]),

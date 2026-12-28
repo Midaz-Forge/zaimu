@@ -5,7 +5,7 @@ import {
 	useQuery,
 	useQueryClient,
 } from "@tanstack/react-query";
-import { useCallback, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useMemo, useState } from "react";
 import { LuArrowLeftRight, LuEye, LuFileUp } from "react-icons/lu";
 import { CashbackDrafts } from "@/components/cashback";
 import { PendingNotices } from "@/components/pending-notices";
@@ -15,6 +15,7 @@ import { StatementTime } from "@/components/transactions/StatementRow";
 import { ActionNotice, ActionNoticeRail } from "@/components/ui/ActionNotice";
 import { Button } from "@/components/ui/Button";
 import { PageContainer } from "@/components/ui/PageContainer";
+import { useUrlModalSelection } from "@/hooks/use-url-modal-selection";
 import { useUrlViewState } from "@/hooks/use-url-view-state";
 import type { Transaction } from "@/lib/api";
 import { dataService } from "@/lib/dataService";
@@ -41,6 +42,11 @@ import { showToast } from "@/stores";
 import { SuggestedTransferChip } from "./SuggestedTransferChip";
 import { TransferSuggestionsDialog } from "./TransferSuggestionsDialog";
 
+const LoanContractDialog = lazy(() =>
+	import("@/routes/loans/components/LoanContractDialog").then(module => ({
+		default: module.LoanContractDialog,
+	})),
+);
 const noTransferSuggestions: Awaited<ReturnType<typeof dataService.transactions.getTransferSuggestions>> = [];
 const transactionsPageSize = 50;
 const searchResultsPageSize = 10;
@@ -74,6 +80,7 @@ export function TransactionsPage() {
 	const [editingPurchase, setEditingPurchase] = useState<Transaction | null>(null);
 	const [pendingPurchaseUpdateIds, setPendingPurchaseUpdateIds] = useState<Set<string>>(new Set());
 	const [refundingPurchase, setRefundingPurchase] = useState<Transaction | null>(null);
+	const [editingLoanId, setEditingLoanId] = useUrlModalSelection("loan");
 	const [filters, setFilters] = useUrlViewState<TransactionFiltersValue>(
 		"transactions.filters",
 		initialTransactionFilters,
@@ -107,7 +114,7 @@ export function TransactionsPage() {
 	});
 	const yieldsMatchFilters =
 		(filters.type === "all" || filters.type === "INCOME") &&
-		filters.source !== "CREDIT_CARD" &&
+		(filters.source === "all" || filters.source === "FINANCIAL_ACCOUNT") &&
 		filters.tag === "all" &&
 		(!filters.search || "rendimento".includes(filters.search.trim().toLocaleLowerCase("pt-BR")));
 	const transactionDays = useMemo(
@@ -155,7 +162,8 @@ export function TransactionsPage() {
 
 	const yieldEntries = (yieldsQuery.data?.pages.flatMap(page => page.items) ?? []).filter(entry => {
 		if (filters.type !== "all" && filters.type !== "INCOME") return false;
-		if (filters.source === "CREDIT_CARD" || filters.tag !== "all") return false;
+		if (filters.source === "CREDIT_CARD" || filters.source === "LOAN" || filters.tag !== "all")
+			return false;
 		if (filters.accountId !== "all" && filters.accountId !== entry.financialAccountId) return false;
 		if (filters.visibility !== "all" && filters.visibility !== (entry.isHidden ? "hidden" : "visible"))
 			return false;
@@ -227,6 +235,14 @@ export function TransactionsPage() {
 		onError: error => showToast(error.message, "negative"),
 		onSuccess: async () => {
 			showToast("Transação excluída.", "positive");
+		},
+	});
+	const removeLoan = useMutation({
+		meta: { cacheOperations: ["loan"] },
+		mutationFn: (id: string) => dataService.loans.delete(id),
+		onError: error => showToast(error.message, "negative"),
+		onSuccess: () => {
+			showToast("Compra excluída.", "positive");
 		},
 	});
 	const updatePurchase = useMutation({
@@ -334,19 +350,32 @@ export function TransactionsPage() {
 	// Stable identities keep the memoized statement rows from re-rendering on unrelated page state.
 	const { mutate: removeTransaction } = remove;
 	const { mutate: removePurchaseTransaction } = removePurchase;
+	const { mutate: removeLoanPurchase } = removeLoan;
 	const handleDeleteTransaction = useCallback(
 		(transaction: Transaction) => {
 			if (transaction.source === "CREDIT_CARD") removePurchaseTransaction(transaction);
+			else if (transaction.source === "LOAN") removeLoanPurchase(transaction.id);
 			else removeTransaction(transaction.id);
 		},
-		[removePurchaseTransaction, removeTransaction],
+		[removeLoanPurchase, removePurchaseTransaction, removeTransaction],
 	);
-	const handleEditTransaction = useCallback((transaction: Transaction) => {
-		if (transaction.source === "CREDIT_CARD")
-			if (transaction.isRefund) setRefundingPurchase(transaction);
+	const handleEditTransaction = useCallback(
+		(transaction: Transaction) => {
+			if (transaction.source === "LOAN") setEditingLoanId(transaction.id);
+			else if (transaction.source !== "CREDIT_CARD") setEditingTransaction(transaction);
+			else if (transaction.isRefund) setRefundingPurchase(transaction);
 			else setEditingPurchase(transaction);
-		else setEditingTransaction(transaction);
-	}, []);
+		},
+		[setEditingLoanId],
+	);
+	const editingLoan = editingLoanId
+		? transactions.find(row => row.source === "LOAN" && row.id === editingLoanId)
+		: undefined;
+	const isDeletingTransaction = ({ id, source }: Transaction) => {
+		if (source === "LOAN") return removeLoan.isPending && removeLoan.variables === id;
+		if (source === "CREDIT_CARD") return removePurchase.isPending && removePurchase.variables?.id === id;
+		return remove.isPending && remove.variables === id;
+	};
 	const clearFilters = useCallback(() => setFilters(initialTransactionFilters), [setFilters]);
 	const suggestedTransactionIds = useMemo(
 		() => new Set(visibleTransferSuggestions.flatMap(item => [item.transaction.id, item.counterpart.id])),
@@ -437,12 +466,7 @@ export function TransactionsPage() {
 				hasActiveFilters={hasActiveFilters}
 				hasMoreTransactions={transactionsQuery.hasNextPage}
 				hasMoreYields={yieldsQuery.hasNextPage}
-				isDeletingTransaction={transaction =>
-					(transaction.source === "CREDIT_CARD" ? removePurchase.isPending : remove.isPending) &&
-					(transaction.source === "CREDIT_CARD"
-						? removePurchase.variables?.id
-						: remove.variables) === transaction.id
-				}
+				isDeletingTransaction={isDeletingTransaction}
 				isDeletingYield={entry => removeYield.isPending && removeYield.variables?.id === entry.id}
 				isError={
 					(transactionsQuery.isError && transactionsQuery.data === undefined) ||
@@ -503,6 +527,15 @@ export function TransactionsPage() {
 				open={editingTransaction !== null}
 				transaction={editingTransaction}
 			/>
+			{editingLoan ? (
+				<Suspense fallback={null}>
+					<LoanContractDialog
+						loan={editingLoan}
+						loanId={editingLoan.id}
+						onClose={() => setEditingLoanId(null)}
+					/>
+				</Suspense>
+			) : null}
 			{editingPurchase?.creditCardId && editingPurchase.installmentAmount !== undefined ? (
 				<EditCreditPurchaseDialog
 					cards={creditCardsQuery.data}

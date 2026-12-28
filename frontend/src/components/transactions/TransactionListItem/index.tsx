@@ -70,7 +70,8 @@ export function TransactionListItem({
 		createCurrencyFormatter(currencyCode, undefined, { exact: transaction.type === "TRANSFER" }).format(
 			value,
 		);
-	const isCreditCardPurchase = transaction.source === "CREDIT_CARD";
+	/** Card or store credit: neither moves money from an account on the purchase date. */
+	const isPurchase = transaction.source === "CREDIT_CARD" || transaction.source === "LOAN";
 	const transferDirection = getTransferDirection(transaction, perspectiveAccountId, viewerId);
 	const displayType = transferDirection ?? transaction.type;
 	const amountPrefix =
@@ -81,14 +82,14 @@ export function TransactionListItem({
 				: displayType === "EXPENSE"
 					? "−"
 					: "";
-	const amountColor = isCreditCardPurchase
+	const amountColor = isPurchase
 		? "text-primary"
 		: displayType === "INCOME"
 			? "text-emerald-400"
 			: displayType === "EXPENSE"
 				? "text-rose-400"
 				: "text-primary";
-	const iconTile = isCreditCardPurchase
+	const iconTile = isPurchase
 		? "border-[oklch(0.7_0.18_285/.3)] bg-[oklch(0.55_0.2_285/.16)]"
 		: displayType === "INCOME"
 			? "border-emerald-400/25 bg-emerald-400/10"
@@ -96,7 +97,8 @@ export function TransactionListItem({
 				? "border-rose-400/25 bg-rose-400/10"
 				: "border-[oklch(0.7_0.18_285/.3)] bg-[oklch(0.55_0.2_285/.16)]";
 	const TypeIcon = getTransactionTypeIcon(transaction, displayType);
-	const { accounts, creditCardPayment, detachedLabel, tags } = useTransactionBadges(transaction);
+	const { accounts, creditCardPayment, creditorName, detachedLabel, tags } =
+		useTransactionBadges(transaction);
 
 	const defaultActionItems: ItemAction[] = [
 		...(onEdit
@@ -113,7 +115,10 @@ export function TransactionListItem({
 			? [
 					{
 						color: "destructive" as const,
-						confirmation: `Excluir ${isCreditCardPurchase ? "esta compra" : "esta transação"} permanentemente?`,
+						confirmation:
+							transaction.source === "LOAN"
+								? "Excluir esta compra, suas parcelas e contratos ligados permanentemente? Pagamentos já lançados nas contas são mantidos."
+								: `Excluir ${isPurchase ? "esta compra" : "esta transação"} permanentemente?`,
 						confirmIcon: <LuTrash2 />,
 						disabled: deleting,
 						icon: <LuTrash2 />,
@@ -136,9 +141,9 @@ export function TransactionListItem({
 
 	if (layout === "statement") {
 		const statementColor =
-			isCreditCardPurchase && transaction.isRefund
+			isPurchase && transaction.isRefund
 				? "#34d399"
-				: isCreditCardPurchase
+				: isPurchase
 					? "#8e92e5"
 					: displayType === "INCOME"
 						? "#34d399"
@@ -146,7 +151,7 @@ export function TransactionListItem({
 							? "#fb7185"
 							: "#8e92e5";
 		const isInstallment = Boolean(
-			isCreditCardPurchase &&
+			isPurchase &&
 			!transaction.isRefund &&
 			transaction.installments &&
 			transaction.installments > 1 &&
@@ -160,7 +165,7 @@ export function TransactionListItem({
 				)}
 				style={{ color: statementColor }}
 			>
-				{`${isCreditCardPurchase && transaction.isRefund ? (Number(transaction.amount) === 0 ? "" : "+") : isCreditCardPurchase ? "" : amountPrefix}${formatCurrency(Number(transaction.amount))}`}
+				{`${isPurchase && transaction.isRefund ? (Number(transaction.amount) === 0 ? "" : "+") : isPurchase ? "" : amountPrefix}${formatCurrency(Number(transaction.amount))}`}
 			</p>
 		);
 		const installmentText = isInstallment
@@ -174,7 +179,7 @@ export function TransactionListItem({
 					allActionItems.length ? (
 						<StatementRowActions
 							actions={allActionItems}
-							deleteTitle={isCreditCardPurchase ? "Excluir compra" : "Excluir transação"}
+							deleteTitle={isPurchase ? "Excluir compra" : "Excluir transação"}
 							preview={{
 								amount: amountText,
 								icon: <TypeIcon />,
@@ -220,6 +225,7 @@ export function TransactionListItem({
 							accounts={showAccountBadge ? accounts : []}
 							appearance="glass"
 							creditCardPayment={creditCardPayment}
+							creditorName={creditorName}
 							debtPersonName={debtBadge}
 							detachedLabel={detachedLabel}
 							isRecurring={Boolean(transaction.recurrenceId)}
@@ -261,14 +267,12 @@ export function TransactionListItem({
 			amount={
 				<div className="flex flex-col items-end">
 					{amount ??
-						(isCreditCardPurchase && transaction.isRefund ? (
+						(isPurchase && transaction.isRefund ? (
 							<p className="font-bold whitespace-nowrap text-emerald-400 tabular-nums">
 								{Number(transaction.amount) === 0 ? "" : "+"}
 								{formatCurrency(Number(transaction.amount))}
 							</p>
-						) : isCreditCardPurchase &&
-						  transaction.installments &&
-						  transaction.installmentAmount ? (
+						) : isPurchase && transaction.installments && transaction.installmentAmount ? (
 							<InstallmentPurchaseDetails
 								currencyCode={currencyCode}
 								installmentAmount={Number(transaction.installmentAmount)}
@@ -310,6 +314,7 @@ export function TransactionListItem({
 					<TransactionBadges
 						accounts={showAccountBadge ? accounts : []}
 						creditCardPayment={creditCardPayment}
+						creditorName={creditorName}
 						debtPersonName={debtBadge}
 						detachedLabel={detachedLabel}
 						isRecurring={Boolean(transaction.recurrenceId)}
