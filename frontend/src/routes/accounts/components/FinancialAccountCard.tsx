@@ -1,3 +1,5 @@
+import { currentDateKey } from "@zaimu/finance/credit-card";
+import { activeAccountProfileName } from "@zaimu/finance/projected-yield";
 import { useState } from "react";
 import {
 	LuEllipsis,
@@ -9,6 +11,7 @@ import {
 	LuScale,
 	LuSend,
 	LuTrash2,
+	LuTrendingUp,
 } from "react-icons/lu";
 import { AccountTransferDialog } from "@/components/account-transfers";
 import { PreferredMoneyAmount } from "@/components/currency/PreferredMoneyAmount";
@@ -40,6 +43,7 @@ import {
 import { cn } from "@/lib/utils";
 import { accountTypeIcons } from "./account-type-icons";
 import { AccountAssetBreakdown } from "./AccountAssetBreakdown";
+import { AccountProfileDialog } from "./AccountProfileDialog";
 import { BalanceAdjustmentsDialog } from "./BalanceAdjustmentsDialog";
 import { CreateFinancialAccountDialog } from "./CreateFinancialAccountDialog";
 import { CreditCardAccountSummary } from "./CreditCardAccountSummary";
@@ -75,6 +79,7 @@ export function FinancialAccountCard({
 	const setStatementOpen = (open: boolean) => setStatementAccountId(open ? account.id : null);
 	const [menuOpen, setMenuOpen] = useState(false);
 	const [transferOpen, setTransferOpen] = useState(false);
+	const [profileOpen, setProfileOpen] = useState(false);
 	const [adjustingBalance, setAdjustingBalance] = useState(false);
 	const [importOpen, setImportOpen] = useState(false);
 	const [reviewingImportId, setReviewingImportId] = useState<string | null>(null);
@@ -88,6 +93,8 @@ export function FinancialAccountCard({
 		!readOnly &&
 		account.type !== "CREDIT_CARD" &&
 		(account.type !== "REWARDS" || account.rewardsAccount?.kind === "CASHBACK");
+	const earnsYield = account.type !== "CREDIT_CARD" && account.type !== "CRYPTO";
+	const profileName = earnsYield ? activeAccountProfileName(account, currentDateKey()) : undefined;
 	const canImport =
 		!readOnly &&
 		!shared &&
@@ -126,9 +133,10 @@ export function FinancialAccountCard({
 							<span className="truncate">{institutionName}</span>
 						</p>
 					)}
-					{(accountHasCustomTitle || shared) && (
+					{(accountHasCustomTitle || shared || profileName) && (
 						<div className="flex flex-wrap items-center gap-[5px]">
 							{accountHasCustomTitle && <Chip>{typeLabel}</Chip>}
+							{profileName && <Chip>{profileName}</Chip>}
 							{shared && (
 								<OwnerBadge
 									access={account.access ?? "OWNER"}
@@ -214,9 +222,17 @@ export function FinancialAccountCard({
 										<LuFileUp /> Importar extrato
 									</MenuItem>
 								)}
-								{account.type !== "CREDIT_CARD" && account.type !== "CRYPTO" && (
-									<RecalculateAccountYieldButton account={account} />
+								{earnsYield && (
+									<MenuItem
+										onClick={() => {
+											setMenuOpen(false);
+											setProfileOpen(true);
+										}}
+									>
+										<LuTrendingUp /> Perfil da conta
+									</MenuItem>
 								)}
+								{earnsYield && <RecalculateAccountYieldButton account={account} />}
 								<MenuItem onClick={onHide}>
 									{account.isHidden ? <LuEye /> : <LuEyeOff />}
 									{account.isHidden ? "Mostrar conta" : "Esconder conta"}
@@ -328,6 +344,13 @@ export function FinancialAccountCard({
 						hideTrigger
 						onOpenChange={setTransferOpen}
 						open={transferOpen}
+					/>
+				)}
+				{!readOnly && earnsYield && (
+					<AccountProfileDialog
+						account={account}
+						onOpenChange={setProfileOpen}
+						open={profileOpen}
 					/>
 				)}
 				{canAdjustBalance && (

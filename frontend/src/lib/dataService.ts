@@ -413,6 +413,8 @@ export type FinancialAccountDraft = Omit<
 	| "updatedAt"
 	| "userId"
 > & {
+	/** Account profile in force from the creation day; needs a connection. */
+	accountProfileId?: string;
 	assets?: import("./account-assets").AccountAsset[];
 	yieldCurrency?: string | null;
 	creditCard?: Pick<
@@ -549,6 +551,7 @@ export const dataService = {
 			const data = withoutGuestOwner(draft);
 			if (isGuestMode() || !navigator.onLine) {
 				assertOwnerOnline(data.ownerId);
+				if (data.accountProfileId) throw new Error("Perfis de conta exigem conexão");
 				const cachedInstitutions = await dataService.financialInstitutions.getAll();
 				const selectedInstitution = data.institutionId
 					? cachedInstitutions.find(item => item.id === data.institutionId)

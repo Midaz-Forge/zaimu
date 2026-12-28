@@ -10,6 +10,7 @@ import {
 import { countryCurrency } from "@zaimu/finance/currency-preference";
 import { resolveInstitutionCardRules } from "@zaimu/finance/institution-card-rules";
 import { isCryptoAsset } from "@zaimu/finance/money";
+import { activeAccountProfileName } from "@zaimu/finance/projected-yield";
 import { pickTaxModes, resolveTaxModes } from "@zaimu/finance/yield-tax";
 import { type SyntheticEvent, useState } from "react";
 import { LuEye, LuEyeOff, LuPencil, LuPlus, LuTrash2 } from "react-icons/lu";
@@ -56,6 +57,7 @@ import { useCacheIdentity } from "@/lib/query-cache";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/stores/auth";
 import { useCurrencyStore } from "@/stores/currency";
+import { AccountProfileField } from "./AccountProfileField";
 import { AccountYieldFields } from "./AccountYieldFields";
 import { BankIdentityFields } from "./BankIdentityFields";
 import { CardCalendarTransitionFields } from "./CardCalendarTransitionFields";
@@ -220,6 +222,7 @@ export function CreateFinancialAccountDialog({
 				}
 			: undefined;
 
+	const [accountProfileId, setAccountProfileId] = useState("");
 	const [yieldEnabled, setYieldEnabled] = useState(
 		Boolean(account?.yieldFixedRate || (!isGuestMode && account?.yieldReferenceType)),
 	);
@@ -283,6 +286,7 @@ export function CreateFinancialAccountDialog({
 		setDueDay(String(account?.creditCard?.dueDay ?? 17));
 		setTransitionOverride(null);
 		setOwnerId("");
+		setAccountProfileId("");
 		setPaymentAccountId(account?.creditCard?.paymentAccountId ?? null);
 		setPaymentSuggestionsEnabled(account?.creditCard?.paymentSuggestionsEnabled ?? true);
 		setYieldEnabled(Boolean(account?.yieldFixedRate || (!isGuestMode && account?.yieldReferenceType)));
@@ -378,6 +382,7 @@ export function CreateFinancialAccountDialog({
 				institutionAlias,
 				institutionId,
 				name: name.trim() || null,
+				...(!account && earnsYield && accountProfileId && !ownerId ? { accountProfileId } : {}),
 				...(!account && ownerId ? { ownerId } : {}),
 				rewardsAccount:
 					type === "REWARDS"
@@ -536,6 +541,7 @@ export function CreateFinancialAccountDialog({
 								onValueChange={value => {
 									const choice = parseInstitutionChoice(value);
 									setInstitutionId(choice.institutionId);
+									setAccountProfileId("");
 									setInstitutionAlias(choice.alias);
 									setCountry(undefined);
 									const nextOffered = offeredAccountTypes(
@@ -626,8 +632,18 @@ export function CreateFinancialAccountDialog({
 						{nickname.applicable && (
 							<AccountNicknameField onChange={nickname.setValue} value={nickname.value} />
 						)}
+						{!account && earnsYield && !isGuestMode && !ownerId && (
+							<AccountProfileField
+								institution={institution}
+								onValueChange={setAccountProfileId}
+								value={accountProfileId}
+							/>
+						)}
 						{earnsYield && (
 							<AccountYieldFields
+								activeProfileName={
+									account && activeAccountProfileName(account, currentDateKey())
+								}
 								allowReference={!isGuestMode}
 								enabled={yieldEnabled}
 								fixedRate={yieldFixedRate}

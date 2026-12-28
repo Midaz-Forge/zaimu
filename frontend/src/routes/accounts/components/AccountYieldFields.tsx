@@ -1,48 +1,26 @@
 import { CheckboxField } from "@/components/ui/CheckboxField";
-import { CustomSelect } from "@/components/ui/CustomSelect";
-import { PercentageField } from "@/components/ui/PercentageField";
-import { YieldTaxFields } from "./YieldTaxFields";
+import { YieldRateFields, type YieldRateFieldsProps } from "./YieldRateFields";
 
 export function AccountYieldFields({
+	activeProfileName,
 	enabled,
-	allowReference,
-	fixedRate,
-	period,
-	referencePercentage,
-	referenceType,
-	taxRate,
-	taxIds,
-	taxModes,
 	onEnabledChange,
-	onFixedRateChange,
-	onPeriodChange,
-	onReferencePercentageChange,
-	onReferenceTypeChange,
-	onTaxRateChange,
-	onTaxIdsChange,
-	onTaxModesChange,
-}: {
+	...rates
+}: YieldRateFieldsProps & {
+	/** Account profile in force today: this rule only applies outside its periods. */
+	activeProfileName?: string;
 	enabled: boolean;
-	allowReference: boolean;
-	fixedRate: string;
-	period: "MONTHLY" | "YEARLY";
-	referencePercentage: string;
-	referenceType: string;
-	taxRate: string;
-	taxIds: string[];
-	taxModes: Record<string, "DAILY" | "ON_REDEMPTION">;
 	onEnabledChange: (enabled: boolean) => void;
-	onFixedRateChange: (rate: string) => void;
-	onPeriodChange: (period: "MONTHLY" | "YEARLY") => void;
-	onReferencePercentageChange: (percentage: string) => void;
-	onReferenceTypeChange: (rate: "" | "CDI" | "SELIC" | "IPCA" | "TR") => void;
-	onTaxRateChange: (rate: string) => void;
-	onTaxIdsChange: (type: string[]) => void;
-	onTaxModesChange: (modes: Record<string, "DAILY" | "ON_REDEMPTION">) => void;
 }) {
-	const hasReference = Boolean(referenceType);
 	return (
 		<div className="bg-muted/35 grid gap-4 rounded-2xl border p-4">
+			{activeProfileName && (
+				<p className="text-muted-foreground text-sm">
+					O perfil <strong className="text-foreground">{activeProfileName}</strong> está em vigor. O
+					rendimento abaixo vale fora dos períodos dele, que você altera em “Perfil da conta”, nas
+					ações da conta.
+				</p>
+			)}
 			<CheckboxField
 				align="start"
 				checkboxProps={{
@@ -59,70 +37,7 @@ export function AccountYieldFields({
 					</span>
 				</span>
 			</CheckboxField>
-			{enabled && (
-				<div className="grid gap-4">
-					<p className="text-muted-foreground text-xs">
-						Preencha a taxa de referência, a taxa fixa ou ambas.
-					</p>
-					<div className="@container grid gap-4 @md:grid-cols-2">
-						{allowReference && (
-							<CustomSelect
-								label="Taxa de referência"
-								onValueChange={value =>
-									onReferenceTypeChange(value as "CDI" | "SELIC" | "IPCA" | "TR")
-								}
-								options={[
-									{ label: "CDI", value: "CDI" },
-									{ label: "Taxa Selic", value: "SELIC" },
-									{ label: "IPCA", value: "IPCA" },
-									{ label: "TR", value: "TR" },
-								]}
-								placeholder="Selecione indicador"
-								value={referenceType}
-							/>
-						)}
-						{allowReference && (
-							<PercentageField
-								id="account-yield-reference-percentage"
-								label="Percentual da referência"
-								onValueChange={onReferencePercentageChange}
-								placeholder="105%"
-								required={hasReference}
-								value={referencePercentage}
-							/>
-						)}
-						<PercentageField
-							id="account-yield-fixed-rate"
-							label="Taxa fixa"
-							onValueChange={onFixedRateChange}
-							placeholder="0,5%"
-							value={fixedRate}
-						/>
-						<YieldTaxFields
-							id="account-yield-tax-rate"
-							onTaxIdsChange={onTaxIdsChange}
-							onTaxModesChange={onTaxModesChange}
-							onTaxRateChange={onTaxRateChange}
-							taxIds={taxIds}
-							taxModes={taxModes}
-							taxRate={taxRate}
-						/>
-						{Boolean(fixedRate) && (
-							<CustomSelect
-								label="Período"
-								onValueChange={value => onPeriodChange(value as "MONTHLY" | "YEARLY")}
-								options={[
-									{ label: "Ao mês (21 dias úteis)", value: "MONTHLY" },
-									{ label: "Ao ano (252 dias úteis)", value: "YEARLY" },
-								]}
-								placeholder="Selecione o período"
-								required={Boolean(fixedRate)}
-								value={period}
-							/>
-						)}
-					</div>
-				</div>
-			)}
+			{enabled && <YieldRateFields idPrefix="account-yield" {...rates} />}
 		</div>
 	);
 }
