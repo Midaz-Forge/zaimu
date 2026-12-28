@@ -3,9 +3,11 @@ import {
 	cardRuleValues,
 	defaultCardRules,
 	type InstitutionCardRules,
+	isRuleDefined,
 	mergeProfileRules,
 	resolveInstitutionCardRules,
 	resolveInstitutionInvoiceRules,
+	withCardRule,
 } from "./institution-card-rules";
 
 const cashback: InstitutionCardRules = {
@@ -54,6 +56,26 @@ describe("institution card benefit inheritance", () => {
 		expect(mergeProfileRules(base, profile)).toEqual({ ...base, transitionMode: "EXTRA_CYCLE" });
 		expect(mergeProfileRules({ ...base, workingDueDate: false }, profile).workingDueDate).toBe(false);
 		expect(mergeProfileRules(base, { cardNetwork: null }).cardNetwork).toBeUndefined();
+	});
+	test("a rule equal to the default is defined only once confirmed", () => {
+		expect(isRuleDefined(defaultCardRules, "cashback")).toBe(false);
+		expect(
+			isRuleDefined({ creditStatementClosingInclusive: null }, "creditStatementClosingInclusive"),
+		).toBe(false);
+		expect(
+			isRuleDefined({ creditStatementClosingInclusive: false }, "creditStatementClosingInclusive"),
+		).toBe(true);
+		const known = withCardRule(withCardRule(defaultCardRules, "workingDueDate", false), "cashback", null);
+		expect(known).toEqual({ ...defaultCardRules, confirmed: ["cashback", "workingDueDate"] });
+		expect(cardRuleValues(known)).toEqual(cardRuleValues(defaultCardRules));
+		expect(withCardRule(known, "workingDueDate", true)).toEqual({
+			cashback: null,
+			confirmed: ["cashback"],
+			workingDueDate: true,
+		});
+		expect(withCardRule(withCardRule(known, "cashback", undefined), "workingDueDate", undefined)).toEqual(
+			defaultCardRules,
+		);
 	});
 	test("loan conventions are followed one by one", () => {
 		const base: InstitutionCardRules = {

@@ -17,12 +17,12 @@ export function ExistingInstitutionNotice({
 			action={
 				<Button onClick={() => onSelect(match.institution.id)} type="button" variant="outline">
 					<LuPencil />
-					{reserved ? "Completar" : "Sugerir alteração"}
+					{reserved ? "Revisar" : "Sugerir alteração"}
 				</Button>
 			}
 			description={
 				reserved
-					? "Ela foi encontrada pela sincronização bancária e ainda está incompleta. Complete as informações dela em vez de criar uma duplicata."
+					? "Ela foi encontrada pela sincronização bancária e aguarda supervisão. Revise os dados dela em vez de criar uma duplicata."
 					: "Ela já está no catálogo. Sugira alterações nela em vez de criar uma duplicata."
 			}
 			icon={<LuCircleAlert className="size-5 shrink-0" />}

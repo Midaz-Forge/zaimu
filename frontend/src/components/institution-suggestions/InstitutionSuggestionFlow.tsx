@@ -14,8 +14,8 @@ import { useSuggestionInstitutions } from "./useSuggestionInstitutions";
 const NEW_INSTITUTION = "__new__";
 
 /**
- * Picks a new, existing or reserved (incomplete) institution, then shows the single complete form in suggestion
- * mode. Reserved ones are listed so users complete them instead of creating a duplicate.
+ * Picks a new, existing or reserved (unsupervised) institution, then shows the single complete form in suggestion
+ * mode. Reserved ones are listed so users review them instead of creating a duplicate.
  */
 export function InstitutionSuggestionFlow({
 	onBack,

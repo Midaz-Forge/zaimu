@@ -1,0 +1,10 @@
+{
+  "formatVersion": 1,
+  "from": "4e192e8ce08f6dd760129e0cfe61d3942c0510c526853b127246768a4e826329",
+  "to": "6316e8753031b9f03a53c1431556a2fa993fec04c75daaebcee8900afefcfa51",
+  "providedInvariants": [
+    "financialInstitution.clearGuessedRules.v1"
+  ],
+  "createdAt": "2026-12-28T21:38:11.543Z",
+  "migrationHash": "283f3c449af4bf100a36e43a670b6c0538f4cd31bf5951f9a2bf23d7cc1b85ba"
+}

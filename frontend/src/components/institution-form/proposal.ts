@@ -19,7 +19,12 @@ const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every(i
 type Rules = InstitutionCardRules | InstitutionProfileRules | null | undefined;
 // Returning a rule to the default and choosing it again moves its key to the end.
 const rulesText = (rules: Rules) =>
-	JSON.stringify(Object.entries(rules ?? {}).toSorted(([left], [right]) => left.localeCompare(right)));
+	JSON.stringify(
+		Object.entries(rules ?? {})
+			// A rule returned to the default keeps its key unset, which never travels.
+			.filter(([, value]) => value !== undefined)
+			.toSorted(([left], [right]) => left.localeCompare(right)),
+	);
 const sameRules = (a: Rules, b: Rules) => rulesText(a) === rulesText(b);
 
 export const parseAliases = (aliases: string) =>
@@ -28,35 +33,27 @@ export const parseAliases = (aliases: string) =>
 		.map(alias => alias.trim())
 		.filter(Boolean);
 
-/** Discovered by bank sync with only name and logo; completing it states the whole configuration. */
+/** Discovered by bank sync and awaiting supervision: any edit, or none, confirms it. */
 export const isReservedInstitution = (institution?: InstitutionFormSource) =>
 	institution?.status === "RESERVED";
 
-/** Types an institution can offer in the form (cash has no institution); a reserved one has none stated yet. */
+/** Types stated for the institution (cash has no institution); `null` while it follows the default. */
 const formAccountTypes = (institution?: InstitutionFormSource) =>
-	institution?.accountTypes === null
-		? []
+	institution?.accountTypes == null
+		? null
 		: offeredAccountTypes(institution).filter(type => type !== "CASH");
 
-/** Invoice rule shown in the form: the stored one, or the default (`false`) while none is stored. */
-const storedRule = (value: boolean | null | undefined) => value ?? false;
+/** Types offered in practice: following the default means every type. */
+export const effectiveAccountTypes = (state: InstitutionFormState): string[] =>
+	state.accountTypes ?? INSTITUTION_ACCOUNT_TYPE_OPTIONS.map(option => option.value);
 
-/** A rule is sent when changed, or when a reserved institution with credit cards has none stored yet. */
-const ruleChanged = (
-	state: InstitutionFormState,
-	institution: InstitutionFormSource | undefined,
-	value: boolean | null | undefined,
-	chosen: boolean | null,
-) =>
-	chosen !== null &&
-	(chosen !== storedRule(value) ||
-		(value == null && isReservedInstitution(institution) && state.accountTypes.includes("CREDIT_CARD")));
+const sameTypes = (a: string[] | null, b: string[] | null) => (a && b ? sameSet(a, b) : a === b);
 
 export function initialFormState(institution?: InstitutionFormSource): InstitutionFormState {
 	return {
 		accountTypes: formAccountTypes(institution),
 		aliases: (institution?.aliases ?? []).join(", "),
-		closingInclusive: storedRule(institution?.creditStatementClosingInclusive),
+		closingInclusive: institution?.creditStatementClosingInclusive ?? null,
 		countries: institution?.operatingCountryCodes ?? [],
 		currency: institution?.currency ?? "",
 		laterRefundPolicy: institution?.creditRefundLaterStatementPolicy ?? null,
@@ -65,7 +62,7 @@ export function initialFormState(institution?: InstitutionFormSource): Instituti
 		policies: [],
 		profileNames: {},
 		profileRules: {},
-		remainderOnFirst: storedRule(institution?.creditInstallmentRemainderOnFirst),
+		remainderOnFirst: institution?.creditInstallmentRemainderOnFirst ?? null,
 		removedPolicies: [],
 		rules: institution?.creditCardRules ?? defaultCardRules,
 		sameRefundPolicy: institution?.creditRefundSameStatementPolicy ?? null,
@@ -112,23 +109,16 @@ export function buildProposalBody(
 			: state.countries.length
 	)
 		body.operatingCountryCodes = state.countries;
-	const everyType = state.accountTypes.length === INSTITUTION_ACCOUNT_TYPE_OPTIONS.length;
-	if (!sameSet(state.accountTypes, formAccountTypes(institution)))
-		body.accountTypes = everyType
-			? []
-			: (state.accountTypes as NonNullable<InstitutionProposalBody["accountTypes"]>);
+	if (!sameTypes(state.accountTypes, formAccountTypes(institution)))
+		body.accountTypes =
+			state.accountTypes?.length === INSTITUTION_ACCOUNT_TYPE_OPTIONS.length
+				? []
+				: (state.accountTypes as InstitutionProposalBody["accountTypes"]);
 	if (state.currency !== (institution?.currency ?? "")) body.currency = state.currency || null;
-	if (ruleChanged(state, institution, institution?.creditStatementClosingInclusive, state.closingInclusive))
-		body.creditStatementClosingInclusive = state.closingInclusive ?? undefined;
-	if (
-		ruleChanged(
-			state,
-			institution,
-			institution?.creditInstallmentRemainderOnFirst,
-			state.remainderOnFirst,
-		)
-	)
-		body.creditInstallmentRemainderOnFirst = state.remainderOnFirst ?? undefined;
+	if (state.closingInclusive !== (institution?.creditStatementClosingInclusive ?? null))
+		body.creditStatementClosingInclusive = state.closingInclusive;
+	if (state.remainderOnFirst !== (institution?.creditInstallmentRemainderOnFirst ?? null))
+		body.creditInstallmentRemainderOnFirst = state.remainderOnFirst;
 	if (state.sameRefundPolicy !== (institution?.creditRefundSameStatementPolicy ?? null))
 		body.creditRefundSameStatementPolicy = state.sameRefundPolicy;
 	if (state.laterRefundPolicy !== (institution?.creditRefundLaterStatementPolicy ?? null))
@@ -157,17 +147,7 @@ export function buildProposalBody(
 	if (profileEntries.length) body.profiles = profileEntries;
 	if (state.policies.length) body.policies = state.policies.map(policyDraftBody);
 	if (state.removedPolicies.length) body.removedPolicies = state.removedPolicies;
-	// Completing a reserved institution publishes it: the proposal says so explicitly. Invoice rules only
-	// matter with credit cards; without them they stay `null`, never inferred.
-	if (isReservedInstitution(institution)) body.incomplete = false;
 	return body;
-}
-
-/** Configuration a reserved institution must state before it is published. */
-export function reservedCompletionProblem(state: InstitutionFormState) {
-	if (!state.countries.length) return "Informe ao menos um país de operação.";
-	if (!state.accountTypes.length) return "Marque ao menos um tipo de conta oferecido pela instituição.";
-	return "";
 }
 
 /** Existing profiles carrying the names given in this edit. */

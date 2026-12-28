@@ -2,7 +2,7 @@ import { CustomSelect } from "@/components/ui/CustomSelect";
 
 const INHERIT = "__institution__";
 
-/** Selector of one profile rule: the institution default comes first, naming its current value. */
+/** Selector of one rule: the default it follows while not informed comes first, naming its current value. */
 export function OverrideSelect<Value extends boolean | string | null>({
 	disabled,
 	inherited,
@@ -12,13 +12,13 @@ export function OverrideSelect<Value extends boolean | string | null>({
 	value,
 }: {
 	disabled?: boolean;
-	/** Readable value the institution uses today. */
+	/** Readable value in effect by default: the institution's for a profile, the general one for an institution. */
 	inherited: string;
 	label: string;
-	/** `undefined` returns the rule to the institution default. */
+	/** `undefined` returns the rule to the default. */
 	onChange: (value: Value | undefined) => void;
 	options: { label: string; special?: boolean; value: Value }[];
-	/** `undefined` while the profile follows the institution. */
+	/** `undefined` while the rule follows the default. */
 	value: Value | undefined;
 }) {
 	return (

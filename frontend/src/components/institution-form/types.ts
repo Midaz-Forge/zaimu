@@ -9,7 +9,7 @@ export type InstitutionProposalBody = PostFinancialInstitutionsBodyJson;
 
 /** The catalog entry being edited (the admin catalog row or the user-visible institution). */
 export interface InstitutionFormSource {
-	/** `null` only on reserved institutions: the offered types were never stated. */
+	/** `null` follows the default (every type); an empty list means every type is known to be offered. */
 	accountTypes?: string[] | null;
 	aliases?: string[];
 	creditCardRules?: InstitutionCardRules | null;
@@ -21,7 +21,7 @@ export interface InstitutionFormSource {
 	id: string;
 	name: string;
 	operatingCountryCodes?: string[] | null;
-	/** `RESERVED` marks an institution discovered by bank sync whose configuration is still empty. */
+	/** `RESERVED` marks an institution discovered by bank sync that still awaits supervision. */
 	status?: string;
 }
 
@@ -57,10 +57,10 @@ export interface PolicyRemoval {
 }
 
 export interface InstitutionFormState {
-	/** Offered types; every type selected is stored as an empty list (no restriction). */
-	accountTypes: string[];
+	/** Offered types; every type selected is stored as an empty list, `null` follows the default. */
+	accountTypes: string[] | null;
 	aliases: string;
-	/** `null` until chosen explicitly (reserved institutions never receive a default). */
+	/** `null` follows the default. */
 	closingInclusive: boolean | null;
 	countries: string[];
 	currency: string;
@@ -73,7 +73,7 @@ export interface InstitutionFormState {
 	profileNames: Record<string, string>;
 	/** Rules edited for existing profiles; `null` returns every rule to the institution's. */
 	profileRules: Record<string, InstitutionProfileRules | null>;
-	/** `null` until chosen explicitly (reserved institutions never receive a default). */
+	/** `null` follows the default. */
 	remainderOnFirst: boolean | null;
 	removedPolicies: PolicyRemoval[];
 	rules: InstitutionCardRules;

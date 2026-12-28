@@ -12,15 +12,18 @@ export const institutionAccountTypes = [
 ] as const;
 
 export const InstitutionCountriesBody = t.Object({
-	/** Account types the institution offers; an empty list means every type. */
+	/** Account types the institution offers; an empty list means every type and `null` follows the default. */
 	accountTypes: t.Optional(
-		t.Array(t.Union(institutionAccountTypes.map(type => t.Literal(type))), { uniqueItems: true }),
+		t.Nullable(
+			t.Array(t.Union(institutionAccountTypes.map(type => t.Literal(type))), { uniqueItems: true }),
+		),
 	),
 	aliases: t.Optional(
 		t.Array(t.String({ maxLength: 100, minLength: 1, pattern: "\\S" }), { maxItems: 10 }),
 	),
 	...InstitutionRefundPoliciesBody.properties,
-	creditStatementClosingInclusive: t.Optional(t.Boolean()),
+	/** `null` follows the default. */
+	creditStatementClosingInclusive: t.Optional(t.Nullable(t.Boolean())),
 	name: t.Optional(t.String({ maxLength: 100, minLength: 1, pattern: "\\S" })),
 	operatingCountryCodes: t.Array(t.String({ pattern: "^[A-Z]{2}$" }), { uniqueItems: true }),
 });

@@ -33,7 +33,7 @@ export function InstitutionReviewQueue() {
 		queryFn: () => getFinancialInstitutions({}).then(result => result.data),
 		queryKey: ["institutions", userId],
 	});
-	// Proposals on reserved institutions complete them or merge them as aliases.
+	// Proposals on reserved institutions confirm them or merge them as aliases.
 	const reserved = useReservedInstitutions({ enabled: hasPending });
 	const proposals = query.data?.filter(item => !isResolvedNoise(item));
 	const total = proposals?.length ?? 0;

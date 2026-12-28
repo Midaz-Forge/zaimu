@@ -46,6 +46,13 @@ const profileOverridesMigration = readFileSync(
 	),
 	"utf8",
 );
+const ruleDefaultsMigration = readFileSync(
+	new URL(
+		"../../../../../packages/sql/migrations/app/20261228T2138_institution_rule_defaults/backfill.sql",
+		import.meta.url,
+	),
+	"utf8",
+);
 describe("universal institution review and calendar coverage", () => {
 	beforeAll(async () => {
 		const client = new Client({ connectionString: url });
@@ -662,6 +669,19 @@ describe("universal institution review and calendar coverage", () => {
 			if (!value) throw new Error("Unexpected projected account identity");
 			expect(row.values).toEqual(value);
 		}
+	});
+	test("stored values equal to the default become defaults and the others stay known", async () => {
+		await queryRaw(
+			`INSERT INTO "FinancialInstitution" ("id","name","normalizedName","accountTypes","creditInstallmentRemainderOnFirst","creditStatementClosingInclusive","updatedAt") VALUES ('guess-bank','Guess','guess','{}',false,false,NOW()),('known-bank','Known','known','{CHECKING}',true,false,NOW())`,
+		);
+		await queryRaw(ruleDefaultsMigration);
+		const rows = await queryRaw(
+			`SELECT "accountTypes"::text[] AS "accountTypes","creditInstallmentRemainderOnFirst" AS remainder,"creditStatementClosingInclusive" AS closing FROM "FinancialInstitution" WHERE "id" IN ('guess-bank','known-bank') ORDER BY "id"`,
+		);
+		expect(rows).toEqual([
+			{ accountTypes: null, closing: null, remainder: null },
+			{ accountTypes: ["CHECKING"], closing: null, remainder: true },
+		]);
 	});
 	test("profile rules apply field by field over the institution and match the shared resolution", async () => {
 		const loan = { dayCount: "ACTUAL_30" as const, workingDueDate: false };

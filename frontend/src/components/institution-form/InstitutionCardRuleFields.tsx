@@ -1,10 +1,14 @@
 import { CARD_NETWORKS, type CardNetwork } from "@zaimu/finance/card-identity";
-import type { InstitutionCardRules } from "@zaimu/finance/institution-card-rules";
-import { CheckboxField } from "@/components/ui/CheckboxField";
+import {
+	type InstitutionCardRules,
+	isRuleDefined,
+	withCardRule,
+} from "@zaimu/finance/institution-card-rules";
 import { CustomSelect } from "@/components/ui/CustomSelect";
 import { CARD_NETWORK_LABELS } from "@/lib/card-network";
 import { CardRewardFields, newReward } from "./CardRewardFields";
-import { INSTALLMENT_OPTIONS, TRANSITION_OPTIONS } from "./rule-options";
+import { optionLabel, OverrideSelect } from "./OverrideSelect";
+import { INSTALLMENT_OPTIONS, TRANSITION_OPTIONS, YES_NO_OPTIONS } from "./rule-options";
 
 export function InstitutionCardRuleFields({
 	value,
@@ -35,44 +39,42 @@ export function InstitutionCardRuleFields({
 				placeholder="Ex: Mastercard"
 				value={value.cardNetwork ?? ""}
 			/>
-			<CustomSelect
+			<OverrideSelect
+				inherited={optionLabel(TRANSITION_OPTIONS, "NEXT_CYCLE")}
 				label="Troca do vencimento"
-				onValueChange={mode =>
-					onChange({ ...value, transitionMode: mode as "EXTRA_CYCLE" | "NEXT_CYCLE" })
-				}
+				onChange={transitionMode => onChange({ ...value, transitionMode })}
 				options={TRANSITION_OPTIONS}
-				placeholder="Ex: Próximo ciclo mensal"
-				value={value.transitionMode ?? "NEXT_CYCLE"}
+				value={value.transitionMode}
 			/>
-			<CustomSelect
+			<OverrideSelect
+				inherited={optionLabel(INSTALLMENT_OPTIONS, "PER_MONTH")}
 				label="Parcelas após troca do vencimento"
-				onValueChange={mode =>
-					onChange({ ...value, installmentMode: mode as "PER_CYCLE" | "PER_MONTH" })
-				}
+				onChange={installmentMode => onChange({ ...value, installmentMode })}
 				options={INSTALLMENT_OPTIONS}
-				placeholder="Ex: Uma parcela por mês"
-				value={value.installmentMode ?? "PER_MONTH"}
+				value={value.installmentMode}
 			/>
-			<CheckboxField
-				checkboxProps={{
-					checked: value.workingDueDate,
-					onCheckedChange: checked => onChange({ ...value, workingDueDate: checked === true }),
-				}}
-			>
-				Ajustar vencimento para dia útil
-			</CheckboxField>
-			<CheckboxField
-				checkboxProps={{
-					checked: reward !== null,
-					onCheckedChange: checked =>
-						onChange({
-							...value,
-							cashback: checked === true ? newReward("CASHBACK") : null,
-						}),
-				}}
-			>
-				Cartões oferecem cashback ou pontos
-			</CheckboxField>
+			<OverrideSelect
+				inherited="Não"
+				label="Ajustar vencimento para dia útil"
+				onChange={next => onChange(withCardRule(value, "workingDueDate", next))}
+				options={YES_NO_OPTIONS}
+				value={isRuleDefined(value, "workingDueDate") ? value.workingDueDate : undefined}
+			/>
+			<OverrideSelect
+				inherited="Não"
+				label="Cartões oferecem cashback ou pontos"
+				onChange={offers =>
+					onChange(
+						withCardRule(
+							value,
+							"cashback",
+							offers ? (reward ?? newReward("CASHBACK")) : offers === false ? null : undefined,
+						),
+					)
+				}
+				options={YES_NO_OPTIONS}
+				value={isRuleDefined(value, "cashback") ? reward !== null : undefined}
+			/>
 			{reward && (
 				<>
 					<CustomSelect

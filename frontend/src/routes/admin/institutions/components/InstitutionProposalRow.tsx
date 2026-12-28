@@ -35,7 +35,7 @@ export function InstitutionProposalRow({
 }: {
 	institutions: InstitutionCatalogEntry[] | undefined;
 	proposal: InstitutionProposal;
-	/** Set when the proposal targets a reserved (incomplete) institution, which ASSOCIATE folds in as an alias. */
+	/** Set when the proposal targets a reserved (unsupervised) institution, which ASSOCIATE folds in as an alias. */
 	reserved?: ReservedInstitution;
 }) {
 	const queryClient = useQueryClient();
@@ -87,10 +87,8 @@ export function InstitutionProposalRow({
 			{reserved && (
 				<p className="text-muted-foreground text-sm">
 					{proposal.kind === "MERGE"
-						? `Instituição incompleta: ao aprovar, ${reserved.name} vira apelido de ${mergeTarget ?? "da instituição proposta"}.`
-						: proposal.payload.incomplete === false
-							? "Instituição incompleta: ao aprovar, ela é concluída e publicada no catálogo."
-							: "Instituição incompleta: ao aprovar, as alterações valem, mas ela continua fora dos seletores."}{" "}
+						? `Instituição aguardando supervisão: ao aprovar, ${reserved.name} vira apelido de ${mergeTarget ?? "da instituição proposta"}.`
+						: "Instituição aguardando supervisão: ao aprovar, ela é confirmada e publicada no catálogo."}{" "}
 					Para fundi-la como apelido de outra instituição, escolha a instituição aprovada abaixo.
 				</p>
 			)}

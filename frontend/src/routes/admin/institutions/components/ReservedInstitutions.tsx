@@ -15,7 +15,7 @@ import { ReservedInstitutionRow } from "./ReservedInstitutionRow";
 
 const PAGE_SIZE = 30;
 
-/** Institutions reserved by bank sync: hidden from every selector until completed or merged as an alias. */
+/** Institutions reserved by bank sync: hidden from every selector until confirmed or merged as an alias. */
 export function ReservedInstitutions() {
 	const userId = useAuthStore(state => state.user?.id);
 	const [search, setSearch] = useUrlViewState("reservedSearch", "", viewString);
@@ -41,19 +41,19 @@ export function ReservedInstitutions() {
 	const error = reserved.error ?? catalog.error;
 	return (
 		<CollapsibleListingSection
-			description="Instituições encontradas pela sincronização bancária, com apenas nome e logo. Ficam fora dos seletores até serem completadas ou fundidas como apelido de uma instituição aprovada."
+			description="Instituições encontradas pela sincronização bancária, que usam as regras padrão. Confirme, ajuste o nome ou junte como apelido de uma instituição aprovada para que apareçam nos seletores."
 			summary={
 				reserved.isPending
 					? "Carregando quantidade..."
 					: reserved.isError
 						? "Quantidade indisponível"
-						: `${total} ${total === 1 ? "instituição incompleta" : "instituições incompletas"}`
+						: `${total} ${total === 1 ? "instituição" : "instituições"} para supervisionar`
 			}
-			title="Instituições incompletas"
+			title="Aguardando supervisão"
 			toolbar={
 				<FormField
 					id="reserved-institution-search"
-					label="Buscar instituição incompleta"
+					label="Buscar instituição para supervisionar"
 					name="reserved-institution-search"
 					onChange={event => {
 						setInput(event.currentTarget.value);
@@ -105,7 +105,9 @@ export function ReservedInstitutions() {
 				</>
 			) : (
 				<p className="text-muted-foreground text-sm">
-					{search ? "Nenhuma instituição encontrada." : "Nenhuma instituição incompleta."}
+					{search
+						? "Nenhuma instituição encontrada."
+						: "Nenhuma instituição aguardando supervisão."}
 				</p>
 			)}
 		</CollapsibleListingSection>

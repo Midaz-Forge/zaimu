@@ -1,10 +1,10 @@
 import { defaultLoanRules, type InstitutionCardRules } from "@zaimu/finance/institution-card-rules";
 import { CheckboxField } from "@/components/ui/CheckboxField";
-import { CustomSelect } from "@/components/ui/CustomSelect";
-import { DAY_COUNT_OPTIONS } from "./rule-options";
+import { OverrideSelect } from "./OverrideSelect";
+import { DAY_COUNT_OPTIONS, YES_NO_OPTIONS } from "./rule-options";
 
 /**
- * How the lender computes loan schedules. `loan` stays null (unknown: each contract asks) until a value is chosen.
+ * How the lender computes loan schedules. `loan` stays unset (unknown: each contract asks) until a value is chosen.
  * The payment rule is independent, so setting it alone does not decide how the schedule is computed.
  */
 export function LoanRuleFields({
@@ -14,39 +14,36 @@ export function LoanRuleFields({
 	onChange: (value: InstitutionCardRules) => void;
 	value: InstitutionCardRules;
 }) {
-	const loan = value.loan ?? defaultLoanRules;
+	const { loan } = value;
 	return (
-		<div className="flex min-w-0 flex-wrap items-end gap-x-4 gap-y-2">
-			<div className="min-w-48 flex-1">
-				<CustomSelect
-					label="Contagem dos juros"
-					onValueChange={dayCount =>
-						onChange({ ...value, loan: { ...loan, dayCount: dayCount as typeof loan.dayCount } })
-					}
-					options={DAY_COUNT_OPTIONS}
-					placeholder="Ex: Dias corridos"
-					value={loan.dayCount}
-				/>
-			</div>
-			<CheckboxField
-				checkboxProps={{
-					checked: loan.workingDueDate,
-					onCheckedChange: checked =>
-						onChange({ ...value, loan: { ...loan, workingDueDate: checked === true } }),
-				}}
-				className="whitespace-nowrap"
-			>
-				Vencimento em dia útil
-			</CheckboxField>
-			<CheckboxField
-				checkboxProps={{
-					checked: value.loanPaymentSameInstitution === true,
-					onCheckedChange: checked =>
-						onChange({ ...value, loanPaymentSameInstitution: checked === true || undefined }),
-				}}
-			>
-				Pagamento só por contas da própria instituição
-			</CheckboxField>
+		<div className="grid min-w-0 gap-4">
+			<OverrideSelect
+				inherited="Cada contrato informa"
+				label="Contagem dos juros"
+				onChange={dayCount =>
+					onChange({ ...value, loan: dayCount && { ...defaultLoanRules, ...loan, dayCount } })
+				}
+				options={DAY_COUNT_OPTIONS}
+				value={loan?.dayCount}
+			/>
+			{loan && (
+				<CheckboxField
+					checkboxProps={{
+						checked: loan.workingDueDate,
+						onCheckedChange: checked =>
+							onChange({ ...value, loan: { ...loan, workingDueDate: checked === true } }),
+					}}
+				>
+					Vencimento em dia útil
+				</CheckboxField>
+			)}
+			<OverrideSelect
+				inherited="Não"
+				label="Pagamento só por contas da própria instituição"
+				onChange={loanPaymentSameInstitution => onChange({ ...value, loanPaymentSameInstitution })}
+				options={YES_NO_OPTIONS}
+				value={value.loanPaymentSameInstitution}
+			/>
 		</div>
 	);
 }

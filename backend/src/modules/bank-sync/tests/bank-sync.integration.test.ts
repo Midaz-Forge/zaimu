@@ -1631,7 +1631,6 @@ describe("bank sync local integration", () => {
 			creditInstallmentRemainderOnFirst: null,
 			creditStatementClosingInclusive: null,
 			currency: null,
-			incomplete: true,
 			operatingCountryCodes: null,
 			status: "RESERVED",
 			userId: null,
@@ -1639,24 +1638,57 @@ describe("bank sync local integration", () => {
 		const { listInstitutionCatalog } =
 			await import("~/modules/accounts/application/consolidate-legacy-institution");
 		expect((await listInstitutionCatalog("owner", true)).map(row => row.id)).not.toContain(reservedId);
-		// Publishing needs an explicit `incomplete: false` and the whole configuration.
-		await expect(
-			proposeInstitution("owner", reservedId, "INSTITUTION_UPDATE", { incomplete: false }),
-		).rejects.toThrow("Informe países");
-		await proposeInstitution("catalog-admin", reservedId, "INSTITUTION_UPDATE", {
-			name: "Credi Teste S.A.",
-		});
-		const [renamed] = await sql.queryRaw(
-			`SELECT "status","incomplete","accountTypes" FROM "FinancialInstitution" WHERE "id"=$1`,
-			[reservedId],
+		// A user's suggestion waits for review; the admin's supervision publishes it, even with no change at all.
+		const suggested = await proposeInstitution("owner", reservedId, "INSTITUTION_UPDATE", {});
+		expect(suggested.status).toBe("PENDING");
+		const twins = ["Credi Confirmada", "Credi Renomeada"].map((name, index) => ({
+			id: `supervised-${index}`,
+			logoUrl: null,
+			name,
+			status: "OPERATIONAL",
+			type: "BOTH" as const,
+		}));
+		await syncProviderInstitutions("POLP", [...remote, ...twins]);
+		const found = await sql.queryRaw<{ id: string }>(
+			`SELECT "institutionId" AS "id" FROM "FinancialInstitutionProviderLink" WHERE "externalId" LIKE 'supervised-%' ORDER BY "externalId"`,
 		);
-		expect(renamed).toMatchObject({ accountTypes: null, incomplete: true, status: "RESERVED" });
+		await proposeInstitution("catalog-admin", found[0]!.id, "INSTITUTION_UPDATE", {});
+		await proposeInstitution("catalog-admin", found[1]!.id, "INSTITUTION_UPDATE", {
+			creditStatementClosingInclusive: false,
+			name: "Credi Nome Certo",
+		});
+		const catalog = await listInstitutionCatalog("owner");
+		// Rules nobody informed stay null (default); an informed one is kept even when equal to the default.
+		expect(catalog.find(row => row.id === found[0]!.id)).toMatchObject({
+			accountTypes: null,
+			creditInstallmentRemainderOnFirst: null,
+			creditStatementClosingInclusive: null,
+			name: "Credi Confirmada",
+			status: "APPROVED",
+		});
+		expect(catalog.find(row => row.id === found[1]!.id)).toMatchObject({
+			creditInstallmentRemainderOnFirst: null,
+			creditStatementClosingInclusive: false,
+			name: "Credi Nome Certo",
+			status: "APPROVED",
+		});
+		// An informed rule can return to the default, and an approved institution still needs a change.
+		await proposeInstitution("catalog-admin", found[1]!.id, "INSTITUTION_UPDATE", {
+			creditStatementClosingInclusive: null,
+		});
+		expect(
+			(await listInstitutionCatalog("owner")).find(row => row.id === found[1]!.id)
+				?.creditStatementClosingInclusive,
+		).toBeNull();
+		await expect(
+			proposeInstitution("catalog-admin", found[0]!.id, "INSTITUTION_UPDATE", {}),
+		).rejects.toThrow("Nenhuma alteração");
 		// Merging turns the reservation into an alias of the approved institution and moves its links.
 		await proposeInstitution("catalog-admin", reservedId, "MERGE", { targetId: "approved-bank" });
 		const [target] = await sql.queryRaw<{ aliases: string[] }>(
 			`SELECT "aliases" FROM "FinancialInstitution" WHERE "id"='approved-bank'`,
 		);
-		expect(target?.aliases).toEqual(expect.arrayContaining(["Aprovado S.A.", "Credi Teste S.A."]));
+		expect(target?.aliases).toEqual(expect.arrayContaining(["Aprovado S.A.", "Credi Teste"]));
 		expect(
 			await sql.queryRaw(`SELECT 1 FROM "FinancialInstitutionProviderLink" WHERE "institutionId"=$1`, [
 				reservedId,

@@ -63,10 +63,7 @@ function normalizeInstitutionSections(payload: Record<string, unknown>, next: Re
 }
 
 /** Validates and normalizes the fields of an `INSTITUTION_UPDATE`/`NEW_INSTITUTION` proposal; only changed fields are sent. */
-export function normalizeInstitutionUpdatePayload(
-	payload: Record<string, unknown>,
-	options: { allowEmpty?: boolean } = {},
-) {
+export function normalizeInstitutionUpdatePayload(payload: Record<string, unknown>) {
 	const next: Record<string, unknown> = { ...payload };
 	if (payload.name !== undefined) {
 		const name = normalizeFinancialInstitutionName(String(payload.name));
@@ -79,12 +76,9 @@ export function normalizeInstitutionUpdatePayload(
 			payload.aliases as string[],
 			next.name ? normalizeFinancialInstitutionName(String(next.name)).normalizedName : undefined,
 		);
-	if (payload.accountTypes !== undefined)
-		next.accountTypes = [...new Set(payload.accountTypes as string[])];
+	if (payload.accountTypes) next.accountTypes = [...new Set(payload.accountTypes as string[])];
 	if (payload.operatingCountryCodes !== undefined)
 		assertSupportedCountries(payload.operatingCountryCodes as string[]);
 	normalizeInstitutionSections(payload, next);
-	if (!options.allowEmpty && !Object.keys(next).length)
-		throw new HttpException("Nenhuma alteração informada", 400);
 	return next;
 }

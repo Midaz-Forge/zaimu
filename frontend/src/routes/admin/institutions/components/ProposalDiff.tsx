@@ -4,7 +4,8 @@ import {
 	type InstitutionProfileRules,
 } from "@zaimu/finance/institution-card-rules";
 import {
-	describeCardRules,
+	defaultValue,
+	describeInstitutionCardRules,
 	describeProfileRules,
 	policyPeriod,
 	policyScope,
@@ -32,19 +33,19 @@ const FIELD_LABELS: Record<string, string> = {
 	removedPolicies: "Políticas removidas",
 };
 
-// Reserved institutions keep configuration as `null` until completed: show it as unset, never as a default.
-const NOT_SET = "Não informado";
+// A `null` rule follows the default: it is marked as such, never shown as a known value.
+const ruleValue = (value: unknown, label: string) => (value == null ? defaultValue(label) : label);
 const accountTypesLabel = (types?: string[] | null) =>
-	types === null
-		? NOT_SET
+	types == null
+		? defaultValue("Todos os tipos")
 		: offeredAccountTypes({ accountTypes: types }).length === ACCOUNT_TYPE_OPTIONS.length
 			? "Todos os tipos"
-			: ACCOUNT_TYPE_OPTIONS.filter(option => types?.includes(option.value))
+			: ACCOUNT_TYPE_OPTIONS.filter(option => types.includes(option.value))
 					.map(option => option.label)
 					.join(", ");
-const closing = (value: unknown) => (value === null ? NOT_SET : value ? "Inclusivo" : "Exclusivo");
+const closing = (value: unknown) => ruleValue(value, value ? "Inclusivo" : "Exclusivo");
 const remainder = (value: unknown) =>
-	value === null ? NOT_SET : value ? "Concentrado na primeira parcela" : "Distribuído entre as parcelas";
+	ruleValue(value, value ? "Concentrado na primeira parcela" : "Distribuído entre as parcelas");
 
 interface ProposedProfile {
 	creditCardRules?: InstitutionProfileRules | null;
@@ -106,8 +107,8 @@ function RulesDiff({
 	before,
 	isNew,
 }: {
-	after: ReturnType<typeof describeCardRules>;
-	before: ReturnType<typeof describeCardRules>;
+	after: ReturnType<typeof describeInstitutionCardRules>;
+	before: ReturnType<typeof describeInstitutionCardRules>;
 	isNew?: boolean;
 }) {
 	return (
@@ -277,6 +278,8 @@ export function InstitutionUpdateDiff({
 }) {
 	const base = isNew ? undefined : current;
 	const fields = Object.keys(FIELD_LABELS).filter(key => payload[key] !== undefined);
+	if (!fields.length)
+		return <p className="text-muted-foreground text-sm">Confirma os dados atuais, sem alterações.</p>;
 	return (
 		<dl className="grid min-w-0 gap-3 text-sm">
 			{fields.map(key => (
@@ -292,7 +295,7 @@ export function InstitutionUpdateDiff({
 							<ValueDiff
 								current={accountTypesLabel(base?.accountTypes as string[] | null | undefined)}
 								isNew={isNew}
-								proposed={accountTypesLabel(payload.accountTypes as string[])}
+								proposed={accountTypesLabel(payload.accountTypes as string[] | null)}
 							/>
 						) : key === "creditStatementClosingInclusive" ? (
 							<ValueDiff
@@ -321,8 +324,10 @@ export function InstitutionUpdateDiff({
 							/>
 						) : key === "creditCardRules" ? (
 							<RulesDiff
-								after={describeCardRules(payload.creditCardRules as InstitutionCardRules)}
-								before={describeCardRules(
+								after={describeInstitutionCardRules(
+									payload.creditCardRules as InstitutionCardRules,
+								)}
+								before={describeInstitutionCardRules(
 									(base?.creditCardRules as InstitutionCardRules | null | undefined) ??
 										defaultCardRules,
 								)}

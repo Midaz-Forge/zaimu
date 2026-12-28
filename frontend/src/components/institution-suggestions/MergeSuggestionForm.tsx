@@ -7,7 +7,7 @@ import { InstitutionMergeProposal } from "@/routes/accounts/components/Instituti
 import { reservedInstitutionOption } from "./reserved-options";
 import { useSuggestionInstitutions } from "./useSuggestionInstitutions";
 
-/** Merges an institution the user created, or a reserved (incomplete) one, into an approved institution. */
+/** Merges an institution the user created, or a reserved (unsupervised) one, into an approved institution. */
 export function MergeSuggestionForm({ onClose }: { onClose: () => void }) {
 	const institutions = useSuggestionInstitutions();
 	const reservedQuery = useReservedInstitutions();
@@ -30,8 +30,8 @@ export function MergeSuggestionForm({ onClose }: { onClose: () => void }) {
 				value={sourceId}
 			/>
 			<p className="text-muted-foreground text-sm">
-				Escolha uma instituição criada por você ou uma instituição incompleta encontrada pela
-				sincronização bancária.
+				Escolha uma instituição criada por você ou uma encontrada pela sincronização bancária que
+				aguarda supervisão.
 			</p>
 			{source && <InstitutionMergeProposal institution={source} key={source.id} onClose={onClose} />}
 		</div>

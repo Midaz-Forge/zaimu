@@ -13,7 +13,7 @@ import {
 	DialogTrigger,
 } from "@/components/ui/Dialog";
 
-/** Admin dialog around the shared institution form; edits publish immediately (a reserved one is completed). */
+/** Admin dialog around the shared institution form; edits publish immediately (a reserved one is confirmed). */
 export function InstitutionFormDialog({
 	institution,
 	trigger,
@@ -30,12 +30,12 @@ export function InstitutionFormDialog({
 				<DialogHeader>
 					<DialogTitle>
 						{institution
-							? `${reserved ? "Completar" : "Configurar"} instituição - ${institution.name}`
+							? `${reserved ? "Revisar" : "Configurar"} instituição - ${institution.name}`
 							: "Criar instituição"}
 					</DialogTitle>
 					<DialogDescription>
 						{reserved
-							? "Informe países, tipos de conta e regras de fatura. Ao concluir, a instituição é publicada e passa a aparecer nos seletores."
+							? "Ajuste o nome e informe só as regras que conhece; as demais seguem o padrão. Ao confirmar, a instituição passa a aparecer nos seletores."
 							: "Nome, países, fechamento de fatura, regras de cartão, perfis e políticas de rendimento em uma única edição, publicada ao salvar."}
 					</DialogDescription>
 				</DialogHeader>

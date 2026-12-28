@@ -709,11 +709,14 @@ namespace public {
     version Int @default(1)
     operatingCountryCodes Varchar(2)[]? @default([])
     aliases Varchar(100)[] @default([])
-    accountTypes Varchar(16)[]? @default([])
+    /// Null means the default (every type) and an empty list means every type is known to be offered.
+    accountTypes Varchar(16)[]?
     accountCurrenciesByCountry Json @default(sql`'{}'::json`)
-    creditStatementClosingInclusive Boolean? @default(false)
-    creditInstallmentRemainderOnFirst Boolean? @default(false)
+    /// Null follows the default rule (false); a stored value is a rule known to be right.
+    creditStatementClosingInclusive Boolean?
+    creditInstallmentRemainderOnFirst Boolean?
     currency Varchar(3)?
+    /// Unused since status RESERVED alone means "awaiting supervision"; kept until no deployed version writes it.
     incomplete Boolean @default(false)
     logoUrl Varchar(2048)?
     providerLinks FinancialInstitutionProviderLink[]

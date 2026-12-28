@@ -1,6 +1,6 @@
 import type { InstitutionCardRules } from "@zaimu/finance/institution-card-rules";
 import { FormSection } from "@/components/ui/FormSection";
-import { cardRulesSummary } from "./card-rules-summary";
+import { cardRulesSummary, describeInstitutionCardRules } from "./card-rules-summary";
 import { InstitutionCardRuleFields } from "./InstitutionCardRuleFields";
 
 /** Card rules of one scope: the institution default in the main form, a profile's own rules in its modal. */
@@ -14,7 +14,10 @@ export function CardRulesSection({
 	rules: InstitutionCardRules;
 }) {
 	return (
-		<FormSection summary={cardRulesSummary(rules)} title="Regras de cartão">
+		<FormSection
+			summary={cardRulesSummary(rules, describeInstitutionCardRules(rules))}
+			title="Regras de cartão"
+		>
 			<fieldset className="grid min-w-0 gap-4" disabled={disabled}>
 				<InstitutionCardRuleFields onChange={onChange} value={rules} />
 			</fieldset>

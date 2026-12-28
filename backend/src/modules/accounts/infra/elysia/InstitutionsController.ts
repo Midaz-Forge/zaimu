@@ -35,8 +35,9 @@ const DateDTO = t.String({ format: "date" });
 const InstitutionBody = t.Object({
 	...InstitutionRefundPoliciesBody.properties,
 	accountTypes: InstitutionCountriesBody.properties.accountTypes,
-	creditInstallmentRemainderOnFirst: t.Optional(t.Boolean()),
-	creditStatementClosingInclusive: t.Optional(t.Boolean()),
+	creditInstallmentRemainderOnFirst:
+		InstitutionUpdateProposalBody.properties.creditInstallmentRemainderOnFirst,
+	creditStatementClosingInclusive: InstitutionUpdateProposalBody.properties.creditStatementClosingInclusive,
 	currency: t.Optional(t.Nullable(t.String({ maxLength: 3, minLength: 3 }))),
 	effectiveDate: t.Optional(DateDTO),
 	name: t.Optional(t.String({ maxLength: 100, minLength: 1 })),
@@ -58,10 +59,9 @@ const ProposalReturn = t.Object(
 		payload: t.Object({
 			...InstitutionBody.properties,
 			...t.Partial(FinancialInstitutionYieldPolicyReturn).properties,
-			accountTypes: t.Optional(t.Array(t.String())),
+			accountTypes: t.Optional(t.Nullable(t.Array(t.String()))),
 			aliases: t.Optional(t.Array(t.String())),
 			creditCardRules: InstitutionUpdateProposalBody.properties.creditCardRules,
-			incomplete: InstitutionUpdateProposalBody.properties.incomplete,
 			policies: InstitutionUpdateProposalBody.properties.policies,
 			profileId: t.Optional(Id),
 			profiles: InstitutionUpdateProposalBody.properties.profiles,
@@ -124,7 +124,7 @@ export const InstitutionsController = new Elysia({ prefix: "/financial-instituti
 		detail: { operationId: "getFinancialInstitutions", tags: ["Institutions"] },
 		response: t.Array(InstitutionReturn),
 	})
-	// Reserved institutions: hidden from selectors, listed so suggestions complete them instead of duplicating.
+	// Reserved institutions: hidden from selectors, listed so suggestions review them instead of duplicating.
 	.get(
 		"/reserved",
 		async ({ request }) => {

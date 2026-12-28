@@ -8,7 +8,11 @@ export interface InstitutionLoanRules {
 	dayCount: "MONTHLY" | "ACTUAL_30";
 	workingDueDate: boolean;
 }
+/** Rules always stored with a value: when it equals the default, only `confirmed` tells it is known. */
+export type ConfirmableCardRule = "cashback" | "workingDueDate";
 export interface InstitutionCardRules {
+	/** Rules known to be equal to the default, instead of merely not informed. */
+	confirmed?: ConfirmableCardRule[];
 	/** Loan conventions of the lender; null/absent while unknown. */
 	loan?: InstitutionLoanRules | null;
 	/** Loans are only paid from accounts at the lender itself; absent/false accepts any account. */
@@ -33,10 +37,12 @@ export interface InstitutionCardRules {
 }
 /** Invoice rules the institution keeps in its own columns, under the same names. */
 export interface InstitutionInvoiceRules {
+	/** `null` follows the default (`false`), as nobody informed the rule. */
 	creditInstallmentRemainderOnFirst?: boolean | null;
 	/** `null` means no known rule: each refund asks. */
 	creditRefundLaterStatementPolicy?: InstitutionRefundPolicy | null;
 	creditRefundSameStatementPolicy?: InstitutionRefundPolicy | null;
+	/** `null` follows the default (`false`), as nobody informed the rule. */
 	creditStatementClosingInclusive?: boolean | null;
 }
 /**
@@ -45,7 +51,7 @@ export interface InstitutionInvoiceRules {
  */
 export interface InstitutionProfileRules
 	extends
-		Partial<Omit<InstitutionCardRules, "cardNetwork" | "loan">>,
+		Partial<Omit<InstitutionCardRules, "cardNetwork" | "confirmed" | "loan">>,
 		Omit<
 			InstitutionInvoiceRules,
 			"creditInstallmentRemainderOnFirst" | "creditStatementClosingInclusive"
@@ -67,6 +73,34 @@ type ProfileChanges = { profileId: string; effectiveDate: string }[];
 export const defaultCardRules: InstitutionCardRules = { cashback: null, workingDueDate: false };
 
 export const defaultLoanRules: InstitutionLoanRules = { dayCount: "MONTHLY", workingDueDate: false };
+
+/** Whether an institution rule is known, instead of following the default because nobody informed it. */
+export function isRuleDefined(
+	rules: (Partial<InstitutionCardRules> & InstitutionInvoiceRules) | null | undefined,
+	rule: Exclude<keyof InstitutionCardRules, "confirmed"> | keyof InstitutionInvoiceRules,
+) {
+	if (!rules) return false;
+	if (rule === "cashback" || rule === "workingDueDate")
+		return Boolean(rules[rule]) || Boolean(rules.confirmed?.includes(rule));
+	if (rule === "cashbackRules") return Boolean(rules.cashbackRules?.length);
+	return rules[rule] != null;
+}
+
+/** States a confirmable rule; `undefined` returns it to the default. */
+export function withCardRule<Rule extends ConfirmableCardRule>(
+	rules: InstitutionCardRules,
+	rule: Rule,
+	value: InstitutionCardRules[Rule] | undefined,
+): InstitutionCardRules {
+	const { confirmed = [], ...rest } = rules;
+	const others = confirmed.filter(item => item !== rule);
+	const next = value === defaultCardRules[rule] ? [...others, rule].toSorted() : others;
+	return {
+		...rest,
+		[rule]: value === undefined ? defaultCardRules[rule] : value,
+		...(next.length ? { confirmed: next } : {}),
+	};
+}
 
 /** The institution's rules with the ones the profile changes on top. */
 export function mergeProfileRules(

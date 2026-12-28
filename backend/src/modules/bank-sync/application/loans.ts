@@ -90,7 +90,7 @@ async function store(
 	);
 }
 
-/** Bank contract's lender in Zaimu; reserved institutions have no rules yet and cannot hold a loan. */
+/** Bank contract's lender in Zaimu; reserved institutions await supervision and cannot hold a loan yet. */
 export async function bankLender(userId: string, connectionId: string | null): Promise<LenderIdentity> {
 	const [row] = await queryRaw<{ bankName: string; institutionId: string | null }>(
 		`SELECT c."bankName", i."id" AS "institutionId" FROM "BankSyncConnection" c

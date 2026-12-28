@@ -2,9 +2,9 @@ import { useState } from "react";
 import { LuLandmark, LuMerge, LuPencil } from "react-icons/lu";
 import { InstitutionLogo } from "@/components/institution-logo";
 import { ActionGroup } from "@/components/ui/ActionGroup";
-import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import type { ReservedInstitution } from "@/lib/api";
+import { ConfirmInstitutionButton } from "./ConfirmInstitutionButton";
 import { InstitutionFormDialog } from "./InstitutionFormDialog";
 import { ReservedInstitutionMerge } from "./ReservedInstitutionMerge";
 import type { AdminInstitution } from "./types";
@@ -30,10 +30,7 @@ export function ReservedInstitutionRow({
 					/>
 				</span>
 				<div className="min-w-0 flex-1 space-y-1">
-					<div className="flex min-w-0 flex-wrap items-center gap-2">
-						<h3 className="font-semibold break-words">{institution.name}</h3>
-						<Badge variant="outline">Incompleta</Badge>
-					</div>
+					<h3 className="font-semibold break-words">{institution.name}</h3>
 					{!!institution.aliases.length && (
 						<p className="text-muted-foreground text-sm break-words">
 							Também conhecida como {institution.aliases.join(", ")}
@@ -54,17 +51,18 @@ export function ReservedInstitutionRow({
 						variant="outline"
 					>
 						<LuMerge />
-						Mesclar
+						Juntar
 					</Button>
 					<InstitutionFormDialog
 						institution={institution}
 						trigger={
-							<Button size="sm" type="button">
+							<Button size="sm" type="button" variant="outline">
 								<LuPencil />
-								Completar
+								Editar
 							</Button>
 						}
 					/>
+					<ConfirmInstitutionButton institution={institution} />
 				</ActionGroup>
 			</div>
 			{merging && (

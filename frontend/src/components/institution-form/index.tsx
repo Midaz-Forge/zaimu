@@ -23,11 +23,11 @@ import { ProfilesSection } from "./ProfilesSection";
 import {
 	buildProposalBody,
 	duplicateProfileName,
+	effectiveAccountTypes,
 	initialFormState,
 	invalidCardRules,
 	isReservedInstitution,
 	renamedProfiles,
-	reservedCompletionProblem,
 } from "./proposal";
 import { submitInstitutionProposal } from "./submit";
 import type {
@@ -39,7 +39,8 @@ import type {
 } from "./types";
 import { useInstitutionProfiles } from "./use-institution-profiles";
 
-export { describeCardRules, describeProfileRules } from "./card-rules-summary";
+export { defaultValue, describeInstitutionCardRules, describeProfileRules } from "./card-rules-summary";
+export { definedRuleLabels } from "./defined-rules";
 export { policyPeriod, policyScope, policyTiers } from "./policy-summary";
 export { isReservedInstitution } from "./proposal";
 export type { InstitutionFormDraft, InstitutionFormMode, InstitutionFormSource } from "./types";
@@ -71,7 +72,7 @@ export function InstitutionForm({
 }) {
 	const client = useQueryClient();
 	const identity = useCacheIdentity();
-	// A reserved institution has no profiles yet (and is not readable as one) until it is completed.
+	// A reserved institution has no profiles yet (and is not readable as one) until it is confirmed.
 	const reserved = isReservedInstitution(institution);
 	const profilesQuery = useInstitutionProfiles(reserved ? undefined : institution?.id);
 	const savedProfiles = profilesQuery.data ?? NO_PROFILES;
@@ -90,18 +91,15 @@ export function InstitutionForm({
 	};
 	const body = buildProposalBody(state, institution, savedProfiles);
 	const changed = Object.keys(body).length > 0;
-	const offersCards = state.accountTypes.includes("CREDIT_CARD");
+	const accountTypes = effectiveAccountTypes(state);
+	const offersCards = accountTypes.includes("CREDIT_CARD");
 	const offersYield =
-		!reserved && ["CHECKING", "SAVINGS", "INVESTMENT"].some(type => state.accountTypes.includes(type));
+		!reserved && ["CHECKING", "SAVINGS", "INVESTMENT"].some(type => accountTypes.includes(type));
 	const loading = !!institution && !reserved && profilesQuery.isPending;
 	const validate = () => {
 		const name = state.name.trim();
 		if (!name || name.length > 100) return "Informe um nome com até 100 caracteres.";
-		if (state.accountTypes.length === 0) return "Selecione pelo menos um tipo de conta.";
-		if (reserved) {
-			const missing = reservedCompletionProblem(state);
-			if (missing) return missing;
-		}
+		if (accountTypes.length === 0) return "Selecione pelo menos um tipo de conta.";
 		if (
 			offersCards &&
 			(invalidCardRules(state.rules) ||
@@ -155,7 +153,7 @@ export function InstitutionForm({
 			});
 			showToast(
 				reserved
-					? "Instituição concluída e publicada no catálogo"
+					? "Instituição confirmada e publicada no catálogo"
 					: "Configurações da instituição salvas",
 				"positive",
 			);
@@ -232,15 +230,15 @@ export function InstitutionForm({
 						)}
 						{reserved && (
 							<p className="text-muted-foreground text-sm">
-								Instituição incompleta: informe países, tipos de conta e, com cartão de
-								crédito, as regras de fatura. Perfis e políticas de rendimento podem ser
-								sugeridos depois que ela for concluída.
+								Encontrada pela sincronização bancária. Informe só as regras que você sabe que
+								estão certas; as demais seguem o padrão. Perfis e políticas de rendimento
+								podem ser informados depois que ela for confirmada.
 							</p>
 						)}
 						{mode === "suggest" && (
 							<p className="text-muted-foreground text-sm">
 								{reserved
-									? "Ao aprovar, um admin conclui a instituição e ela passa a aparecer para todos."
+									? "Quando um admin aprovar, a instituição passa a aparecer para todos."
 									: institution
 										? "Apenas os campos alterados são enviados. Um admin compara com o cadastro atual antes de aprovar."
 										: "A instituição fica privada para você até um admin aprovar a sugestão."}
@@ -259,7 +257,12 @@ export function InstitutionForm({
 					Descartar
 				</Button>
 				<Button
-					disabled={pending || loading || profilesQuery.isError || (!!institution && !changed)}
+					disabled={
+						pending ||
+						loading ||
+						profilesQuery.isError ||
+						(!!institution && !reserved && !changed)
+					}
 					onClick={() => void submit()}
 					type="button"
 				>
@@ -269,7 +272,7 @@ export function InstitutionForm({
 						: mode === "suggest"
 							? "Enviar sugestão"
 							: reserved
-								? "Concluir e publicar"
+								? "Confirmar e publicar"
 								: "Salvar"}
 				</Button>
 			</DialogFooter>

@@ -23,8 +23,6 @@ export const InstitutionCatalogResult = t.Object(
 		creditStatementClosingInclusive: t.Nullable(t.Boolean()),
 		currency: t.Nullable(t.String()),
 		id: t.String(),
-		/** Explicit flag: the catalog entry still lacks configuration an admin has to fill. */
-		incomplete: t.Optional(t.Boolean()),
 		logoUrl: t.Optional(t.Nullable(t.String())),
 		name: t.String(),
 		operatingCountryCodes: t.Nullable(t.Array(t.String())),
@@ -42,7 +40,7 @@ export const InstitutionCatalogResult = t.Object(
 );
 export type InstitutionCatalogResult = typeof InstitutionCatalogResult.static;
 
-/** Reserved institution: only name and logo are known; every configuration field may be null. */
+/** Institution found by bank sync and still awaiting supervision; `null` rules follow the defaults. */
 export const ReservedInstitutionResult = t.Object({
 	accountTypes: t.Nullable(t.Array(t.String())),
 	aliases: t.Array(t.String()),
@@ -50,7 +48,6 @@ export const ReservedInstitutionResult = t.Object({
 	creditStatementClosingInclusive: t.Nullable(t.Boolean()),
 	currency: t.Nullable(t.String()),
 	id: t.String(),
-	incomplete: t.Boolean(),
 	logoUrl: t.Nullable(t.String()),
 	name: t.String(),
 	operatingCountryCodes: t.Nullable(t.Array(t.String())),

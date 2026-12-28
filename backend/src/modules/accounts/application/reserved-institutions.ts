@@ -5,35 +5,16 @@ import type { RawQuery } from "./institution-card-rules";
 import { normalizeInstitutionAliases } from "./institution-update-payload";
 
 /**
- * Reserved institutions are discovered automatically (bank sync providers) and only reserve a name and logo.
- * They stay out of every selector, keep their configuration null (nothing is inferred), and leave that state
- * only explicitly: a proposal with `incomplete: false` publishes them, a merge turns them into an alias.
+ * Reserved institutions are discovered automatically (bank sync providers) with a name and logo. They need no
+ * configuration, since rules nobody informed follow the defaults, only supervision: until then they stay out of
+ * every selector. Approving any edit, even an empty one, publishes them; a merge turns them into an alias.
  */
 export const RESERVED = "RESERVED";
 export const MERGED = "MERGED";
 
-/** Configuration a published institution must state; reserved ones keep these null. */
-const REQUIRED_CONFIGURATION = ["operatingCountryCodes", "accountTypes"] as const;
-/** Invoice rules matter only when credit cards are offered (an empty type list means every type). */
-const CARD_CONFIGURATION = ["creditStatementClosingInclusive", "creditInstallmentRemainderOnFirst"] as const;
-
-export function assertPublishable(institution: Record<string, unknown>, payload: Record<string, unknown>) {
-	const value = (field: string) => (payload[field] === undefined ? institution[field] : payload[field]);
-	const types = value("accountTypes") as string[] | null;
-	const cards = Boolean(types && (!types.length || types.includes("CREDIT_CARD")));
-	const missing = [...REQUIRED_CONFIGURATION, ...(cards ? CARD_CONFIGURATION : [])].filter(
-		field => value(field) == null,
-	);
-	if (missing.length)
-		throw new HttpException(
-			"Informe países, tipos de conta e regras de fatura antes de concluir a instituição",
-			400,
-		);
-}
-
 export function listReservedInstitutions() {
 	return queryRaw<ReservedInstitutionResult>(
-		`SELECT i."id",i."name",i."aliases",i."logoUrl",i."incomplete",i."status",i."version",i."currency",i."operatingCountryCodes",i."accountTypes",i."creditStatementClosingInclusive",i."creditInstallmentRemainderOnFirst",COALESCE((SELECT json_agg(DISTINCT l."name") FROM "FinancialInstitutionProviderLink" l WHERE l."institutionId"=i."id"),'[]'::json) AS "providerNames" FROM "FinancialInstitution" i WHERE i."status"='RESERVED' ORDER BY i."name",i."id"`,
+		`SELECT i."id",i."name",i."aliases",i."logoUrl",i."status",i."version",i."currency",i."operatingCountryCodes",i."accountTypes",i."creditStatementClosingInclusive",i."creditInstallmentRemainderOnFirst",COALESCE((SELECT json_agg(DISTINCT l."name") FROM "FinancialInstitutionProviderLink" l WHERE l."institutionId"=i."id"),'[]'::json) AS "providerNames" FROM "FinancialInstitution" i WHERE i."status"='RESERVED' ORDER BY i."name",i."id"`,
 	);
 }
 

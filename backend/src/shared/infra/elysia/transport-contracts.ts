@@ -21,6 +21,9 @@ const CardRulesReturn = t.Object({
 		}),
 	]),
 	cashbackRules: t.Optional(t.Array(CashbackRuleDTO)),
+	confirmed: t.Optional(
+		t.Array(t.Union([t.Literal("cashback"), t.Literal("workingDueDate")]), { uniqueItems: true }),
+	),
 	installmentMode: t.Optional(t.Union([t.Literal("PER_CYCLE"), t.Literal("PER_MONTH")])),
 	loan: t.Optional(
 		t.Nullable(
@@ -229,7 +232,6 @@ export const FinancialInstitutionReturn = t.Object({
 	creditStatementClosingInclusive: t.Optional(t.Union([t.Null(), t.Boolean()])),
 	currency: t.Optional(t.Nullable(t.String())),
 	id: t.String(),
-	incomplete: t.Optional(t.Boolean()),
 	logoUrl: t.Optional(t.Nullable(t.String())),
 	name: t.String(),
 	operatingCountryCodes: t.Optional(t.Union([t.Null(), t.Array(t.String())])),

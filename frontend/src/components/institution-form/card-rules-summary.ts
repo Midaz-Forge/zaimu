@@ -3,6 +3,7 @@ import {
 	type InstitutionCardRules,
 	type InstitutionInvoiceRules,
 	type InstitutionProfileRules,
+	isRuleDefined,
 	mergeProfileRules,
 } from "@zaimu/finance/institution-card-rules";
 import { CARD_NETWORK_LABELS } from "@/lib/card-network";
@@ -14,6 +15,24 @@ export interface RuleLine {
 	label: string;
 	value: string;
 }
+
+/** Marks a value that only follows the default, so it never reads as a known rule. */
+export const defaultValue = (value: string) => `${value} (padrão)`;
+
+/** Marks the lines nobody informed for the institution. "No refund rule" already reads as unknown. */
+const markDefaults = (
+	lines: RuleLine[],
+	rules: (Partial<InstitutionCardRules> & InstitutionInvoiceRules) | null | undefined,
+) =>
+	lines.map(line =>
+		line.keys.some(key => key.startsWith("creditRefund") || isRuleDefined(rules, key))
+			? line
+			: { ...line, value: defaultValue(line.value) },
+	);
+
+/** Card rules of an institution, telling the known ones from the ones that follow the default. */
+export const describeInstitutionCardRules = (rules: InstitutionCardRules | null | undefined) =>
+	markDefaults(describeCardRules(rules), rules);
 
 const percent = (value: number) => `${String(value).replace(".", ",")}%`;
 
@@ -108,8 +127,6 @@ export function describeCardRules(rules: InstitutionCardRules | null | undefined
 	return lines;
 }
 
-const NOT_SET = "Não informado";
-
 function describeInvoiceRules(rules: InstitutionInvoiceRules): RuleLine[] {
 	const closing = rules.creditStatementClosingInclusive;
 	const remainder = rules.creditInstallmentRemainderOnFirst;
@@ -117,17 +134,12 @@ function describeInvoiceRules(rules: InstitutionInvoiceRules): RuleLine[] {
 		{
 			keys: ["creditStatementClosingInclusive"],
 			label: "Fechamento da fatura",
-			value: closing == null ? NOT_SET : closing ? "Inclusivo" : "Exclusivo",
+			value: closing ? "Inclusivo" : "Exclusivo",
 		},
 		{
 			keys: ["creditInstallmentRemainderOnFirst"],
 			label: "Resto das parcelas",
-			value:
-				remainder == null
-					? NOT_SET
-					: remainder
-						? "Concentrado na primeira parcela"
-						: "Distribuído entre as parcelas",
+			value: remainder ? "Concentrado na primeira parcela" : "Distribuído entre as parcelas",
 		},
 		{
 			keys: ["creditRefundSameStatementPolicy"],
@@ -157,20 +169,27 @@ export function describeProfileRules(
 	);
 }
 
+const linesSummary = (lines: RuleLine[]) =>
+	lines.map(line => `${line.label}: ${line.value.toLowerCase()}`).join(" - ");
+
 /** One-line summary of the invoice rules. */
 export const invoiceRulesSummary = (rules: InstitutionInvoiceRules) =>
-	describeInvoiceRules(rules)
-		.map(line => `${line.label}: ${line.value.toLowerCase()}`)
-		.join(" - ");
+	linesSummary(describeInvoiceRules(rules));
+
+/** Invoice rules of an institution in one line, telling the known ones from the defaults. */
+export const institutionInvoiceSummary = (rules: InstitutionInvoiceRules) =>
+	linesSummary(markDefaults(describeInvoiceRules(rules), rules));
 
 /** The card's own reward in one line. */
 export const cardRewardSummary = (rules: InstitutionCardRules | null | undefined) =>
 	describeCardRules(rules).find(line => line.label === "Recompensa")?.value ?? "Nenhuma";
 
 /** One-line summary of the most relevant parts of card rules. */
-export function cardRulesSummary(rules: InstitutionCardRules | null | undefined) {
-	const lines = describeCardRules(rules);
-	const reward = cardRewardSummary(rules);
+export function cardRulesSummary(
+	rules: InstitutionCardRules | null | undefined,
+	lines = describeCardRules(rules),
+) {
+	const reward = lines.find(line => line.label === "Recompensa")!.value;
 	const transition = lines.find(line => line.label === "Troca do vencimento")!.value;
 	const network = rules?.cardNetwork;
 	return `${reward} - ${transition.toLowerCase()}${network ? ` - ${CARD_NETWORK_LABELS[network]}` : ""}`;
@@ -190,7 +209,7 @@ export function loanRulesSummary(rules: InstitutionCardRules | null | undefined)
 	const payment = rules?.loanPaymentSameInstitution
 		? ", pagamento só por contas da própria instituição"
 		: "";
-	if (!loan) return `Regras desconhecidas: cada contrato informa${payment}`;
+	if (!loan) return `Cada contrato informa${payment}`;
 	return `${loan.dayCount === "ACTUAL_30" ? "Dias corridos (dias ÷ 30)" : "Meses cheios"}${
 		loan.workingDueDate ? ", vencimento em dia útil" : ""
 	}${payment}`;

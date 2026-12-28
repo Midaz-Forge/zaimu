@@ -1,0 +1,157 @@
+[
+  {
+    "id": "dropDefault.FinancialInstitution.accountTypes",
+    "label": "Drop default on \"FinancialInstitution\".\"accountTypes\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "accountTypes",
+        "table": "FinancialInstitution"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"accountTypes\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "FinancialInstitution",
+          "accountTypes"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"accountTypes\" on \"FinancialInstitution\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop default on \"accountTypes\"",
+        "sql": "ALTER TABLE \"public\".\"FinancialInstitution\" ALTER COLUMN \"accountTypes\" DROP DEFAULT"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"accountTypes\" has no default",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"column_default\" IS NULL)) AS \"result\"",
+        "params": [
+          "public",
+          "FinancialInstitution",
+          "accountTypes"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "dropDefault.FinancialInstitution.creditInstallmentRemainderOnFirst",
+    "label": "Drop default on \"FinancialInstitution\".\"creditInstallmentRemainderOnFirst\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "creditInstallmentRemainderOnFirst",
+        "table": "FinancialInstitution"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"creditInstallmentRemainderOnFirst\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "FinancialInstitution",
+          "creditInstallmentRemainderOnFirst"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"creditInstallmentRemainderOnFirst\" on \"FinancialInstitution\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop default on \"creditInstallmentRemainderOnFirst\"",
+        "sql": "ALTER TABLE \"public\".\"FinancialInstitution\" ALTER COLUMN \"creditInstallmentRemainderOnFirst\" DROP DEFAULT"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"creditInstallmentRemainderOnFirst\" has no default",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"column_default\" IS NULL)) AS \"result\"",
+        "params": [
+          "public",
+          "FinancialInstitution",
+          "creditInstallmentRemainderOnFirst"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "dropDefault.FinancialInstitution.creditStatementClosingInclusive",
+    "label": "Drop default on \"FinancialInstitution\".\"creditStatementClosingInclusive\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "creditStatementClosingInclusive",
+        "table": "FinancialInstitution"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"creditStatementClosingInclusive\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "FinancialInstitution",
+          "creditStatementClosingInclusive"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"creditStatementClosingInclusive\" on \"FinancialInstitution\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop default on \"creditStatementClosingInclusive\"",
+        "sql": "ALTER TABLE \"public\".\"FinancialInstitution\" ALTER COLUMN \"creditStatementClosingInclusive\" DROP DEFAULT"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"creditStatementClosingInclusive\" has no default",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"column_default\" IS NULL)) AS \"result\"",
+        "params": [
+          "public",
+          "FinancialInstitution",
+          "creditStatementClosingInclusive"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "financialInstitution.clearGuessedRules",
+    "invariantId": "financialInstitution.clearGuessedRules.v1",
+    "label": "Turn rules stored only because they are the default into \"follows the default\"",
+    "operationClass": "data",
+    "target": {
+      "id": "postgres"
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "Clear values equal to the default",
+        "sql": "-- These columns were filled with the default even when nobody informed the rule, so a value equal to it proves\n-- nothing: it goes back to \"follows the default\" (null), which behaves the same. Other values stay as known rules.\nUPDATE public.\"FinancialInstitution\" SET\n  \"accountTypes\" = CASE WHEN cardinality(\"accountTypes\") > 0 THEN \"accountTypes\" END,\n  \"creditInstallmentRemainderOnFirst\" = NULLIF(\"creditInstallmentRemainderOnFirst\", false),\n  \"creditStatementClosingInclusive\" = NULLIF(\"creditStatementClosingInclusive\", false)\nWHERE cardinality(\"accountTypes\") = 0\n   OR \"creditInstallmentRemainderOnFirst\" = false\n   OR \"creditStatementClosingInclusive\" = false;\n"
+      }
+    ],
+    "postcheck": []
+  }
+]

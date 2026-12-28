@@ -10,7 +10,7 @@ import { runBackgroundModalAction, useModalRecoveryStore } from "@/lib/backgroun
 import { dataService } from "@/lib/dataService";
 import { useCacheIdentity } from "@/lib/query-cache";
 
-/** Institutions that can be folded into an approved one: the user's legacy records and reserved (incomplete) ones. */
+/** Institutions that can be folded into an approved one: the user's legacy records and reserved (unsupervised) ones. */
 const MERGEABLE = ["LEGACY_PRIVATE", "RESERVED"];
 
 export function InstitutionMergeProposal({

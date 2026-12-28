@@ -6,8 +6,8 @@ import type { Institution } from "../domain/remote";
 
 /**
  * Maps every institution a provider lists to a Zaimu `FinancialInstitution`. Names (and aliases) of the global
- * catalog are matched first; anything unknown is reserved: a hidden, incomplete institution holding only name
- * and logo, with every configuration column null until someone completes it or an admin merges it as an alias.
+ * catalog are matched first; anything unknown is reserved: a hidden institution holding only name and
+ * logo, whose rules follow the defaults (null), until an admin confirms, edits or merges it as an alias.
  */
 export interface InstitutionLink extends Record<string, unknown> {
 	externalId: string;
@@ -121,9 +121,9 @@ async function linkInstitutions(provider: string, institutions: Institution[]) {
 			let institutionId = byName.get(name.normalizedName);
 			if (!institutionId) {
 				institutionId = crypto.randomUUID();
-				// Reserved: nothing is inferred from the provider, so every configuration column stays null.
+				// Reserved: nothing is inferred from the provider, so every rule stays null and follows the default.
 				await query(
-					`INSERT INTO "FinancialInstitution" ("id","userId","name","normalizedName","status","incomplete","operatingCountryCodes","accountTypes","creditStatementClosingInclusive","creditInstallmentRemainderOnFirst","currency","updatedAt") VALUES ($1,NULL,$2,$3,'RESERVED',true,NULL,NULL,NULL,NULL,NULL,NOW())`,
+					`INSERT INTO "FinancialInstitution" ("id","userId","name","normalizedName","status","operatingCountryCodes","accountTypes","creditStatementClosingInclusive","creditInstallmentRemainderOnFirst","currency","updatedAt") VALUES ($1,NULL,$2,$3,'RESERVED',NULL,NULL,NULL,NULL,NULL,NOW())`,
 					[institutionId, name.name.slice(0, 100), name.normalizedName.slice(0, 100)],
 				);
 				await query(

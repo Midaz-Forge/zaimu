@@ -42,6 +42,10 @@ export const InstitutionCardRulesDTO = t.Object({
 		}),
 	),
 	cashbackRules: t.Optional(t.Array(CashbackRuleDTO, { maxItems: 50 })),
+	/** Rules known to be equal to the default, instead of merely not informed. */
+	confirmed: t.Optional(
+		t.Array(t.Union([t.Literal("cashback"), t.Literal("workingDueDate")]), { uniqueItems: true }),
+	),
 	installmentMode: t.Optional(t.Union([t.Literal("PER_CYCLE"), t.Literal("PER_MONTH")])),
 	loan: t.Optional(
 		t.Nullable(
