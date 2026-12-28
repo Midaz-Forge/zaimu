@@ -7,6 +7,7 @@ namespace public {
     institution FinancialInstitution @relation(fields: [institutionId], references: [id], onDelete: Cascade, index: false)
     changes UserInstitutionProfileChange[]
     policies FinancialInstitutionYieldPolicy[]
+    accountChanges FinancialAccountProfileChange[]
     id Varchar(36) @id
     institutionId Varchar(36)
     name Varchar(100)
@@ -32,6 +33,43 @@ namespace public {
     @@map("UserFinancialInstitution")
   }
 
+  model YieldProfile {
+    user User @relation(fields: [userId], references: [id], onDelete: Cascade, index: false)
+    institution FinancialInstitution? @relation(fields: [institutionId], references: [id], onDelete: Cascade, index: false)
+    accountChanges FinancialAccountProfileChange[]
+    id Varchar(36) @id
+    userId Varchar(36)
+    institutionId Varchar(36)?
+    name Varchar(100)
+    yieldReferenceType pg.enum(ReferenceRateType)?
+    yieldReferencePercentage NumericString(7, 4)?
+    yieldFixedRate NumericString(7, 4)?
+    yieldPeriod pg.enum(FinancialAccountYieldPeriod)?
+    yieldTaxIds Varchar(36)[] @default([])
+    yieldTaxModes Json?
+    yieldTaxRate NumericString(5, 2)?
+    @@unique([userId, name])
+    @@index([institutionId])
+    createdAt TimestampJsDate(3) @default(now())
+    updatedAt TimestampJsDate(3) @default(now())
+    @@map("YieldProfile")
+  }
+  model FinancialAccountProfileChange {
+    financialAccount FinancialAccount @relation(fields: [financialAccountId], references: [id], onDelete: Cascade, index: false)
+    institutionProfile FinancialInstitutionProfile? @relation(fields: [institutionProfileId], references: [id], onDelete: SetNull, index: false)
+    yieldProfile YieldProfile? @relation(fields: [yieldProfileId], references: [id], onDelete: SetNull, index: false)
+    id Varchar(36) @id
+    financialAccountId Varchar(36)
+    institutionProfileId Varchar(36)?
+    yieldProfileId Varchar(36)?
+    effectiveDate Date
+    @@unique([financialAccountId, effectiveDate])
+    @@index([institutionProfileId])
+    @@index([yieldProfileId])
+    createdAt TimestampJsDate(3) @default(now())
+    updatedAt TimestampJsDate(3) @default(now())
+    @@map("FinancialAccountProfileChange")
+  }
   model UserInstitutionProfileChange {
     link UserFinancialInstitution @relation(fields: [linkId], references: [id], onDelete: Cascade, index: false)
     profile FinancialInstitutionProfile @relation(fields: [profileId], references: [id], onDelete: Cascade, index: false)
@@ -583,6 +621,7 @@ namespace public {
   }
 
   model User {
+    yieldProfiles YieldProfile[]
     cashbackRewards CashbackReward[]
     cashbackRefreshes CashbackRefresh[]
     sentAccountTransfers AccountTransfer[] @relation("TransferSender")
@@ -660,6 +699,7 @@ namespace public {
   }
 
   model FinancialInstitution {
+    yieldProfiles YieldProfile[]
     loans Loan[]
     creditCardRules Json?
     profiles FinancialInstitutionProfile[]
@@ -967,6 +1007,7 @@ namespace public {
     yields                  FinancialAccountYield[]
     balanceAdjustments      BalanceAdjustment[]
     yieldRateHistories      FinancialAccountYieldRateHistory[]
+    profileChanges          FinancialAccountProfileChange[]
     loanPayments            LoanPayment[]
     purchaseCashback        CreditPurchaseRecord[] @relation("PurchaseCashback")
     cashbackRewards         CashbackReward[] @relation("CashbackDestination")

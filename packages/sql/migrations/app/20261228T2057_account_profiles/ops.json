@@ -1,0 +1,617 @@
+[
+  {
+    "id": "institutions.profileRuleOverrides",
+    "invariantId": "institutions.profileRuleOverrides.v1",
+    "label": "Keep in each institution profile only the rules that differ, where not done yet",
+    "operationClass": "data",
+    "target": {
+      "id": "postgres"
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "Reduce complete profile rules to their differences once",
+        "sql": "-- `20261228T2100_profile_rule_overrides` starts and ends at the contract this migration leaves, so a database\n-- that never stopped there skips it. Apply the same data change here unless it is already recorded.\nDO $$\nDECLARE\n  -- What an absent rule meant while a profile replaced the institution's rules as a whole.\n  defaults constant jsonb := '{\"cardNetwork\":null,\"cashback\":null,\"cashbackRules\":[],\"installmentMode\":\"PER_MONTH\",\"loan\":null,\"loanPaymentSameInstitution\":false,\"transitionMode\":\"NEXT_CYCLE\",\"workingDueDate\":false}';\nBEGIN\n  -- Not repeatable: a second run would turn inherited rules into explicit ones.\n  IF EXISTS (SELECT 1 FROM \"prisma\".\"signatures\" WHERE \"space\"='app' AND 'institutions.profileRuleOverrides.v1'=ANY(\"invariants\")) THEN\n    RETURN;\n  END IF;\n  -- Rules now apply field by field: keep the ones that differ, so the others follow the institution.\n  UPDATE \"public\".\"FinancialInstitutionProfile\" profile SET \"creditCardRules\"=(\n    SELECT jsonb_object_agg(rule.key,rule.value)\n    FROM jsonb_each(defaults || profile.\"creditCardRules\"::jsonb) rule\n    WHERE rule.value IS DISTINCT FROM (defaults || CASE WHEN jsonb_typeof(institution.\"creditCardRules\"::jsonb)='object' THEN institution.\"creditCardRules\"::jsonb ELSE '{}'::jsonb END)->rule.key\n  )::json\n  FROM \"public\".\"FinancialInstitution\" institution\n  WHERE institution.\"id\"=profile.\"institutionId\" AND jsonb_typeof(profile.\"creditCardRules\"::jsonb)='object';\n\n  -- Profiles archived with a transferred account keep every rule they had, stated explicitly.\n  UPDATE \"public\".\"FinancialAccount\" account SET \"transferredProfileContext\"=jsonb_set(account.\"transferredProfileContext\"::jsonb,'{cardRulesProfiles}',(\n    SELECT jsonb_agg(CASE WHEN jsonb_typeof(entry.profile->'creditCardRules')='object'\n      THEN jsonb_set(entry.profile,'{creditCardRules}',defaults || (entry.profile->'creditCardRules'))\n      ELSE entry.profile END ORDER BY entry.position)\n    FROM jsonb_array_elements(account.\"transferredProfileContext\"::jsonb->'cardRulesProfiles') WITH ORDINALITY entry(profile,position)\n  ))::json\n  WHERE jsonb_typeof(account.\"transferredProfileContext\"::jsonb->'cardRulesProfiles')='array'\n    AND jsonb_array_length(account.\"transferredProfileContext\"::jsonb->'cardRulesProfiles')>0;\nEND $$;\n"
+      }
+    ],
+    "postcheck": []
+  },
+  {
+    "id": "table.FinancialAccountProfileChange",
+    "label": "Create table \"FinancialAccountProfileChange\"",
+    "summary": "Creates table \"FinancialAccountProfileChange\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "FinancialAccountProfileChange"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"FinancialAccountProfileChange\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"FinancialAccountProfileChange\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"FinancialAccountProfileChange\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"FinancialAccountProfileChange\"",
+        "sql": "CREATE TABLE \"public\".\"FinancialAccountProfileChange\" (\n  \"createdAt\" timestamp(3) DEFAULT (now()) NOT NULL,\n  \"effectiveDate\" date NOT NULL,\n  \"financialAccountId\" character varying(36) NOT NULL,\n  \"id\" character varying(36) NOT NULL,\n  \"institutionProfileId\" character varying(36),\n  \"updatedAt\" timestamp(3) DEFAULT (now()) NOT NULL,\n  \"yieldProfileId\" character varying(36),\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"FinancialAccountProfileChange\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"FinancialAccountProfileChange\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"FinancialAccountProfileChange\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.YieldProfile",
+    "label": "Create table \"YieldProfile\"",
+    "summary": "Creates table \"YieldProfile\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "YieldProfile"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"YieldProfile\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"YieldProfile\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"YieldProfile\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"YieldProfile\"",
+        "sql": "CREATE TABLE \"public\".\"YieldProfile\" (\n  \"createdAt\" timestamp(3) DEFAULT (now()) NOT NULL,\n  \"id\" character varying(36) NOT NULL,\n  \"institutionId\" character varying(36),\n  \"name\" character varying(100) NOT NULL,\n  \"updatedAt\" timestamp(3) DEFAULT (now()) NOT NULL,\n  \"userId\" character varying(36) NOT NULL,\n  \"yieldFixedRate\" numeric(7,4),\n  \"yieldPeriod\" \"FinancialAccountYieldPeriod\",\n  \"yieldReferencePercentage\" numeric(7,4),\n  \"yieldReferenceType\" \"ReferenceRateType\",\n  \"yieldTaxIds\" character varying(36)[] DEFAULT '{}' NOT NULL,\n  \"yieldTaxModes\" json,\n  \"yieldTaxRate\" numeric(5,2),\n  PRIMARY KEY (\"id\"),\n  CONSTRAINT \"YieldProfile_yieldTaxIds_elem_not_null_6844033d\" CHECK (array_position(\"yieldTaxIds\", NULL) IS NULL)\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"YieldProfile\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"YieldProfile\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"YieldProfile\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "unique.FinancialAccountProfileChange.FinancialAccountProfileChange_financialAccountId_effectiveDate_",
+    "label": "Add unique constraint on \"FinancialAccountProfileChange\" (financialAccountId, effectiveDate)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "FinancialAccountProfileChange_financialAccountId_effectiveDate_",
+        "table": "FinancialAccountProfileChange"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"FinancialAccountProfileChange_financialAccountId_effectiveDate_\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "FinancialAccountProfileChange_financialAccountId_effectiveDate_",
+          "public",
+          "\"public\".\"FinancialAccountProfileChange\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"FinancialAccountProfileChange_financialAccountId_effectiveDate_\" on \"FinancialAccountProfileChange\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"FinancialAccountProfileChange_financialAccountId_effectiveDate_\"",
+        "sql": "ALTER TABLE \"public\".\"FinancialAccountProfileChange\" ADD CONSTRAINT \"FinancialAccountProfileChange_financialAccountId_effectiveDate_\" UNIQUE (\"financialAccountId\", \"effectiveDate\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"FinancialAccountProfileChange_financialAccountId_effectiveDate_\" exists on (financialAccountId, effectiveDate)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "FinancialAccountProfileChange_financialAccountId_effectiveDate_",
+          "public",
+          "\"public\".\"FinancialAccountProfileChange\"",
+          "u",
+          "[\"financialAccountId\",\"effectiveDate\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.YieldProfile.YieldProfile_userId_name_key",
+    "label": "Add unique constraint on \"YieldProfile\" (userId, name)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "YieldProfile_userId_name_key",
+        "table": "YieldProfile"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"YieldProfile_userId_name_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "YieldProfile_userId_name_key",
+          "public",
+          "\"public\".\"YieldProfile\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"YieldProfile_userId_name_key\" on \"YieldProfile\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"YieldProfile_userId_name_key\"",
+        "sql": "ALTER TABLE \"public\".\"YieldProfile\" ADD CONSTRAINT \"YieldProfile_userId_name_key\" UNIQUE (\"userId\", \"name\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"YieldProfile_userId_name_key\" exists on (userId, name)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "YieldProfile_userId_name_key",
+          "public",
+          "\"public\".\"YieldProfile\"",
+          "u",
+          "[\"userId\",\"name\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.FinancialAccountProfileChange.FinancialAccountProfileChange_institutionProfileId_idx_01e4e62a",
+    "label": "Create index \"FinancialAccountProfileChange_institutionProfileId_idx_01e4e62a\" on \"FinancialAccountProfileChange\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "FinancialAccountProfileChange_institutionProfileId_idx_01e4e62a",
+        "table": "FinancialAccountProfileChange"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"FinancialAccountProfileChange_institutionProfileId_idx_01e4e62a\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"FinancialAccountProfileChange_institutionProfileId_idx_01e4e62a\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"FinancialAccountProfileChange_institutionProfileId_idx_01e4e62a\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"FinancialAccountProfileChange_institutionProfileId_idx_01e4e62a\"",
+        "sql": "CREATE INDEX \"FinancialAccountProfileChange_institutionProfileId_idx_01e4e62a\" ON \"public\".\"FinancialAccountProfileChange\" (\"institutionProfileId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"FinancialAccountProfileChange_institutionProfileId_idx_01e4e62a\" exists on \"FinancialAccountProfileChange\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"FinancialAccountProfileChange_institutionProfileId_idx_01e4e62a\"",
+          "i",
+          "I",
+          "\"public\".\"FinancialAccountProfileChange\"",
+          "btree",
+          "[\"institutionProfileId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.FinancialAccountProfileChange.FinancialAccountProfileChange_yieldProfileId_idx_f7796e44",
+    "label": "Create index \"FinancialAccountProfileChange_yieldProfileId_idx_f7796e44\" on \"FinancialAccountProfileChange\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "FinancialAccountProfileChange_yieldProfileId_idx_f7796e44",
+        "table": "FinancialAccountProfileChange"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"FinancialAccountProfileChange_yieldProfileId_idx_f7796e44\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"FinancialAccountProfileChange_yieldProfileId_idx_f7796e44\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"FinancialAccountProfileChange_yieldProfileId_idx_f7796e44\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"FinancialAccountProfileChange_yieldProfileId_idx_f7796e44\"",
+        "sql": "CREATE INDEX \"FinancialAccountProfileChange_yieldProfileId_idx_f7796e44\" ON \"public\".\"FinancialAccountProfileChange\" (\"yieldProfileId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"FinancialAccountProfileChange_yieldProfileId_idx_f7796e44\" exists on \"FinancialAccountProfileChange\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"FinancialAccountProfileChange_yieldProfileId_idx_f7796e44\"",
+          "i",
+          "I",
+          "\"public\".\"FinancialAccountProfileChange\"",
+          "btree",
+          "[\"yieldProfileId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.YieldProfile.YieldProfile_institutionId_idx_bab0e331",
+    "label": "Create index \"YieldProfile_institutionId_idx_bab0e331\" on \"YieldProfile\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "YieldProfile_institutionId_idx_bab0e331",
+        "table": "YieldProfile"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"YieldProfile_institutionId_idx_bab0e331\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"YieldProfile_institutionId_idx_bab0e331\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"YieldProfile_institutionId_idx_bab0e331\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"YieldProfile_institutionId_idx_bab0e331\"",
+        "sql": "CREATE INDEX \"YieldProfile_institutionId_idx_bab0e331\" ON \"public\".\"YieldProfile\" (\"institutionId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"YieldProfile_institutionId_idx_bab0e331\" exists on \"YieldProfile\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"YieldProfile_institutionId_idx_bab0e331\"",
+          "i",
+          "I",
+          "\"public\".\"YieldProfile\"",
+          "btree",
+          "[\"institutionId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.FinancialAccountProfileChange.FinancialAccountProfileChange_financialAccountId_fkey",
+    "label": "Add foreign key \"FinancialAccountProfileChange_financialAccountId_fkey\" on \"FinancialAccountProfileChange\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "FinancialAccountProfileChange_financialAccountId_fkey",
+        "table": "FinancialAccountProfileChange"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"FinancialAccountProfileChange_financialAccountId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "FinancialAccountProfileChange_financialAccountId_fkey",
+          "public",
+          "\"public\".\"FinancialAccountProfileChange\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"FinancialAccountProfileChange_financialAccountId_fkey\" on \"FinancialAccountProfileChange\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"FinancialAccountProfileChange_financialAccountId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"FinancialAccountProfileChange\"\nADD CONSTRAINT \"FinancialAccountProfileChange_financialAccountId_fkey\"\nFOREIGN KEY (\"financialAccountId\")\nREFERENCES \"public\".\"FinancialAccount\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"FinancialAccountProfileChange_financialAccountId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "FinancialAccountProfileChange_financialAccountId_fkey",
+          "public",
+          "\"public\".\"FinancialAccountProfileChange\"",
+          "f",
+          "[\"financialAccountId\"]",
+          "\"public\".\"FinancialAccount\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.FinancialAccountProfileChange.FinancialAccountProfileChange_institutionProfileId_fkey",
+    "label": "Add foreign key \"FinancialAccountProfileChange_institutionProfileId_fkey\" on \"FinancialAccountProfileChange\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "FinancialAccountProfileChange_institutionProfileId_fkey",
+        "table": "FinancialAccountProfileChange"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"FinancialAccountProfileChange_institutionProfileId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "FinancialAccountProfileChange_institutionProfileId_fkey",
+          "public",
+          "\"public\".\"FinancialAccountProfileChange\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"FinancialAccountProfileChange_institutionProfileId_fkey\" on \"FinancialAccountProfileChange\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"FinancialAccountProfileChange_institutionProfileId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"FinancialAccountProfileChange\"\nADD CONSTRAINT \"FinancialAccountProfileChange_institutionProfileId_fkey\"\nFOREIGN KEY (\"institutionProfileId\")\nREFERENCES \"public\".\"FinancialInstitutionProfile\" (\"id\")\nON DELETE SET NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"FinancialAccountProfileChange_institutionProfileId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "FinancialAccountProfileChange_institutionProfileId_fkey",
+          "public",
+          "\"public\".\"FinancialAccountProfileChange\"",
+          "f",
+          "[\"institutionProfileId\"]",
+          "\"public\".\"FinancialInstitutionProfile\"",
+          "[\"id\"]",
+          "n",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.FinancialAccountProfileChange.FinancialAccountProfileChange_yieldProfileId_fkey",
+    "label": "Add foreign key \"FinancialAccountProfileChange_yieldProfileId_fkey\" on \"FinancialAccountProfileChange\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "FinancialAccountProfileChange_yieldProfileId_fkey",
+        "table": "FinancialAccountProfileChange"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"FinancialAccountProfileChange_yieldProfileId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "FinancialAccountProfileChange_yieldProfileId_fkey",
+          "public",
+          "\"public\".\"FinancialAccountProfileChange\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"FinancialAccountProfileChange_yieldProfileId_fkey\" on \"FinancialAccountProfileChange\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"FinancialAccountProfileChange_yieldProfileId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"FinancialAccountProfileChange\"\nADD CONSTRAINT \"FinancialAccountProfileChange_yieldProfileId_fkey\"\nFOREIGN KEY (\"yieldProfileId\")\nREFERENCES \"public\".\"YieldProfile\" (\"id\")\nON DELETE SET NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"FinancialAccountProfileChange_yieldProfileId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "FinancialAccountProfileChange_yieldProfileId_fkey",
+          "public",
+          "\"public\".\"FinancialAccountProfileChange\"",
+          "f",
+          "[\"yieldProfileId\"]",
+          "\"public\".\"YieldProfile\"",
+          "[\"id\"]",
+          "n",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.YieldProfile.YieldProfile_institutionId_fkey",
+    "label": "Add foreign key \"YieldProfile_institutionId_fkey\" on \"YieldProfile\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "YieldProfile_institutionId_fkey",
+        "table": "YieldProfile"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"YieldProfile_institutionId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "YieldProfile_institutionId_fkey",
+          "public",
+          "\"public\".\"YieldProfile\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"YieldProfile_institutionId_fkey\" on \"YieldProfile\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"YieldProfile_institutionId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"YieldProfile\"\nADD CONSTRAINT \"YieldProfile_institutionId_fkey\"\nFOREIGN KEY (\"institutionId\")\nREFERENCES \"public\".\"FinancialInstitution\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"YieldProfile_institutionId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "YieldProfile_institutionId_fkey",
+          "public",
+          "\"public\".\"YieldProfile\"",
+          "f",
+          "[\"institutionId\"]",
+          "\"public\".\"FinancialInstitution\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.YieldProfile.YieldProfile_userId_fkey",
+    "label": "Add foreign key \"YieldProfile_userId_fkey\" on \"YieldProfile\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "YieldProfile_userId_fkey",
+        "table": "YieldProfile"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"YieldProfile_userId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "YieldProfile_userId_fkey",
+          "public",
+          "\"public\".\"YieldProfile\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"YieldProfile_userId_fkey\" on \"YieldProfile\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"YieldProfile_userId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"YieldProfile\"\nADD CONSTRAINT \"YieldProfile_userId_fkey\"\nFOREIGN KEY (\"userId\")\nREFERENCES \"public\".\"user\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"YieldProfile_userId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "YieldProfile_userId_fkey",
+          "public",
+          "\"public\".\"YieldProfile\"",
+          "f",
+          "[\"userId\"]",
+          "\"public\".\"user\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  }
+]
