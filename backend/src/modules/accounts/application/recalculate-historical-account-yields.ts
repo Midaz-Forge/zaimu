@@ -86,7 +86,9 @@ export async function recalculateHistoricalAccountYields(
 		}
 		// Without an explicit choice, a configured profile history wins over freezing today's rule.
 		const useProfileHistory =
-			!profileId && !customSettings && Boolean(account.institutionProfileChanges?.length);
+			!profileId &&
+			!customSettings &&
+			Boolean(account.institutionProfileChanges?.length || account.accountProfileChanges?.length);
 		const settings = useProfileHistory
 			? null
 			: selectHistoricalYieldSettings(account, throughDate, profileId, customSettings);
@@ -98,7 +100,12 @@ export async function recalculateHistoricalAccountYields(
 			? "rules" in settings
 				? settings.rules
 				: [settings]
-			: (account.institutionYieldPolicies ?? []).flatMap(policy => policy.rules);
+			: [
+					...(account.institutionYieldPolicies ?? []).flatMap(policy => policy.rules),
+					...(account.accountProfileChanges ?? []).flatMap(change => change.settings ?? []),
+					...(account.yieldRateHistories ?? []),
+					account,
+				];
 		const referenceTypes = [
 			...new Set(
 				referenceRules.flatMap(rule => (rule.yieldReferenceType ? [rule.yieldReferenceType] : [])),

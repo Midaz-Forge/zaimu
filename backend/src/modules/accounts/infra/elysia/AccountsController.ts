@@ -3,6 +3,10 @@ import { cardRuleValues } from "@zaimu/finance/institution-card-rules";
 import { businessNow } from "@zaimu/finance/time-zone";
 import { format } from "date-fns";
 import Elysia, { t } from "elysia";
+import {
+	detachForeignInstitutionProfiles,
+	saveAccountProfilePeriods,
+} from "~/modules/accounts/application/account-profiles";
 import { getFinancialAccountBalances } from "~/modules/accounts/application/get-financial-account-balances";
 import { getFinancialInstitutionYieldPolicies } from "~/modules/accounts/application/get-financial-institution-yield-policies";
 import { getInstitutionProfileContext } from "~/modules/accounts/application/get-institution-profile-context";
@@ -812,6 +816,14 @@ export const AccountsController = new Elysia({ prefix: "/financial-accounts" })
 					});
 				}
 
+				if (body.accountProfileId)
+					await saveAccountProfilePeriods(userId, account.id, [
+						{
+							profileId: body.accountProfileId,
+							startDate: format(businessNow(), "yyyy-MM-dd"),
+						},
+					]);
+
 				// If it's a credit card, create the credit card details
 				if (type === "CREDIT_CARD" && body.creditCard) {
 					if (body.creditCard.restrictedStoreId)
@@ -938,6 +950,8 @@ export const AccountsController = new Elysia({ prefix: "/financial-accounts" })
 		{
 			body: t.Object({
 				accountNumber: t.Optional(t.Nullable(t.String({ maxLength: 34 }))),
+				/** Account profile in force from the creation day. */
+				accountProfileId: t.Optional(Id),
 				assets: t.Optional(t.Array(HoldingDTO, { maxItems: 100 })),
 				branchCode: t.Optional(t.Nullable(t.String({ maxLength: 20 }))),
 				countryCode: t.Optional(t.String({ pattern: "^[A-Z]{2}$" })),
@@ -1212,6 +1226,8 @@ export const AccountsController = new Elysia({ prefix: "/financial-accounts" })
 				);
 				if (!account) throw new HttpException("FinancialAccount not found", 404);
 				if (body.assets) await saveAccountHoldings(account.id, body.assets);
+				if (institutionChanged)
+					await detachForeignInstitutionProfiles(account.id, institution?.id ?? null);
 				Object.assign(account, { assets: await accountHoldings(userId, account.id) });
 				Object.assign(account, await saveAccountDefaults(userId, account.id, body));
 				const yieldChanged =

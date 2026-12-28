@@ -1,5 +1,6 @@
 import { AccountTransfersController } from "./modules/account-transfers/infra/AccountTransfersController";
 import {
+	AccountProfilesController,
 	AccountsController,
 	BalanceAdjustmentsController,
 	FinancialAccountYieldHolidaysController,
@@ -50,6 +51,7 @@ export const server = app.use([
 	ReferenceRateController,
 	BankSyncController,
 	AiController,
+	AccountProfilesController,
 	AccountsController,
 	BalanceAdjustmentsController,
 	InstitutionsController,

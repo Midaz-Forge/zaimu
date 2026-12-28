@@ -20,6 +20,8 @@ import { FinancialInstitutionYieldPolicyReturn } from "~/shared/infra/elysia/tra
 import { PostgresOutbox } from "~/shared/infra/outbox";
 import { listProposalChanges } from "~/shared/infra/proposal-changes";
 import { queryRaw, withRawTransaction } from "~/shared/infra/sql";
+import { orderedProfilePeriods, profilePeriodChanges } from "../../domain/profile-periods";
+import { ProfilePeriodsBody } from "../dto/account-profile";
 import { InstitutionCardRulesDTO, InstitutionProfileRulesDTO } from "../dto/institution-card-rules";
 import { InstitutionCatalogResult, ReservedInstitutionResult } from "../dto/institution-catalog";
 import { InstitutionCountriesBody } from "../dto/institution-countries";
@@ -392,14 +394,7 @@ export const InstitutionsController = new Elysia({ prefix: "/financial-instituti
 		async ({ params, body, request }) => {
 			const userId = await requireUserId(request);
 			await visibleInstitution(userId, params.id);
-			const periods = body.periods.toSorted((a, b) => a.startDate.localeCompare(b.startDate));
-			for (const [index, period] of periods.entries()) {
-				const next = periods[index + 1];
-				if (period.endDate && period.endDate < period.startDate)
-					throw new HttpException("Fim do período anterior ao início", 400);
-				if (next && (period.endDate ?? "9999-12-31") >= next.startDate)
-					throw new HttpException("Períodos de perfil não podem se sobrepor", 400);
-			}
+			const periods = orderedProfilePeriods(body.periods);
 			const earliest = await withRawTransaction(async query => {
 				const rows = await query<{ id: string }>(
 					`SELECT "id" FROM "FinancialInstitutionProfile" WHERE "institutionId"=$1`,
@@ -412,18 +407,7 @@ export const InstitutionsController = new Elysia({ prefix: "/financial-instituti
 					`SELECT "id" FROM "FinancialInstitutionProfile" WHERE "institutionId"=$1 AND "isDefault" LIMIT 1`,
 					[params.id],
 				);
-				const changes = periods.flatMap((period, index) => {
-					const result = [{ date: period.startDate, profileId: period.profileId }];
-					if (period.endDate && defaultProfile) {
-						const day = new Date(`${period.endDate}T12:00:00Z`);
-						day.setUTCDate(day.getUTCDate() + 1);
-						const after = day.toISOString().slice(0, 10);
-						const next = periods[index + 1];
-						if (!next || next.startDate > after)
-							result.push({ date: after, profileId: defaultProfile.id });
-					}
-					return result;
-				});
+				const changes = profilePeriodChanges(periods, defaultProfile?.id);
 				const [link] = await query<{ id: string }>(
 					`INSERT INTO "UserFinancialInstitution" ("id","userId","institutionId","globalRulesFrom","updatedAt") VALUES ($1,$2,$3,$4,NOW()) ON CONFLICT ("userId","institutionId") DO UPDATE SET "updatedAt"=NOW() RETURNING "id"`,
 					[crypto.randomUUID(), userId, params.id, periods[0]?.startDate ?? null],
@@ -471,16 +455,7 @@ export const InstitutionsController = new Elysia({ prefix: "/financial-instituti
 			return { success: true };
 		},
 		{
-			body: t.Object({
-				periods: t.Array(
-					t.Object({
-						endDate: t.Optional(t.Nullable(DateDTO)),
-						profileId: Id,
-						startDate: DateDTO,
-					}),
-					{ maxItems: 100 },
-				),
-			}),
+			body: ProfilePeriodsBody,
 			detail: { operationId: "putFinancialInstitutionsByIdProfilePeriods" },
 			params: t.Object({ id: Id }),
 			response: t.Object({ success: t.Boolean() }),

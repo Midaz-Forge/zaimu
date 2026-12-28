@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import {
+	activeAccountProfileName,
 	calculateGrossYield,
 	getYieldSettings,
+	historicalYieldOverride,
 	type InstitutionYieldPolicy,
 	type YieldAccount,
 } from "./projected-yield";
@@ -179,4 +181,57 @@ test("new scope wins over legacy currency on same date independent of input orde
 			universal,
 		);
 	}
+});
+
+describe("account profiles", () => {
+	const turbo = { yieldReferencePercentage: 121, yieldReferenceType: "CDI" as const };
+	const base: YieldAccount = {
+		...account,
+		accountProfileChanges: [
+			{ effectiveDate: "2026-05-01", name: "Cofrinho Turbinado", settings: turbo },
+			{ effectiveDate: "2026-06-01" },
+			{ effectiveDate: "2026-07-01", institutionProfileId: "plus", name: "Plus" },
+		],
+		institutionProfileChanges: [],
+	};
+	const percentage = (target: YieldAccount, day: string) => {
+		const settings = getYieldSettings(target, day);
+		return settings && "rules" in settings
+			? settings.rules[0]?.yieldReferencePercentage
+			: settings?.yieldReferencePercentage;
+	};
+	test("each period uses its profile and gaps return to the default rule", () => {
+		expect(percentage(base, "2026-04-30")).toBe(105);
+		expect(percentage(base, "2026-05-01")).toBe(121);
+		expect(percentage(base, "2026-05-31")).toBe(121);
+		expect(percentage(base, "2026-06-01")).toBe(105);
+		expect(percentage(base, "2026-07-01")).toBe(120);
+	});
+	test("a profile replaces the account's own rule only while it is in force", () => {
+		const custom = { ...base, yieldReferencePercentage: 100, yieldReferenceType: "CDI" as const };
+		expect(percentage(custom, "2026-05-10")).toBe(121);
+		expect(percentage(custom, "2026-06-10")).toBe(100);
+		expect(percentage(custom, "2026-07-10")).toBe(120);
+	});
+	test("an institution profile without a rule for the day falls back to the default", () => {
+		const target = {
+			...base,
+			institutionYieldPolicies: [standard, { ...plus, effectiveDate: "2026-08-01" }],
+		};
+		expect(percentage(target, "2026-07-10")).toBe(105);
+		expect(percentage(target, "2026-08-01")).toBe(120);
+	});
+	test("an account choice does not depend on when the user adopted the global rules", () => {
+		expect(percentage({ ...base, globalRulesFrom: null }, "2026-07-10")).toBe(120);
+	});
+	test("recalculating with an explicit institution profile ignores the timeline", () => {
+		expect(historicalYieldOverride(base, "plus", "2026-05-10").settings).toMatchObject({
+			profileId: "plus",
+		});
+	});
+	test("names only the profile in force", () => {
+		expect(activeAccountProfileName(base, "2026-04-30")).toBeUndefined();
+		expect(activeAccountProfileName(base, "2026-05-10")).toBe("Cofrinho Turbinado");
+		expect(activeAccountProfileName(base, "2026-06-10")).toBeUndefined();
+	});
 });

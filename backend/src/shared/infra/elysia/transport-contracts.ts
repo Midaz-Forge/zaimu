@@ -355,6 +355,16 @@ export type RewardsAccountReturn = typeof RewardsAccountReturn.static;
 export const FinancialAccountReturn = t.Object({
 	...sharedOwnership,
 	accountNumber: t.Optional(t.Union([t.Null(), t.String()])),
+	accountProfileChanges: t.Optional(
+		t.Array(
+			t.Object({
+				effectiveDate: t.String(),
+				institutionProfileId: t.Nullable(t.String()),
+				name: t.Nullable(t.String()),
+				settings: t.Nullable(t.Omit(FinancialAccountYieldRateHistoryReturn, ["effectiveDate"])),
+			}),
+		),
+	),
 	assets: t.Array(
 		t.Object({ assetCode: t.String(), balance: t.String(), networkId: t.Nullable(t.String()) }),
 	),

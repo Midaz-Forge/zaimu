@@ -18,6 +18,7 @@ export interface YieldAccount {
 	countryCode?: null | string;
 	defaultInstitutionProfileId?: null | string;
 	globalRulesFrom?: null | Date | string;
+	accountProfileChanges?: import("@zaimu/finance/projected-yield").AccountProfileChange[];
 	institutionProfileChanges?: { profileId: string; effectiveDate: Date | string }[];
 	createdAt: Date;
 	yieldLots?: YieldLot[];

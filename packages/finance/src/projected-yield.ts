@@ -22,6 +22,7 @@ export interface YieldAccount {
 	defaultInstitutionProfileId?: null | string;
 	globalRulesFrom?: null | Date | string;
 	institutionProfileChanges?: InstitutionProfileChange[];
+	accountProfileChanges?: AccountProfileChange[];
 	createdAt: Date | string;
 	yieldLots?: YieldLot[];
 	id: string;
@@ -42,6 +43,15 @@ export interface YieldAccount {
 export interface InstitutionProfileChange {
 	profileId: string;
 	effectiveDate: Date | string;
+}
+
+/** Dated profile choice of one account; without a profile the account returns to its default rule. */
+export interface AccountProfileChange {
+	effectiveDate: Date | string;
+	institutionProfileId?: null | string;
+	name?: null | string;
+	/** Rates of a personal profile. */
+	settings?: null | Omit<YieldRateHistory, "effectiveDate">;
 }
 
 export interface InstitutionYieldPolicy {
@@ -116,6 +126,7 @@ export function historicalYieldOverride(
 				historicalYieldSettings: null,
 				...(profileId
 					? {
+							accountProfileChanges: [],
 							globalRulesFrom: undefined,
 							institutionProfileChanges: [{ effectiveDate: today, profileId }],
 							institutionYieldPolicies: account.institutionYieldPolicies?.filter(
@@ -166,6 +177,18 @@ function referenceDailyRate(
 function getYieldSettings(account: YieldAccount, day: string) {
 	if (account.historicalYieldSettings && day <= account.historicalYieldSettings.throughDate)
 		return account.historicalYieldSettings.settings;
+	const profile = latestChange(account.accountProfileChanges, day);
+	if (profile?.settings) return { ...profile.settings, effectiveDate: profile.effectiveDate };
+	if (profile?.institutionProfileId) {
+		// Chosen for this account, so it neither waits for nor depends on the user's institution link.
+		const policy = applicablePolicy(
+			account,
+			account.institutionYieldPolicies?.filter(item => item.profileId === profile.institutionProfileId),
+			day,
+			() => true,
+		);
+		if (policy) return policy;
+	}
 	const history = account.yieldRateHistories
 		?.filter(item => dateKey(item.effectiveDate) <= day)
 		.toSorted((left, right) => dateKey(left.effectiveDate).localeCompare(dateKey(right.effectiveDate)))
@@ -189,12 +212,8 @@ function getYieldSettings(account: YieldAccount, day: string) {
 		return accountSettings;
 	if (account.type !== "CHECKING" && account.type !== "SAVINGS") return accountSettings;
 	const profileId =
-		account.institutionProfileChanges
-			?.filter(change => dateKey(change.effectiveDate) <= day)
-			.toSorted((left, right) =>
-				dateKey(left.effectiveDate).localeCompare(dateKey(right.effectiveDate)),
-			)
-			.at(-1)?.profileId ?? account.defaultInstitutionProfileId;
+		latestChange(account.institutionProfileChanges, day)?.profileId ??
+		account.defaultInstitutionProfileId;
 	const policies =
 		account.legacyInstitutionYieldPolicies &&
 		(account.globalRulesFrom === null ||
@@ -204,17 +223,46 @@ function getYieldSettings(account: YieldAccount, day: string) {
 	// A profile only states what it changes: without a policy of its own in effect, the default profile's applies.
 	const inherited = (policy: InstitutionYieldPolicy) =>
 		!!policy.profileId && policy.profileId !== profileId;
+	return applicablePolicy(
+		account,
+		policies,
+		day,
+		policy =>
+			!policy.profileId ||
+			((policy.profileId === profileId || policy.profileId === account.defaultInstitutionProfileId) &&
+				account.globalRulesFrom !== null &&
+				(!account.globalRulesFrom || day >= dateKey(account.globalRulesFrom))),
+		inherited,
+	);
+}
+
+/** Name of the account profile in force on a day; undefined while the default rule applies. */
+export function activeAccountProfileName(account: Pick<YieldAccount, "accountProfileChanges">, day: string) {
+	return latestChange(account.accountProfileChanges, day)?.name ?? undefined;
+}
+
+function latestChange<T extends { effectiveDate: Date | string }>(changes: T[] | undefined, day: string) {
+	return changes
+		?.filter(change => dateKey(change.effectiveDate) <= day)
+		.toSorted((left, right) => dateKey(left.effectiveDate).localeCompare(dateKey(right.effectiveDate)))
+		.at(-1);
+}
+
+function applicablePolicy(
+	account: YieldAccount,
+	policies: InstitutionYieldPolicy[] | undefined,
+	day: string,
+	matchesProfile: (policy: InstitutionYieldPolicy) => boolean,
+	/** Policies that apply only when no other does. */
+	inherited: (policy: InstitutionYieldPolicy) => boolean = () => false,
+) {
 	return policies
 		?.filter(
 			policy =>
 				dateKey(policy.effectiveDate) <= day &&
 				(!policy.effectiveUntil || day < dateKey(policy.effectiveUntil)) &&
 				(!policy.status || policy.status === "APPROVED") &&
-				(!policy.profileId ||
-					((policy.profileId === profileId ||
-						policy.profileId === account.defaultInstitutionProfileId) &&
-						account.globalRulesFrom !== null &&
-						(!account.globalRulesFrom || day >= dateKey(account.globalRulesFrom)))) &&
+				matchesProfile(policy) &&
 				(!policy.accountType || policy.accountType === account.type) &&
 				(!policy.countryCode || policy.countryCode === account.countryCode) &&
 				(policy.currency === null || (policy.currency ?? "BRL") === (account.currency ?? "BRL")),

@@ -15,6 +15,7 @@ export async function enqueueDailyAccountYieldRecalculations(now = businessNow()
 		 OR account."historicalYieldSettings" IS NOT NULL
 		 OR account."transferredProfileContext" IS NOT NULL
 		 OR account."id" IN (SELECT history."financialAccountId" FROM "FinancialAccountYieldRateHistory" history)
+		 OR account."id" IN (SELECT change."financialAccountId" FROM "FinancialAccountProfileChange" change)
 		 OR account."institutionId" IN (SELECT policy."financialInstitutionId" FROM "FinancialInstitutionYieldPolicy" policy)
 		 OR account."legacyInstitutionId" IN (SELECT policy."financialInstitutionId" FROM "FinancialInstitutionYieldPolicy" policy))`,
 		[throughDate],

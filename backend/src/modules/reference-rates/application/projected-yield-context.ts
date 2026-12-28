@@ -58,6 +58,7 @@ export async function projectedYieldContext(
 			account.type === "CHECKING" ||
 			account.type === "SAVINGS" ||
 			account.yieldReferenceType ||
+			account.accountProfileChanges?.length ||
 			(account.yieldFixedRate !== null && account.yieldFixedRate !== undefined);
 		if (!hasYield) continue;
 		if (!coverage.get(account.id)) unavailableAccountIds.add(account.id);
