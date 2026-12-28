@@ -13,7 +13,7 @@
  * current recipient key and an owner of the GitHub account.
  */
 import { createSign, randomBytes } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { parseRepository } from "./sops-keys";
 
@@ -74,16 +74,47 @@ async function github(path: string, init: RequestInit = {}) {
 }
 
 function sops(...args: string[]) {
-	return Bun.spawnSync(["sops", ...args, SECRETS], { stderr: "pipe", stdout: "ignore" });
+	return Bun.spawnSync(["sops", ...args, SECRETS], { stderr: "pipe", stdout: "pipe" });
 }
 
-function store(name: string, value: string) {
-	const saved = Bun.spawnSync(["sops", "set", "--value-stdin", SECRETS, `["${name}"]`], {
-		stderr: "pipe",
-		stdin: Buffer.from(JSON.stringify(value)),
-		stdout: "ignore",
-	});
-	if (saved.exitCode !== 0) throw new Error(`sops set ${name} failed: ${saved.stderr.toString().trim()}`);
+/** Parses the dotenv lines of a decrypted SOPS file and merges entries, sorted alphabetically by key. */
+export function upsertSortedDotenv(text: string, entries: Record<string, string>): string {
+	const values: Record<string, string> = {};
+	for (const line of text.split("\n")) {
+		const match = /^([A-Za-z_]\w*)=(.*)$/.exec(line.trim());
+		if (match) values[match[1] as string] = match[2] as string;
+	}
+	const merged = { ...values, ...entries };
+	return Object.keys(merged)
+		.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+		.map(name => `${name}=${merged[name]}\n`)
+		.join("");
+}
+
+/** Re-encrypts a dotenv map, lines sorted alphabetically by name, never writing plaintext to disk. */
+function storeVariables(entries: Record<string, string>) {
+	const decrypted = Bun.spawnSync(["sops", "decrypt", SECRETS], { stderr: "pipe", stdout: "pipe" });
+	if (decrypted.exitCode !== 0)
+		throw new Error(`cannot decrypt ${SECRETS}: ${decrypted.stderr.toString().trim()}`);
+	const dotenv = upsertSortedDotenv(decrypted.stdout.toString(), entries);
+	const reencrypted = Bun.spawnSync(
+		[
+			"sops",
+			"encrypt",
+			"--filename-override",
+			SECRETS,
+			"--input-type",
+			"dotenv",
+			"--output-type",
+			"dotenv",
+			"/dev/stdin",
+		],
+		{ stderr: "pipe", stdin: Buffer.from(dotenv), stdout: "pipe" },
+	);
+	if (reencrypted.exitCode !== 0)
+		throw new Error(`sops encrypt failed: ${reencrypted.stderr.toString().trim()}`);
+	if (reencrypted.stdout.length === 0) throw new Error("sops encrypt produced no output");
+	writeFileSync(SECRETS, reencrypted.stdout);
 }
 
 const escapeHtml = (text: string) => text.replace(/[&<>"]/g, character => `&#${character.charCodeAt(0)};`);
@@ -172,9 +203,7 @@ async function main() {
 		const response = await github(`/app-manifests/${code}/conversions`, { method: "POST" });
 		if (!response.ok) throw new Error(`GitHub refused the app code (${response.status})`);
 		const created = (await response.json()) as { html_url: string; id: number; pem: string };
-		// The id goes last: it marks the app as done, so a failure before it is retried.
-		store(key, Buffer.from(created.pem).toString("base64"));
-		store(id, String(created.id));
+		storeVariables({ [id]: String(created.id), [key]: Buffer.from(created.pem).toString("base64") });
 		console.log(`${app}: stored ${id} and ${key} in infra/cloud/bootstrap.enc.env.`);
 		if (!(await waitForInstallation(repository, created)))
 			console.warn(`${app}: not installed yet; its token will not work until you open the link above.`);

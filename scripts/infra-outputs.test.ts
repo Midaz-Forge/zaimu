@@ -11,18 +11,18 @@ const outputs = {
 
 test("maps tofu outputs to the env file", () => {
 	expect(outputsToEnv(outputs)).toBe(
-		"WEBHOOK_URL=https://staging-webhook.zaimu.me\n" +
-			"WEBHOOK_URL_POLP=https://staging-webhook.zaimu.me/polp\n" +
-			"WEBHOOK_QUEUE_URL=https://sqs.us-east-2.amazonaws.com/1/zaimu-staging\n" +
-			"AWS_ACCESS_KEY_ID=AKIAEXAMPLE\n" +
+		"AWS_ACCESS_KEY_ID=AKIAEXAMPLE\n" +
+			"AWS_REGION=us-east-2\n" +
 			"AWS_SECRET_ACCESS_KEY=secret\n" +
-			"AWS_REGION=us-east-2\n",
+			"WEBHOOK_QUEUE_URL=https://sqs.us-east-2.amazonaws.com/1/zaimu-staging\n" +
+			"WEBHOOK_URL=https://staging-webhook.zaimu.me\n" +
+			"WEBHOOK_URL_POLP=https://staging-webhook.zaimu.me/polp\n",
 	);
 });
 
 test("names every missing output", () => {
 	expect(() => outputsToEnv({ webhook_url: outputs.webhook_url })).toThrow(
-		"queue_url, worker_access_key_id, worker_secret_access_key, region",
+		"worker_access_key_id, region, worker_secret_access_key, queue_url",
 	);
 });
 

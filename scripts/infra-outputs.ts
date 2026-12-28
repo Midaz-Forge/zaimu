@@ -35,11 +35,11 @@ export function outputsToEnv(outputs: TofuOutputs): string {
 		return typeof value === "string" && value ? value : undefined;
 	};
 	const fields = [
-		["WEBHOOK_URL", "webhook_url"],
-		["WEBHOOK_QUEUE_URL", "queue_url"],
 		["AWS_ACCESS_KEY_ID", "worker_access_key_id"],
-		["AWS_SECRET_ACCESS_KEY", "worker_secret_access_key"],
 		["AWS_REGION", "region"],
+		["AWS_SECRET_ACCESS_KEY", "worker_secret_access_key"],
+		["WEBHOOK_QUEUE_URL", "queue_url"],
+		["WEBHOOK_URL", "webhook_url"],
 	] as const;
 	const values = fields.map(([key, output]) => [key, output, read(output)] as const);
 	const missing = values.filter(([, , value]) => !value).map(([, output]) => output);
@@ -47,11 +47,18 @@ export function outputsToEnv(outputs: TofuOutputs): string {
 		throw new Error(`missing tofu outputs: ${missing.join(", ")} (was the environment applied?)`);
 	}
 	const host = (read("webhook_url") ?? "").replace(/\/+$/, "");
-	const lines = values.map(([key, , value]) => `${key}=${key === "WEBHOOK_URL" ? host : value}\n`);
-	const sourceLines = webhookSources.map(
-		source => `WEBHOOK_URL_${source.toUpperCase()}=${host}/${source}\n`,
-	);
-	return [lines[0], ...sourceLines, ...lines.slice(1)].join("");
+	const entries: [string, string][] = [
+		...values.map(([key, , value]): [string, string] => [
+			key,
+			key === "WEBHOOK_URL" ? host : (value as string),
+		]),
+		...webhookSources.map((source): [string, string] => [
+			`WEBHOOK_URL_${source.toUpperCase()}`,
+			`${host}/${source}`,
+		]),
+	];
+	entries.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+	return entries.map(([key, value]) => `${key}=${value}\n`).join("");
 }
 
 /** Parses the `KEY=value` lines of a dotenv file written by the bootstrap. */

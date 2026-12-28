@@ -26,13 +26,17 @@ export const escapeForCompose = (value: string) => value.replaceAll("$", () => "
  * quotes verbatim, which a dotenv `env_file` cannot do reliably for keys such as the APNs private key.
  */
 export function composeOverride(services: Record<string, Env>): string {
-	const entries = Object.entries(services).map(([name, env]) => [
-		name,
-		{
-			environment: Object.fromEntries(
-				Object.entries(env).map(([key, value]) => [key, escapeForCompose(value)]),
-			),
-		},
-	]);
+	const entries = Object.entries(services)
+		.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+		.map(([name, env]) => [
+			name,
+			{
+				environment: Object.fromEntries(
+					Object.entries(env)
+						.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+						.map(([key, value]) => [key, escapeForCompose(value)]),
+				),
+			},
+		]);
 	return JSON.stringify({ services: Object.fromEntries(entries) });
 }
