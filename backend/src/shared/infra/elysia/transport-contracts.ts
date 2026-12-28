@@ -1,5 +1,5 @@
 import { t } from "elysia";
-import { CashbackRuleDTO } from "~/modules/accounts/infra/dto/institution-card-rules";
+import { CashbackRuleDTO, ProfileOnlyRulesDTO } from "~/modules/accounts/infra/dto/institution-card-rules";
 import { RefundImportReviewDTO } from "~/modules/credit-card-imports/infra/elysia/CreditCardImportsDTO";
 import { CardCalendarPeriodDTO } from "~/modules/creditCards/infra/elysia/CardCalendarPeriodDTO";
 import { cardIdentityReturn, CardNetworkDTO } from "~/modules/creditCards/infra/elysia/CardIdentityDTO";
@@ -33,6 +33,12 @@ const CardRulesReturn = t.Object({
 	loanPaymentSameInstitution: t.Optional(t.Boolean()),
 	transitionMode: t.Optional(t.Union([t.Literal("EXTRA_CYCLE"), t.Literal("NEXT_CYCLE")])),
 	workingDueDate: t.Boolean(),
+});
+
+/** What a profile changes in its institution's rules. */
+const ProfileRulesReturn = t.Object({
+	...t.Partial(CardRulesReturn).properties,
+	...ProfileOnlyRulesDTO.properties,
 });
 
 export const BankSyncBindingReturn = t.Object({
@@ -194,7 +200,7 @@ export const FinancialInstitutionReturn = t.Object({
 	cardRulesProfiles: t.Optional(
 		t.Array(
 			t.Object({
-				creditCardRules: t.Optional(t.Union([t.Null(), CardRulesReturn])),
+				creditCardRules: t.Optional(t.Union([t.Null(), ProfileRulesReturn])),
 				id: t.String(),
 				isDefault: t.Boolean(),
 			}),
@@ -357,7 +363,7 @@ export const FinancialAccountReturn = t.Object({
 	cardRulesProfiles: t.Optional(
 		t.Array(
 			t.Object({
-				creditCardRules: t.Optional(t.Union([t.Null(), CardRulesReturn])),
+				creditCardRules: t.Optional(t.Union([t.Null(), ProfileRulesReturn])),
 				id: t.String(),
 				isDefault: t.Boolean(),
 			}),

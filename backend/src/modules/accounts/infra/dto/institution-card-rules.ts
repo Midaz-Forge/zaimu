@@ -1,5 +1,6 @@
 import { t } from "elysia";
 import { CardNetworkDTO } from "~/modules/creditCards/infra/elysia/CardIdentityDTO";
+import { InstitutionRefundPoliciesBody } from "./institution-refund-policies";
 
 const Positive = t.Number({ exclusiveMinimum: 0 });
 export const CashbackRuleDTO = t.Object({
@@ -55,3 +56,25 @@ export const InstitutionCardRulesDTO = t.Object({
 	workingDueDate: t.Boolean(),
 });
 export type InstitutionCardRulesDTO = typeof InstitutionCardRulesDTO.static;
+
+/** Fields a profile states differently from the card rules: `null` means the profile has none. */
+export const ProfileOnlyRulesDTO = t.Object({
+	...InstitutionRefundPoliciesBody.properties,
+	cardNetwork: t.Optional(t.Nullable(CardNetworkDTO)),
+	creditInstallmentRemainderOnFirst: t.Optional(t.Boolean()),
+	creditStatementClosingInclusive: t.Optional(t.Boolean()),
+	loan: t.Optional(
+		t.Nullable(
+			t.Object({
+				dayCount: t.Optional(t.Union([t.Literal("MONTHLY"), t.Literal("ACTUAL_30")])),
+				workingDueDate: t.Optional(t.Boolean()),
+			}),
+		),
+	),
+});
+/** Only what the profile changes; an absent field follows the institution. */
+export const InstitutionProfileRulesDTO = t.Object({
+	...t.Partial(InstitutionCardRulesDTO).properties,
+	...ProfileOnlyRulesDTO.properties,
+});
+export type InstitutionProfileRulesDTO = typeof InstitutionProfileRulesDTO.static;

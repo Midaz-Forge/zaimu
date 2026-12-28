@@ -11,7 +11,11 @@ import {
 	rebuildPurchaseStatementLedger,
 } from "@zaimu/finance/purchase-statement-ledger";
 import { cardPaymentAmount } from "@zaimu/finance/transaction-money";
-import { workingDueDateSql } from "~/modules/accounts/application/institution-card-rules";
+import {
+	closingInclusiveSql,
+	profileRulesJoinSql,
+	workingDueDateSql,
+} from "~/modules/accounts/application/institution-card-rules";
 import { HttpException } from "~/shared/errors";
 import type { withRawTransaction } from "~/shared/infra/sql";
 
@@ -79,7 +83,7 @@ interface PaymentRow {
 /** Rebuilds the complete chronological card chain inside the same locked refund transaction. */
 export async function replayNormalizedCard(query: RawQuery, cardId: string) {
 	const [card] = await query<CardRow>(
-		`SELECT c."id", c."currency", c."dueDay", c."statementDay", c."calendarHistory", ${workingDueDateSql("a")} AS "workingDueDate", c."ignoreStatementsBefore"::text AS "ignoreStatementsBefore", COALESCE(i."creditStatementClosingInclusive", false) AS "statementClosingInclusive" FROM "CreditCard" c JOIN "FinancialAccount" a ON a."id"=c."financialAccountId" LEFT JOIN "FinancialInstitution" i ON i."id"=a."institutionId" WHERE c."id" = $1`,
+		`SELECT c."id", c."currency", c."dueDay", c."statementDay", c."calendarHistory", ${workingDueDateSql("a")} AS "workingDueDate", c."ignoreStatementsBefore"::text AS "ignoreStatementsBefore", ${closingInclusiveSql("profile_rules.value", "i")} AS "statementClosingInclusive" FROM "CreditCard" c JOIN "FinancialAccount" a ON a."id"=c."financialAccountId" LEFT JOIN "FinancialInstitution" i ON i."id"=a."institutionId" ${profileRulesJoinSql("a")} WHERE c."id" = $1`,
 		[cardId],
 	);
 	if (!card) throw new HttpException("Cartão não encontrado", 404);

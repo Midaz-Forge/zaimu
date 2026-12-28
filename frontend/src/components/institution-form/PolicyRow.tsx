@@ -5,6 +5,13 @@ import { Button } from "@/components/ui/Button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/Tooltip";
 import { type PolicyLike, policyPeriod, policyScope, policyTiers } from "./policy-summary";
 
+const BADGES = {
+	changed: { label: "Alterada", variant: undefined },
+	inherited: { label: "Padrão da instituição", variant: "outline" },
+	new: { label: "Nova", variant: undefined },
+	removed: { label: "Removida", variant: "destructive" },
+} as const;
+
 /** Compact read-only policy summary with its edit action; every row also gets a discard (drafts), remove (approved) or restore (removed) action. */
 export function PolicyRow({
 	disabled,
@@ -17,9 +24,11 @@ export function PolicyRow({
 	onEdit: () => void;
 	onRemove?: () => void;
 	policy: PolicyLike;
-	status?: "changed" | "new" | "removed";
+	/** `inherited` marks a default policy a profile follows: editing it creates one of the profile. */
+	status?: "changed" | "inherited" | "new" | "removed";
 }) {
 	const scope = policyScope(policy);
+	const editLabel = status === "inherited" ? "Mudar neste perfil" : "Editar política";
 	const actionLabel =
 		status === "removed" ? "Desfazer remoção" : status ? "Descartar alteração" : "Remover política";
 	return (
@@ -27,11 +36,7 @@ export function PolicyRow({
 			<div className="min-w-0 flex-1 space-y-0.5 text-sm">
 				<div className="flex flex-wrap items-center gap-2">
 					<p className="font-medium break-words">{scope}</p>
-					{status && (
-						<Badge variant={status === "removed" ? "destructive" : undefined}>
-							{status === "new" ? "Nova" : status === "removed" ? "Removida" : "Alterada"}
-						</Badge>
-					)}
+					{status && <Badge variant={BADGES[status].variant}>{BADGES[status].label}</Badge>}
 				</div>
 				<p className="text-muted-foreground break-words">
 					{policyPeriod(policy)} · {policyTiers(policy).join(" · ")}
@@ -41,7 +46,9 @@ export function PolicyRow({
 				<Tooltip>
 					<TooltipTrigger asChild>
 						<Button
-							aria-label={`Editar política de ${scope}`}
+							aria-label={
+								status === "inherited" ? `${editLabel}: ${scope}` : `${editLabel} de ${scope}`
+							}
 							disabled={disabled || status === "removed"}
 							onClick={onEdit}
 							size="icon-sm"
@@ -51,7 +58,7 @@ export function PolicyRow({
 							<LuPencil />
 						</Button>
 					</TooltipTrigger>
-					<TooltipContent>Editar política</TooltipContent>
+					<TooltipContent>{editLabel}</TooltipContent>
 				</Tooltip>
 				{onRemove && (
 					<Tooltip>

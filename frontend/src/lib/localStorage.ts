@@ -11,7 +11,10 @@ import {
 	synchronizeBookRefinancing,
 } from "@zaimu/finance/credit-book";
 import { currentDateKey } from "@zaimu/finance/credit-card";
-import { resolveInstitutionCardRules } from "@zaimu/finance/institution-card-rules";
+import {
+	resolveInstitutionCardRules,
+	resolveInstitutionInvoiceRules,
+} from "@zaimu/finance/institution-card-rules";
 import { currencyScale, isCryptoAsset, roundMoney, toMinorUnits } from "@zaimu/finance/money";
 import { pendingStatementPayments } from "@zaimu/finance/payment-suggestions";
 import { legacyPurchaseFees } from "@zaimu/finance/purchase-fees";
@@ -1080,13 +1083,12 @@ export async function mutateLocalCreditBook<T>(
 			calendarHistory: card.calendarHistory ?? book.card.calendarHistory,
 			dueDay: card.dueDay,
 			ignoreStatementsBefore: card.ignoreStatementsBefore?.slice(0, 10) ?? null,
-			installmentRemainderOnFirst:
-				accountRow?.data.institution?.creditInstallmentRemainderOnFirst ?? false,
 			institutionId,
-			laterStatementRefundPolicy:
-				accountRow?.data.institution?.creditRefundLaterStatementPolicy ?? null,
-			sameStatementRefundPolicy: accountRow?.data.institution?.creditRefundSameStatementPolicy ?? null,
-			statementClosingInclusive: accountRow?.data.institution?.creditStatementClosingInclusive ?? false,
+			...resolveInstitutionInvoiceRules(
+				accountRow?.data.institution,
+				accountRow?.data.cardRulesProfiles ?? accountRow?.data.institution?.cardRulesProfiles,
+				accountRow?.data.institutionProfileChanges,
+			),
 			statementDay: card.statementDay,
 			workingDueDate: resolveInstitutionCardRules(
 				accountRow?.data.institution,
@@ -1336,11 +1338,12 @@ export async function readLocalCreditBook(
 		currency: card.currency ?? book.card.currency ?? "BRL",
 		dueDay: card.dueDay,
 		ignoreStatementsBefore: card.ignoreStatementsBefore?.slice(0, 10) ?? null,
-		installmentRemainderOnFirst: account?.institution?.creditInstallmentRemainderOnFirst ?? false,
 		institutionId,
-		laterStatementRefundPolicy: account?.institution?.creditRefundLaterStatementPolicy ?? null,
-		sameStatementRefundPolicy: account?.institution?.creditRefundSameStatementPolicy ?? null,
-		statementClosingInclusive: account?.institution?.creditStatementClosingInclusive ?? false,
+		...resolveInstitutionInvoiceRules(
+			account?.institution,
+			account?.cardRulesProfiles ?? account?.institution?.cardRulesProfiles,
+			account?.institutionProfileChanges,
+		),
 		statementDay: card.statementDay,
 		workingDueDate: resolveInstitutionCardRules(
 			account?.institution,

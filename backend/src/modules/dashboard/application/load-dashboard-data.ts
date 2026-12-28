@@ -3,7 +3,11 @@ import type { MonthlyBudget } from "@zaimu/finance/monthly-budget";
 import type { RecurrenceMoneyConverter } from "@zaimu/finance/recurrence-projection";
 import { max, min } from "date-fns";
 import { cashbackReversalsSql } from "~/modules/accounts/application/cashback-reversals-sql";
-import { workingDueDateSql } from "~/modules/accounts/application/institution-card-rules";
+import {
+	invoiceRulesSql,
+	profileRulesJoinSql,
+	workingDueDateSql,
+} from "~/modules/accounts/application/institution-card-rules";
 import { ownView, type ViewContext } from "~/modules/auth/view-context";
 import {
 	creditOverviewChargeJson,
@@ -160,10 +164,11 @@ export interface DashboardLoanPayment {
 
 const comparisonOverviewSql = (view: ViewContext, s: ScopeParams) => `
 WITH visible_cards AS (
-  SELECT card.*, account."userId", account."institutionId", institution."creditRefundSameStatementPolicy" AS "sameStatementRefundPolicy", institution."creditRefundLaterStatementPolicy" AS "laterStatementRefundPolicy", COALESCE(institution."creditInstallmentRemainderOnFirst", false) AS "installmentRemainderOnFirst", COALESCE(institution."creditStatementClosingInclusive", false) AS "statementClosingInclusive"
+  SELECT card.*, account."userId", account."institutionId", ${invoiceRulesSql("profile_rules.value", "institution")}
   FROM "CreditCard" card
   JOIN "FinancialAccount" account ON account."id" = card."financialAccountId"
   LEFT JOIN "FinancialInstitution" institution ON institution."id" = account."institutionId"
+  ${profileRulesJoinSql("account")}
   WHERE ${accountScopeSql(view, "account", s)} AND NOT account."isHidden"
 ), purchase_plans AS (
   SELECT purchase."id" AS "purchaseId",

@@ -3,7 +3,9 @@ import {
 	cardRuleValues,
 	defaultCardRules,
 	type InstitutionCardRules,
+	mergeProfileRules,
 	resolveInstitutionCardRules,
+	resolveInstitutionInvoiceRules,
 } from "./institution-card-rules";
 
 const cashback: InstitutionCardRules = {
@@ -45,6 +47,41 @@ describe("institution card benefit inheritance", () => {
 				{ creditCardRules: defaultCardRules, id: "base", isDefault: true },
 			]),
 		).toEqual(defaultCardRules);
+	});
+	test("a profile replaces only the rules it states and follows later institution changes", () => {
+		const base: InstitutionCardRules = { ...cashback, cardNetwork: "VISA", transitionMode: "NEXT_CYCLE" };
+		const profile = { transitionMode: "EXTRA_CYCLE" as const };
+		expect(mergeProfileRules(base, profile)).toEqual({ ...base, transitionMode: "EXTRA_CYCLE" });
+		expect(mergeProfileRules({ ...base, workingDueDate: false }, profile).workingDueDate).toBe(false);
+		expect(mergeProfileRules(base, { cardNetwork: null }).cardNetwork).toBeUndefined();
+	});
+	test("loan conventions are followed one by one", () => {
+		const base: InstitutionCardRules = {
+			...defaultCardRules,
+			loan: { dayCount: "ACTUAL_30", workingDueDate: false },
+		};
+		expect(mergeProfileRules(base, { loan: { workingDueDate: true } }).loan).toEqual({
+			dayCount: "ACTUAL_30",
+			workingDueDate: true,
+		});
+		expect(mergeProfileRules(base, { loan: null }).loan).toBeNull();
+	});
+	test("invoice rules follow the institution's own fields until the profile changes them", () => {
+		const bank = {
+			creditRefundSameStatementPolicy: "KEEP_INSTALLMENTS" as const,
+			creditStatementClosingInclusive: true,
+		};
+		const resolve = (creditCardRules: Parameters<typeof mergeProfileRules>[1]) =>
+			resolveInstitutionInvoiceRules(bank, [{ creditCardRules, id: "base", isDefault: true }]);
+		expect(resolve(null)).toEqual({
+			installmentRemainderOnFirst: false,
+			laterStatementRefundPolicy: null,
+			sameStatementRefundPolicy: "KEEP_INSTALLMENTS",
+			statementClosingInclusive: true,
+		});
+		expect(
+			resolve({ creditRefundSameStatementPolicy: null, creditStatementClosingInclusive: false }),
+		).toMatchObject({ sameStatementRefundPolicy: null, statementClosingInclusive: false });
 	});
 	test("unsorted history and downgrade use latest applicable date without changing past rules", () => {
 		const profiles = [

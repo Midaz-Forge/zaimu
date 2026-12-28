@@ -21,7 +21,11 @@ import { currencyScale } from "@zaimu/finance/money";
 import { purchaseFeeTotal } from "@zaimu/finance/purchase-fees";
 import { cardPaymentAmount } from "@zaimu/finance/transaction-money";
 import { measureOperation } from "sql";
-import { workingDueDateSql } from "~/modules/accounts/application/institution-card-rules";
+import {
+	invoiceRulesSql,
+	profileRulesJoinSql,
+	workingDueDateSql,
+} from "~/modules/accounts/application/institution-card-rules";
 import { ownView, type ViewContext } from "~/modules/auth/view-context";
 import { ensureCurrencyRates } from "~/modules/currencies/infra/currency-exchange";
 import {
@@ -69,7 +73,7 @@ export async function loadCreditBook(
 	const only = onlyPurchaseIds ? [...onlyPurchaseIds] : null;
 	const scope = (position: number) => (only ? ` AND p."id" = ANY($${position})` : "");
 	const [card] = await query<CreditBook["card"]>(
-		`SELECT c."id", c."currency", a."userId", c."statementDay", c."calendarHistory", c."dueDay", ${workingDueDateSql("a")} AS "workingDueDate", c."ignoreStatementsBefore"::text AS "ignoreStatementsBefore", a."institutionId", i."creditRefundSameStatementPolicy" AS "sameStatementRefundPolicy", i."creditRefundLaterStatementPolicy" AS "laterStatementRefundPolicy", COALESCE(i."creditInstallmentRemainderOnFirst", false) AS "installmentRemainderOnFirst", COALESCE(i."creditStatementClosingInclusive", false) AS "statementClosingInclusive" FROM "CreditCard" c JOIN "FinancialAccount" a ON a."id" = c."financialAccountId" LEFT JOIN "FinancialInstitution" i ON i."id" = a."institutionId" WHERE c."id" = $1 AND a."userId" = $2 ${lock ? "FOR UPDATE OF c" : ""}`,
+		`SELECT c."id", c."currency", a."userId", c."statementDay", c."calendarHistory", c."dueDay", ${workingDueDateSql("a")} AS "workingDueDate", c."ignoreStatementsBefore"::text AS "ignoreStatementsBefore", a."institutionId", ${invoiceRulesSql("profile_rules.value", "i")} FROM "CreditCard" c JOIN "FinancialAccount" a ON a."id" = c."financialAccountId" LEFT JOIN "FinancialInstitution" i ON i."id" = a."institutionId" ${profileRulesJoinSql("a")} WHERE c."id" = $1 AND a."userId" = $2 ${lock ? "FOR UPDATE OF c" : ""}`,
 		[cardId, userId],
 	);
 	if (!card) throw new HttpException("Cartão não encontrado", 404);

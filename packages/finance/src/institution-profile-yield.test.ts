@@ -53,7 +53,18 @@ describe("institution profile policy coverage", () => {
 				{ ...account, institutionYieldPolicies: [standard, { ...plus, status: "PENDING" }] },
 				"2026-03-10",
 			),
-		).toBeUndefined();
+		).toBe(standard);
+	});
+	test("a profile without a policy in effect follows the default one", () => {
+		const own = { ...plus, effectiveUntil: "2026-03-10" };
+		const partial = { ...account, institutionYieldPolicies: [own, standard] };
+		expect(getYieldSettings(partial, "2026-03-09")).toBe(own);
+		expect(getYieldSettings(partial, "2026-03-10")).toBe(standard);
+		// The profile's general rule still wins over a more specific default one.
+		const general = { ...plus, countryCode: null };
+		expect(
+			getYieldSettings({ ...account, institutionYieldPolicies: [standard, general] }, "2026-03-10"),
+		).toBe(general);
 	});
 	test("explicit zero account adjustment takes priority", () => {
 		expect(

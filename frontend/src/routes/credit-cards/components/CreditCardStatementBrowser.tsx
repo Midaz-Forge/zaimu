@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { resolveInstitutionInvoiceRules } from "@zaimu/finance/institution-card-rules";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { LuReceiptText } from "react-icons/lu";
 import { DialogBody, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/Dialog";
@@ -78,9 +79,11 @@ export function CreditCardStatementBrowser({
 		queryFn: () => dataService.accounts.getAllIncludingHidden(),
 		queryKey: [...queryKeys.accounts.list(identity!), "including-hidden"],
 	});
-	const statementClosingInclusive = Boolean(
-		accounts.data?.find(account => account.id === card.financialAccountId)?.institution
-			?.creditStatementClosingInclusive,
+	const cardAccount = accounts.data?.find(account => account.id === card.financialAccountId);
+	const { statementClosingInclusive } = resolveInstitutionInvoiceRules(
+		cardAccount?.institution,
+		cardAccount?.cardRulesProfiles ?? cardAccount?.institution?.cardRulesProfiles,
+		cardAccount?.institutionProfileChanges,
 	);
 	const isPending = statements.isPending || accounts.isPending;
 	// Nothing is listed before the requests settle, so no placeholder cycle gets selected early.

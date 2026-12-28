@@ -1,6 +1,9 @@
 import { CustomSelect } from "@/components/ui/CustomSelect";
 import { FormSection } from "@/components/ui/FormSection";
-import { NO_REFUND_POLICY, REFUND_POLICY_OPTIONS, refundPolicyLabel } from "@/lib/refund-policies";
+import { NO_REFUND_POLICY, REFUND_POLICY_OPTIONS } from "@/lib/refund-policies";
+import { invoiceRulesSummary } from "./card-rules-summary";
+import { institutionDefaults } from "./profile-rules";
+import { CLOSING_OPTIONS, REMAINDER_OPTIONS } from "./rule-options";
 import type { InstitutionFormState } from "./types";
 
 const refundOptions = [
@@ -18,56 +21,24 @@ export function InvoiceSection({
 	state: InstitutionFormState;
 }) {
 	return (
-		<FormSection
-			summary={`Fechamento ${
-				state.closingInclusive === null
-					? "não definido"
-					: state.closingInclusive
-						? "inclusivo"
-						: "exclusivo"
-			} - resto das parcelas ${
-				state.remainderOnFirst === null
-					? "não definido"
-					: state.remainderOnFirst
-						? "na primeira parcela"
-						: "distribuído"
-			} - reembolso na mesma fatura: ${refundPolicyLabel(state.sameRefundPolicy).toLowerCase()} - em outra fatura: ${refundPolicyLabel(state.laterRefundPolicy).toLowerCase()}`}
-			title="Fatura e parcelas"
-		>
+		<FormSection summary={invoiceRulesSummary(institutionDefaults(state))} title="Fatura e parcelas">
 			<CustomSelect
 				disabled={disabled}
 				label="Data de fechamento da fatura"
-				onValueChange={value => onChange({ closingInclusive: value === "inclusive" })}
-				options={[
-					{
-						label: "Exclusiva - compras do dia entram na próxima fatura",
-						value: "exclusive",
-					},
-					{ label: "Inclusiva - compras do dia entram na fatura atual", value: "inclusive" },
-				]}
+				onValueChange={value => onChange({ closingInclusive: value === "true" })}
+				options={CLOSING_OPTIONS.map(option => ({ ...option, value: String(option.value) }))}
 				placeholder="Ex: Exclusiva"
 				required
-				value={
-					state.closingInclusive === null
-						? undefined
-						: state.closingInclusive
-							? "inclusive"
-							: "exclusive"
-				}
+				value={state.closingInclusive === null ? undefined : String(state.closingInclusive)}
 			/>
 			<CustomSelect
 				disabled={disabled}
 				label="Resto da divisão das parcelas"
-				onValueChange={value => onChange({ remainderOnFirst: value === "first" })}
-				options={[
-					{ label: "Distribuído entre as parcelas", value: "spread" },
-					{ label: "Concentrado na primeira parcela", value: "first" },
-				]}
+				onValueChange={value => onChange({ remainderOnFirst: value === "true" })}
+				options={REMAINDER_OPTIONS.map(option => ({ ...option, value: String(option.value) }))}
 				placeholder="Ex: Distribuído entre as parcelas"
 				required
-				value={
-					state.remainderOnFirst === null ? undefined : state.remainderOnFirst ? "first" : "spread"
-				}
+				value={state.remainderOnFirst === null ? undefined : String(state.remainderOnFirst)}
 			/>
 			<p className="text-muted-foreground text-sm">
 				Configure o reembolso integral de compras parceladas somente quando a instituição segue uma

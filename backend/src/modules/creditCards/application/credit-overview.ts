@@ -12,7 +12,11 @@ import {
 	type RecurrenceMoneyConverter,
 } from "@zaimu/finance/recurrence-projection";
 import { cardPaymentAmount } from "@zaimu/finance/transaction-money";
-import { workingDueDateSql } from "~/modules/accounts/application/institution-card-rules";
+import {
+	invoiceRulesSql,
+	profileRulesJoinSql,
+	workingDueDateSql,
+} from "~/modules/accounts/application/institution-card-rules";
 import type { ViewContext } from "~/modules/auth/view-context";
 import { accountScopeSql } from "~/modules/sharing/application/shared-scope";
 export interface CreditOverviewRow extends Record<string, unknown> {
@@ -127,10 +131,11 @@ export const creditOverviewChargeJson = `jsonb_build_object(${chargeColumns
  */
 export const creditOverviewSqlFor = (view: ViewContext) => `
 WITH visible_cards AS (
-  SELECT card.*, account."userId", account."institutionId", institution."creditRefundSameStatementPolicy" AS "sameStatementRefundPolicy", institution."creditRefundLaterStatementPolicy" AS "laterStatementRefundPolicy", COALESCE(institution."creditInstallmentRemainderOnFirst", false) AS "installmentRemainderOnFirst", COALESCE(institution."creditStatementClosingInclusive", false) AS "statementClosingInclusive"
+  SELECT card.*, account."userId", account."institutionId", ${invoiceRulesSql("profile_rules.value", "institution")}
   FROM "CreditCard" card
   JOIN "FinancialAccount" account ON account."id" = card."financialAccountId"
   LEFT JOIN "FinancialInstitution" institution ON institution."id" = account."institutionId"
+  ${profileRulesJoinSql("account")}
   WHERE ${accountScopeSql(view, "account", { actor: "$1", owners: "$2" })} AND NOT account."isHidden"
 ), purchase_plans AS (
   SELECT purchase."id" AS "purchaseId",

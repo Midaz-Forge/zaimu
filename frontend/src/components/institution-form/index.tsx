@@ -39,7 +39,7 @@ import type {
 } from "./types";
 import { useInstitutionProfiles } from "./use-institution-profiles";
 
-export { describeCardRules } from "./card-rules-summary";
+export { describeCardRules, describeProfileRules } from "./card-rules-summary";
 export { policyPeriod, policyScope, policyTiers } from "./policy-summary";
 export { isReservedInstitution } from "./proposal";
 export type { InstitutionFormDraft, InstitutionFormMode, InstitutionFormSource } from "./types";

@@ -1,3 +1,4 @@
+import type { InstitutionProfileRules } from "@zaimu/finance/institution-card-rules";
 import { useState } from "react";
 import { LuSettings2, LuX } from "react-icons/lu";
 import { Badge } from "@/components/ui/Badge";
@@ -7,6 +8,13 @@ import { NewProfileForm } from "./NewProfileForm";
 import { policyProfileKey } from "./PolicyDraftEditor";
 import { ProfileDialog, type ProfileTarget } from "./ProfileDialog";
 import type { ExistingProfile, InstitutionFormState } from "./types";
+
+const ownRulesLabel = (rules: InstitutionProfileRules | null | undefined) => {
+	const count = Object.keys(rules ?? {}).length;
+	return count
+		? `${count} ${count === 1 ? "regra diferente" : "regras diferentes"} do padrão`
+		: "Segue as regras do padrão";
+};
 
 /** Profiles (plans such as Meli+) listed with a shortcut to their own submodal; the main form holds the defaults. */
 export function ProfilesSection({
@@ -57,9 +65,8 @@ export function ProfilesSection({
 			title="Perfis"
 		>
 			<p className="text-muted-foreground text-sm">
-				Perfis são planos ou categorias de cliente, como Meli+ ou Prime. Cada um pode ter regras de
-				cartão, regras de empréstimo e políticas de rendimento próprias; o que não for definido segue
-				o padrão da instituição.
+				Perfis são planos ou categorias de cliente, como Meli+ ou Prime. Cada um segue o padrão da
+				instituição e muda só as regras que você escolher.
 			</p>
 			{rows.length > 0 && (
 				<ul className="grid gap-2">
@@ -73,7 +80,7 @@ export function ProfilesSection({
 									{row.name} {row.isNew && <Badge>Novo</Badge>}
 								</h4>
 								<p className="text-muted-foreground text-xs">
-									{row.own ? "Regras próprias" : "Segue as regras do padrão"}
+									{ownRulesLabel(row.own)}
 									{policiesOf(row.target) > 0 &&
 										` · ${policiesOf(row.target)} ${policiesOf(row.target) === 1 ? "alteração" : "alterações"} de rendimento`}
 								</p>

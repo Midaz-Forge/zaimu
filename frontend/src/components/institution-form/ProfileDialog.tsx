@@ -1,7 +1,6 @@
-import { defaultCardRules, type InstitutionCardRules } from "@zaimu/finance/institution-card-rules";
+import type { InstitutionProfileRules } from "@zaimu/finance/institution-card-rules";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { CheckboxField } from "@/components/ui/CheckboxField";
 import {
 	Dialog,
 	DialogBody,
@@ -12,10 +11,12 @@ import {
 	DialogTitle,
 } from "@/components/ui/Dialog";
 import { FormSection } from "@/components/ui/FormSection";
-import { CardRulesSection } from "./CardRulesSection";
-import { CashbackRulesSection } from "./CashbackRulesSection";
 import { DebouncedTextField } from "./DebouncedTextField";
-import { LoanRulesSection } from "./LoanRulesSection";
+import { institutionDefaults } from "./profile-rules";
+import { ProfileCardRulesSection } from "./ProfileCardRulesSection";
+import { ProfileCashbackRulesSection } from "./ProfileCashbackRulesSection";
+import { ProfileInvoiceSection } from "./ProfileInvoiceSection";
+import { ProfileLoanRulesSection } from "./ProfileLoanRulesSection";
 import { ProfilePolicies } from "./ProfilePolicies";
 import { profileNameProblem, renameProfile } from "./proposal";
 import type { ExistingProfile, InstitutionFormState } from "./types";
@@ -29,8 +30,8 @@ export interface ProfileTarget {
 }
 
 /**
- * Submodal that edits one profile with the same sections as the institution defaults. Changes go straight
- * to the form state, except the name, applied on close once valid; discarding restores what the profile had when the submodal opened.
+ * Submodal that edits what one profile changes in the institution rules. Changes go straight to the form
+ * state, except the name, applied on close once valid; discarding restores what the profile had on opening.
  */
 export function ProfileDialog({
 	disabled,
@@ -75,12 +76,12 @@ export function ProfileDialog({
 		if (!problem && name.trim() !== savedName) onChange(renameProfile(state, target, name.trim()));
 		return problem;
 	};
-	const rules: InstitutionCardRules | null = existing
+	const rules: InstitutionProfileRules | null = existing
 		? existing.id in state.profileRules
 			? state.profileRules[existing.id]!
 			: existing.creditCardRules
 		: (created?.rules ?? null);
-	const setRules = (next: InstitutionCardRules | null) => {
+	const setRules = (next: InstitutionProfileRules | null) => {
 		if (existing) onChange({ profileRules: { ...state.profileRules, [existing.id]: next } });
 		else if (created)
 			onChange({
@@ -89,6 +90,7 @@ export function ProfileDialog({
 				),
 			});
 	};
+	const section = { disabled, institution: institutionDefaults(state), onChange: setRules, rules };
 	return (
 		<Dialog
 			onOpenChange={open => {
@@ -102,8 +104,8 @@ export function ProfileDialog({
 				<DialogHeader>
 					<DialogTitle>Perfil {savedName}</DialogTitle>
 					<DialogDescription>
-						As mesmas seções do padrão da instituição. Sem regras próprias, o perfil segue o
-						padrão. Nada vale até a edição inteira ser salva.
+						Cada regra segue o padrão da instituição até você escolher outro valor para este
+						perfil. Nada vale até a edição inteira ser salva.
 					</DialogDescription>
 				</DialogHeader>
 				<DialogBody>
@@ -122,33 +124,14 @@ export function ProfileDialog({
 						required
 						value={name}
 					/>
-					<CheckboxField
-						checkboxProps={{
-							checked: !!rules,
-							disabled,
-							onCheckedChange: checked =>
-								setRules(checked === true ? (rules ?? state.rules) : null),
-						}}
-					>
-						Usar regras próprias neste perfil
-					</CheckboxField>
-					{rules ? (
+					{offersCards && (
 						<>
-							{offersCards && (
-								<CardRulesSection
-									disabled={disabled}
-									onChange={setRules}
-									rules={rules ?? defaultCardRules}
-								/>
-							)}
-							<CashbackRulesSection disabled={disabled} onChange={setRules} rules={rules} />
-							<LoanRulesSection disabled={disabled} onChange={setRules} rules={rules} />
+							<ProfileInvoiceSection {...section} />
+							<ProfileCardRulesSection {...section} />
 						</>
-					) : (
-						<p className="text-muted-foreground text-sm">
-							Sem regras próprias, o perfil segue as regras do padrão da instituição.
-						</p>
 					)}
+					<ProfileCashbackRulesSection {...section} />
+					<ProfileLoanRulesSection {...section} />
 					{offersYield && (
 						<FormSection summary="Faixas e períodos do perfil" title="Políticas de rendimento">
 							<ProfilePolicies

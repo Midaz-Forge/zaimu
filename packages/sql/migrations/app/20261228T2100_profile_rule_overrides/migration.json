@@ -1,0 +1,10 @@
+{
+  "formatVersion": 1,
+  "from": "916ca86b980a18ef12892c46f574ba6e321b5642054fdc71a39d9b6cfd668900",
+  "to": "916ca86b980a18ef12892c46f574ba6e321b5642054fdc71a39d9b6cfd668900",
+  "providedInvariants": [
+    "institutions.profileRuleOverrides.v1"
+  ],
+  "createdAt": "2026-12-28T21:05:28.295Z",
+  "migrationHash": "28e68535cdee63c4d2f9f7ca33cc2b4edf4971347472a249eedd50e00f207c6d"
+}

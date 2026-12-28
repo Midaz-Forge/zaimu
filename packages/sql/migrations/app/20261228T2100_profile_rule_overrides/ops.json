@@ -1,0 +1,19 @@
+[
+  {
+    "id": "institutions.profileRuleOverrides",
+    "invariantId": "institutions.profileRuleOverrides.v1",
+    "label": "Keep in each institution profile only the rules that differ from the institution",
+    "operationClass": "data",
+    "target": {
+      "id": "postgres"
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "Reduce complete profile rules to their differences",
+        "sql": "DO $$\nDECLARE\n  -- What an absent rule meant while a profile replaced the institution's rules as a whole.\n  defaults constant jsonb := '{\"cardNetwork\":null,\"cashback\":null,\"cashbackRules\":[],\"installmentMode\":\"PER_MONTH\",\"loan\":null,\"loanPaymentSameInstitution\":false,\"transitionMode\":\"NEXT_CYCLE\",\"workingDueDate\":false}';\nBEGIN\n  -- Rules now apply field by field: keep the ones that differ, so the others follow the institution.\n  UPDATE \"public\".\"FinancialInstitutionProfile\" profile SET \"creditCardRules\"=(\n    SELECT jsonb_object_agg(rule.key,rule.value)\n    FROM jsonb_each(defaults || profile.\"creditCardRules\"::jsonb) rule\n    WHERE rule.value IS DISTINCT FROM (defaults || CASE WHEN jsonb_typeof(institution.\"creditCardRules\"::jsonb)='object' THEN institution.\"creditCardRules\"::jsonb ELSE '{}'::jsonb END)->rule.key\n  )::json\n  FROM \"public\".\"FinancialInstitution\" institution\n  WHERE institution.\"id\"=profile.\"institutionId\" AND jsonb_typeof(profile.\"creditCardRules\"::jsonb)='object';\n\n  -- Profiles archived with a transferred account keep every rule they had, stated explicitly.\n  UPDATE \"public\".\"FinancialAccount\" account SET \"transferredProfileContext\"=jsonb_set(account.\"transferredProfileContext\"::jsonb,'{cardRulesProfiles}',(\n    SELECT jsonb_agg(CASE WHEN jsonb_typeof(entry.profile->'creditCardRules')='object'\n      THEN jsonb_set(entry.profile,'{creditCardRules}',defaults || (entry.profile->'creditCardRules'))\n      ELSE entry.profile END ORDER BY entry.position)\n    FROM jsonb_array_elements(account.\"transferredProfileContext\"::jsonb->'cardRulesProfiles') WITH ORDINALITY entry(profile,position)\n  ))::json\n  WHERE jsonb_typeof(account.\"transferredProfileContext\"::jsonb->'cardRulesProfiles')='array'\n    AND jsonb_array_length(account.\"transferredProfileContext\"::jsonb->'cardRulesProfiles')>0;\nEND $$;\n"
+      }
+    ],
+    "postcheck": []
+  }
+]

@@ -1,4 +1,4 @@
-import type { InstitutionCardRules } from "@zaimu/finance/institution-card-rules";
+import type { InstitutionCardRules, InstitutionProfileRules } from "@zaimu/finance/institution-card-rules";
 import { businessNow } from "@zaimu/finance/time-zone";
 import { assertSupportedCurrency } from "~/modules/currencies/application/currency-defaults";
 import { enqueueAccountYieldRecalculation } from "~/modules/reference-rates/application/reference-rate-jobs";
@@ -294,7 +294,7 @@ async function removeYieldPolicy(
 }
 
 interface ProposalProfile {
-	creditCardRules?: InstitutionCardRules | null;
+	creditCardRules?: InstitutionProfileRules | null;
 	id?: string;
 	/** Required for a new profile; on an existing one it is the new name. */
 	name?: string;

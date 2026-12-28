@@ -191,7 +191,11 @@ export function CreateFinancialAccountDialog({
 	const creatableTypes = types.filter(
 		item => item.value !== "CREDIT_CARD" && offeredTypes.includes(item.value),
 	);
-	const rules = resolveInstitutionCardRules(institution);
+	const rules = resolveInstitutionCardRules(
+		institution,
+		institution?.cardRulesProfiles ?? account?.cardRulesProfiles,
+		account?.institutionProfileChanges,
+	);
 	const cardNetwork =
 		chosenNetwork ??
 		resolveInstitutionCardRules(institution, institution?.cardRulesProfiles).cardNetwork ??

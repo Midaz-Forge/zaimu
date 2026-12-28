@@ -1,5 +1,9 @@
 import { materializeBookInstallments } from "@zaimu/finance/credit-book";
-import { workingDueDateSql } from "~/modules/accounts/application/institution-card-rules";
+import {
+	closingInclusiveSql,
+	profileRulesJoinSql,
+	workingDueDateSql,
+} from "~/modules/accounts/application/institution-card-rules";
 import { financialDate } from "~/shared/application/financial-date";
 import { queryRaw } from "~/shared/infra/sql";
 import { loadCreditBook } from "./normalized-credit-book";
@@ -20,7 +24,7 @@ type ScheduleCard = Record<string, unknown> & {
 export async function loadCreditCardScheduleCandidates(asOf: Date, cardIds?: string[]) {
 	if (cardIds && !cardIds.length) return [];
 	const cards = await queryRaw<ScheduleCard>(
-		`SELECT c."id",a."userId",u."preferredCountry",u."preferredTimeZone",c."createdAt",c."dueDay",c."statementDay", c."calendarHistory",${workingDueDateSql("a")} AS "workingDueDate", COALESCE(i."creditStatementClosingInclusive", false) AS "statementClosingInclusive" FROM "CreditCard" c JOIN "FinancialAccount" a ON a."id"=c."financialAccountId" JOIN "user" u ON u."id"=a."userId" LEFT JOIN "FinancialInstitution" i ON i."id"=a."institutionId" WHERE ($1::varchar[] IS NULL OR c."id"=ANY($1))`,
+		`SELECT c."id",a."userId",u."preferredCountry",u."preferredTimeZone",c."createdAt",c."dueDay",c."statementDay", c."calendarHistory",${workingDueDateSql("a")} AS "workingDueDate", ${closingInclusiveSql("profile_rules.value", "i")} AS "statementClosingInclusive" FROM "CreditCard" c JOIN "FinancialAccount" a ON a."id"=c."financialAccountId" JOIN "user" u ON u."id"=a."userId" LEFT JOIN "FinancialInstitution" i ON i."id"=a."institutionId" ${profileRulesJoinSql("a")} WHERE ($1::varchar[] IS NULL OR c."id"=ANY($1))`,
 		[cardIds ?? null],
 	);
 	if (!cards.length) return [];

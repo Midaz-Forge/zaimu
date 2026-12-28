@@ -1,12 +1,10 @@
 import { CARD_NETWORKS, type CardNetwork } from "@zaimu/finance/card-identity";
 import type { InstitutionCardRules } from "@zaimu/finance/institution-card-rules";
-import { CurrencySelect } from "@/components/currency";
 import { CheckboxField } from "@/components/ui/CheckboxField";
 import { CustomSelect } from "@/components/ui/CustomSelect";
-import { FormFieldRow } from "@/components/ui/FormFieldRow";
-import { NumericField } from "@/components/ui/NumericField";
-import { PercentageField } from "@/components/ui/PercentageField";
 import { CARD_NETWORK_LABELS } from "@/lib/card-network";
+import { CardRewardFields, newReward } from "./CardRewardFields";
+import { INSTALLMENT_OPTIONS, TRANSITION_OPTIONS } from "./rule-options";
 
 export function InstitutionCardRuleFields({
 	value,
@@ -42,10 +40,7 @@ export function InstitutionCardRuleFields({
 				onValueChange={mode =>
 					onChange({ ...value, transitionMode: mode as "EXTRA_CYCLE" | "NEXT_CYCLE" })
 				}
-				options={[
-					{ label: "Aplicar no próximo ciclo mensal", value: "NEXT_CYCLE" },
-					{ label: "Permitir ciclo extra no mesmo mês", value: "EXTRA_CYCLE" },
-				]}
+				options={TRANSITION_OPTIONS}
 				placeholder="Ex: Próximo ciclo mensal"
 				value={value.transitionMode ?? "NEXT_CYCLE"}
 			/>
@@ -54,10 +49,7 @@ export function InstitutionCardRuleFields({
 				onValueChange={mode =>
 					onChange({ ...value, installmentMode: mode as "PER_CYCLE" | "PER_MONTH" })
 				}
-				options={[
-					{ label: "Uma parcela por mês", value: "PER_MONTH" },
-					{ label: "Uma parcela por ciclo", value: "PER_CYCLE" },
-				]}
+				options={INSTALLMENT_OPTIONS}
 				placeholder="Ex: Uma parcela por mês"
 				value={value.installmentMode ?? "PER_MONTH"}
 			/>
@@ -75,18 +67,7 @@ export function InstitutionCardRuleFields({
 					onCheckedChange: checked =>
 						onChange({
 							...value,
-							cashback:
-								checked === true
-									? {
-											conversionAmount: null,
-											conversionPoints: null,
-											kind: "CASHBACK",
-											rate: 1,
-											yieldPeriod: null,
-											yieldReferencePercentage: null,
-											yieldReferenceRate: null,
-										}
-									: null,
+							cashback: checked === true ? newReward("CASHBACK") : null,
 						}),
 				}}
 			>
@@ -111,138 +92,10 @@ export function InstitutionCardRuleFields({
 						placeholder="Ex: Cashback em dinheiro"
 						value={reward.kind}
 					/>
-					{reward.kind === "CASHBACK" && (
-						<div className="grid gap-4">
-							<CheckboxField
-								checkboxProps={{
-									checked: !reward.assetCode,
-									onCheckedChange: checked =>
-										setReward({ assetCode: checked === true ? undefined : "BRL" }),
-								}}
-							>
-								Receber cashback na moeda do cartão
-							</CheckboxField>
-							{reward.assetCode && (
-								<CurrencySelect
-									label="Moeda do cashback"
-									onValueChange={assetCode => setReward({ assetCode })}
-									value={reward.assetCode}
-								/>
-							)}
-							<p className="text-muted-foreground text-xs">
-								O cashback em outra moeda usa a cotação da data da compra. Para receber em
-								criptomoeda, crie uma regra em "Cashback por loja e pagamento".
-							</p>
-						</div>
-					)}
-					{reward.kind === "CASHBACK" ? (
-						<PercentageField
-							id="institution-reward-rate"
-							label="Cashback"
-							onValueChange={rate => setReward({ rate: Number(rate) })}
-							placeholder="1,50%"
-							required
-							value={String(reward.rate || "")}
-						/>
-					) : (
-						<NumericField
-							id="institution-reward-rate"
-							label="Pontos a cada 100 unidades da moeda do cartão gastas"
-							onValueChange={rate => setReward({ rate: Number(rate) })}
-							placeholder="100"
-							required
-							value={String(reward.rate || "")}
-						/>
-					)}
-					{reward.kind === "POINTS" && (
-						<>
-							<CheckboxField
-								checkboxProps={{
-									checked: reward.conversionPoints !== null,
-									onCheckedChange: checked =>
-										setReward({
-											conversionAmount: checked === true ? 10 : null,
-											conversionPoints: checked === true ? 1000 : null,
-										}),
-								}}
-							>
-								Converter pontos para exibição monetária
-							</CheckboxField>
-							{reward.conversionPoints !== null && (
-								<FormFieldRow className="sm:grid-cols-2">
-									<NumericField
-										id="institution-conversion-points"
-										label="Pontos da conversão"
-										onValueChange={points =>
-											setReward({ conversionPoints: Number(points) })
-										}
-										placeholder="1.000"
-										required
-										value={String(reward.conversionPoints || "")}
-									/>
-									<NumericField
-										id="institution-conversion-amount"
-										label="Valor na moeda da conta"
-										onValueChange={amount =>
-											setReward({ conversionAmount: Number(amount) })
-										}
-										placeholder="10,00"
-										required
-										value={String(reward.conversionAmount || "")}
-									/>
-								</FormFieldRow>
-							)}
-						</>
-					)}
-					<CheckboxField
-						checkboxProps={{
-							checked: reward.yieldPeriod !== null,
-							onCheckedChange: checked =>
-								setReward({
-									yieldPeriod: checked === true ? "YEARLY" : null,
-									yieldReferencePercentage: checked === true ? 100 : null,
-									yieldReferenceRate: checked === true ? 10 : null,
-								}),
-						}}
-					>
-						Recompensa rende ao longo do tempo
-					</CheckboxField>
-					{reward.yieldPeriod !== null && (
-						<div className="space-y-4">
-							<FormFieldRow className="sm:grid-cols-2">
-								<PercentageField
-									id="institution-reward-yield-rate"
-									label="Taxa de referência"
-									onValueChange={rate => setReward({ yieldReferenceRate: Number(rate) })}
-									placeholder="10%"
-									required
-									value={String(reward.yieldReferenceRate || "")}
-								/>
-								<PercentageField
-									id="institution-reward-yield-percentage"
-									label="Percentual da referência"
-									onValueChange={percentage =>
-										setReward({ yieldReferencePercentage: Number(percentage) })
-									}
-									placeholder="100%"
-									required
-									value={String(reward.yieldReferencePercentage || "")}
-								/>
-							</FormFieldRow>
-							<CustomSelect
-								label="Período do rendimento"
-								onValueChange={period =>
-									setReward({ yieldPeriod: period as "MONTHLY" | "YEARLY" })
-								}
-								options={[
-									{ label: "Mensal", value: "MONTHLY" },
-									{ label: "Anual", value: "YEARLY" },
-								]}
-								placeholder="Ex: Anual"
-								value={reward.yieldPeriod}
-							/>
-						</div>
-					)}
+					<CardRewardFields
+						onChange={cashback => onChange({ ...value, cashback })}
+						reward={reward}
+					/>
 				</>
 			)}
 		</div>

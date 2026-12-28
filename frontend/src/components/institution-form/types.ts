@@ -1,5 +1,5 @@
 import type { InstitutionRefundPolicy } from "@zaimu/finance/credit-refund";
-import type { InstitutionCardRules } from "@zaimu/finance/institution-card-rules";
+import type { InstitutionCardRules, InstitutionProfileRules } from "@zaimu/finance/institution-card-rules";
 import type { FinancialInstitutionYieldPolicy, PostFinancialInstitutionsBodyJson } from "@/lib/api";
 
 export type InstitutionFormMode = "admin" | "suggest";
@@ -26,7 +26,8 @@ export interface InstitutionFormSource {
 }
 
 export interface ExistingProfile {
-	creditCardRules: InstitutionCardRules | null;
+	/** Only what the profile changes; `null` when it follows the institution in everything. */
+	creditCardRules: InstitutionProfileRules | null;
 	id: string;
 	isDefault: boolean;
 	name: string;
@@ -35,8 +36,8 @@ export interface ExistingProfile {
 export interface NewProfileDraft {
 	key: string;
 	name: string;
-	/** `null` means the profile inherits the institution rules. */
-	rules: InstitutionCardRules | null;
+	/** Only what the profile changes; `null` when it follows the institution in everything. */
+	rules: InstitutionProfileRules | null;
 }
 
 /** A yield policy accumulated in the form; targets an existing profile by id or a new one by name. */
@@ -70,8 +71,8 @@ export interface InstitutionFormState {
 	policies: PolicyDraft[];
 	/** New names of existing profiles, by profile id. */
 	profileNames: Record<string, string>;
-	/** Rules edited for existing profiles; `null` removes the profile's own rules. */
-	profileRules: Record<string, InstitutionCardRules | null>;
+	/** Rules edited for existing profiles; `null` returns every rule to the institution's. */
+	profileRules: Record<string, InstitutionProfileRules | null>;
 	/** `null` until chosen explicitly (reserved institutions never receive a default). */
 	remainderOnFirst: boolean | null;
 	removedPolicies: PolicyRemoval[];

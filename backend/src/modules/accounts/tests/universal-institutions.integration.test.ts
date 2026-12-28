@@ -1,8 +1,12 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import {
 	cardRuleValues,
 	defaultCardRules,
 	type InstitutionCardRules,
+	type InstitutionProfileRules,
+	mergeProfileRules,
+	resolveInstitutionInvoiceRules,
 } from "@zaimu/finance/institution-card-rules";
 import { Client } from "pg";
 import { closeDatabase, getQueryMetrics, queryRaw, withQueryMetrics } from "sql";
@@ -21,7 +25,12 @@ import {
 	consolidateLegacyInstitution,
 	listInstitutionCatalog,
 } from "../application/consolidate-legacy-institution";
-import { cardRuleValuesSql } from "../application/institution-card-rules";
+import {
+	cardRuleValuesSql,
+	institutionCardRules,
+	invoiceRulesSql,
+	profileRulesJoinSql,
+} from "../application/institution-card-rules";
 import {
 	ensureInstitutionLink,
 	proposeInstitution,
@@ -30,6 +39,13 @@ import {
 } from "../application/universal-institutions";
 
 const url = requireFixtureUrl("DATABASE_TEST_URL");
+const profileOverridesMigration = readFileSync(
+	new URL(
+		"../../../../../packages/sql/migrations/app/20261228T2100_profile_rule_overrides/overrides.sql",
+		import.meta.url,
+	),
+	"utf8",
+);
 describe("universal institution review and calendar coverage", () => {
 	beforeAll(async () => {
 		const client = new Client({ connectionString: url });
@@ -646,6 +662,95 @@ describe("universal institution review and calendar coverage", () => {
 			if (!value) throw new Error("Unexpected projected account identity");
 			expect(row.values).toEqual(value);
 		}
+	});
+	test("profile rules apply field by field over the institution and match the shared resolution", async () => {
+		const loan = { dayCount: "ACTUAL_30" as const, workingDueDate: false };
+		const base: InstitutionCardRules = {
+			cashback: null,
+			cashbackRules: [],
+			loan,
+			transitionMode: "EXTRA_CYCLE",
+			workingDueDate: true,
+		};
+		const bank = {
+			creditInstallmentRemainderOnFirst: true,
+			creditRefundLaterStatementPolicy: null,
+			creditRefundSameStatementPolicy: "KEEP_INSTALLMENTS" as const,
+			creditStatementClosingInclusive: true,
+		};
+		await queryRaw(
+			`INSERT INTO "FinancialInstitution" ("id","name","normalizedName","creditCardRules","creditInstallmentRemainderOnFirst","creditStatementClosingInclusive","creditRefundSameStatementPolicy","updatedAt") VALUES ('override-bank','Override bank','override bank',$1::json,true,true,'KEEP_INSTALLMENTS',NOW())`,
+			[JSON.stringify(base)],
+		);
+		await queryRaw(
+			`INSERT INTO "FinancialInstitutionProfile" ("id","institutionId","name","isDefault","updatedAt") VALUES ('override-profile','override-bank','Padrão',true,NOW())`,
+		);
+		const variants: (InstitutionProfileRules | null)[] = [
+			null,
+			{ transitionMode: "NEXT_CYCLE" },
+			{ loan: { workingDueDate: true }, workingDueDate: false },
+			{ loan: null },
+			{ creditRefundSameStatementPolicy: null, creditStatementClosingInclusive: false },
+			{
+				creditInstallmentRemainderOnFirst: false,
+				creditRefundLaterStatementPolicy: "KEEP_INSTALLMENTS",
+			},
+		];
+		for (const own of variants) {
+			await queryRaw(
+				`UPDATE "FinancialInstitutionProfile" SET "creditCardRules"=$1::json WHERE "id"='override-profile'`,
+				[own && JSON.stringify(own)],
+			);
+			const profiles = [{ creditCardRules: own, id: "override-profile", isDefault: true }];
+			expect(await institutionCardRules("owner", "override-bank")).toMatchObject(
+				mergeProfileRules(base, own) as unknown as Record<string, unknown>,
+			);
+			const [invoice] = await queryRaw(
+				`SELECT ${invoiceRulesSql("profile_rules.value", "i")} FROM (SELECT 'owner'::varchar AS "userId",'override-bank'::varchar AS "institutionId") a JOIN "FinancialInstitution" i ON i."id"=a."institutionId" ${profileRulesJoinSql("a")}`,
+			);
+			expect(invoice).toEqual(resolveInstitutionInvoiceRules(bank, profiles));
+		}
+	});
+	test("migration keeps only what each profile changed, without altering the resolved rules", async () => {
+		const reward = {
+			conversionAmount: null,
+			conversionPoints: null,
+			kind: "CASHBACK" as const,
+			rate: 1,
+			yieldPeriod: null,
+			yieldReferencePercentage: null,
+			yieldReferenceRate: null,
+		};
+		const base: InstitutionCardRules = {
+			cardNetwork: "MASTERCARD",
+			cashback: reward,
+			workingDueDate: true,
+		};
+		await queryRaw(
+			`INSERT INTO "FinancialInstitution" ("id","name","normalizedName","creditCardRules","updatedAt") VALUES ('migrated-bank','Migrated bank','migrated bank',$1::json,NOW())`,
+			[JSON.stringify(base)],
+		);
+		const profiles: [string, InstitutionCardRules | null, InstitutionProfileRules | null][] = [
+			["migrated-inherits", null, null],
+			["migrated-copy", { ...base, transitionMode: "NEXT_CYCLE" }, null],
+			[
+				"migrated-one",
+				{ ...base, cashback: { ...reward, rate: 2 } },
+				{ cashback: { ...reward, rate: 2 } },
+			],
+			["migrated-no-network", { cashback: reward, workingDueDate: true }, { cardNetwork: null }],
+		];
+		for (const [id, rules] of profiles)
+			await queryRaw(
+				`INSERT INTO "FinancialInstitutionProfile" ("id","institutionId","name","isDefault","creditCardRules","updatedAt") VALUES ($1::varchar,'migrated-bank',$1::varchar,false,$2::json,NOW())`,
+				[id, rules && JSON.stringify(rules)],
+			);
+		await queryRaw(profileOverridesMigration);
+		const rows = await queryRaw<{ id: string; rules: InstitutionProfileRules | null }>(
+			`SELECT "id","creditCardRules" AS "rules" FROM "FinancialInstitutionProfile" WHERE "institutionId"='migrated-bank'`,
+		);
+		const migrated = new Map(rows.map(row => [row.id, row.rules]));
+		for (const [id, , expected] of profiles) expect(migrated.get(id)).toEqual(expected);
 	});
 	describe("composite proposals", () => {
 		const composite = () => ({

@@ -19,13 +19,19 @@ const scopeKey = (policy: FinancialInstitutionYieldPolicy) =>
 const sortKey = (policy: FinancialInstitutionYieldPolicy) =>
 	`${scopeKey(policy)}:${policyDay(policy.effectiveDate)}`;
 
+const startOf = (policy: FinancialInstitutionYieldPolicy) =>
+	policyDay(policy.requestedEffectiveDate ?? policy.effectiveDate);
+
 /** Group key of the default profile: its id once it exists, its reserved name before the institution is created. */
 export const defaultPolicyGroupKey = (profiles: ExistingProfile[], institutionId?: string) => {
 	const found = profiles.find(profile => profile.isDefault);
 	return found ? `id:${found.id}` : institutionId ? "" : `name:${DEFAULT_PROFILE_NAME}`;
 };
 
-/** Yield policies of one profile: approved ones read-only, pending edits as drafts. */
+/**
+ * Yield policies of one profile: approved ones read-only, pending edits as drafts. A profile also lists the
+ * default policies it follows, each with a shortcut to replace it.
+ */
 export function ProfilePolicies({
 	disabled,
 	groupKey,
@@ -111,25 +117,47 @@ export function ProfilePolicies({
 		setOpen(true);
 	};
 	const loading = !!institutionId && query.isPending;
-	const drafts = state.policies.filter(draft => policyProfileKey(draft) === groupKey);
-	const rows = [
-		...approved
-			.filter(policy => existingKey(policy) === groupKey && !replaced(policy))
-			.map(policy => ({
-				draft: {
-					key: `existing:${sortKey(policy)}`,
-					policy: { ...policy, replacesEffectiveDate: policyDay(policy.effectiveDate) },
-					profileId: groupKey.startsWith("id:") ? groupKey.slice(3) : undefined,
-				} satisfies PolicyDraft,
-				source: policy,
-				status: isRemoved(policy) ? ("removed" as const) : undefined,
-			})),
-		...drafts.map(draft => ({
-			draft,
-			source: undefined,
-			status: draft.policy.replacesEffectiveDate ? ("changed" as const) : ("new" as const),
-		})),
-	].toSorted((left, right) => sortKey(left.draft.policy).localeCompare(sortKey(right.draft.policy)));
+	const rowsOf = (key: string) =>
+		[
+			...approved
+				.filter(policy => existingKey(policy) === key && !replaced(policy))
+				.map(policy => ({
+					draft: {
+						key: `existing:${sortKey(policy)}`,
+						policy: { ...policy, replacesEffectiveDate: policyDay(policy.effectiveDate) },
+						profileId: key.startsWith("id:") ? key.slice(3) : undefined,
+					} satisfies PolicyDraft,
+					source: policy,
+					status: isRemoved(policy) ? ("removed" as const) : undefined,
+				})),
+			...state.policies
+				.filter(draft => policyProfileKey(draft) === key)
+				.map(draft => ({
+					draft,
+					source: undefined,
+					status: draft.policy.replacesEffectiveDate ? ("changed" as const) : ("new" as const),
+				})),
+		].toSorted((left, right) => sortKey(left.draft.policy).localeCompare(sortKey(right.draft.policy)));
+	const rows = rowsOf(groupKey);
+	const defaultKey = defaultPolicyGroupKey(profiles, institutionId);
+	// Default policies the profile still follows: none of its own covers the same accounts from the same day.
+	const inherited =
+		groupKey === defaultKey
+			? []
+			: rowsOf(defaultKey)
+					.filter(row => row.status !== "removed")
+					.map(row => row.draft.policy)
+					.filter(
+						policy =>
+							!rows.some(
+								({ draft: { policy: own }, status }) =>
+									status !== "removed" &&
+									!own.effectiveUntil &&
+									(!own.countryCode || own.countryCode === policy.countryCode) &&
+									(!own.accountType || own.accountType === policy.accountType) &&
+									startOf(own) <= startOf(policy),
+							),
+					);
 	return (
 		<div className="grid min-w-0 gap-3">
 			{loading ? (
@@ -148,7 +176,7 @@ export function ProfilePolicies({
 				</div>
 			) : (
 				<>
-					{rows.length ? (
+					{rows.length || inherited.length ? (
 						<ul className="grid gap-2">
 							{rows.map(({ draft, source, status }) => (
 								<PolicyRow
@@ -168,10 +196,27 @@ export function ProfilePolicies({
 									status={status}
 								/>
 							))}
+							{inherited.map(policy => (
+								<PolicyRow
+									disabled={disabled}
+									key={`inherited:${sortKey(policy)}`}
+									onEdit={() =>
+										openDialog({
+											key: `inherited:${sortKey(policy)}`,
+											policy: { ...policy, replacesEffectiveDate: undefined },
+											...(groupKey.startsWith("id:")
+												? { profileId: groupKey.slice(3) }
+												: { profileName: groupKey.slice(5) }),
+										})
+									}
+									policy={policy}
+									status="inherited"
+								/>
+							))}
 						</ul>
 					) : (
 						<p className="text-muted-foreground text-sm">
-							Sem política própria: usa o rendimento geral da instituição.
+							Nenhuma política de rendimento configurada.
 						</p>
 					)}
 					<ActionGroup>

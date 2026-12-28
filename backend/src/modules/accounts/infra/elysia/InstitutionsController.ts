@@ -20,7 +20,7 @@ import { FinancialInstitutionYieldPolicyReturn } from "~/shared/infra/elysia/tra
 import { PostgresOutbox } from "~/shared/infra/outbox";
 import { listProposalChanges } from "~/shared/infra/proposal-changes";
 import { queryRaw, withRawTransaction } from "~/shared/infra/sql";
-import { InstitutionCardRulesDTO } from "../dto/institution-card-rules";
+import { InstitutionCardRulesDTO, InstitutionProfileRulesDTO } from "../dto/institution-card-rules";
 import { InstitutionCatalogResult, ReservedInstitutionResult } from "../dto/institution-catalog";
 import { InstitutionCountriesBody } from "../dto/institution-countries";
 import { InstitutionNameBody } from "../dto/institution-name";
@@ -73,7 +73,7 @@ const ProposalReturn = t.Object(
 );
 const ProfileReturn = t.Object(
 	{
-		creditCardRules: t.Nullable(InstitutionCardRulesDTO),
+		creditCardRules: t.Nullable(InstitutionProfileRulesDTO),
 		id: t.String(),
 		institutionId: t.String(),
 		isDefault: t.Boolean(),

@@ -1,6 +1,10 @@
 import type { CardCalendar } from "@zaimu/finance/credit-card";
 import { installmentOccurrenceDate, purchaseStatementDates } from "@zaimu/finance/credit-purchase";
-import { accountCardRules } from "~/modules/accounts/application/institution-card-rules";
+import {
+	accountCardRules,
+	closingInclusiveSql,
+	profileRulesJoinSql,
+} from "~/modules/accounts/application/institution-card-rules";
 import { queryRaw } from "~/shared/infra/sql";
 import type { NormalizedRecord } from "../domain/normalize";
 
@@ -13,7 +17,7 @@ export async function loadCardCalendar(creditCardId: string): Promise<CardCalend
 		inclusive: boolean;
 		statementDay: number;
 	}>(
-		`SELECT c."statementDay", c."dueDay", c."calendarHistory", c."financialAccountId", COALESCE(i."creditStatementClosingInclusive", false) AS "inclusive" FROM "CreditCard" c JOIN "FinancialAccount" a ON a."id"=c."financialAccountId" LEFT JOIN "FinancialInstitution" i ON i."id"=a."institutionId" WHERE c."id"=$1`,
+		`SELECT c."statementDay", c."dueDay", c."calendarHistory", c."financialAccountId", ${closingInclusiveSql("profile_rules.value", "i")} AS "inclusive" FROM "CreditCard" c JOIN "FinancialAccount" a ON a."id"=c."financialAccountId" LEFT JOIN "FinancialInstitution" i ON i."id"=a."institutionId" ${profileRulesJoinSql("a")} WHERE c."id"=$1`,
 		[creditCardId],
 	);
 	if (!card) return null;

@@ -1,8 +1,7 @@
-import type { InstitutionCardRules } from "@zaimu/finance/institution-card-rules";
+import { defaultLoanRules, type InstitutionCardRules } from "@zaimu/finance/institution-card-rules";
 import { CheckboxField } from "@/components/ui/CheckboxField";
 import { CustomSelect } from "@/components/ui/CustomSelect";
-
-const UNSET = { dayCount: "MONTHLY", workingDueDate: false } as const;
+import { DAY_COUNT_OPTIONS } from "./rule-options";
 
 /**
  * How the lender computes loan schedules. `loan` stays null (unknown: each contract asks) until a value is chosen.
@@ -15,7 +14,7 @@ export function LoanRuleFields({
 	onChange: (value: InstitutionCardRules) => void;
 	value: InstitutionCardRules;
 }) {
-	const loan = value.loan ?? UNSET;
+	const loan = value.loan ?? defaultLoanRules;
 	return (
 		<div className="flex min-w-0 flex-wrap items-end gap-x-4 gap-y-2">
 			<div className="min-w-48 flex-1">
@@ -24,10 +23,7 @@ export function LoanRuleFields({
 					onValueChange={dayCount =>
 						onChange({ ...value, loan: { ...loan, dayCount: dayCount as typeof loan.dayCount } })
 					}
-					options={[
-						{ label: "Mensal (meses cheios)", value: "MONTHLY" },
-						{ label: "Dias corridos (dias ÷ 30)", value: "ACTUAL_30" },
-					]}
+					options={DAY_COUNT_OPTIONS}
 					placeholder="Ex: Dias corridos"
 					value={loan.dayCount}
 				/>

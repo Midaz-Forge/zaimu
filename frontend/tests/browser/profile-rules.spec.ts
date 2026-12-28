@@ -1,0 +1,70 @@
+import { expect, type Page, test } from "@playwright/test";
+
+const proposal = (page: Page) =>
+	page.evaluate(() => (window as unknown as { proposal: { profiles?: unknown[] } }).proposal);
+
+for (const width of [1280, 390])
+	test(`a profile lists every institution rule and sends only the changed ones at ${width}px`, async ({
+		page,
+	}) => {
+		await page.setViewportSize({ height: 1000, width });
+		await page.route("**/*", async route => {
+			const url = new URL(route.request().url());
+			if (url.pathname.includes("/financial-institutions/fixture/policies"))
+				return route.fulfill({
+					json: [
+						{
+							countryCode: null,
+							currency: null,
+							effectiveDate: "2026-01-01",
+							profileId: "standard",
+							rules: [{ yieldFixedRate: 1 }],
+							yieldPeriod: "MONTHLY",
+						},
+					],
+				});
+			if (url.hostname !== "127.0.0.1") return route.fulfill({ json: [] });
+			return route.continue();
+		});
+		await page.goto("/tests/browser/fixtures/profile-rules.html", { waitUntil: "domcontentloaded" });
+		const dialog = page.getByRole("dialog", { name: "Perfil Epic" });
+		await expect(dialog.getByRole("heading", { level: 3 })).toHaveText([
+			"Fatura e parcelas",
+			"Regras de cartão",
+			"Cashback por loja e pagamento",
+			"Empréstimos",
+			"Políticas de rendimento",
+		]);
+		await page.screenshot({ path: `/tmp/zaimu-profile-rules-collapsed-${width}.png` });
+		const expand = async (title: string) => {
+			await dialog.getByRole("heading", { exact: true, name: title }).click();
+		};
+		const choose = async (label: string, option: string | RegExp) => {
+			await dialog.getByRole("combobox", { exact: true, name: label }).click();
+			await page.getByRole("option", { name: option }).click();
+		};
+
+		await expand("Fatura e parcelas");
+		await expect(dialog.getByText(/^Padrão \(Inclusiva/)).toBeVisible();
+		await page.screenshot({ path: `/tmp/zaimu-profile-rules-invoice-${width}.png` });
+		await expand("Fatura e parcelas");
+
+		await expand("Regras de cartão");
+		await expect(dialog.getByText("Padrão (Mastercard)")).toBeVisible();
+		expect((await proposal(page)).profiles).toBeUndefined();
+		await choose("Troca do vencimento", "Permitir ciclo extra no mesmo mês");
+		await expect
+			.poll(async () => (await proposal(page)).profiles)
+			.toEqual([{ creditCardRules: { transitionMode: "EXTRA_CYCLE" }, id: "epic" }]);
+		await choose("Recompensa do cartão", "Cashback em dinheiro");
+		await page.screenshot({ path: `/tmp/zaimu-profile-rules-card-${width}.png` });
+		await choose("Recompensa do cartão", /^Padrão \(/);
+		await choose("Troca do vencimento", /^Padrão \(/);
+		await expect.poll(async () => (await proposal(page)).profiles).toBeUndefined();
+		await expand("Regras de cartão");
+
+		await expand("Empréstimos");
+		await expand("Políticas de rendimento");
+		await expect(dialog.getByText("Padrão da instituição", { exact: true })).toBeVisible();
+		await page.screenshot({ path: `/tmp/zaimu-profile-rules-yield-${width}.png` });
+	});

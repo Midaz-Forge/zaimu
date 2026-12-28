@@ -1,11 +1,11 @@
 import { t } from "elysia";
-import { InstitutionCardRulesDTO } from "./institution-card-rules";
+import { InstitutionCardRulesDTO, InstitutionProfileRulesDTO } from "./institution-card-rules";
 import { InstitutionCountriesBody } from "./institution-countries";
 import { InstitutionPolicyProposal, InstitutionPolicyRemoval } from "./institution-policy";
 
 /** A profile touched by the proposal: with `id` only the sent fields change (`name` renames it), without it the profile is created and `name` is required. */
 export const InstitutionProfileProposal = t.Object({
-	creditCardRules: t.Optional(t.Nullable(InstitutionCardRulesDTO)),
+	creditCardRules: t.Optional(t.Nullable(InstitutionProfileRulesDTO)),
 	id: t.Optional(t.String({ maxLength: 36, minLength: 1 })),
 	name: t.Optional(t.String({ maxLength: 100, minLength: 1, pattern: "\\S" })),
 });

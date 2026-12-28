@@ -119,7 +119,10 @@ export function historicalYieldOverride(
 							globalRulesFrom: undefined,
 							institutionProfileChanges: [{ effectiveDate: today, profileId }],
 							institutionYieldPolicies: account.institutionYieldPolicies?.filter(
-								policy => policy.profileId === profileId,
+								policy =>
+									policy.profileId === profileId ||
+									(!!policy.profileId &&
+										policy.profileId === account.defaultInstitutionProfileId),
 							),
 							legacyInstitutionYieldPolicies: undefined,
 							type: "CHECKING",
@@ -198,6 +201,9 @@ function getYieldSettings(account: YieldAccount, day: string) {
 			(account.globalRulesFrom && day < dateKey(account.globalRulesFrom)))
 			? account.legacyInstitutionYieldPolicies
 			: account.institutionYieldPolicies;
+	// A profile only states what it changes: without a policy of its own in effect, the default profile's applies.
+	const inherited = (policy: InstitutionYieldPolicy) =>
+		!!policy.profileId && policy.profileId !== profileId;
 	return policies
 		?.filter(
 			policy =>
@@ -205,7 +211,8 @@ function getYieldSettings(account: YieldAccount, day: string) {
 				(!policy.effectiveUntil || day < dateKey(policy.effectiveUntil)) &&
 				(!policy.status || policy.status === "APPROVED") &&
 				(!policy.profileId ||
-					(policy.profileId === profileId &&
+					((policy.profileId === profileId ||
+						policy.profileId === account.defaultInstitutionProfileId) &&
 						account.globalRulesFrom !== null &&
 						(!account.globalRulesFrom || day >= dateKey(account.globalRulesFrom)))) &&
 				(!policy.accountType || policy.accountType === account.type) &&
@@ -214,6 +221,7 @@ function getYieldSettings(account: YieldAccount, day: string) {
 		)
 		.toSorted(
 			(left, right) =>
+				Number(inherited(right)) - Number(inherited(left)) ||
 				Number(Boolean(left.accountType)) - Number(Boolean(right.accountType)) ||
 				Number(Boolean(left.countryCode)) - Number(Boolean(right.countryCode)) ||
 				dateKey(left.effectiveDate).localeCompare(dateKey(right.effectiveDate)) ||

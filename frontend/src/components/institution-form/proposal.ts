@@ -1,4 +1,8 @@
-import { defaultCardRules, type InstitutionCardRules } from "@zaimu/finance/institution-card-rules";
+import {
+	defaultCardRules,
+	type InstitutionCardRules,
+	type InstitutionProfileRules,
+} from "@zaimu/finance/institution-card-rules";
 import { INSTITUTION_ACCOUNT_TYPE_OPTIONS, offeredAccountTypes } from "@/lib/account-types";
 import { OPEN_START } from "@/routes/accounts/components/InstitutionYieldDialog/policy-selection";
 import type {
@@ -12,8 +16,11 @@ import type {
 export const DEFAULT_PROFILE_NAME = "Padrão";
 
 const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every(item => b.includes(item));
-const sameRules = (a: InstitutionCardRules | null | undefined, b: InstitutionCardRules | null | undefined) =>
-	JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+type Rules = InstitutionCardRules | InstitutionProfileRules | null | undefined;
+// Returning a rule to the default and choosing it again moves its key to the end.
+const rulesText = (rules: Rules) =>
+	JSON.stringify(Object.entries(rules ?? {}).toSorted(([left], [right]) => left.localeCompare(right)));
+const sameRules = (a: Rules, b: Rules) => rulesText(a) === rulesText(b);
 
 export const parseAliases = (aliases: string) =>
 	aliases
@@ -207,7 +214,7 @@ export function duplicateProfileName(state: InstitutionFormState, profiles: Exis
 }
 
 /** Reason a card-rules value cannot be sent, shared by every scope. */
-export function invalidCardRules(rules: InstitutionCardRules | null | undefined) {
+export function invalidCardRules(rules: Rules) {
 	const reward = rules?.cashback;
 	if (!reward) return false;
 	return (

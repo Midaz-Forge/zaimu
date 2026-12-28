@@ -2,7 +2,9 @@ import { cashbackRulesProblem } from "@zaimu/finance/cashback-rules";
 import {
 	cardRuleValues,
 	defaultCardRules,
+	defaultLoanRules,
 	type InstitutionCardRules,
+	type InstitutionProfileRules,
 } from "@zaimu/finance/institution-card-rules";
 import { isCryptoAsset } from "@zaimu/finance/money";
 import { businessNow } from "@zaimu/finance/time-zone";
@@ -12,13 +14,34 @@ import { businessDateSql } from "~/shared/infra/sql/business-date";
 import { assertCashbackSettings } from "../domain/assert-cashback-settings";
 import { ensureAccountAssetCatalog } from "./account-assets";
 
-/** Trusted SQL aliases only. Resolve profile for this user and financial date. */
-export function institutionCardRulesSql(account = "a", date = businessDateSql) {
+/**
+ * What the profile active on `date` changes in the institution's rules, as jsonb; NULL when it changes nothing.
+ * Trusted SQL aliases only. Transferred accounts keep the profiles they had with the previous owner.
+ */
+export function institutionProfileRulesSql(account = "a", date = businessDateSql) {
 	const context = `(to_jsonb(${account})->'transferredProfileContext')`;
 	const archivedProfile = `COALESCE((SELECT change->>'profileId' FROM jsonb_array_elements(COALESCE(${context}->'institutionProfileChanges','[]'::jsonb)) change WHERE (change->>'effectiveDate')::date<=${date} ORDER BY change->>'effectiveDate' DESC LIMIT 1),${context}->>'defaultInstitutionProfileId')`;
-	const live = `COALESCE((SELECT p."creditCardRules" FROM "FinancialInstitutionProfile" p WHERE p."id"=COALESCE((SELECT change->>'profileId' FROM jsonb_array_elements(COALESCE(to_jsonb(${account})->'transferredProfileContext'->'institutionProfileChanges','[]'::jsonb)) change WHERE (change->>'effectiveDate')::date<=${date} ORDER BY change->>'effectiveDate' DESC LIMIT 1),(to_jsonb(${account})->'transferredProfileContext'->>'defaultInstitutionProfileId'),(SELECT h."profileId" FROM "UserInstitutionProfileChange" h JOIN "UserFinancialInstitution" l ON l.id=h."linkId" WHERE l."userId"=${account}."userId" AND l."institutionId"=${account}."institutionId" AND h."effectiveDate"<=${date} ORDER BY h."effectiveDate" DESC LIMIT 1),(SELECT d.id FROM "FinancialInstitutionProfile" d WHERE d."institutionId"=${account}."institutionId" AND d."isDefault" LIMIT 1))),(SELECT i."creditCardRules" FROM "FinancialInstitution" i WHERE i.id=${account}."institutionId"),'{}'::json)`;
-	return `COALESCE((SELECT nullif(profile->'creditCardRules','null'::jsonb) FROM jsonb_array_elements(COALESCE(${context}->'cardRulesProfiles','[]'::jsonb)) profile WHERE profile->>'id'=${archivedProfile}),(${live})::jsonb)`;
+	const live = `(SELECT p."creditCardRules" FROM "FinancialInstitutionProfile" p WHERE p."id"=COALESCE(${archivedProfile},(SELECT h."profileId" FROM "UserInstitutionProfileChange" h JOIN "UserFinancialInstitution" l ON l.id=h."linkId" WHERE l."userId"=${account}."userId" AND l."institutionId"=${account}."institutionId" AND h."effectiveDate"<=${date} ORDER BY h."effectiveDate" DESC LIMIT 1),(SELECT d.id FROM "FinancialInstitutionProfile" d WHERE d."institutionId"=${account}."institutionId" AND d."isDefault" LIMIT 1)))`;
+	return `COALESCE((SELECT nullif(profile->'creditCardRules','null'::jsonb) FROM jsonb_array_elements(COALESCE(${context}->'cardRulesProfiles','[]'::jsonb)) profile WHERE profile->>'id'=${archivedProfile}),nullif((${live})::jsonb,'null'::jsonb))`;
 }
+
+/** The institution's rules with the active profile's on top; mirrors `mergeProfileRules`. */
+export function institutionCardRulesSql(account = "a", date = businessDateSql) {
+	return `(SELECT '${JSON.stringify(defaultCardRules)}'::jsonb || layer.base || layer.own || CASE WHEN jsonb_typeof(layer.own->'loan')='object' THEN jsonb_build_object('loan','${JSON.stringify(defaultLoanRules)}'::jsonb || COALESCE(nullif(layer.base->'loan','null'::jsonb),'{}'::jsonb) || (layer.own->'loan')) ELSE '{}'::jsonb END FROM (SELECT COALESCE(nullif((SELECT i."creditCardRules" FROM "FinancialInstitution" i WHERE i.id=${account}."institutionId")::jsonb,'null'::jsonb),'{}'::jsonb) AS base,COALESCE(${institutionProfileRulesSql(account, date)},'{}'::jsonb) AS own OFFSET 0) layer)`;
+}
+
+/** Closing rule of a card; `profile` is a jsonb of `institutionProfileRulesSql` and `institution` a table alias. */
+export const closingInclusiveSql = (profile: string, institution: string) =>
+	`COALESCE((${profile}->>'creditStatementClosingInclusive')::boolean,${institution}."creditStatementClosingInclusive",false)`;
+/** Select list with every invoice rule of a card, named as in the credit book; mirrors `resolveInstitutionInvoiceRules`. */
+export function invoiceRulesSql(profile: string, institution: string) {
+	const refund = (key: string) =>
+		`CASE WHEN jsonb_exists(${profile},'${key}') THEN ${profile}->>'${key}' ELSE ${institution}."${key}"::text END`;
+	return `${refund("creditRefundSameStatementPolicy")} AS "sameStatementRefundPolicy", ${refund("creditRefundLaterStatementPolicy")} AS "laterStatementRefundPolicy", COALESCE((${profile}->>'creditInstallmentRemainderOnFirst')::boolean,${institution}."creditInstallmentRemainderOnFirst",false) AS "installmentRemainderOnFirst", ${closingInclusiveSql(profile, institution)} AS "statementClosingInclusive"`;
+}
+/** Join that resolves the profile once per account; read it as `profile_rules.value`. */
+export const profileRulesJoinSql = (account: string) =>
+	`LEFT JOIN LATERAL (SELECT ${institutionProfileRulesSql(account)} AS value) profile_rules ON true`;
 export function workingDueDateSql(account = "a", date = businessDateSql) {
 	return `COALESCE((${institutionCardRulesSql(account, date)}->>'workingDueDate')::boolean,false)`;
 }
@@ -27,7 +50,7 @@ export async function accountCardRules(accountId: string, date = businessNow().t
 		`SELECT ${institutionCardRulesSql("a", "$2::date")} AS rules FROM "FinancialAccount" a WHERE a.id=$1`,
 		[accountId, date],
 	);
-	return row?.rules?.workingDueDate !== undefined ? row.rules : defaultCardRules;
+	return row?.rules ?? defaultCardRules;
 }
 export async function institutionCardRules(userId: string, institutionId: string | null | undefined) {
 	if (!institutionId) return defaultCardRules;
@@ -35,13 +58,13 @@ export async function institutionCardRules(userId: string, institutionId: string
 		`SELECT ${institutionCardRulesSql("a")} AS rules FROM (SELECT $1::varchar AS "userId",$2::varchar AS "institutionId") a`,
 		[userId, institutionId],
 	);
-	return row?.rules?.workingDueDate !== undefined ? row.rules : defaultCardRules;
+	return row?.rules ?? defaultCardRules;
 }
 /** Points and cashback accounts hold no crypto (the database refuses it): only a rule with a crypto account can. */
 const bookedInCrypto = (reward: NonNullable<InstitutionCardRules["cashback"]>) =>
 	reward.kind === "CASHBACK" && Boolean(reward.assetCode && isCryptoAsset(reward.assetCode));
 
-export function assertInstitutionCardRules(rules: InstitutionCardRules | null) {
+export function assertInstitutionCardRules(rules: InstitutionCardRules | InstitutionProfileRules | null) {
 	const problem = cashbackRulesProblem(rules, isCryptoAsset);
 	if (problem) throw new HttpException(problem, 400);
 	if (!rules?.cashback) return;
@@ -51,7 +74,7 @@ export function assertInstitutionCardRules(rules: InstitutionCardRules | null) {
 			"Para receber em criptomoeda, crie uma regra de cashback com destino em conta Cripto",
 			400,
 		);
-	assertCashbackSettings(cardRuleValues(rules));
+	assertCashbackSettings(cardRuleValues({ ...defaultCardRules, cashback: reward }));
 	if ((reward.conversionPoints === null) !== (reward.conversionAmount === null))
 		throw new HttpException("Informe pontos e valor da conversão juntos", 400);
 	if (reward.kind === "CASHBACK" && reward.conversionPoints !== null)
@@ -64,7 +87,7 @@ export type RawQuery = Parameters<Parameters<typeof withRawTransaction>[0]>[0];
 export async function writeInstitutionCardRules(
 	query: RawQuery,
 	institutionId: string,
-	rules: InstitutionCardRules | null,
+	rules: InstitutionCardRules | InstitutionProfileRules | null,
 	profileId?: string,
 	bumpVersion = true,
 ) {
@@ -172,10 +195,5 @@ export async function cardRulesByAccount(accountIds: string[]) {
 		`SELECT a.id,${institutionCardRulesSql()} AS rules FROM "FinancialAccount" a WHERE a.id=ANY($1)`,
 		[accountIds],
 	);
-	return new Map(
-		rows.map(row => [
-			row.id,
-			cardRuleValues(row.rules?.workingDueDate !== undefined ? row.rules : defaultCardRules),
-		]),
-	);
+	return new Map(rows.map(row => [row.id, cardRuleValues(row.rules ?? defaultCardRules)]));
 }

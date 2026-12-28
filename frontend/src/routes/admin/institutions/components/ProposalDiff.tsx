@@ -1,5 +1,15 @@
-import { defaultCardRules, type InstitutionCardRules } from "@zaimu/finance/institution-card-rules";
-import { describeCardRules, policyPeriod, policyScope, policyTiers } from "@/components/institution-form";
+import {
+	defaultCardRules,
+	type InstitutionCardRules,
+	type InstitutionProfileRules,
+} from "@zaimu/finance/institution-card-rules";
+import {
+	describeCardRules,
+	describeProfileRules,
+	policyPeriod,
+	policyScope,
+	policyTiers,
+} from "@/components/institution-form";
 import { useInstitutionProfiles } from "@/components/institution-form/use-institution-profiles";
 import { Badge } from "@/components/ui/Badge";
 import { ACCOUNT_TYPE_OPTIONS, offeredAccountTypes } from "@/lib/account-types";
@@ -37,7 +47,7 @@ const remainder = (value: unknown) =>
 	value === null ? NOT_SET : value ? "Concentrado na primeira parcela" : "Distribuído entre as parcelas";
 
 interface ProposedProfile {
-	creditCardRules?: InstitutionCardRules | null;
+	creditCardRules?: InstitutionProfileRules | null;
 	id?: string;
 	/** On an existing profile, present only when it is renamed. */
 	name?: string;
@@ -90,18 +100,16 @@ function ValueDiff({ current, isNew, proposed }: { current: string; isNew?: bool
 	);
 }
 
-/** Card rules line by line: unchanged lines stay muted, changed ones show before and after. */
-function CardRulesDiff({
-	current,
+/** Rules line by line: unchanged lines stay muted, changed ones show before and after. */
+function RulesDiff({
+	after,
+	before,
 	isNew,
-	proposed,
 }: {
-	current: InstitutionCardRules | null | undefined;
+	after: ReturnType<typeof describeCardRules>;
+	before: ReturnType<typeof describeCardRules>;
 	isNew?: boolean;
-	proposed: InstitutionCardRules | null | undefined;
 }) {
-	const before = describeCardRules(current ?? defaultCardRules);
-	const after = describeCardRules(proposed ?? defaultCardRules);
 	return (
 		<ul className="grid gap-1">
 			{after.map(line => {
@@ -130,20 +138,20 @@ function ProfilesDiff({
 	institutionId,
 	isNew,
 	profiles,
+	proposed,
 }: {
 	current?: Record<string, unknown>;
 	institutionId?: string;
 	isNew?: boolean;
 	profiles: ProposedProfile[];
+	/** The institution as it would be after the proposal: what its profiles follow. */
+	proposed: Record<string, unknown>;
 }) {
 	const existing = useInstitutionProfiles(isNew ? undefined : institutionId);
 	return (
 		<ul className="grid gap-2">
 			{profiles.map(profile => {
 				const known = profile.id ? existing.data?.find(item => item.id === profile.id) : undefined;
-				const base =
-					known?.creditCardRules ??
-					(current?.creditCardRules as InstitutionCardRules | null | undefined);
 				const renamed = !!known && !!profile.name && profile.name !== known.name;
 				return (
 					<li className="grid gap-1 rounded-xl border p-3" key={profile.id ?? profile.name}>
@@ -167,10 +175,10 @@ function ProfilesDiff({
 								Passa a seguir as regras do padrão da instituição.
 							</p>
 						) : (
-							<CardRulesDiff
-								current={profile.id ? base : undefined}
+							<RulesDiff
+								after={describeProfileRules(proposed, profile.creditCardRules)}
+								before={describeProfileRules(current, known?.creditCardRules)}
 								isNew={!profile.id}
-								proposed={profile.creditCardRules}
 							/>
 						)}
 						{!profile.id && profile.creditCardRules === undefined && (
@@ -312,10 +320,13 @@ export function InstitutionUpdateDiff({
 								proposed={(payload.aliases as string[]).join(", ")}
 							/>
 						) : key === "creditCardRules" ? (
-							<CardRulesDiff
-								current={base?.creditCardRules as InstitutionCardRules | null | undefined}
+							<RulesDiff
+								after={describeCardRules(payload.creditCardRules as InstitutionCardRules)}
+								before={describeCardRules(
+									(base?.creditCardRules as InstitutionCardRules | null | undefined) ??
+										defaultCardRules,
+								)}
 								isNew={isNew}
-								proposed={payload.creditCardRules as InstitutionCardRules}
 							/>
 						) : key === "profiles" ? (
 							<ProfilesDiff
@@ -323,6 +334,7 @@ export function InstitutionUpdateDiff({
 								institutionId={institutionId}
 								isNew={isNew}
 								profiles={payload.profiles as ProposedProfile[]}
+								proposed={{ ...base, ...payload }}
 							/>
 						) : key === "policies" ? (
 							<PoliciesDiff
