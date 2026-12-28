@@ -1377,7 +1377,7 @@ describe("normalized refund transactions", () => {
 				);
 				const [anticipation] = await queryRaw<{ id: string }>(
 					`INSERT INTO "CreditCardImportItem" ("id","creditCardImportId","externalId","description","purchaseDate","totalAmount","installmentAmount","installments","currentInstallment","isSelected","isStatementCharge","metadataMissing","createdAt","updatedAt")
-					 VALUES (gen_random_uuid()::text,$1,'ext-ant-1',$2,'2026-01-15',300,200,3,2,true,false,'{}'::text[],now(),now())
+					 VALUES (gen_random_uuid()::text,$1,'ext-ant-1',$2,'2026-01-15',300,200,3,2,true,false,'[]'::json,now(),now())
 					 RETURNING "id"`,
 					[
 						base.importId,
