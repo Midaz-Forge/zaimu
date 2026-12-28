@@ -9,6 +9,14 @@
 - **Nested `AGENTS.md` files.** Agents are normally started from the repository root, where nested files are not guaranteed to load. Before reading or editing anything in a directory, read every `AGENTS.md` between the repository root and that directory that you have not read yet, whatever the directory is called. List them with `git ls-files '*AGENTS.md'`. Their rules add to this file and win on conflicts inside their directory.
 - Keep this file for workflow and cross-package rules. Do not copy domain examples or nonexistent paths from another project; instructions must name real scripts, hooks, paths and components.
 
+## Solutions database (shared across projects)
+
+Machine-global catalogue of reusable solutions in `~/.agents/solutions/` (public APIs, the user's `@hyoretsu/*` packages, libraries, frameworks such as WXT for browser extensions or Tauri). It lives outside every repository, so it is available in all projects and sessions of both agents. Format and maintenance rules: `~/.agents/solutions/README.md`.
+
+- **Consult before building.** Before writing a client for an external service, util, hook or component, or choosing a library/framework, run `bun ~/.agents/solutions/cli.ts search <terms>` (then `show <name>`). When a match is an installable package (`@hyoretsu/*` or other), install it and use it rather than reimplementing the same pattern locally. Only reimplement when the entry's limits rule it out or no package exists. Say which entry you used or why none fit.
+- **Mind `status` and `checked`.** `verified` was exercised by hand and `seen-in-use` comes from a project's code; both are dated. Confirm an old or `unverified` entry with one read-only request or the package source before relying on it. Respect each API's stated usage policy (rate limits, identifying client name) and never send project or user details to those services.
+- **Keep it current.** When you verify an API or library, find a limit, or catch a wrong entry, update that entry (or add one), then run `bun ~/.agents/solutions/cli.ts check-public && bun ~/.agents/solutions/cli.ts index` (the repository is public: no local paths, secrets or private data, and every entry ends with a sanitized `## Example` block). One entry per solution.
+
 ## Skills
 
 Load the matching skill before starting that kind of task:
