@@ -24,6 +24,8 @@ import {
 } from "@/components/sharing";
 import { StorePicker, useStoreTags } from "@/components/stores";
 import { TagPicker } from "@/components/tags";
+import { OptionPicker } from "@/components/transactions/NewTransactionDialog/OptionPicker";
+import { useAccountOptions } from "@/components/transactions/NewTransactionDialog/use-account-options";
 import { Button } from "@/components/ui/Button";
 import { CheckboxField } from "@/components/ui/CheckboxField";
 import { CustomSelect } from "@/components/ui/CustomSelect";
@@ -51,6 +53,7 @@ import { dataService } from "@/lib/dataService";
 import { formatLocalDate, getLocalDateKey } from "@/lib/date";
 import {
 	compareFinancialAccountsByDisplayName,
+	compareFinancialAccountsByOptionLabel,
 	getFinancialAccountDisplayName,
 } from "@/lib/financial-account";
 import { loanContractService } from "@/lib/loan-contract-service";
@@ -238,6 +241,7 @@ export function LoanContractEditor({
 	const linkChanged = recurrenceId !== currentRecurrenceId;
 	const backfill = backfillChoice ?? linkChanged;
 	const ownerLabel = useOwnerLabel();
+	const accountOptions = useAccountOptions();
 	const accounts = useQuery({
 		enabled: !!identity && !book,
 		queryFn: () => dataService.accounts.getAll(),
@@ -576,28 +580,29 @@ export function LoanContractEditor({
 										/>
 									</FormFieldRow>
 									{!book && (
-										<FormFieldRow>
-											<CustomSelect
+										<FormFieldRow className="max-sm:grid-cols-1">
+											<OptionPicker
+												id="loan-cashback-account"
 												label="Conta de cashback"
+												loading={accounts.isPending}
 												onValueChange={setCashbackAccountId}
 												options={[
-													{ label: "Sem cashback", special: true, value: "" },
+													{
+														avatar: { dashed: true, initial: "–" },
+														label: "Sem cashback",
+														special: true,
+														value: "",
+													},
 													...rowsOwnedBy(accounts.data ?? [], ownerId)
 														.filter(
 															row =>
 																row.type === "REWARDS" &&
 																row.rewardsAccount?.kind === "CASHBACK",
 														)
-														.toSorted(compareFinancialAccountsByDisplayName)
-														.map(row => ({
-															label: ownerLabel(
-																getFinancialAccountDisplayName(row),
-																row,
-															),
-															value: row.id,
-														})),
+														.toSorted(compareFinancialAccountsByOptionLabel)
+														.map(accountOptions.account),
 												]}
-												placeholder="Ex: Cashback Shopee"
+												placeholder="Sem cashback"
 												searchable
 												value={cashbackAccountId}
 											/>

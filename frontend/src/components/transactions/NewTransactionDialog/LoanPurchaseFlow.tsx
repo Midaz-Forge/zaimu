@@ -3,7 +3,7 @@ import { shiftMonths } from "@zaimu/finance/financial-indicators";
 import { type LoanContractTerms, validateLoanTerms } from "@zaimu/finance/loan-contract";
 import { roundMoney } from "@zaimu/finance/money";
 import { useState } from "react";
-import { rowsOwnedBy, useOwnerLabel } from "@/components/sharing";
+import { rowsOwnedBy } from "@/components/sharing";
 import { StorePicker, useStoreTags } from "@/components/stores";
 import { TagPicker } from "@/components/tags";
 import { FormField } from "@/components/ui/FormField";
@@ -12,10 +12,7 @@ import { TimeField } from "@/components/ui/TimeField";
 import { useDebouncedInput } from "@/hooks/use-debounced-input";
 import { dataService } from "@/lib/dataService";
 import { getCurrentLocalTime, getLocalDateKey } from "@/lib/date";
-import {
-	compareFinancialAccountsByDisplayName,
-	getFinancialAccountDisplayName,
-} from "@/lib/financial-account";
+import { compareFinancialAccountsByOptionLabel } from "@/lib/financial-account";
 import { loanContractService } from "@/lib/loan-contract-service";
 import { loanPaymentAccounts } from "@/lib/loan-payment-accounts";
 import { queryKeys, useCacheIdentity } from "@/lib/query-cache";
@@ -29,6 +26,7 @@ import { flowHint, FlowLayout, useFlowSteps } from "./FlowLayout";
 import { FlowSummary } from "./FlowSummary";
 import { InstallmentStepper } from "./InstallmentStepper";
 import { OptionPicker } from "./OptionPicker";
+import { useAccountOptions } from "./use-account-options";
 
 /**
  * Purchase financed by a store's own credit line (e.g. Shopee SParcelado). It is stored as a loan whose total is
@@ -44,7 +42,7 @@ export function LoanPurchaseFlow({
 	const identity = useCacheIdentity();
 	const queryClient = useQueryClient();
 	const flow = useFlowSteps();
-	const ownerLabel = useOwnerLabel();
+	const accountOptions = useAccountOptions();
 	const defaultCurrency = useCurrencyStore(state => state.currency);
 	const accountsQuery = useQuery({
 		enabled: identity !== null,
@@ -73,10 +71,10 @@ export function LoanPurchaseFlow({
 	const rate = Number(cashbackRate || 0);
 	const cashbackAccounts = (accountsQuery.data ?? [])
 		.filter(row => row.type === "REWARDS" && row.rewardsAccount?.kind === "CASHBACK")
-		.toSorted(compareFinancialAccountsByDisplayName);
+		.toSorted(compareFinancialAccountsByOptionLabel);
 	// The store is the creditor, so no institution rule narrows the paying account.
 	const payers = loanPaymentAccounts(rowsOwnedBy(accountsQuery.data ?? [], ""), null, null).toSorted(
-		compareFinancialAccountsByDisplayName,
+		compareFinancialAccountsByOptionLabel,
 	);
 	const cashbackPending = Boolean(cashbackAccountId) !== rate > 0;
 
@@ -252,13 +250,7 @@ export function LoanPurchaseFlow({
 						special: true,
 						value: "",
 					},
-					...payers.map(row => ({
-						avatar: {
-							initial: getFinancialAccountDisplayName(row).slice(0, 1).toUpperCase(),
-						},
-						label: ownerLabel(getFinancialAccountDisplayName(row), row),
-						value: row.id,
-					})),
+					...payers.map(accountOptions.account),
 				]}
 				placeholder="Sem conta específica"
 				searchable
@@ -278,13 +270,7 @@ export function LoanPurchaseFlow({
 							special: true,
 							value: "",
 						},
-						...cashbackAccounts.map(row => ({
-							avatar: {
-								initial: getFinancialAccountDisplayName(row).slice(0, 1).toUpperCase(),
-							},
-							label: ownerLabel(getFinancialAccountDisplayName(row), row),
-							value: row.id,
-						})),
+						...cashbackAccounts.map(accountOptions.account),
 					]}
 					placeholder="Sem cashback"
 					searchable

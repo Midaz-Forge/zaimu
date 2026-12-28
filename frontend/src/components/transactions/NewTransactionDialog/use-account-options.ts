@@ -4,6 +4,7 @@ import { primaryCurrency } from "@/lib/account-assets";
 import type { CreditCard, FinancialAccount } from "@/lib/api";
 import { getCreditCardDisplayName } from "@/lib/credit-card";
 import {
+	getFinancialAccountDisplayName,
 	getFinancialAccountOptionLabel,
 	getFinancialAccountTypeLabel,
 	isPointsAccount,
@@ -35,12 +36,22 @@ function accountBalance(account: FinancialAccount) {
 	return currency && balance !== undefined ? formatAmount(balance, currency) : null;
 }
 
+const isCashbackAccount = (account: FinancialAccount) =>
+	account.type === "REWARDS" && account.rewardsAccount?.kind === "CASHBACK";
+
+/** Names cashback accounts "Cashback …" instead of the generic "Pontos/cashback …", which hides the bank when truncated. */
+function accountLabel(account: FinancialAccount) {
+	if (!isCashbackAccount(account)) return getFinancialAccountOptionLabel(account);
+	const name = getFinancialAccountDisplayName(account);
+	return /^cashback\b/i.test(name) ? name : `Cashback ${name}`;
+}
+
 /** Picker options for accounts and cards, with institution logo, type, owner and balance. */
 export function useAccountOptions() {
 	const ownerLabel = useOwnerLabel();
 	const account = (item: FinancialAccount): PickerOption => {
 		const brand = accountBrand(item);
-		const label = ownerLabel(getFinancialAccountOptionLabel(item), item);
+		const label = ownerLabel(accountLabel(item), item);
 		const balance = accountBalance(item);
 		return {
 			avatar:
@@ -52,7 +63,7 @@ export function useAccountOptions() {
 							logoUrl: brand.logoUrl,
 						},
 			description: [
-				getFinancialAccountTypeLabel(item.type),
+				isCashbackAccount(item) ? "Cashback" : getFinancialAccountTypeLabel(item.type),
 				item.isPrimary ? "Principal" : null,
 				balance,
 			]
