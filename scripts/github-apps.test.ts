@@ -1,6 +1,14 @@
 import { expect, test } from "bun:test";
 import { createVerify, generateKeyPairSync } from "node:crypto";
-import { type AppName, APPS, appToken, hasVariable, manifestFor, variablesOf } from "./github-apps";
+import {
+	type AppName,
+	APPS,
+	appToken,
+	hasVariable,
+	manifestFor,
+	missingApps,
+	variablesOf,
+} from "./github-apps";
 
 const repository = { name: "zaimu", owner: "Acme" };
 
@@ -25,6 +33,9 @@ test("the stored names are the bootstrap variables, found without decrypting", a
 			expect(declared).toContain(`variable "${name.replace("TF_VAR_", "")}"`);
 	expect(hasVariable("TF_VAR_a_id=ENC[x]\n", "TF_VAR_a_id")).toBe(true);
 	expect(hasVariable("TF_VAR_a_id_old=ENC[x]\n", "TF_VAR_a_id")).toBe(false);
+	expect(missingApps("")).toEqual(["release", "workflows"]);
+	expect(missingApps("TF_VAR_release_app_id=ENC[x]\n")).toEqual(["workflows"]);
+	expect(missingApps("TF_VAR_release_app_id=ENC[x]\nTF_VAR_workflows_app_id=ENC[x]\n")).toEqual([]);
 });
 
 test("the app token is a valid RS256 JWT within GitHub's ten minutes", () => {

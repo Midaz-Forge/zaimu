@@ -59,6 +59,10 @@ export const variablesOf = (app: AppName) => {
 /** Names are plaintext in the dotenv format, so nothing is decrypted to know what exists. */
 export const hasVariable = (encrypted: string, name: string) => new RegExp(`^${name}=`, "m").test(encrypted);
 
+/** Apps whose id is not yet stored in `infra/cloud/bootstrap.enc.env`. */
+export const missingApps = (encrypted: string): AppName[] =>
+	(Object.keys(APPS) as AppName[]).filter(app => !hasVariable(encrypted, variablesOf(app).id));
+
 /** Short-lived token with which an app authenticates as itself. */
 export function appToken(id: number, privateKey: string, now = Math.floor(Date.now() / 1000)) {
 	const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
@@ -178,10 +182,16 @@ async function waitForInstallation(
 
 async function main() {
 	const requested = process.argv.slice(2);
-	const names = (requested.length ? requested : Object.keys(APPS)) as AppName[];
-	const unknown = names.filter(name => !(name in APPS));
+	const ifMissing = requested.includes("--if-missing");
+	const names = requested.filter(arg => arg !== "--if-missing");
+	const appNames = (names.length ? names : Object.keys(APPS)) as AppName[];
+	const unknown = appNames.filter(name => !(name in APPS));
 	if (unknown.length)
 		throw new Error(`unknown app ${unknown.join(", ")}; use ${Object.keys(APPS).join(", ")}`);
+	if (ifMissing) {
+		const encrypted = readFileSync(SECRETS, "utf8");
+		if (appNames.every(app => hasVariable(encrypted, variablesOf(app).id))) return;
+	}
 	const remote = Bun.spawnSync(["git", "remote", "get-url", "origin"], { cwd: import.meta.dir });
 	const repository = parseRepository(remote.stdout.toString());
 	if (!repository) throw new Error("cannot tell the GitHub repository from the `origin` remote");
@@ -193,10 +203,10 @@ async function main() {
 		owner.type === "Organization"
 			? `https://github.com/organizations/${repository.owner}/settings/apps/new`
 			: "https://github.com/settings/apps/new";
-	for (const app of names) {
+	for (const app of appNames) {
 		const { id, key } = variablesOf(app);
 		if (hasVariable(readFileSync(SECRETS, "utf8"), id)) {
-			console.log(`${app}: ${id} already exists; nothing to create.`);
+			if (!ifMissing) console.log(`${app}: ${id} already exists; nothing to create.`);
 			continue;
 		}
 		const code = await confirmInBrowser(app, repository, settings);
@@ -208,7 +218,8 @@ async function main() {
 		if (!(await waitForInstallation(repository, created)))
 			console.warn(`${app}: not installed yet; its token will not work until you open the link above.`);
 	}
-	console.log("Now run `bun run infra:bootstrap apply`, then commit bootstrap.enc.env and the state.");
+	if (!ifMissing)
+		console.log("Now run `bun run infra:bootstrap apply`, then commit bootstrap.enc.env and the state.");
 }
 
 if (import.meta.main)

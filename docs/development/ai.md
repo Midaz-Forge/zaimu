@@ -54,7 +54,7 @@ Setup, by a person:
 
 1. Create an OmniRoute key only for this, limited if possible, and add it with `sops infra/cloud/bootstrap.enc.env` as `TF_VAR_omniroute_api_key`,
    next to `TF_VAR_omniroute_url` (HTTPS address, without `/v1`).
-2. `bun run infra:bootstrap apps`, then `bun run infra:bootstrap apply` ([GitHub Apps](cd.md#github-apps)).
+2. `bun run infra:bootstrap apply` (creates any missing [GitHub Apps](cd.md#github-apps) first, then applies).
 
 `apply` creates the `ai-workflows` environment only when all of it exists, and the workflow skips itself without that environment.
 

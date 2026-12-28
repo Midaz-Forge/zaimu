@@ -18,6 +18,10 @@
  * exist yet it creates them, grants them on the SOPS files and stores them as the GitHub secrets SOPS_AGE_KEY_STAGING/PRODUCTION
  * (nothing is generated when they exist; pass `--no-keys` to skip the step). The private keys never enter the OpenTofu state.
  *
+ * `apply` and `adopt` then create any GitHub App whose id/private key is not yet stored in
+ * `infra/cloud/bootstrap.enc.env` (scripts/github-apps.ts `--if-missing`), confirming each new app in the browser. When every app
+ * already exists nothing is printed and the step is skipped entirely; pass `--no-apps` to skip it without checking.
+ *
  * After a successful `apply` or `adopt` it runs scripts/infra-outputs.ts, which saves the outputs of the environments already applied
  * to `tmp/infra/<env>.env`.
  *
@@ -49,7 +53,8 @@ if (command === "apps") {
 }
 
 const skipKeys = rest.includes("--no-keys");
-const tofuRest = rest.filter(arg => arg !== "--no-keys");
+const skipApps = rest.includes("--no-apps");
+const tofuRest = rest.filter(arg => arg !== "--no-keys" && arg !== "--no-apps");
 const tofuArgs =
 	command === "adopt" ? ["apply", "-var", "adopt_account=true", ...tofuRest] : [command, ...tofuRest];
 const env: Record<string, string | undefined> = { ...process.env };
@@ -156,6 +161,11 @@ if (["plan", "apply", "adopt", "destroy", "import", "refresh"].includes(command)
 if (command === "keys" || ((command === "apply" || command === "adopt") && !skipKeys)) {
 	const status = await spawn(withSecrets("bun", resolve(root, "scripts/sops-keys.ts")));
 	if (status !== 0 || command === "keys") process.exit(status);
+}
+
+if ((command === "apply" || command === "adopt") && !skipApps) {
+	const status = await spawn(["bun", resolve(root, "scripts/github-apps.ts"), "--if-missing"]);
+	if (status !== 0) process.exit(status);
 }
 
 const status = await spawn(

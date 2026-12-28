@@ -78,7 +78,7 @@ const saved = (name: string) => join(root, "tmp/infra", `${name}.env`);
 
 for (const command of ["apply", "adopt"]) {
 	test(`${command} saves the outputs without printing them and skips environments not applied yet`, () => {
-		const { output, status } = run("bootstrap.ts", [command, "--no-keys"]);
+		const { output, status } = run("bootstrap.ts", [command, "--no-keys", "--no-apps"]);
 		expect(output).toContain("prod: not applied yet, skipped");
 		expect(output).not.toContain("do-not-print");
 		expect(status).toBe(0);
@@ -92,7 +92,7 @@ for (const command of ["apply", "adopt"]) {
 }
 
 test("a failed apply keeps its status and saves nothing", () => {
-	expect(run("bootstrap.ts", ["apply", "--no-keys"], 3).status).toBe(3);
+	expect(run("bootstrap.ts", ["apply", "--no-keys", "--no-apps"], 3).status).toBe(3);
 	expect(existsSync(saved("staging"))).toBe(false);
 });
 
