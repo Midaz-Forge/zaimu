@@ -305,9 +305,12 @@ export function EditTransactionForm({
 		if (linkedDebt.currency !== transaction.bookingCurrency) return Number(linkedDebt.amount);
 		return Number(amount) + Number(linkedDebt.amount) - Number(transaction.amount);
 	};
-	// The linked side is always presented as the person, not as one of their accounts.
+	// The linked side is named as an account only while the user has access to it; otherwise only the person is.
+	const partnerAccount = accounts?.find(item => item.id === partnerId);
 	const partnerOption = {
-		label: transaction.counterpartOwnerName || sharedOwnerName,
+		label: partnerAccount
+			? ownerLabel(getFinancialAccountOptionLabel(partnerAccount), partnerAccount)
+			: transaction.counterpartAccountName || transaction.counterpartOwnerName || sharedOwnerName,
 		value: partnerId,
 	};
 	const withPartnerIfLinked = <T extends { value: string }>(options: T[]) =>

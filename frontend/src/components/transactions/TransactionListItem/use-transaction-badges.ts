@@ -1,6 +1,7 @@
 import { useOwnerName } from "@/components/sharing/use-owner-name";
 import { useAccountNicknames } from "@/hooks/use-account-nicknames";
 import type { Transaction } from "@/lib/api";
+import { getCounterpartBadge } from "./counterpart-badge";
 import type { TransactionBadgeAccount } from "./TransactionBadges";
 
 /** Account chips (origin, destination, other person), card payment, detached label and tags of a transaction row. */
@@ -20,19 +21,7 @@ export function useTransactionBadges(transaction: Transaction) {
 			: undefined) ||
 		transaction.destinationName ||
 		(transaction.type === "INCOME" ? transaction.sourceName : undefined);
-	// The other side of a transfer that crossed to another person is shown as that person (name and photo),
-	// never as one of their accounts.
-	const counterpartPersonName = transaction.counterpartOwnerName || sharedOwnerName;
-	const counterpart: TransactionBadgeAccount | undefined = transaction.counterpartFinancialAccountId
-		? {
-				id: transaction.counterpartFinancialAccountId,
-				name: counterpartPersonName,
-				person: {
-					image: transaction.counterpartOwnerImage ?? undefined,
-					name: counterpartPersonName,
-				},
-			}
-		: undefined;
+	const counterpart = getCounterpartBadge(transaction, nicknames, sharedOwnerName);
 	const otherPerson = (id: string): TransactionBadgeAccount => ({
 		id,
 		name: sharedOwnerName,
