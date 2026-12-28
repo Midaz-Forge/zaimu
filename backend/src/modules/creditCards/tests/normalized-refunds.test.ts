@@ -1363,5 +1363,61 @@ describe("normalized refund transactions", () => {
 				await queryRaw(`DELETE FROM "FinancialAccount" WHERE "id"=$1`, [f.accountId]);
 			}
 		});
+
+		test("partial refund review can absorb a pending anticipation item", async () => {
+			const { queryRaw, withRawTransaction } = await import("~/shared/infra/sql");
+			const { withImportedAnticipation } = await import("@zaimu/finance/imported-anticipation");
+			const { approveReviewedRefund, saveRefundReview } =
+				await import("../../credit-card-imports/application/refund-review");
+			const f = await withRawTransaction(async () => {
+				const base = await fixture(queryRaw);
+				await queryRaw(
+					`UPDATE "CreditCardImportItem" SET "installmentAmount"=-250, "totalAmount"=-250 WHERE "id"=$1`,
+					[base.itemId],
+				);
+				const [anticipation] = await queryRaw<{ id: string }>(
+					`INSERT INTO "CreditCardImportItem" ("id","creditCardImportId","externalId","description","purchaseDate","totalAmount","installmentAmount","installments","currentInstallment","isSelected","isStatementCharge","metadataMissing","createdAt","updatedAt")
+					 VALUES (gen_random_uuid()::text,$1,'ext-ant-1',$2,'2026-01-15',300,200,3,2,true,false,'{}'::text[],now(),now())
+					 RETURNING "id"`,
+					[
+						base.importId,
+						withImportedAnticipation("Loja", [
+							{ amountCents: 10000, number: 2 },
+							{ amountCents: 10000, number: 3 },
+						]),
+					],
+				);
+				return { ...base, anticipationId: anticipation!.id };
+			});
+			try {
+				await expect(
+					saveRefundReview(context.userId, f.importId, f.itemId, {
+						anticipationItemId: f.anticipationId,
+						purchaseId: f.purchaseId,
+					}),
+				).rejects.toThrow("Antecipação absorvida requer opção de antecipar parcelas");
+
+				await saveRefundReview(context.userId, f.importId, f.itemId, {
+					anticipate: true,
+					anticipationItemId: f.anticipationId,
+					policy: "KEEP_INSTALLMENTS",
+					purchaseId: f.purchaseId,
+				});
+
+				const approved = await approveReviewedRefund(context.userId, f.importId, f.itemId);
+				expect(approved.removedItemIds).toEqual(expect.arrayContaining([f.itemId, f.anticipationId]));
+				expect(approved.pendingItemCount).toBe(0);
+				expect(approved.finished).toBe(true);
+				expect(
+					await queryRaw(`SELECT "id" FROM "CreditCardImportItem" WHERE "creditCardImportId"=$1`, [
+						f.importId,
+					]),
+				).toHaveLength(0);
+			} finally {
+				await queryRaw(`DELETE FROM "CreditCardImport" WHERE "id"=$1`, [f.importId]);
+				await queryRaw(`DELETE FROM "CreditCard" WHERE "id"=$1`, [f.cardId]);
+				await queryRaw(`DELETE FROM "FinancialAccount" WHERE "id"=$1`, [f.accountId]);
+			}
+		});
 	});
 });

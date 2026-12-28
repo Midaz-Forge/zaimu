@@ -9,6 +9,7 @@ import { isImportedAnticipationDiscount } from "@zaimu/finance/credit-refund";
 import {
 	correctedRefundInstallments,
 	importedAnticipation,
+	withImportedAnticipation,
 	withoutImportedAnticipation,
 } from "@zaimu/finance/imported-anticipation";
 import { bindReviewedInstallments } from "~/modules/bank-sync/application/review-tracking";
@@ -75,9 +76,26 @@ async function pendingSource(importId: string, sourceId: string) {
 	return source;
 }
 
+async function pendingAnticipation(importId: string, anticipationItemId: string) {
+	const [anticipation] = await queryRaw<PendingSource>(
+		`SELECT * FROM "CreditCardImportItem" WHERE "id"=$1 AND "creditCardImportId"=$2`,
+		[anticipationItemId, importId],
+	);
+	if (
+		!anticipation ||
+		Number(anticipation.installmentAmount) <= 0 ||
+		anticipation.isStatementCharge ||
+		!importedAnticipation(anticipation.description)
+	)
+		throw new HttpException("Antecipação pendente não encontrada", 409);
+	return anticipation;
+}
+
 function assertReview(data: RefundImportReviewDTO) {
 	if (Boolean(data.purchaseId) === Boolean(data.purchase))
 		throw new HttpException("Vincule ou reconstrua a compra original", 400);
+	if (data.anticipationItemId && !data.anticipate)
+		throw new HttpException("Antecipação absorvida requer opção de antecipar parcelas", 400);
 	if (
 		data.purchase &&
 		(!data.purchase.description.trim() ||
@@ -115,6 +133,7 @@ function applyReview(
 	item: RefundItem,
 	data: StoredReview,
 	source?: PendingSource,
+	anticipation?: PendingSource,
 ) {
 	if (book.charges.some(charge => charge.id === data.purchaseId)) {
 		if (data.anticipate || data.policy === "CANCEL_FUTURE_INSTALLMENTS")
@@ -152,10 +171,17 @@ function applyReview(
 			new Map([[source.currentInstallment, Math.round(Number(source.installmentAmount) * 100)]]),
 			book.card.installmentRemainderOnFirst,
 		);
-	if (importedAnticipation(item.description)) {
-		p.installmentAmountsCents = correctedRefundInstallments(item.description, p.installmentAmountsCents);
+	const absorbedParts = anticipation ? importedAnticipation(anticipation.description) : undefined;
+	const effectiveDescription = absorbedParts
+		? withImportedAnticipation(withoutImportedAnticipation(item.description), absorbedParts)
+		: item.description;
+	if (importedAnticipation(effectiveDescription)) {
+		p.installmentAmountsCents = correctedRefundInstallments(
+			effectiveDescription,
+			p.installmentAmountsCents,
+		);
 		p.totalAmountCents = p.installmentAmountsCents.reduce((sum, amount) => sum + amount, 0);
-		const start = p.installmentAmountsCents.length - importedAnticipation(item.description)!.length;
+		const start = p.installmentAmountsCents.length - importedAnticipation(effectiveDescription)!.length;
 		p.installmentImportedNumbers = [
 			...new Set([
 				...(p.installmentImportedNumbers ?? []),
@@ -216,12 +242,16 @@ export async function saveRefundReview(
 		const source = data.purchaseId?.startsWith("pending:")
 			? await pendingSource(importId, data.purchaseId.slice(8))
 			: undefined;
+		const anticipation = data.anticipationItemId
+			? await pendingAnticipation(importId, data.anticipationItemId)
+			: undefined;
 		try {
 			applyReview(
 				structuredClone(await readCreditBook(userId, imported.creditCardId)),
 				item,
 				data,
 				source,
+				anticipation,
 			);
 		} catch (error) {
 			if (error instanceof RangeError) throw new HttpException(error.message, 400);
@@ -250,6 +280,9 @@ export async function approveReviewedRefund(
 		const data: StoredReview | null = supplied ?? item.refundReview;
 		if (!data) throw new HttpException("Salve a revisão do reembolso antes de aprovar", 409);
 		assertReview(data);
+		const anticipation = data.anticipationItemId
+			? await pendingAnticipation(importId, data.anticipationItemId)
+			: undefined;
 		let purchaseId = data.purchaseId;
 		if (purchaseId?.startsWith("pending:")) {
 			const [source] = await queryRaw<PendingSource>(
@@ -275,7 +308,7 @@ export async function approveReviewedRefund(
 			purchaseId = root.id;
 		}
 		await mutateCreditBook(userId, imported.creditCardId, book =>
-			applyReview(book, item, { ...data, purchaseId }),
+			applyReview(book, item, { ...data, purchaseId }, undefined, anticipation),
 		);
 		// A reconstructed original is identified by the refund it just received.
 		const refundedId =
@@ -284,14 +317,20 @@ export async function approveReviewedRefund(
 				refund => refund.externalId === item.externalId,
 			)?.purchaseId;
 		// A refunded charge is not a purchase: there are no installments to bind.
-		if (refundedId && !(await isStatementCharge(refundedId)))
+		if (refundedId && !(await isStatementCharge(refundedId))) {
 			await bindReviewedInstallments(item.id, refundedId);
-		await cleanupItemTags([item.id]);
-		await executeStatement(
-			db.sql.public.CreditCardImportItem.delete()
-				.where((f, fn) => fn.eq(f.id, item.id))
-				.build(),
-		);
+			if (anticipation) await bindReviewedInstallments(anticipation.id, refundedId);
+		}
+		const itemsToDelete = anticipation ? [item.id, anticipation.id] : [item.id];
+		if (anticipation) removedItemIds.push(anticipation.id);
+		await cleanupItemTags(itemsToDelete);
+		for (const id of itemsToDelete) {
+			await executeStatement(
+				db.sql.public.CreditCardImportItem.delete()
+					.where((f, fn) => fn.eq(f.id, id))
+					.build(),
+			);
+		}
 		const [{ remaining }] = await queryRows(
 			db.sql.public.CreditCardImportItem.select((_f, fn) => ({
 				remaining: fn.raw`count(*)::int`.returns("pg/int4@1"),
