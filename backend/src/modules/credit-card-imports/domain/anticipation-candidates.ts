@@ -83,24 +83,63 @@ export function remainingInstallmentAmountsCents(
 
 const sumCents = (amounts: readonly number[]) => amounts.reduce((sum, amount) => sum + amount, 0);
 
+function hasMatchingInstallmentAmounts(
+	remainingAmounts: readonly number[],
+	anticipatedAmounts: readonly number[],
+) {
+	const count = anticipatedAmounts.length;
+	if (remainingAmounts.length < count || count === 0) return false;
+	const avgAnticipated = Math.round(sumCents(anticipatedAmounts) / count);
+	for (let start = 0; start <= remainingAmounts.length - count; start++) {
+		let exactOrder = true;
+		let avgMatch = true;
+		for (let offset = 0; offset < count; offset++) {
+			const candidateAmount = remainingAmounts[start + offset]!;
+			if (Math.abs(candidateAmount - anticipatedAmounts[offset]!) > toleranceCentsPerInstallment) {
+				exactOrder = false;
+			}
+			if (Math.abs(candidateAmount - avgAnticipated) > toleranceCentsPerInstallment) {
+				avgMatch = false;
+			}
+			if (!exactOrder && !avgMatch) break;
+		}
+		if (exactOrder || avgMatch) return true;
+	}
+	return false;
+}
+
+export interface SelectAnticipationCandidatesOptions {
+	/** True when the anticipation is accompanied by a refund credit in the same import/statement. */
+	hasCompanionRefundCredit?: boolean;
+	statementDate?: string;
+}
+
 /**
  * Filter and rank candidates for an imported anticipation:
  * 1. Exclude settled purchases, purchases after the anticipation date, purchases with fewer remaining
  *    installments than anticipated, and purchases with no matching contiguous remaining installment sum.
- * 2. If any candidate's total remaining installment sum equals the anticipated sum (within the per-installment
- *    tolerance), discard all other candidates that do not match at that tier.
+ * 2. When completing a refund with a companion credit (`hasCompanionRefundCredit`), prefer candidates whose
+ *    total remaining installment sum equals the anticipated sum (within the per-installment tolerance),
+ *    discarding all others.
+ * 3. Otherwise (standalone anticipation), prefer candidates whose remaining installment amounts match the
+ *    anticipated installment amounts (within the per-installment tolerance), discarding all others.
  */
 export function selectAnticipationCandidates<T extends AnticipationCandidateShape>(
 	item: { description: string; purchaseDate: Date | string },
 	candidates: readonly T[],
-	statementDate?: string,
-): { candidates: T[]; isRemainingSumMatch: boolean } {
+	options?: SelectAnticipationCandidatesOptions | string,
+): { candidates: T[]; isStrongMatch: boolean } {
 	const parts = importedAnticipation(item.description);
-	if (!parts?.length) return { candidates: [], isRemainingSumMatch: false };
+	if (!parts?.length) return { candidates: [], isStrongMatch: false };
 
+	const resolvedOptions: SelectAnticipationCandidatesOptions =
+		typeof options === "string" ? { statementDate: options } : (options ?? {});
 	const anticipatedCount = parts.length;
-	const anticipatedSumCents = parts.reduce((sum, part) => sum + part.amountCents, 0);
-	const referenceDate = statementDate ? dateKey(statementDate) : dateKey(item.purchaseDate);
+	const anticipatedAmounts = parts.map(part => part.amountCents);
+	const anticipatedSumCents = sumCents(anticipatedAmounts);
+	const referenceDate = resolvedOptions.statementDate
+		? dateKey(resolvedOptions.statementDate)
+		: dateKey(item.purchaseDate);
 	const itemDate = dateKey(item.purchaseDate);
 	const remainingToleranceCents = Math.max(
 		importReconciliationToleranceCents,
@@ -121,26 +160,39 @@ export function selectAnticipationCandidates<T extends AnticipationCandidateShap
 		eligible.push({ afterCurrent, candidate, fromCurrent });
 	}
 
-	if (!eligible.length) return { candidates: [], isRemainingSumMatch: false };
+	if (!eligible.length) return { candidates: [], isStrongMatch: false };
 
-	const remainingSumMatches = eligible.filter(({ afterCurrent, fromCurrent }) => {
-		const matchesFromCurrent =
-			Math.abs(sumCents(fromCurrent) - anticipatedSumCents) <= remainingToleranceCents;
-		const matchesAfterCurrent =
-			afterCurrent.length >= anticipatedCount &&
-			Math.abs(sumCents(afterCurrent) - anticipatedSumCents) <= remainingToleranceCents;
-		return matchesFromCurrent || matchesAfterCurrent;
-	});
+	if (resolvedOptions.hasCompanionRefundCredit) {
+		const remainingSumMatches = eligible.filter(({ afterCurrent, fromCurrent }) => {
+			const matchesFromCurrent =
+				Math.abs(sumCents(fromCurrent) - anticipatedSumCents) <= remainingToleranceCents;
+			const matchesAfterCurrent =
+				afterCurrent.length >= anticipatedCount &&
+				Math.abs(sumCents(afterCurrent) - anticipatedSumCents) <= remainingToleranceCents;
+			return matchesFromCurrent || matchesAfterCurrent;
+		});
 
-	if (remainingSumMatches.length > 0) {
-		return {
-			candidates: remainingSumMatches.map(entry => entry.candidate),
-			isRemainingSumMatch: true,
-		};
+		if (remainingSumMatches.length > 0) {
+			return {
+				candidates: remainingSumMatches.map(entry => entry.candidate),
+				isStrongMatch: true,
+			};
+		}
+	} else {
+		const installmentAmountMatches = eligible.filter(({ fromCurrent }) =>
+			hasMatchingInstallmentAmounts(fromCurrent, anticipatedAmounts),
+		);
+
+		if (installmentAmountMatches.length > 0) {
+			return {
+				candidates: installmentAmountMatches.map(entry => entry.candidate),
+				isStrongMatch: true,
+			};
+		}
 	}
 
 	return {
 		candidates: eligible.map(entry => entry.candidate),
-		isRemainingSumMatch: false,
+		isStrongMatch: false,
 	};
 }

@@ -370,6 +370,7 @@ async function importStatementIntoBook(context: ImportContext, file: ParsedState
 			installmentAmountsCents: anticipatedPlans.get(entry.id),
 			installmentStatementDates: installmentStatementDatesByPurchase.get(entry.id),
 		}));
+	const hasCompanionRefundCredit = newPurchases.some(p => p.installmentAmount < 0);
 	for (const purchase of newPurchases) {
 		if (
 			purchase.installmentAmount < 0 ||
@@ -377,12 +378,11 @@ async function importStatementIntoBook(context: ImportContext, file: ParsedState
 			purchase.reconciledCreditPurchaseId
 		)
 			continue;
-		const selected = selectAnticipationCandidates(
-			purchase,
-			existingAnticipationCandidates,
-			statement.statementDate,
-		);
-		const matches = selected.isRemainingSumMatch
+		const selected = selectAnticipationCandidates(purchase, existingAnticipationCandidates, {
+			hasCompanionRefundCredit,
+			statementDate: statement.statementDate,
+		});
+		const matches = selected.isStrongMatch
 			? selected.candidates
 			: selected.candidates.filter(
 					entry =>

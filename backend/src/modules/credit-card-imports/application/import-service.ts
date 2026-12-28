@@ -127,12 +127,14 @@ export async function getPotentialDuplicates(
 		book?.purchases.map(p => [p.id, p.installmentStatementDates]),
 	);
 	const [importMeta] = importId
-		? await queryRaw<{ statementDate: string }>(
-				`SELECT to_char("statementDate",'YYYY-MM-DD') AS "statementDate" FROM "CreditCardImport" WHERE "id"=$1`,
+		? await queryRaw<{ hasRefundCredit: boolean; statementDate: string }>(
+				`SELECT to_char(i."statementDate",'YYYY-MM-DD') AS "statementDate", EXISTS (SELECT 1 FROM "CreditCardImportItem" c WHERE c."creditCardImportId"=i."id" AND c."installmentAmount"<0 AND NOT c."isStatementCharge") AS "hasRefundCredit" FROM "CreditCardImport" i WHERE i."id"=$1`,
 				[importId],
 			)
 		: [];
 	const importStatementDate = importMeta?.statementDate;
+	const hasCompanionRefundCredit =
+		Boolean(importMeta?.hasRefundCredit) || items.some(item => Number(item.installmentAmount) < 0);
 	const children = entries.filter(p => p.parentId && candidates.some(c => c.id === p.parentId));
 	const reconciledItems = await queryRows(
 		db.sql.public.CreditCardImportItem.select("reconciledCreditPurchaseId", "currentInstallment").build(),
@@ -210,7 +212,7 @@ export async function getPotentialDuplicates(
 		string,
 		Array<
 			(typeof candidatesWithCounts)[number] & {
-				isRemainingSumMatch?: boolean;
+				isStrongMatch?: boolean;
 				sameInstallmentAmount?: number;
 			}
 		>
@@ -222,7 +224,7 @@ export async function getPotentialDuplicates(
 			pendingPurchaseId(item.description)
 		)
 			continue;
-		let isRemainingSumMatch = false;
+		let isStrongMatch = false;
 		const matches = importedAnticipation(item.description)
 			? (() => {
 					const selected = selectAnticipationCandidates(
@@ -239,9 +241,9 @@ export async function getPotentialDuplicates(
 									candidate.id,
 								),
 							})),
-						importStatementDate,
+						{ hasCompanionRefundCredit, statementDate: importStatementDate },
 					);
-					isRemainingSumMatch = selected.isRemainingSumMatch;
+					isStrongMatch = selected.isStrongMatch;
 					return selected.candidates;
 				})()
 			: candidatesWithCounts.filter(
@@ -272,7 +274,7 @@ export async function getPotentialDuplicates(
 			item.id,
 			ordered.map(candidate => ({
 				...candidate,
-				...(isRemainingSumMatch && { isRemainingSumMatch: true }),
+				...(isStrongMatch && { isStrongMatch: true }),
 				sameInstallmentAmount: installmentAmounts.get(`${candidate.id}:${item.currentInstallment}`),
 			})),
 		);
@@ -355,7 +357,7 @@ async function reconcileUniquePurchases(userId: string, importId: string, credit
 			// unless the candidate is the unique full remaining-sum match.
 			if (
 				importedAnticipation(item.description) &&
-				!candidate.isRemainingSumMatch &&
+				!candidate.isStrongMatch &&
 				(candidate.installments !== item.installments ||
 					!(
 						candidate.description.normalize("NFKC").trim().toLocaleLowerCase("pt-BR") ===
