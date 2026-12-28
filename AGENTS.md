@@ -124,6 +124,8 @@ Run type-check and build for affected packages before a PR or merge. Local valid
 
 **Reuse before creating.** Before writing a UI primitive, widget or utility, or adding a dependency for it, search the whole codebase for an existing one, including feature folders such as `routes/**/components`. Promote it to the shared location when a second place needs it.
 
+**Verify name suggestions via web search first.** Whenever suggesting names for a product, SaaS, project, package or company, run a web search on each candidate first and filter out any name already used by an existing product, project or company.
+
 ## Tests
 
 - Unit tests sit next to the file under test: `Foo.ts` → `Foo.test.ts`.
