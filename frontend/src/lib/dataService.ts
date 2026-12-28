@@ -1452,6 +1452,7 @@ export const dataService = {
 			itemId: string,
 			data: {
 				anticipate?: boolean;
+				anticipationItemId?: string;
 				purchaseId?: string;
 				purchase?: {
 					description: string;

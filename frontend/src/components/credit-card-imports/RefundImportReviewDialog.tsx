@@ -46,6 +46,7 @@ export function RefundImportReviewDialog({
 	onOpenChange,
 	onSubmit,
 	pending,
+	pendingAnticipations = [],
 	reviewKey,
 }: {
 	action?: "save" | "approve";
@@ -65,6 +66,10 @@ export function RefundImportReviewDialog({
 	onOpenChange: (open: boolean) => void;
 	onSubmit: (data: Parameters<typeof dataService.creditCardImports.approveRefund>[2]) => Promise<unknown>;
 	pending: boolean;
+	pendingAnticipations?: Pick<
+		CreditCardImportItem,
+		"description" | "id" | "installmentAmount" | "installments" | "purchaseDate" | "storeName"
+	>[];
 	reviewKey: string;
 }) {
 	const cancellation = importedAnticipation(item.description);
@@ -100,6 +105,7 @@ export function RefundImportReviewDialog({
 	const [policy, setPolicy] = useState<
 		"ANTICIPATE_INSTALLMENTS" | "KEEP_INSTALLMENTS" | "CANCEL_FUTURE_INSTALLMENTS" | undefined
 	>(initialData?.anticipate ? "ANTICIPATE_INSTALLMENTS" : initialData?.policy);
+	const [anticipationItemId, setAnticipationItemId] = useState(initialData?.anticipationItemId ?? "");
 	const identity = useCacheIdentity();
 	const sources = useQuery({
 		enabled: Boolean(identity),
@@ -250,7 +256,12 @@ export function RefundImportReviewDialog({
 		Math.round(amount * currencyScale(currencyCode)) ===
 			Math.round(originalTotal * currencyScale(currencyCode)) &&
 		future;
+	const canChoosePolicy =
+		needsPolicy || (firstRefund && future && !cancellation && pendingAnticipations.length > 0);
 	const chosenPolicy = policy ?? (needsPolicy ? (institutionDefault ?? undefined) : undefined);
+	const selectedAnticipationId = pendingAnticipations.some(a => a.id === anticipationItemId)
+		? anticipationItemId
+		: "";
 	const submit = async () => {
 		await onSubmit({
 			...(mode === "link"
@@ -267,7 +278,11 @@ export function RefundImportReviewDialog({
 					}),
 			refundDate,
 			...(chosenPolicy === "ANTICIPATE_INSTALLMENTS"
-				? { anticipate: true, policy: "KEEP_INSTALLMENTS" as const }
+				? {
+						anticipate: true,
+						...(selectedAnticipationId && { anticipationItemId: selectedAnticipationId }),
+						policy: "KEEP_INSTALLMENTS" as const,
+					}
 				: chosenPolicy && { policy: chosenPolicy }),
 		});
 	};
@@ -396,24 +411,62 @@ export function RefundImportReviewDialog({
 									/>
 								</div>
 							)}
-							{needsPolicy ? (
-								<div className="space-y-1">
-									<CustomSelect
-										label="Parcelas futuras"
-										onValueChange={value => setPolicy(value as typeof policy)}
-										options={REFUND_POLICY_OPTIONS}
-										placeholder="Selecione quando necessário"
-										required
-										value={chosenPolicy}
-									/>
-									{!policy && institutionDefault ? (
-										<p className="text-muted-foreground text-xs">
-											Padrão da instituição para reembolso{" "}
-											{creditCycle! <= purchaseCycle!
-												? "na mesma fatura da compra"
-												: "em outra fatura"}
-											.
-										</p>
+							{canChoosePolicy ? (
+								<div className="space-y-3">
+									<div className="space-y-1">
+										<CustomSelect
+											label="Parcelas futuras"
+											onValueChange={value => {
+												const next = value as typeof policy;
+												setPolicy(next);
+												if (
+													next === "ANTICIPATE_INSTALLMENTS" &&
+													!anticipationItemId &&
+													pendingAnticipations.length === 1
+												) {
+													setAnticipationItemId(pendingAnticipations[0]!.id);
+												}
+											}}
+											options={REFUND_POLICY_OPTIONS}
+											placeholder="Selecione quando necessário"
+											required={needsPolicy}
+											value={chosenPolicy}
+										/>
+										{!policy && needsPolicy && institutionDefault ? (
+											<p className="text-muted-foreground text-xs">
+												Padrão da instituição para reembolso{" "}
+												{creditCycle! <= purchaseCycle!
+													? "na mesma fatura da compra"
+													: "em outra fatura"}
+												.
+											</p>
+										) : null}
+									</div>
+									{chosenPolicy === "ANTICIPATE_INSTALLMENTS" &&
+									!cancellation &&
+									pendingAnticipations.length > 0 ? (
+										<CustomSelect
+											label="Antecipação a absorver"
+											onValueChange={setAnticipationItemId}
+											options={[
+												{ label: "Nenhuma (apenas antecipar parcelas)", value: "" },
+												...pendingAnticipations.map(anticipation => {
+													const parts = importedAnticipation(
+														anticipation.description,
+													);
+													const countLabel = parts?.length
+														? `${parts.length} ${parts.length === 1 ? "parcela" : "parcelas"}`
+														: `${anticipation.installments}x`;
+													return {
+														label: `${withoutImportedAnticipation(anticipation.description).trim() || anticipation.storeName?.trim() || "Antecipação"} - ${countLabel} - ${currency.format(anticipation.installmentAmount)}`,
+														value: anticipation.id,
+													};
+												}),
+											]}
+											placeholder="Selecione a antecipação"
+											sortOptions={false}
+											value={selectedAnticipationId}
+										/>
 									) : null}
 								</div>
 							) : null}

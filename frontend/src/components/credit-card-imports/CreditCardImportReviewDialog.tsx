@@ -802,6 +802,12 @@ export function CreditCardImportReviewDialog({
 						});
 					}}
 					pending={false}
+					pendingAnticipations={creditCardImportData.items.filter(
+						candidate =>
+							candidate.installmentAmount > 0 &&
+							!candidate.isStatementCharge &&
+							Boolean(importedAnticipation(candidate.description)),
+					)}
 					reviewKey={importId!}
 				/>
 			) : null}
