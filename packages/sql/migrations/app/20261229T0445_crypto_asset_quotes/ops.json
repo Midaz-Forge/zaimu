@@ -1,0 +1,222 @@
+[
+  {
+    "id": "column.public.Asset.baseAssetCode",
+    "label": "Add column \"baseAssetCode\" to \"Asset\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "baseAssetCode",
+        "table": "Asset"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"baseAssetCode\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Asset",
+          "baseAssetCode"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"baseAssetCode\" on \"Asset\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"baseAssetCode\"",
+        "sql": "ALTER TABLE \"public\".\"Asset\" ADD COLUMN \"baseAssetCode\" character varying(12)"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"baseAssetCode\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Asset",
+          "baseAssetCode"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"baseAssetCode\" on \"Asset\""
+        }
+      },
+      {
+        "description": "verify column \"baseAssetCode\" has type \"character varying(12)\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "Asset",
+          "baseAssetCode",
+          "character varying(12)"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.Asset.pegCurrency",
+    "label": "Add column \"pegCurrency\" to \"Asset\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "pegCurrency",
+        "table": "Asset"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"pegCurrency\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Asset",
+          "pegCurrency"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"pegCurrency\" on \"Asset\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"pegCurrency\"",
+        "sql": "ALTER TABLE \"public\".\"Asset\" ADD COLUMN \"pegCurrency\" character varying(3)"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"pegCurrency\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Asset",
+          "pegCurrency"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"pegCurrency\" on \"Asset\""
+        }
+      },
+      {
+        "description": "verify column \"pegCurrency\" has type \"character varying(3)\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "Asset",
+          "pegCurrency",
+          "character varying(3)"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.Asset.Asset_baseAssetCode_idx_bdeab68d",
+    "label": "Create index \"Asset_baseAssetCode_idx_bdeab68d\" on \"Asset\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "Asset_baseAssetCode_idx_bdeab68d",
+        "table": "Asset"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"Asset_baseAssetCode_idx_bdeab68d\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"Asset_baseAssetCode_idx_bdeab68d\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"Asset_baseAssetCode_idx_bdeab68d\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"Asset_baseAssetCode_idx_bdeab68d\"",
+        "sql": "CREATE INDEX \"Asset_baseAssetCode_idx_bdeab68d\" ON \"public\".\"Asset\" (\"baseAssetCode\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"Asset_baseAssetCode_idx_bdeab68d\" exists on \"Asset\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"Asset_baseAssetCode_idx_bdeab68d\"",
+          "i",
+          "I",
+          "\"public\".\"Asset\"",
+          "btree",
+          "[\"baseAssetCode\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.Asset.Asset_baseAssetCode_fkey",
+    "label": "Add foreign key \"Asset_baseAssetCode_fkey\" on \"Asset\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "Asset_baseAssetCode_fkey",
+        "table": "Asset"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"Asset_baseAssetCode_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Asset_baseAssetCode_fkey",
+          "public",
+          "\"public\".\"Asset\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"Asset_baseAssetCode_fkey\" on \"Asset\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"Asset_baseAssetCode_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"Asset\"\nADD CONSTRAINT \"Asset_baseAssetCode_fkey\"\nFOREIGN KEY (\"baseAssetCode\")\nREFERENCES \"public\".\"Asset\" (\"code\")\nON DELETE RESTRICT"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"Asset_baseAssetCode_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "Asset_baseAssetCode_fkey",
+          "public",
+          "\"public\".\"Asset\"",
+          "f",
+          "[\"baseAssetCode\"]",
+          "\"public\".\"Asset\"",
+          "[\"code\"]",
+          "r",
+          "a"
+        ]
+      }
+    ]
+  }
+]

@@ -942,6 +942,11 @@ namespace public {
     kind Varchar(6)
     name Varchar(100)
     decimals Int2
+    /** Asset this one is an alias of: it is quoted as its base. */
+    baseAssetCode Varchar(12)?
+    baseAsset Asset? @relation(fields: [baseAssetCode], references: [code], onDelete: Restrict)
+    /** Fiat currency one unit is assumed to be worth when no manual quote exists for the date. */
+    pegCurrency Varchar(3)?
     quoteProvider Varchar(40)?
     createdAt TimestampJsDate(3) @default(now())
     updatedAt TimestampJsDate(3) @default(now())
