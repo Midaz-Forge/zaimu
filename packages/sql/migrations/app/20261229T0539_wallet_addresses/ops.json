@@ -1,0 +1,945 @@
+[
+  {
+    "id": "table.ChainSyncRecord",
+    "label": "Create table \"ChainSyncRecord\"",
+    "summary": "Creates table \"ChainSyncRecord\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "ChainSyncRecord"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"ChainSyncRecord\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"ChainSyncRecord\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"ChainSyncRecord\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"ChainSyncRecord\"",
+        "sql": "CREATE TABLE \"public\".\"ChainSyncRecord\" (\n  \"addressId\" character varying(36) NOT NULL,\n  \"amount\" numeric(38,18) NOT NULL,\n  \"assetCode\" character varying(12),\n  \"contract\" character varying(200),\n  \"counterparty\" character varying(120),\n  \"createdAt\" timestamp(3) DEFAULT (now()) NOT NULL,\n  \"direction\" character varying(3) NOT NULL,\n  \"fee\" numeric(38,18),\n  \"hash\" character varying(120) NOT NULL,\n  \"id\" character varying(36) NOT NULL,\n  \"identity\" character varying(300) NOT NULL,\n  \"occurredAt\" timestamp(3) NOT NULL,\n  \"reason\" character varying(24),\n  \"state\" character varying(16) NOT NULL,\n  \"symbol\" character varying(100) NOT NULL,\n  \"tokenName\" character varying(200) NOT NULL,\n  \"transactionId\" character varying(36),\n  \"updatedAt\" timestamp(3) DEFAULT (now()) NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"ChainSyncRecord\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"ChainSyncRecord\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"ChainSyncRecord\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.CryptoAccountAddress",
+    "label": "Create table \"CryptoAccountAddress\"",
+    "summary": "Creates table \"CryptoAccountAddress\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "CryptoAccountAddress"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"CryptoAccountAddress\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"CryptoAccountAddress\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"CryptoAccountAddress\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"CryptoAccountAddress\"",
+        "sql": "CREATE TABLE \"public\".\"CryptoAccountAddress\" (\n  \"address\" character varying(120) NOT NULL,\n  \"attemptedAt\" timestamp(3),\n  \"createdAt\" timestamp(3) DEFAULT (now()) NOT NULL,\n  \"cursor\" text,\n  \"error\" character varying(300),\n  \"financialAccountId\" character varying(36) NOT NULL,\n  \"id\" character varying(36) NOT NULL,\n  \"lastSyncedAt\" timestamp(3),\n  \"lockedUntil\" timestamp(3),\n  \"networkId\" character varying(36) NOT NULL,\n  \"status\" character varying(16) DEFAULT 'IDLE' NOT NULL,\n  \"updatedAt\" timestamp(3) DEFAULT (now()) NOT NULL,\n  \"workerToken\" character varying(36),\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"CryptoAccountAddress\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"CryptoAccountAddress\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"CryptoAccountAddress\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.CryptoTokenDecision",
+    "label": "Create table \"CryptoTokenDecision\"",
+    "summary": "Creates table \"CryptoTokenDecision\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "CryptoTokenDecision"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"CryptoTokenDecision\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"CryptoTokenDecision\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"CryptoTokenDecision\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"CryptoTokenDecision\"",
+        "sql": "CREATE TABLE \"public\".\"CryptoTokenDecision\" (\n  \"assetCode\" character varying(12),\n  \"contract\" character varying(200) NOT NULL,\n  \"createdAt\" timestamp(3) DEFAULT (now()) NOT NULL,\n  \"networkId\" character varying(36) NOT NULL,\n  \"userId\" character varying(36) NOT NULL,\n  PRIMARY KEY (\"userId\", \"networkId\", \"contract\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"CryptoTokenDecision\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"CryptoTokenDecision\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"CryptoTokenDecision\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "index.ChainSyncRecord.ChainSyncRecord_addressId_state_idx_1ad6deb6",
+    "label": "Create index \"ChainSyncRecord_addressId_state_idx_1ad6deb6\" on \"ChainSyncRecord\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "ChainSyncRecord_addressId_state_idx_1ad6deb6",
+        "table": "ChainSyncRecord"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"ChainSyncRecord_addressId_state_idx_1ad6deb6\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"ChainSyncRecord_addressId_state_idx_1ad6deb6\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"ChainSyncRecord_addressId_state_idx_1ad6deb6\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"ChainSyncRecord_addressId_state_idx_1ad6deb6\"",
+        "sql": "CREATE INDEX \"ChainSyncRecord_addressId_state_idx_1ad6deb6\" ON \"public\".\"ChainSyncRecord\" (\"addressId\", \"state\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"ChainSyncRecord_addressId_state_idx_1ad6deb6\" exists on \"ChainSyncRecord\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"ChainSyncRecord_addressId_state_idx_1ad6deb6\"",
+          "i",
+          "I",
+          "\"public\".\"ChainSyncRecord\"",
+          "btree",
+          "[\"addressId\",\"state\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.ChainSyncRecord.ChainSyncRecord_hash_idx_d25bc543",
+    "label": "Create index \"ChainSyncRecord_hash_idx_d25bc543\" on \"ChainSyncRecord\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "ChainSyncRecord_hash_idx_d25bc543",
+        "table": "ChainSyncRecord"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"ChainSyncRecord_hash_idx_d25bc543\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"ChainSyncRecord_hash_idx_d25bc543\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"ChainSyncRecord_hash_idx_d25bc543\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"ChainSyncRecord_hash_idx_d25bc543\"",
+        "sql": "CREATE INDEX \"ChainSyncRecord_hash_idx_d25bc543\" ON \"public\".\"ChainSyncRecord\" (\"hash\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"ChainSyncRecord_hash_idx_d25bc543\" exists on \"ChainSyncRecord\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"ChainSyncRecord_hash_idx_d25bc543\"",
+          "i",
+          "I",
+          "\"public\".\"ChainSyncRecord\"",
+          "btree",
+          "[\"hash\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.ChainSyncRecord.ChainSyncRecord_identity_key",
+    "label": "Create index \"ChainSyncRecord_identity_key\" on \"ChainSyncRecord\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "ChainSyncRecord_identity_key",
+        "table": "ChainSyncRecord"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"ChainSyncRecord_identity_key\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"ChainSyncRecord_identity_key\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"ChainSyncRecord_identity_key\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"ChainSyncRecord_identity_key\"",
+        "sql": "CREATE UNIQUE INDEX \"ChainSyncRecord_identity_key\" ON \"public\".\"ChainSyncRecord\" (\"addressId\", \"identity\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"ChainSyncRecord_identity_key\" exists on \"ChainSyncRecord\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND \"i\".\"indisunique\" AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"ChainSyncRecord_identity_key\"",
+          "i",
+          "I",
+          "\"public\".\"ChainSyncRecord\"",
+          "btree",
+          "[\"addressId\",\"identity\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.ChainSyncRecord.ChainSyncRecord_transactionId_idx_d3180832",
+    "label": "Create index \"ChainSyncRecord_transactionId_idx_d3180832\" on \"ChainSyncRecord\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "ChainSyncRecord_transactionId_idx_d3180832",
+        "table": "ChainSyncRecord"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"ChainSyncRecord_transactionId_idx_d3180832\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"ChainSyncRecord_transactionId_idx_d3180832\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"ChainSyncRecord_transactionId_idx_d3180832\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"ChainSyncRecord_transactionId_idx_d3180832\"",
+        "sql": "CREATE INDEX \"ChainSyncRecord_transactionId_idx_d3180832\" ON \"public\".\"ChainSyncRecord\" (\"transactionId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"ChainSyncRecord_transactionId_idx_d3180832\" exists on \"ChainSyncRecord\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"ChainSyncRecord_transactionId_idx_d3180832\"",
+          "i",
+          "I",
+          "\"public\".\"ChainSyncRecord\"",
+          "btree",
+          "[\"transactionId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.CryptoAccountAddress.CryptoAccountAddress_attemptedAt_idx_b99fe373",
+    "label": "Create index \"CryptoAccountAddress_attemptedAt_idx_b99fe373\" on \"CryptoAccountAddress\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "CryptoAccountAddress_attemptedAt_idx_b99fe373",
+        "table": "CryptoAccountAddress"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"CryptoAccountAddress_attemptedAt_idx_b99fe373\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"CryptoAccountAddress_attemptedAt_idx_b99fe373\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"CryptoAccountAddress_attemptedAt_idx_b99fe373\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"CryptoAccountAddress_attemptedAt_idx_b99fe373\"",
+        "sql": "CREATE INDEX \"CryptoAccountAddress_attemptedAt_idx_b99fe373\" ON \"public\".\"CryptoAccountAddress\" (\"attemptedAt\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"CryptoAccountAddress_attemptedAt_idx_b99fe373\" exists on \"CryptoAccountAddress\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"CryptoAccountAddress_attemptedAt_idx_b99fe373\"",
+          "i",
+          "I",
+          "\"public\".\"CryptoAccountAddress\"",
+          "btree",
+          "[\"attemptedAt\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.CryptoAccountAddress.CryptoAccountAddress_identity_key",
+    "label": "Create index \"CryptoAccountAddress_identity_key\" on \"CryptoAccountAddress\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "CryptoAccountAddress_identity_key",
+        "table": "CryptoAccountAddress"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"CryptoAccountAddress_identity_key\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"CryptoAccountAddress_identity_key\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"CryptoAccountAddress_identity_key\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"CryptoAccountAddress_identity_key\"",
+        "sql": "CREATE UNIQUE INDEX \"CryptoAccountAddress_identity_key\" ON \"public\".\"CryptoAccountAddress\" (\"financialAccountId\", \"networkId\", \"address\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"CryptoAccountAddress_identity_key\" exists on \"CryptoAccountAddress\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND \"i\".\"indisunique\" AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"CryptoAccountAddress_identity_key\"",
+          "i",
+          "I",
+          "\"public\".\"CryptoAccountAddress\"",
+          "btree",
+          "[\"financialAccountId\",\"networkId\",\"address\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.CryptoAccountAddress.CryptoAccountAddress_networkId_address_idx_a73623ad",
+    "label": "Create index \"CryptoAccountAddress_networkId_address_idx_a73623ad\" on \"CryptoAccountAddress\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "CryptoAccountAddress_networkId_address_idx_a73623ad",
+        "table": "CryptoAccountAddress"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"CryptoAccountAddress_networkId_address_idx_a73623ad\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"CryptoAccountAddress_networkId_address_idx_a73623ad\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"CryptoAccountAddress_networkId_address_idx_a73623ad\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"CryptoAccountAddress_networkId_address_idx_a73623ad\"",
+        "sql": "CREATE INDEX \"CryptoAccountAddress_networkId_address_idx_a73623ad\" ON \"public\".\"CryptoAccountAddress\" (\"networkId\", \"address\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"CryptoAccountAddress_networkId_address_idx_a73623ad\" exists on \"CryptoAccountAddress\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"CryptoAccountAddress_networkId_address_idx_a73623ad\"",
+          "i",
+          "I",
+          "\"public\".\"CryptoAccountAddress\"",
+          "btree",
+          "[\"networkId\",\"address\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.CryptoTokenDecision.CryptoTokenDecision_assetCode_idx_5ca58f33",
+    "label": "Create index \"CryptoTokenDecision_assetCode_idx_5ca58f33\" on \"CryptoTokenDecision\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "CryptoTokenDecision_assetCode_idx_5ca58f33",
+        "table": "CryptoTokenDecision"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"CryptoTokenDecision_assetCode_idx_5ca58f33\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"CryptoTokenDecision_assetCode_idx_5ca58f33\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"CryptoTokenDecision_assetCode_idx_5ca58f33\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"CryptoTokenDecision_assetCode_idx_5ca58f33\"",
+        "sql": "CREATE INDEX \"CryptoTokenDecision_assetCode_idx_5ca58f33\" ON \"public\".\"CryptoTokenDecision\" (\"assetCode\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"CryptoTokenDecision_assetCode_idx_5ca58f33\" exists on \"CryptoTokenDecision\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"CryptoTokenDecision_assetCode_idx_5ca58f33\"",
+          "i",
+          "I",
+          "\"public\".\"CryptoTokenDecision\"",
+          "btree",
+          "[\"assetCode\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.CryptoTokenDecision.CryptoTokenDecision_networkId_idx_3898b184",
+    "label": "Create index \"CryptoTokenDecision_networkId_idx_3898b184\" on \"CryptoTokenDecision\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "CryptoTokenDecision_networkId_idx_3898b184",
+        "table": "CryptoTokenDecision"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"CryptoTokenDecision_networkId_idx_3898b184\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"CryptoTokenDecision_networkId_idx_3898b184\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"CryptoTokenDecision_networkId_idx_3898b184\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"CryptoTokenDecision_networkId_idx_3898b184\"",
+        "sql": "CREATE INDEX \"CryptoTokenDecision_networkId_idx_3898b184\" ON \"public\".\"CryptoTokenDecision\" (\"networkId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"CryptoTokenDecision_networkId_idx_3898b184\" exists on \"CryptoTokenDecision\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"CryptoTokenDecision_networkId_idx_3898b184\"",
+          "i",
+          "I",
+          "\"public\".\"CryptoTokenDecision\"",
+          "btree",
+          "[\"networkId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.ChainSyncRecord.ChainSyncRecord_address_fkey",
+    "label": "Add foreign key \"ChainSyncRecord_address_fkey\" on \"ChainSyncRecord\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "ChainSyncRecord_address_fkey",
+        "table": "ChainSyncRecord"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"ChainSyncRecord_address_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "ChainSyncRecord_address_fkey",
+          "public",
+          "\"public\".\"ChainSyncRecord\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"ChainSyncRecord_address_fkey\" on \"ChainSyncRecord\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"ChainSyncRecord_address_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"ChainSyncRecord\"\nADD CONSTRAINT \"ChainSyncRecord_address_fkey\"\nFOREIGN KEY (\"addressId\")\nREFERENCES \"public\".\"CryptoAccountAddress\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"ChainSyncRecord_address_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "ChainSyncRecord_address_fkey",
+          "public",
+          "\"public\".\"ChainSyncRecord\"",
+          "f",
+          "[\"addressId\"]",
+          "\"public\".\"CryptoAccountAddress\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.ChainSyncRecord.ChainSyncRecord_transaction_fkey",
+    "label": "Add foreign key \"ChainSyncRecord_transaction_fkey\" on \"ChainSyncRecord\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "ChainSyncRecord_transaction_fkey",
+        "table": "ChainSyncRecord"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"ChainSyncRecord_transaction_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "ChainSyncRecord_transaction_fkey",
+          "public",
+          "\"public\".\"ChainSyncRecord\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"ChainSyncRecord_transaction_fkey\" on \"ChainSyncRecord\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"ChainSyncRecord_transaction_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"ChainSyncRecord\"\nADD CONSTRAINT \"ChainSyncRecord_transaction_fkey\"\nFOREIGN KEY (\"transactionId\")\nREFERENCES \"public\".\"Transaction\" (\"id\")\nON DELETE SET NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"ChainSyncRecord_transaction_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "ChainSyncRecord_transaction_fkey",
+          "public",
+          "\"public\".\"ChainSyncRecord\"",
+          "f",
+          "[\"transactionId\"]",
+          "\"public\".\"Transaction\"",
+          "[\"id\"]",
+          "n",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.CryptoAccountAddress.CryptoAccountAddress_account_fkey",
+    "label": "Add foreign key \"CryptoAccountAddress_account_fkey\" on \"CryptoAccountAddress\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "CryptoAccountAddress_account_fkey",
+        "table": "CryptoAccountAddress"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"CryptoAccountAddress_account_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "CryptoAccountAddress_account_fkey",
+          "public",
+          "\"public\".\"CryptoAccountAddress\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"CryptoAccountAddress_account_fkey\" on \"CryptoAccountAddress\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"CryptoAccountAddress_account_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"CryptoAccountAddress\"\nADD CONSTRAINT \"CryptoAccountAddress_account_fkey\"\nFOREIGN KEY (\"financialAccountId\")\nREFERENCES \"public\".\"FinancialAccount\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"CryptoAccountAddress_account_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "CryptoAccountAddress_account_fkey",
+          "public",
+          "\"public\".\"CryptoAccountAddress\"",
+          "f",
+          "[\"financialAccountId\"]",
+          "\"public\".\"FinancialAccount\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.CryptoAccountAddress.CryptoAccountAddress_network_fkey",
+    "label": "Add foreign key \"CryptoAccountAddress_network_fkey\" on \"CryptoAccountAddress\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "CryptoAccountAddress_network_fkey",
+        "table": "CryptoAccountAddress"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"CryptoAccountAddress_network_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "CryptoAccountAddress_network_fkey",
+          "public",
+          "\"public\".\"CryptoAccountAddress\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"CryptoAccountAddress_network_fkey\" on \"CryptoAccountAddress\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"CryptoAccountAddress_network_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"CryptoAccountAddress\"\nADD CONSTRAINT \"CryptoAccountAddress_network_fkey\"\nFOREIGN KEY (\"networkId\")\nREFERENCES \"public\".\"CryptoNetwork\" (\"id\")\nON DELETE RESTRICT"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"CryptoAccountAddress_network_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "CryptoAccountAddress_network_fkey",
+          "public",
+          "\"public\".\"CryptoAccountAddress\"",
+          "f",
+          "[\"networkId\"]",
+          "\"public\".\"CryptoNetwork\"",
+          "[\"id\"]",
+          "r",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.CryptoTokenDecision.CryptoTokenDecision_asset_fkey",
+    "label": "Add foreign key \"CryptoTokenDecision_asset_fkey\" on \"CryptoTokenDecision\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "CryptoTokenDecision_asset_fkey",
+        "table": "CryptoTokenDecision"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"CryptoTokenDecision_asset_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "CryptoTokenDecision_asset_fkey",
+          "public",
+          "\"public\".\"CryptoTokenDecision\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"CryptoTokenDecision_asset_fkey\" on \"CryptoTokenDecision\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"CryptoTokenDecision_asset_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"CryptoTokenDecision\"\nADD CONSTRAINT \"CryptoTokenDecision_asset_fkey\"\nFOREIGN KEY (\"assetCode\")\nREFERENCES \"public\".\"Asset\" (\"code\")\nON DELETE RESTRICT"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"CryptoTokenDecision_asset_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "CryptoTokenDecision_asset_fkey",
+          "public",
+          "\"public\".\"CryptoTokenDecision\"",
+          "f",
+          "[\"assetCode\"]",
+          "\"public\".\"Asset\"",
+          "[\"code\"]",
+          "r",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.CryptoTokenDecision.CryptoTokenDecision_network_fkey",
+    "label": "Add foreign key \"CryptoTokenDecision_network_fkey\" on \"CryptoTokenDecision\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "CryptoTokenDecision_network_fkey",
+        "table": "CryptoTokenDecision"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"CryptoTokenDecision_network_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "CryptoTokenDecision_network_fkey",
+          "public",
+          "\"public\".\"CryptoTokenDecision\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"CryptoTokenDecision_network_fkey\" on \"CryptoTokenDecision\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"CryptoTokenDecision_network_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"CryptoTokenDecision\"\nADD CONSTRAINT \"CryptoTokenDecision_network_fkey\"\nFOREIGN KEY (\"networkId\")\nREFERENCES \"public\".\"CryptoNetwork\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"CryptoTokenDecision_network_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "CryptoTokenDecision_network_fkey",
+          "public",
+          "\"public\".\"CryptoTokenDecision\"",
+          "f",
+          "[\"networkId\"]",
+          "\"public\".\"CryptoNetwork\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.CryptoTokenDecision.CryptoTokenDecision_user_fkey",
+    "label": "Add foreign key \"CryptoTokenDecision_user_fkey\" on \"CryptoTokenDecision\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "CryptoTokenDecision_user_fkey",
+        "table": "CryptoTokenDecision"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"CryptoTokenDecision_user_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "CryptoTokenDecision_user_fkey",
+          "public",
+          "\"public\".\"CryptoTokenDecision\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"CryptoTokenDecision_user_fkey\" on \"CryptoTokenDecision\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"CryptoTokenDecision_user_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"CryptoTokenDecision\"\nADD CONSTRAINT \"CryptoTokenDecision_user_fkey\"\nFOREIGN KEY (\"userId\")\nREFERENCES \"public\".\"user\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"CryptoTokenDecision_user_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "CryptoTokenDecision_user_fkey",
+          "public",
+          "\"public\".\"CryptoTokenDecision\"",
+          "f",
+          "[\"userId\"]",
+          "\"public\".\"user\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  }
+]

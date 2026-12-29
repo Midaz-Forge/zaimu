@@ -149,6 +149,8 @@ namespace public {
     balanceAdjustments BalanceAdjustment[]
     originTransactions Transaction[] @relation("TransactionOriginNetwork")
     destinationTransactions Transaction[] @relation("TransactionDestinationNetwork")
+    addresses CryptoAccountAddress[]
+    tokenDecisions CryptoTokenDecision[]
     @@index([userId, normalizedName], map: "CryptoNetwork_userId_normalizedName_key", unique: true)
     @@index([status, normalizedName])
     @@index([chainId], map: "CryptoNetwork_chainId_key", unique: true)
@@ -165,6 +167,78 @@ namespace public {
     network CryptoNetwork @relation(fields: [networkId], references: [id], onDelete: Cascade, index: false)
     @@id([networkId, assetCode])
     @@map("CryptoNetworkAsset")
+  }
+
+  /// Public address of a CRYPTO account on one network, read by the on-chain sync. The owner is the account's.
+  model CryptoAccountAddress {
+    id Varchar(36) @id
+    financialAccountId Varchar(36)
+    networkId Varchar(36)
+    address Varchar(120)
+    /// Explorer position; opaque, only advanced with the page it describes.
+    cursor String?
+    status Varchar(16) @default("IDLE")
+    error Varchar(300)?
+    lastSyncedAt TimestampJsDate(3)?
+    attemptedAt TimestampJsDate(3)?
+    lockedUntil TimestampJsDate(3)?
+    workerToken Varchar(36)?
+    createdAt TimestampJsDate(3) @default(now())
+    updatedAt TimestampJsDate(3) @default(now())
+    financialAccount FinancialAccount @relation(fields: [financialAccountId], references: [id], onDelete: Cascade, map: "CryptoAccountAddress_account_fkey", index: false)
+    network CryptoNetwork @relation(fields: [networkId], references: [id], onDelete: Restrict, map: "CryptoAccountAddress_network_fkey", index: false)
+    records ChainSyncRecord[]
+    @@index([financialAccountId, networkId, address], map: "CryptoAccountAddress_identity_key", unique: true)
+    @@index([networkId, address])
+    @@index([attemptedAt])
+    @@map("CryptoAccountAddress")
+  }
+
+  /// What a user said a token contract is. A contract's own symbol is never trusted.
+  model CryptoTokenDecision {
+    userId Varchar(36)
+    networkId Varchar(36)
+    contract Varchar(200)
+    /// Null means the token is ignored.
+    assetCode Varchar(12)?
+    createdAt TimestampJsDate(3) @default(now())
+    user User @relation(fields: [userId], references: [id], onDelete: Cascade, map: "CryptoTokenDecision_user_fkey", index: false)
+    network CryptoNetwork @relation(fields: [networkId], references: [id], onDelete: Cascade, map: "CryptoTokenDecision_network_fkey", index: false)
+    asset Asset? @relation(fields: [assetCode], references: [code], onDelete: Restrict, map: "CryptoTokenDecision_asset_fkey", index: false)
+    @@id([userId, networkId, contract])
+    @@index([networkId])
+    @@index([assetCode])
+    @@map("CryptoTokenDecision")
+  }
+
+  /// One movement (or lone network fee) of one address in one on-chain transaction.
+  model ChainSyncRecord {
+    id Varchar(36) @id
+    addressId Varchar(36)
+    identity Varchar(300)
+    hash Varchar(120)
+    direction Varchar(3)
+    contract Varchar(200)?
+    symbol Varchar(100)
+    tokenName Varchar(200)
+    counterparty Varchar(120)?
+    occurredAt TimestampJsDate(3)
+    amount NumericString(38, 18)
+    fee NumericString(38, 18)?
+    /// POSTED, LINKED (to an entry that already existed), REVIEW or IGNORED.
+    state Varchar(16)
+    reason Varchar(24)?
+    assetCode Varchar(12)?
+    transactionId Varchar(36)?
+    createdAt TimestampJsDate(3) @default(now())
+    updatedAt TimestampJsDate(3) @default(now())
+    chainAddress CryptoAccountAddress @relation(fields: [addressId], references: [id], onDelete: Cascade, map: "ChainSyncRecord_address_fkey", index: false)
+    transaction Transaction? @relation(fields: [transactionId], references: [id], onDelete: SetNull, map: "ChainSyncRecord_transaction_fkey", index: false)
+    @@index([addressId, identity], map: "ChainSyncRecord_identity_key", unique: true)
+    @@index([hash])
+    @@index([transactionId])
+    @@index([addressId, state])
+    @@map("ChainSyncRecord")
   }
 
   model CryptoNetworkProposal {
@@ -717,6 +791,7 @@ namespace public {
     authAccounts      AuthAccount[]
     sessions          Session[]
 
+    cryptoTokenDecisions CryptoTokenDecision[]
     @@index([email], map: "User_email_key", unique: true)
     @@map("user")
   }
@@ -953,6 +1028,7 @@ namespace public {
     holdings FinancialAccountAsset[]
     cryptoHoldings CryptoAccountHolding[]
     quotes AssetQuoteSnapshot[]
+    tokenDecisions CryptoTokenDecision[]
     @@map("Asset")
   }
 
@@ -1058,6 +1134,7 @@ namespace public {
     rejectedOutgoingTransferSuggestions TransactionImportTransferSuggestionRejection[] @relation(name: "TransactionImportTransferSuggestionRejection_outgoingAccountId_fkey")
     rejectedIncomingTransferSuggestions TransactionImportTransferSuggestionRejection[] @relation(name: "TransactionImportTransferSuggestionRejection_incomingAccountId_fkey")
 
+    chainAddresses CryptoAccountAddress[]
     @@index([institutionId], map: "FinancialAccount_institutionId_idx")
     @@index([userId, institutionId, name, type], map: "FinancialAccount_userId_institutionId_name_type_key", unique: true)
 
@@ -2042,6 +2119,7 @@ namespace public {
     firstTransferSuggestionRejections TransactionTransferSuggestionRejection[] @relation(name: "TransactionTransferSuggestionRejection_firstTransactionId_fkey")
     secondTransferSuggestionRejections TransactionTransferSuggestionRejection[] @relation(name: "TransactionTransferSuggestionRejection_secondTransactionId_fkey")
 
+    chainRecords ChainSyncRecord[]
     @@index([recurrenceId, recurrenceOccurrenceDate], map: "Transaction_recurrenceId_occurrenceDate_key", unique: true)
     @@index([paymentCreditCardId], map: "Transaction_paymentCreditCardId_idx")
     @@index([userId, date, createdAt, id], map: "Transaction_userId_date_createdAt_id_idx")
