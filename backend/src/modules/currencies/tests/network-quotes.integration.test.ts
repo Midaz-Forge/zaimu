@@ -46,6 +46,10 @@ test("an alias follows its base on each network, and a peg still prices assets w
 	await queryRaw(
 		`INSERT INTO "Asset" ("code","kind","name","decimals","baseAssetCode","pegCurrency") VALUES ('USDCE','CRYPTO','Bridged',6,'USDC',NULL),('PEGGED','CRYPTO','Pegged',6,NULL,'USD')`,
 	);
+	// Snapshots are stored under the alias code, with the provider identity of its base.
+	await queryRaw(
+		`INSERT INTO "AssetQuoteSnapshot" ("id","assetCode","quoteCurrency","date","price","sourceTime","provider") SELECT 'alias-'||"id",'USDCE',"quoteCurrency","date","price","sourceTime","provider" FROM "AssetQuoteSnapshot" WHERE "assetCode"='USDC'`,
+	);
 	expect(await convertAssetAmount("100", "USDCE", "USD", date, { from: "ethereum" })).toBe("100.00");
 	expect(await convertAssetAmount("100", "USDCE", "USD", date, { from: "linea" })).toBe("90.00");
 	expect(await convertAssetAmount("100", "PEGGED", "USD", date, { from: "linea" })).toBe("100.00");

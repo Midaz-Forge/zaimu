@@ -318,6 +318,7 @@
 		"packages/sql/tests/prisma8-native-successors.e2e.test.ts"
 	],
 	"sql:integration": [
+		"packages/sql/tests/crypto-default-networks.integration.test.ts",
 		"packages/sql/tests/prisma8-runtime.integration.test.ts",
 		"packages/sql/src/tests/query-metrics.test.ts",
 		"packages/sql/tests/data-sharing.integration.test.ts",
