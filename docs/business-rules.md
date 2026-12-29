@@ -40,6 +40,17 @@ Não pode haver dois planejamentos com vigências sobrepostas para a mesma tag e
 
 Quando uma despesa corresponde a várias categorias planejadas, seu valor é distribuído igualmente entre os planejamentos aplicáveis, preservando centavos e evitando abatimento duplicado. Fatura vencida ainda aberta no mês com planejamento ativo de Faturas mantém seu saldo conhecido reservado no último dia desse mês, caso essa data ainda seja futura. Meses encerrados não geram saídas retroativas de planejamento.
 
+## Criptomoedas e cotações
+
+Administradores criam e editam criptomoedas na tela administrativa; a alteração vale para todos imediatamente. Símbolo e casas decimais são definidos na criação e nunca mudam, para preservar os valores registrados; símbolos de moedas fiduciárias não são aceitos. Cada criptomoeda tem uma única origem de cotação:
+
+- **Mercado**: criptomoedas do catálogo, com cotação pública.
+- **Alias**: nome, símbolo e saldo próprios, com a cotação da criptomoeda base. O alias tem um só nível: a base não pode ser alias, e uma criptomoeda que tem aliases não pode virar alias.
+- **Paridade com moeda fiduciária**: cada unidade vale uma unidade da moeda escolhida (como o Meli Dólar, que só tem cotação dentro do Mercado Pago). É uma aproximação: uma cotação manual corrige somente a data informada, e as demais datas seguem a paridade.
+- **Manual**: vale a última cotação informada até a data. Datas anteriores à primeira ficam sem cotação, e os totais que dependem delas, indisponíveis.
+
+Cotações manuais são informadas por data, em qualquer moeda fiduciária, nunca no futuro; informar a mesma data substitui a anterior. Alterar a origem ou uma cotação recalcula também os totais históricos convertidos, sem mudar valores já gravados em transações.
+
 ## Redes cripto
 
 Rede cripto (Ethereum, Solana, Bitcoin etc.) é uma entidade global compartilhada, usada para distinguir onde um ativo cripto está. Ela é curada como as instituições: qualquer usuário pode sugerir uma rede; a rede sugerida fica pendente e só o autor pode usá-la até a revisão, enquanto redes aprovadas são visíveis a todos. Administradores aprovam, rejeitam ou mesclam; o que administradores criam pela tela administrativa é aprovado automaticamente, preservando proposta e auditoria. Rejeição exige motivo, que é enviado ao autor por notificação. A revisão confirma a versão vista: se a rede mudou desde então, a decisão pede nova confirmação. Cada usuário tem no máximo 20 sugestões pendentes. Nomes iguais, ignorando caixa, acentos e espaços extras, são a mesma rede.
