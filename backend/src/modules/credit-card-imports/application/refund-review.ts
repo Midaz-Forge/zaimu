@@ -165,6 +165,8 @@ function applyReview(
 		: book.purchases.find(p => p.id === data.purchaseId);
 	if (!p) throw new HttpException("Compra original não encontrada", 409);
 	const creditDate = data.refundDate ?? new Date(item.purchaseDate).toISOString().slice(0, 10);
+	if (data.purchaseId && p.purchaseDate.slice(0, 10) > creditDate)
+		throw new HttpException("A compra original não pode ser posterior ao reembolso", 400);
 	if (data.purchaseId && !refundPurchaseWithinWindow(p.purchaseDate, creditDate))
 		throw new HttpException(
 			"A compra original não pode ser anterior ao reembolso em mais de 6 meses",
