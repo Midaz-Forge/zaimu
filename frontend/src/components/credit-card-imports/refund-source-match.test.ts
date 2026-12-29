@@ -135,7 +135,7 @@ test("suggests the unique full purchase before a generic bank refund, including 
 test("partial refund choices include purchases without matching installment sums", () => {
 	const refund = { ...item, description: "Crédito concedido", installmentAmount: -257.8 };
 	const base = { ...source, installments: 1, refundableAmount: 257.8, totalAmount: 257.8 };
-	const old = { ...base, description: "OTHER MERCHANT", id: "old", purchaseDate: "2025-01-01" };
+	const old = { ...base, description: "OTHER MERCHANT", id: "old", purchaseDate: "2026-01-01" };
 	const subset = {
 		...base,
 		id: "subset",
@@ -193,6 +193,23 @@ test("refund evidence accepts larger plans and repairs values before checking re
 		]),
 	).toEqual([]);
 	expect(eligibleRefundSources(refund, [{ ...purchase, refundableAmount: 240 }])).toEqual([]);
+});
+
+test("only purchases up to six months before the refund are eligible, including pending sources", () => {
+	const refund = { ...item, purchaseDate: "2026-12-24" };
+	const eligible = (purchaseDate: string) =>
+		eligibleRefundSources(refund, [{ ...source, id: purchaseDate, purchaseDate }]);
+	expect(eligible("2026-06-24")).toHaveLength(1);
+	expect(eligible("2026-06-23")).toEqual([]);
+	expect(eligible("2026-04-07")).toEqual([]);
+	expect(eligible("2026-12-24")).toHaveLength(1);
+	expect(eligible("2026-12-25")).toEqual([]);
+	expect(
+		eligibleRefundSources(refund, [
+			{ ...source, id: "pending:old", purchaseDate: "2026-01-14" },
+			{ ...source, id: "recent", purchaseDate: "2026-10-07" },
+		]).map(row => row.id),
+	).toEqual(["recent"]);
 });
 
 test("manual refund choices exclude later purchases, including pending sources and imported installments", () => {

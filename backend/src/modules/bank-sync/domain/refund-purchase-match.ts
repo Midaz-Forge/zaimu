@@ -1,3 +1,4 @@
+import { refundPurchaseWithinWindow } from "@zaimu/finance/credit-refund";
 import { cnpjRoot } from "~/modules/stores/domain/cnpj";
 import { normalizeStoreName } from "~/modules/stores/domain/normalize-store-name";
 
@@ -42,8 +43,8 @@ export const isRefundStore = (
 	);
 
 /**
- * Pairs each refund with its purchase when the store, the full value and the date (the purchase's day or later)
- * leave a single candidate, and no other refund claims that same purchase. Anything else stays for the user.
+ * Pairs each refund with its purchase when the store, the full value and the date (the purchase's day or up to
+ * six months earlier) leave a single candidate, and no other refund claims that same purchase.
  */
 export function matchRefundPurchases(
 	refunds: readonly MatchableRefund[],
@@ -56,7 +57,7 @@ export function matchRefundPurchases(
 			purchase =>
 				purchase.totalCents === refund.amountCents &&
 				purchase.refundableCents >= refund.amountCents &&
-				purchase.date <= refund.date &&
+				refundPurchaseWithinWindow(purchase.date, refund.date) &&
 				isRefundStore(refund, purchase),
 		);
 		for (const { id } of candidates) claims.set(id, (claims.get(id) ?? 0) + 1);

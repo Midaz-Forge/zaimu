@@ -1,4 +1,5 @@
 import { assertCents, assertDateKey, type CreditPurchase, sumCents } from "./credit-purchase";
+import { shiftMonths } from "./financial-indicators";
 
 export type RefundPolicy = "KEEP_INSTALLMENTS" | "CANCEL_FUTURE_INSTALLMENTS";
 
@@ -296,6 +297,16 @@ export function isImportedAnticipationDiscount(description: string) {
 	);
 }
 
+/** A refund can only be linked to a purchase made within this many months before it. */
+export const refundPurchaseWindowMonths = 6;
+
+/** Purchase and credit are civil dates; the window ends on the same day of the sixth month. */
+export function refundPurchaseWithinWindow(purchaseDate: string, creditDate: string) {
+	const purchase = purchaseDate.slice(0, 10);
+	const credit = creditDate.slice(0, 10);
+	return purchase <= credit && shiftMonths(purchase, refundPurchaseWindowMonths) >= credit;
+}
+
 /** Generic credits can suggest only a unique exact full purchase made by the credit date. */
 export function matchingGenericRefundSource<
 	T extends {
@@ -311,7 +322,7 @@ export function matchingGenericRefundSource<
 		source =>
 			Math.round(source.totalAmount * 100) === cents &&
 			Math.round(source.refundableAmount * 100) >= cents &&
-			source.purchaseDate.slice(0, 10) <= item.purchaseDate.slice(0, 10),
+			refundPurchaseWithinWindow(source.purchaseDate, item.purchaseDate),
 	);
 	return matches.length === 1 ? matches[0] : undefined;
 }

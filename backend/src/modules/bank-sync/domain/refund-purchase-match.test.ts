@@ -29,6 +29,11 @@ describe("matchRefundPurchases", () => {
 			match,
 		);
 		expect(matchRefundPurchases([refund()], [purchase({ date: "2026-06-20" })])).toEqual(match);
+		expect(matchRefundPurchases([refund()], [purchase({ date: "2025-12-20" })])).toEqual(match);
+	});
+
+	test("rejects purchases made more than six months before the refund", () => {
+		expect(matchRefundPurchases([refund()], [purchase({ date: "2025-12-19" })])).toEqual([]);
 	});
 
 	test("rejects another store, value, balance or a later purchase", () => {

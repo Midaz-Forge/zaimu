@@ -1173,6 +1173,13 @@ describe("normalized refund transactions", () => {
 							[f.cardId],
 						);
 						await queryRaw(
+							`UPDATE "CreditCardImportItem" SET "purchaseDate"='2025-03-01' WHERE "id"=$1`,
+							[f.itemId],
+						);
+						await expect(
+							saveRefundReview(context.userId, f.importId, f.itemId, draft),
+						).rejects.toThrow("mais de 6 meses");
+						await queryRaw(
 							`UPDATE "CreditCardImportItem" SET "purchaseDate"='2024-07-31' WHERE "id"=$1`,
 							[f.itemId],
 						);

@@ -10,6 +10,7 @@ import {
 	isImportedAnticipationDiscount,
 	matchingGenericRefundSource,
 	refundAmountCents,
+	refundPurchaseWithinWindow,
 	resolveRefundPolicy,
 	selectRefundInstallments,
 } from "./credit-refund";
@@ -195,6 +196,15 @@ test("generic import labels identify refunds without classifying financial credi
 		expect(isGenericImportedRefund(label)).toBe(false);
 });
 
+test("accepts a purchase only up to six months before the refund credit", () => {
+	expect(refundPurchaseWithinWindow("2026-04-07", "2026-04-07")).toBe(true);
+	expect(refundPurchaseWithinWindow("2026-04-07", "2026-10-07")).toBe(true);
+	expect(refundPurchaseWithinWindow("2026-04-07", "2026-10-08")).toBe(false);
+	expect(refundPurchaseWithinWindow("2026-08-31", "2027-02-28")).toBe(true);
+	expect(refundPurchaseWithinWindow("2026-08-31", "2027-03-01")).toBe(false);
+	expect(refundPurchaseWithinWindow("2026-10-12", "2026-10-10")).toBe(false);
+});
+
 test("generic import matching rejects ambiguity, future purchases, insufficient balance and partial totals", () => {
 	const credit = {
 		description: "Crédito concedido",
@@ -205,8 +215,14 @@ test("generic import matching rejects ambiguity, future purchases, insufficient 
 	const after = { ...before, id: "after", purchaseDate: "2026-10-12" };
 	expect(matchingGenericRefundSource(credit, [before, after])).toBe(before);
 	expect(matchingGenericRefundSource(credit, [before, { ...before, id: "other" }])).toBeUndefined();
-	for (const source of [after, { ...before, totalAmount: 300 }, { ...before, refundableAmount: 100 }])
+	for (const source of [
+		after,
+		{ ...before, totalAmount: 300 },
+		{ ...before, refundableAmount: 100 },
+		{ ...before, purchaseDate: "2026-04-09" },
+	])
 		expect(matchingGenericRefundSource(credit, [source])).toBeUndefined();
+	expect(matchingGenericRefundSource(credit, [{ ...before, purchaseDate: "2026-04-10" }])).toBeDefined();
 	for (const amount of [0, 257.8, Number.NaN, Number.NEGATIVE_INFINITY])
 		expect(
 			matchingGenericRefundSource({ ...credit, installmentAmount: amount }, [before]),

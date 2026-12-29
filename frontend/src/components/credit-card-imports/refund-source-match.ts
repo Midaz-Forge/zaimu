@@ -1,5 +1,9 @@
 import { distributePurchaseCents } from "@zaimu/finance/credit-purchase";
-import { isGenericImportedRefund, matchingGenericRefundSource } from "@zaimu/finance/credit-refund";
+import {
+	isGenericImportedRefund,
+	matchingGenericRefundSource,
+	refundPurchaseWithinWindow,
+} from "@zaimu/finance/credit-refund";
 import {
 	correctedRefundInstallments,
 	importedAnticipation,
@@ -99,7 +103,7 @@ export function eligibleRefundSources<T extends RefundSource>(item: RefundItem, 
 	const cancellation = importedAnticipation(item.description);
 	return sources.filter(source => {
 		if (!isFromRefundStore(item, source)) return false;
-		if (source.purchaseDate.slice(0, 10) > item.purchaseDate.slice(0, 10)) return false;
+		if (!refundPurchaseWithinWindow(source.purchaseDate, item.purchaseDate)) return false;
 		const balance = Math.round(source.refundableAmount * 100);
 		if (!Number.isSafeInteger(balance)) return false;
 		if (!cancellation) return balance >= cents;
