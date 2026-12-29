@@ -13,6 +13,7 @@ import {
 import { FormField } from "@/components/ui/FormField";
 import { useDebouncedInput } from "@/hooks/use-debounced-input";
 import type { CreditPurchase } from "@/lib/api";
+import { formatLocalDate, formatLocalTime } from "@/lib/date";
 import { createCurrencyFormatter } from "@/lib/format-currency";
 
 export function AssociateCreditPurchaseFeeDialog({
@@ -28,7 +29,7 @@ export function AssociateCreditPurchaseFeeDialog({
 	open: boolean;
 	pending: boolean;
 	purchase: CreditPurchase;
-	/** Purchases of the same statement that can receive the fee. */
+	/** Purchases of the same statement that can receive the fee, newest first; the list keeps this order. */
 	targets: CreditPurchase[];
 }) {
 	const currency = createCurrencyFormatter(purchase.bookingCurrency ?? "BRL");
@@ -72,12 +73,19 @@ export function AssociateCreditPurchaseFeeDialog({
 							onValueChange={setTargetId}
 							options={targets.map(target => ({
 								keywords: [target.description ?? ""],
-								label: `${target.description} · ${currency.format(target.installmentAmount)}`,
+								label: [
+									target.description,
+									[formatLocalDate(target.purchaseDate), formatLocalTime(target.time)]
+										.filter(Boolean)
+										.join(" "),
+									currency.format(target.installmentAmount),
+								].join(" · "),
 								value: target.id,
 							}))}
 							placeholder="Selecione a compra"
 							required
 							searchable
+							sortOptions={false}
 							value={targetId}
 						/>
 					</DialogBody>
