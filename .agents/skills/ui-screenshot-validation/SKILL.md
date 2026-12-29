@@ -7,7 +7,7 @@ description: "Visually validate frontend changes with browser screenshots at des
 
 Every interface change is validated in the browser with screenshots before completion. DOM assertions, builds and type checks do not replace visual inspection.
 
-1. Run the app (use the `run` skill or the project's dev/Playwright setup; Playwright configs live in `frontend/playwright.*.config.ts`).
+1. Run the app and capture screenshots through the project's browser budget wrapper: `bun run browser -- <command>` at the repository root, or `bun ../scripts/browser-budget.ts <command>` from `frontend/`. Never launch Chromium or call Playwright directly, even for a one-off screenshot: unrestricted headless browsers starve the machine and break other agent sessions. Keep the browser headless. Use the project's dev/Playwright setup (`frontend/playwright.*.config.ts`).
 2. Capture the affected screen and every changed state (empty, loading, error, expanded, modal open) at a desktop width and a mobile width, including the reported viewport when the user gave one.
 3. Inspect each screenshot. Fix spacing, alignment, overflow and responsive regressions.
 4. After the final change, capture fresh screenshots and inspect them again; earlier ones do not count.

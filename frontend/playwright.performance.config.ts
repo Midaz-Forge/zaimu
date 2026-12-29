@@ -20,5 +20,6 @@ export default defineConfig({
 		timeout: 60000,
 		url: baseURL,
 	},
-	workers: 1,
+	// Set by scripts/browser-budget.ts; browser runs stay at one worker unless explicitly budgeted otherwise.
+	workers: Number(process.env.PLAYWRIGHT_WORKERS ?? 1),
 });

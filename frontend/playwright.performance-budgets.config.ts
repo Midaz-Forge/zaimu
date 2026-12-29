@@ -7,6 +7,7 @@ const baseURL = `http://127.0.0.1:${port}`;
 export default defineConfig({
 	forbidOnly: Boolean(process.env.CI),
 	// The budgets count instead of timing, so the tests can share the machine.
+	// Worker count is set by scripts/browser-budget.ts via PLAYWRIGHT_WORKERS (default 1).
 	fullyParallel: true,
 	outputDir: "/tmp/zaimu-performance-budgets",
 	reporter: [["list"]],
@@ -25,5 +26,5 @@ export default defineConfig({
 		timeout: 120000,
 		url: baseURL,
 	},
-	workers: process.env.CI ? 2 : 3,
+	workers: Number(process.env.PLAYWRIGHT_WORKERS ?? 1),
 });

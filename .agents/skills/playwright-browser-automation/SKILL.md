@@ -6,6 +6,8 @@ author: Claude Assistant
 tags: [testing, automation, browser, e2e, playwright, web-testing]
 ---
 
+**Resource budget (mandatory):** Never launch Playwright or Chromium directly, and never run this skill's `run.js` without the project's budget wrapper. Prefix every `node run.js ...` command with the repository's `scripts/browser-budget.ts` (for example `bun <repo>/scripts/browser-budget.ts node run.js /tmp/playwright-test-page.js`, or `bun run browser -- ...` from the repository root). Keep agent runs `headless: true`, one browser at a time, and close the browser in a `finally` block. Parallel agents running unrestricted headless Chromium exhaust the CPU and starve the local LLM gateway, breaking every session on the machine.
+
 **IMPORTANT - Path Resolution:**
 This skill can be installed in different locations (plugin system, manual installation, global, or project-specific). Before executing any commands, determine the skill directory based on where you loaded this SKILL.md file, and use that path in all commands below. Replace `$SKILL_DIR` with the actual discovered path.
 
@@ -30,7 +32,7 @@ General-purpose browser automation skill. I'll write custom Playwright code for 
 
 2. **Write scripts to /tmp** - NEVER write test files to skill directory; always use `/tmp/playwright-test-*.js`
 
-3. **Use visible browser by default** - Always use `headless: false` unless user specifically requests headless mode
+3. **Use headless browser by default** - Always use `headless: true` for agent work unless the user explicitly asks to watch a visible browser window
 
 4. **Parameterize URLs** - Always make URLs configurable via environment variable or constant at top of script
 
@@ -70,7 +72,7 @@ const { chromium } = require('playwright');
 const TARGET_URL = 'http://localhost:3001'; // <-- Auto-detected or from user
 
 (async () => {
-  const browser = await chromium.launch({ headless: false });
+  const browser = await chromium.launch({ headless: true });
   const page = await browser.newPage();
 
   await page.goto(TARGET_URL);
@@ -100,7 +102,7 @@ const { chromium } = require('playwright');
 const TARGET_URL = 'http://localhost:3001'; // Auto-detected
 
 (async () => {
-  const browser = await chromium.launch({ headless: false, slowMo: 100 });
+  const browser = await chromium.launch({ headless: true, slowMo: 100 });
   const page = await browser.newPage();
 
   // Desktop test
@@ -126,7 +128,7 @@ const { chromium } = require('playwright');
 const TARGET_URL = 'http://localhost:3001'; // Auto-detected
 
 (async () => {
-  const browser = await chromium.launch({ headless: false });
+  const browser = await chromium.launch({ headless: true });
   const page = await browser.newPage();
 
   await page.goto(`${TARGET_URL}/login`);
@@ -152,7 +154,7 @@ const { chromium } = require('playwright');
 const TARGET_URL = 'http://localhost:3001'; // Auto-detected
 
 (async () => {
-  const browser = await chromium.launch({ headless: false, slowMo: 50 });
+  const browser = await chromium.launch({ headless: true, slowMo: 50 });
   const page = await browser.newPage();
 
   await page.goto(`${TARGET_URL}/contact`);
@@ -176,7 +178,7 @@ const TARGET_URL = 'http://localhost:3001'; // Auto-detected
 const { chromium } = require('playwright');
 
 (async () => {
-  const browser = await chromium.launch({ headless: false });
+  const browser = await chromium.launch({ headless: true });
   const page = await browser.newPage();
 
   await page.goto('http://localhost:3000');
@@ -211,7 +213,7 @@ const { chromium } = require('playwright');
 const { chromium } = require('playwright');
 
 (async () => {
-  const browser = await chromium.launch({ headless: false });
+  const browser = await chromium.launch({ headless: true });
   const page = await browser.newPage();
 
   try {
@@ -243,7 +245,7 @@ const { chromium } = require('playwright');
 const TARGET_URL = 'http://localhost:3001'; // Auto-detected
 
 (async () => {
-  const browser = await chromium.launch({ headless: false });
+  const browser = await chromium.launch({ headless: true });
   const page = await browser.newPage();
 
   const viewports = [
@@ -281,7 +283,7 @@ For quick one-off tasks, you can execute code inline without creating files:
 ```bash
 # Take a quick screenshot
 cd $SKILL_DIR && node run.js "
-const browser = await chromium.launch({ headless: false });
+const browser = await chromium.launch({ headless: true });
 const page = await browser.newPage();
 await page.goto('http://localhost:3001');
 await page.screenshot({ path: '/tmp/quick-screenshot.png', fullPage: true });
@@ -381,8 +383,8 @@ For comprehensive Playwright API documentation, see [API_REFERENCE.md](API_REFER
 - **Custom headers** - Use `PW_HEADER_NAME`/`PW_HEADER_VALUE` env vars to identify automated traffic to your backend
 - **Use /tmp for test files** - Write to `/tmp/playwright-test-*.js`, never to skill directory or user's project
 - **Parameterize URLs** - Put detected/provided URL in a `TARGET_URL` constant at the top of every script
-- **DEFAULT: Visible browser** - Always use `headless: false` unless user explicitly asks for headless mode
-- **Headless mode** - Only use `headless: true` when user specifically requests "headless" or "background" execution
+- **DEFAULT: Headless browser** - Use `headless: true` for agent work unless the user explicitly asks to watch a visible window
+- **Visible mode** - Only use `headless: false` when the user explicitly asks to watch the browser
 - **Slow down:** Use `slowMo: 100` to make actions visible and easier to follow
 - **Wait strategies:** Use `waitForURL`, `waitForSelector`, `waitForLoadState` instead of fixed timeouts
 - **Error handling:** Always use try-catch for robust automation
@@ -399,7 +401,7 @@ cd $SKILL_DIR && npm run setup
 Ensure running from skill directory via `run.js` wrapper
 
 **Browser doesn't open:**
-Check `headless: false` and ensure display available
+Check `headless: true` and ensure display available
 
 **Element not found:**
 Add wait: `await page.waitForSelector('.element', { timeout: 10000 })`

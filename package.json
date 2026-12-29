@@ -10,6 +10,7 @@
 		"packages/*"
 	],
 	"scripts": {
+		"browser": "bun scripts/browser-budget.ts",
 		"build": "turbo build",
 		"check-types": "turbo check-types",
 		"ci:caches": "bun scripts/prune-caches.ts",
