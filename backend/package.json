@@ -31,6 +31,7 @@
 		"test:integration": "bun run ../scripts/test-runner.ts backend integration",
 		"test:performance": "bun run ../scripts/test-runner.ts backend performance",
 		"test:unit": "bun run ../scripts/test-runner.ts backend unit",
+		"tmp:associate-existing-iof": "bun run src/scripts/temporary/associate-existing-iof.ts",
 		"tmp:convert-pocket-transfers": "bun run src/scripts/temporary/convert-pocket-transfers.ts"
 	},
 	"dependencies": {
