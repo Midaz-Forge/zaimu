@@ -113,7 +113,8 @@ test("asking for an environment that was not applied fails", () => {
 	expect(status).toBe(1);
 });
 
-test("--no-aws applies without AWS credentials and leaves the AWS resources out", () => {
+// `aws` fails as it does without a session or an MFA code; every call is recorded.
+function runWithoutAws(...args: string[]) {
 	const module = join(root, "infra/cloud/bootstrap");
 	mkdirSync(module, { recursive: true });
 	writeFileSync(
@@ -121,22 +122,43 @@ test("--no-aws applies without AWS credentials and leaves the AWS resources out"
 		'data "aws_caller_identity" "current" {}\nresource "aws_iam_role" "infra" {\n}\nresource "github_actions_secret" "x" {\n}\n',
 	);
 	const calls = join(root, "calls");
-	for (const name of ["aws", "tofu"]) {
-		writeFileSync(join(root, "bin", name), `#!/bin/sh\necho "${name} $*" >> "${calls}"\n`);
+	writeFileSync(calls, "");
+	for (const [name, status] of [
+		["aws", 255],
+		["tofu", 0],
+	] as const) {
+		writeFileSync(
+			join(root, "bin", name),
+			`#!/bin/sh\necho "${name} $*" >> "${calls}"\nexit ${status}\n`,
+		);
 		chmodSync(join(root, "bin", name), 0o755);
 	}
 	const { AWS_ACCESS_KEY_ID: _, ...env } = process.env;
-	const bootstrap = (...args: string[]) =>
-		Bun.spawnSync([process.execPath, join(root, "scripts/bootstrap.ts"), ...args], {
-			cwd: root,
-			env: { ...env, PATH: `${join(root, "bin")}:${process.env.PATH}` },
-		}).exitCode;
-
-	bootstrap("apply", "--no-keys", "--no-apps", "--no-aws");
-	const log = readFileSync(calls, "utf8");
-	expect(log).not.toMatch(/^aws /m);
-	expect(log).toContain(
-		"bootstrap apply -exclude=data.aws_caller_identity.current -exclude=aws_iam_role.infra\n",
+	const result = Bun.spawnSync(
+		[process.execPath, join(root, "scripts/bootstrap.ts"), ...args, "--no-keys", "--no-apps"],
+		{ cwd: root, env: { ...env, PATH: `${join(root, "bin")}:${process.env.PATH}` } },
 	);
-	expect(bootstrap("adopt", "--no-aws")).toBe(2);
+	return { calls: readFileSync(calls, "utf8"), status: result.exitCode, stderr: `${result.stderr}` };
+}
+
+const withoutAws = "bootstrap apply -exclude=data.aws_caller_identity.current -exclude=aws_iam_role.infra\n";
+
+test("apply without AWS credentials warns in red and leaves the AWS resources out", () => {
+	const { calls, stderr } = runWithoutAws("apply");
+	expect(calls).toMatch(/^aws /m);
+	expect(calls).toContain(withoutAws);
+	expect(stderr).toContain("\x1b[31mbootstrap: could not get AWS credentials");
+});
+
+test("--no-aws leaves the AWS resources out without trying to log in", () => {
+	const { calls } = runWithoutAws("apply", "--no-aws");
+	expect(calls).not.toMatch(/^aws /m);
+	expect(calls).toContain(withoutAws);
+});
+
+test("adopt still needs AWS", () => {
+	const { calls, status } = runWithoutAws("adopt");
+	expect(status).toBe(255);
+	expect(calls).not.toMatch(/^tofu /m);
+	expect(runWithoutAws("adopt", "--no-aws").status).toBe(2);
 });
