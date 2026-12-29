@@ -5,7 +5,7 @@ import {
 	bookRefundPolicyContext,
 } from "@zaimu/finance/credit-book";
 import { distributePurchaseCents } from "@zaimu/finance/credit-purchase";
-import { isImportedAnticipationDiscount, refundPurchaseWithinWindow } from "@zaimu/finance/credit-refund";
+import { isImportedAnticipationDiscount } from "@zaimu/finance/credit-refund";
 import {
 	correctedRefundInstallments,
 	importedAnticipation,
@@ -171,11 +171,6 @@ function applyReview(
 	const creditDate = data.refundDate ?? new Date(item.purchaseDate).toISOString().slice(0, 10);
 	if (data.purchaseId && p.purchaseDate.slice(0, 10) > creditDate)
 		throw new HttpException("A compra original não pode ser posterior ao reembolso", 400);
-	if (data.purchaseId && !refundPurchaseWithinWindow(p.purchaseDate, creditDate))
-		throw new HttpException(
-			"A compra original não pode ser anterior ao reembolso em mais de 6 meses",
-			400,
-		);
 	if (source)
 		p.installmentAmountsCents = distributePurchaseCents(
 			p.totalAmountCents,

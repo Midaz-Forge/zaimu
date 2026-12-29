@@ -162,20 +162,17 @@ test("import approval rejects purchases after the refund and accepts the same da
 	);
 });
 
-test("import approval rejects purchases more than six months before the refund and accepts the boundary", () => {
+test("import approval links purchases older than six months, since manual linking has no date limit", () => {
 	const book = newBook();
 	const purchase = newBookPurchase(book, {
 		description: "Original",
 		installments: 1,
-		purchaseDate: "2026-04-07",
+		purchaseDate: "2025-04-07",
 		totalAmount: 257.8,
 	});
 	const input = { amount: 257.8, creditDate: "2026-10-08", externalId: "bank-credit" };
-	expect(() => approveImportedRefund(book, purchase.id, input)).toThrow("mais de 6 meses");
-	expect(book.refunds).toHaveLength(0);
-	expect(approveImportedRefund(book, purchase.id, { ...input, creditDate: "2026-10-07" }).purchaseId).toBe(
-		purchase.id,
-	);
+	expect(approveImportedRefund(book, purchase.id, input).purchaseId).toBe(purchase.id);
+	expect(book.refunds).toHaveLength(1);
 });
 
 test("a refund booked after the purchase date is reused when the statement dates it by the purchase", () => {

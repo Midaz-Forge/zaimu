@@ -35,7 +35,12 @@ import { dataService } from "@/lib/dataService";
 import { createCurrencyFormatter } from "@/lib/format-currency";
 import { queryKeys, useCacheIdentity } from "@/lib/query-cache";
 import { REFUND_POLICY_OPTIONS } from "@/lib/refund-policies";
-import { eligibleRefundSources, matchingRefundSource, sortRefundSourcesByDate } from "./refund-source-match";
+import {
+	confirmableRefundSource,
+	eligibleRefundSources,
+	matchingRefundSource,
+	sortRefundSourcesByDate,
+} from "./refund-source-match";
 
 export function RefundImportReviewDialog({
 	action = "approve",
@@ -138,6 +143,7 @@ export function RefundImportReviewDialog({
 		})),
 	);
 	const suggested = matchingRefundSource(matchable, eligibleSources);
+	const confirmable = suggested ? undefined : confirmableRefundSource(matchable, eligibleSources);
 	const sourceId = eligibleSources.some(source => source.id === chosenSourceId)
 		? chosenSourceId
 		: suggested?.id || "";
@@ -332,7 +338,18 @@ export function RefundImportReviewDialog({
 											compra.
 										</p>
 									) : null}
+									{confirmable && !chosenSourceId ? (
+										<p className="text-muted-foreground text-sm">
+											Compra de mais de seis meses atrás sugerida:{" "}
+											{confirmable.description.trim() ||
+												confirmable.storeName?.trim() ||
+												"Compra sem nome"}{" "}
+											({confirmable.purchaseDate.slice(0, 10)}). Selecione-a para
+											confirmar.
+										</p>
+									) : null}
 									<CustomSelect
+										autoSelectSingle={!confirmable}
 										label="Compra original"
 										onValueChange={setSourceId}
 										options={sortRefundSourcesByDate(eligibleSources).map(source => ({

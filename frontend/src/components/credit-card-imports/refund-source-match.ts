@@ -2,6 +2,7 @@ import { distributePurchaseCents } from "@zaimu/finance/credit-purchase";
 import {
 	isGenericImportedRefund,
 	matchingGenericRefundSource,
+	refundPurchaseNeedsConfirmation,
 	refundPurchaseWithinWindow,
 } from "@zaimu/finance/credit-refund";
 import {
@@ -48,9 +49,36 @@ export function matchingRefundSource(
 	item: RefundItem & { totalAmount?: number; installments?: number },
 	sources: RefundSource[],
 ) {
+	return matchRefundSource(
+		item,
+		eligibleRefundSources(item, sources).filter(source =>
+			refundPurchaseWithinWindow(source.purchaseDate, item.purchaseDate),
+		),
+		"automatic",
+	);
+}
+
+/** Suggest a unique original older than six months (up to eighteen) that the user must confirm. */
+export function confirmableRefundSource(
+	item: RefundItem & { totalAmount?: number; installments?: number },
+	sources: RefundSource[],
+) {
+	return matchRefundSource(
+		item,
+		eligibleRefundSources(item, sources).filter(source =>
+			refundPurchaseNeedsConfirmation(source.purchaseDate, item.purchaseDate),
+		),
+		"confirmation",
+	);
+}
+
+function matchRefundSource(
+	item: RefundItem & { totalAmount?: number; installments?: number },
+	eligible: RefundSource[],
+	window: "automatic" | "confirmation",
+) {
 	const cancellation = importedAnticipation(item.description);
 	const cents = Math.round(Math.abs(item.installmentAmount) * 100);
-	const eligible = eligibleRefundSources(item, sources);
 	if (cancellation) {
 		// Manual choices may need amount correction; automatic suggestions still require an exact plan.
 		const exact = eligible.filter(
@@ -69,7 +97,7 @@ export function matchingRefundSource(
 		);
 		return eligible.length === 1 && exact.length === 1 ? exact[0] : undefined;
 	}
-	if (isGenericImportedRefund(item.description)) return matchingGenericRefundSource(item, eligible);
+	if (isGenericImportedRefund(item.description)) return matchingGenericRefundSource(item, eligible, window);
 	const sameTotal = eligible.filter(source => Math.round(source.totalAmount * 100) === cents);
 	const named = sameTotal.filter(
 		source =>
@@ -101,9 +129,11 @@ export function eligibleRefundSources<T extends RefundSource>(item: RefundItem, 
 	const cents = Math.round(Math.abs(item.installmentAmount) * 100);
 	if (!Number.isSafeInteger(cents) || cents <= 0) return [];
 	const cancellation = importedAnticipation(item.description);
+	const creditDate = item.purchaseDate.slice(0, 10);
 	return sources.filter(source => {
 		if (!isFromRefundStore(item, source)) return false;
-		if (!refundPurchaseWithinWindow(source.purchaseDate, item.purchaseDate)) return false;
+		// Manual linking has no lower date limit; suggestions apply their own windows.
+		if (source.purchaseDate.slice(0, 10) > creditDate) return false;
 		const balance = Math.round(source.refundableAmount * 100);
 		if (!Number.isSafeInteger(balance)) return false;
 		if (!cancellation) return balance >= cents;

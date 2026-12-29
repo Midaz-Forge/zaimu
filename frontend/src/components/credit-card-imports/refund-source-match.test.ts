@@ -1,6 +1,11 @@
 import { expect, test } from "bun:test";
 import { withImportedAnticipation } from "@zaimu/finance/imported-anticipation";
-import { eligibleRefundSources, matchingRefundSource, sortRefundSourcesByDate } from "./refund-source-match";
+import {
+	confirmableRefundSource,
+	eligibleRefundSources,
+	matchingRefundSource,
+	sortRefundSourcesByDate,
+} from "./refund-source-match";
 
 const item = {
 	description: "AMAZON BR SAO PAULO BRA",
@@ -195,21 +200,40 @@ test("refund evidence accepts larger plans and repairs values before checking re
 	expect(eligibleRefundSources(refund, [{ ...purchase, refundableAmount: 240 }])).toEqual([]);
 });
 
-test("only purchases up to six months before the refund are eligible, including pending sources", () => {
+test("manual linking accepts any earlier purchase while suggestions keep the six-month and eighteen-month windows", () => {
 	const refund = { ...item, purchaseDate: "2026-12-24" };
-	const eligible = (purchaseDate: string) =>
-		eligibleRefundSources(refund, [{ ...source, id: purchaseDate, purchaseDate }]);
-	expect(eligible("2026-06-24")).toHaveLength(1);
-	expect(eligible("2026-06-23")).toEqual([]);
-	expect(eligible("2026-04-07")).toEqual([]);
-	expect(eligible("2026-12-24")).toHaveLength(1);
-	expect(eligible("2026-12-25")).toEqual([]);
+	const purchase = (purchaseDate: string) => ({
+		...source,
+		id: purchaseDate,
+		purchaseDate,
+		storeName: "Amazon",
+	});
+	expect(
+		eligibleRefundSources(refund, [purchase("2024-01-10"), purchase("2026-12-24")]).map(row => row.id),
+	).toEqual(["2024-01-10", "2026-12-24"]);
+	expect(eligibleRefundSources(refund, [purchase("2026-12-25")])).toEqual([]);
 	expect(
 		eligibleRefundSources(refund, [
-			{ ...source, id: "pending:old", purchaseDate: "2026-01-14" },
-			{ ...source, id: "recent", purchaseDate: "2026-10-07" },
+			{ ...purchase("2026-01-14"), id: "pending:old" },
+			purchase("2026-10-07"),
 		]).map(row => row.id),
-	).toEqual(["recent"]);
+	).toEqual(["pending:old", "2026-10-07"]);
+	expect(matchingRefundSource(refund, [purchase("2026-06-24")])?.id).toBe("2026-06-24");
+	expect(matchingRefundSource(refund, [purchase("2026-06-23")])).toBeUndefined();
+	expect(matchingRefundSource(refund, [purchase("2024-01-10")])).toBeUndefined();
+	expect(confirmableRefundSource(refund, [purchase("2026-06-23")])?.id).toBe("2026-06-23");
+	expect(confirmableRefundSource(refund, [purchase("2025-06-24")])?.id).toBe("2025-06-24");
+	expect(confirmableRefundSource(refund, [purchase("2025-06-23")])).toBeUndefined();
+	expect(confirmableRefundSource(refund, [purchase("2026-06-24")])).toBeUndefined();
+	expect(confirmableRefundSource(refund, [purchase("2026-12-25")])).toBeUndefined();
+	const genericRefund = {
+		description: "Crédito concedido",
+		installmentAmount: -257.8,
+		purchaseDate: "2026-12-24",
+	};
+	const oldExact = { ...purchase("2025-08-10"), refundableAmount: 257.8, totalAmount: 257.8 };
+	expect(matchingRefundSource(genericRefund, [oldExact])).toBeUndefined();
+	expect(confirmableRefundSource(genericRefund, [oldExact])?.id).toBe("2025-08-10");
 });
 
 test("manual refund choices exclude later purchases, including pending sources and imported installments", () => {

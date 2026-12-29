@@ -4,7 +4,6 @@ import {
 	type CreditBook,
 	updateBookRefund,
 } from "@zaimu/finance/credit-book";
-import { refundPurchaseWithinWindow } from "@zaimu/finance/credit-refund";
 import { HttpException } from "../../../shared/errors/HttpException";
 
 interface ImportedRefund {
@@ -56,11 +55,6 @@ export function approveImportedRefund(book: CreditBook, purchaseId: string, inpu
 	const purchase = book.purchases.find(purchase => purchase.id === purchaseId);
 	if (purchase && purchase.purchaseDate > input.creditDate)
 		throw new HttpException("A compra original não pode ser posterior ao reembolso", 400);
-	if (purchase && !refundPurchaseWithinWindow(purchase.purchaseDate, input.creditDate))
-		throw new HttpException(
-			"A compra original não pode ser anterior ao reembolso em mais de 6 meses",
-			400,
-		);
 	const existing = existingImportedRefund(book.refunds, purchaseId, input, purchase?.purchaseDate);
 	if (!existing && book.refunds.some(refund => !refund.deletedAt && refund.externalId === input.externalId))
 		throw new HttpException(

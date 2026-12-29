@@ -148,3 +148,105 @@ for (const width of [1280, 390]) {
 		await page.screenshot({ path: `/tmp/zaimu-absorbed-anticipation-${width}.png` });
 	});
 }
+
+for (const width of [1280, 390]) {
+	test(`a purchase older than six months is suggested only for confirmation at ${width}px`, async ({
+		baseURL,
+		page,
+	}) => {
+		await page.setViewportSize({ height: 900, width });
+		const item = {
+			createdAt: "2026-12-10",
+			currentInstallment: 1,
+			description: "AMAZON BR SAO PAULO BRA",
+			duplicates: [],
+			id: "refund",
+			installmentAmount: -100,
+			installments: 1,
+			isSelected: true,
+			purchaseDate: "2026-12-24",
+			refundReview: null,
+			storeName: null,
+			syncPendencies: ["REFUND"],
+			tags: [],
+			taxes: [],
+			totalAmount: -100,
+			updatedAt: "2026-12-10",
+		};
+		const sources = [
+			{
+				description: "Compra antiga",
+				id: "old",
+				installments: 1,
+				purchaseDate: "2026-04-10",
+				refundableAmount: 100,
+				storeItemIds: [],
+				storeName: "Amazon",
+				totalAmount: 100,
+			},
+			{
+				description: "Compra recente",
+				id: "recent",
+				installments: 1,
+				purchaseDate: "2026-11-10",
+				refundableAmount: 50,
+				storeItemIds: [],
+				storeName: "Amazon",
+				totalAmount: 50,
+			},
+		];
+		await page.route("**/*", route => {
+			const url = new URL(route.request().url());
+			if (url.origin === baseURL) return route.continue();
+			if (url.pathname.endsWith("/credit-card-imports/june/refund-sources"))
+				return route.fulfill({ json: sources });
+			if (url.pathname.endsWith("/credit-card-imports/june"))
+				return route.fulfill({
+					json: {
+						...summaries[0],
+						hasMore: false,
+						items: [item],
+						nextCursor: null,
+						pendingItemCount: 1,
+					},
+				});
+			if (url.pathname.endsWith("/credit-cards/card/book"))
+				return route.fulfill({
+					json: {
+						card: {
+							currency: "BRL",
+							dueDay: 20,
+							id: "card",
+							installmentRemainderOnFirst: false,
+							statementDay: 10,
+						},
+						charges: [],
+						installments: [],
+						purchases: [],
+						refunds: [],
+						statements: [],
+					},
+				});
+			return route.fulfill({
+				json: url.pathname.includes("/credit-card-imports") ? [summaries[0]] : [],
+			});
+		});
+		await page.goto("/tests/browser/fixtures/credit-card-imports-review.html", {
+			waitUntil: "domcontentloaded",
+		});
+		await page.getByRole("button", { exact: true, name: "Revisar reembolso" }).click();
+		const dialog = page.getByRole("dialog", { name: "Revisar reembolso importado" });
+		await expect(
+			dialog.getByText("Compra de mais de seis meses atrás sugerida: Compra antiga (2026-04-10)."),
+		).toBeVisible();
+		await expect(dialog.getByRole("button", { name: "Salvar" })).toBeDisabled();
+		await page.waitForTimeout(400);
+		await page.screenshot({ path: `/tmp/zaimu-refund-confirmation-${width}.png` });
+		await dialog.getByRole("combobox").filter({ hasText: "Busque a compra original" }).click();
+		await page.getByRole("option", { name: /Compra antiga/ }).click();
+		await expect(dialog.getByText(/mais de seis meses atrás sugerida/)).toHaveCount(0);
+		await expect(dialog.getByRole("button", { name: "Salvar" })).toBeEnabled();
+		await page.waitForTimeout(400);
+		await page.screenshot({ path: `/tmp/zaimu-refund-confirmed-${width}.png` });
+	});
+}

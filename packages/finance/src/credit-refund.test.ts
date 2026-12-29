@@ -10,6 +10,7 @@ import {
 	isImportedAnticipationDiscount,
 	matchingGenericRefundSource,
 	refundAmountCents,
+	refundPurchaseNeedsConfirmation,
 	refundPurchaseWithinWindow,
 	resolveRefundPolicy,
 	selectRefundInstallments,
@@ -203,6 +204,14 @@ test("accepts a purchase only up to six months before the refund credit", () => 
 	expect(refundPurchaseWithinWindow("2026-08-31", "2027-02-28")).toBe(true);
 	expect(refundPurchaseWithinWindow("2026-08-31", "2027-03-01")).toBe(false);
 	expect(refundPurchaseWithinWindow("2026-10-12", "2026-10-10")).toBe(false);
+});
+
+test("suggests a purchase for confirmation from six to eighteen months before the refund", () => {
+	expect(refundPurchaseNeedsConfirmation("2026-04-07", "2026-10-07")).toBe(false);
+	expect(refundPurchaseNeedsConfirmation("2026-04-07", "2026-10-08")).toBe(true);
+	expect(refundPurchaseNeedsConfirmation("2025-04-08", "2026-10-08")).toBe(true);
+	expect(refundPurchaseNeedsConfirmation("2025-04-07", "2026-10-08")).toBe(false);
+	expect(refundPurchaseNeedsConfirmation("2026-10-12", "2026-10-10")).toBe(false);
 });
 
 test("generic import matching rejects ambiguity, future purchases, insufficient balance and partial totals", () => {

@@ -297,14 +297,28 @@ export function isImportedAnticipationDiscount(description: string) {
 	);
 }
 
-/** A refund can only be linked to a purchase made within this many months before it. */
+/** A refund is matched automatically only to a purchase made within this many months before it. */
 export const refundPurchaseWindowMonths = 6;
+
+/** Older purchases up to this many months before the credit are only suggested for confirmation. */
+export const refundPurchaseSuggestionWindowMonths = 18;
 
 /** Purchase and credit are civil dates; the window ends on the same day of the sixth month. */
 export function refundPurchaseWithinWindow(purchaseDate: string, creditDate: string) {
 	const purchase = purchaseDate.slice(0, 10);
 	const credit = creditDate.slice(0, 10);
 	return purchase <= credit && shiftMonths(purchase, refundPurchaseWindowMonths) >= credit;
+}
+
+/** Between the automatic window and the suggestion window the purchase needs the user's confirmation. */
+export function refundPurchaseNeedsConfirmation(purchaseDate: string, creditDate: string) {
+	const purchase = purchaseDate.slice(0, 10);
+	const credit = creditDate.slice(0, 10);
+	return (
+		!refundPurchaseWithinWindow(purchase, credit) &&
+		purchase <= credit &&
+		shiftMonths(purchase, refundPurchaseSuggestionWindowMonths) >= credit
+	);
 }
 
 /** Generic credits can suggest only a unique exact full purchase made by the credit date. */
@@ -314,7 +328,11 @@ export function matchingGenericRefundSource<
 		refundableAmount: number;
 		totalAmount: number;
 	},
->(item: { description: string; purchaseDate: string; installmentAmount: number }, sources: T[]) {
+>(
+	item: { description: string; purchaseDate: string; installmentAmount: number },
+	sources: T[],
+	window: "automatic" | "confirmation" = "automatic",
+) {
 	if (!isGenericImportedRefund(item.description) || item.installmentAmount >= 0) return undefined;
 	const cents = Math.round(Math.abs(item.installmentAmount) * 100);
 	if (!Number.isSafeInteger(cents) || cents <= 0) return undefined;
@@ -322,7 +340,9 @@ export function matchingGenericRefundSource<
 		source =>
 			Math.round(source.totalAmount * 100) === cents &&
 			Math.round(source.refundableAmount * 100) >= cents &&
-			refundPurchaseWithinWindow(source.purchaseDate, item.purchaseDate),
+			(window === "confirmation"
+				? refundPurchaseNeedsConfirmation(source.purchaseDate, item.purchaseDate)
+				: refundPurchaseWithinWindow(source.purchaseDate, item.purchaseDate)),
 	);
 	return matches.length === 1 ? matches[0] : undefined;
 }
