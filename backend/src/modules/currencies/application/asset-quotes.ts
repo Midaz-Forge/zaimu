@@ -13,10 +13,13 @@ export interface AssetQuoteStore {
 
 /** Provider identities are explicit mappings, never inferred from a ticker or stablecoin name. */
 export function createAssetQuoteService({
+	administered,
 	store,
 	identity,
 	provider,
 }: {
+	/** Pegged or manual quote of an asset without a provider identity. */
+	administered?(date: string, assetCode: string, quoteCurrency: string): Promise<AssetQuote | null>;
 	store: AssetQuoteStore;
 	identity(assetCode: string): Promise<string | null>;
 	provider(identity: string): { client: AssetQuoteProvider; assetId: string } | null;
@@ -37,7 +40,11 @@ export function createAssetQuoteService({
 		if (existing) return existing;
 		const operation = (async () => {
 			const mapping = await identity(assetCode);
-			if (!mapping) throw new CurrencyRateUnavailableError(date, assetCode);
+			if (!mapping) {
+				const quote = await administered?.(date, assetCode, quoteCurrency);
+				if (!quote) throw new CurrencyRateUnavailableError(date, assetCode);
+				return quote;
+			}
 			const stored = await store.find(date, assetCode, quoteCurrency, mapping);
 			if (stored) return stored;
 			const adapter = provider(mapping);

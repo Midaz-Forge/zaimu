@@ -8,7 +8,8 @@ export interface CryptoAsset {
 	/** Accounting precision, independent of the provider's display exponent. */
 	digits: number;
 	nativeDigits: number;
-	provider: "coinbase";
+	/** `stored`: created by an administrator, outside the bundled catalog. */
+	provider: "coinbase" | "stored";
 	providerId: string;
 	assetId: string;
 	type: "crypto";
@@ -48,6 +49,32 @@ export function registerCryptoAssets(assets: readonly CryptoAsset[]) {
 	}
 	for (const [code, asset] of pending) {
 		const previous = registry.get(code);
+		if (previous) cryptoAssets.splice(cryptoAssets.indexOf(previous), 1, asset);
+		else cryptoAssets.push(asset);
+		registry.set(code, asset);
+		registerAssetDecimals(code, asset.digits);
+	}
+}
+/** Applies database assets over the bundled catalog: new codes become selectable and renames take effect. */
+export function registerStoredCryptoAssets(
+	assets: readonly { code: string; decimals: number; name: string }[],
+) {
+	for (const { code: input, decimals, name } of assets) {
+		const code = normalizeCurrency(input);
+		const previous = registry.get(code);
+		const asset: CryptoAsset = previous
+			? { ...previous, name }
+			: {
+					assetId: `stored:${code}`,
+					code,
+					digits: decimals,
+					name,
+					nativeDigits: decimals,
+					provider: "stored",
+					providerId: code,
+					symbol: code,
+					type: "crypto",
+				};
 		if (previous) cryptoAssets.splice(cryptoAssets.indexOf(previous), 1, asset);
 		else cryptoAssets.push(asset);
 		registry.set(code, asset);

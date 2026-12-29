@@ -13,6 +13,7 @@ import { BankSyncController } from "./modules/bank-sync/infra/BankSyncController
 import { createBatchController } from "./modules/batch/infra/elysia/BatchController";
 import { CreditCardImportsController } from "./modules/credit-card-imports/infra";
 import { CreditCardsController } from "./modules/creditCards/infra";
+import { CryptoAssetsController } from "./modules/crypto-assets/infra";
 import { CurrenciesController } from "./modules/currencies/infra/CurrenciesController";
 import { CurrencyPreferencesController } from "./modules/currencies/infra/CurrencyPreferencesController";
 import { DashboardController } from "./modules/dashboard/infra";
@@ -56,6 +57,7 @@ export const server = app.use([
 	BalanceAdjustmentsController,
 	InstitutionsController,
 	NetworksController,
+	CryptoAssetsController,
 	FinancialAccountYieldHolidaysController,
 	FinancialAccountYieldsController,
 	TransactionsController,

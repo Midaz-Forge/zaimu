@@ -79,6 +79,10 @@
 		"cold": 1,
 		"hot": 1
 	},
+	"GET /crypto-assets/": {
+		"cold": 1,
+		"hot": 1
+	},
 	"GET /crypto-networks/": {
 		"cold": 1,
 		"hot": 1

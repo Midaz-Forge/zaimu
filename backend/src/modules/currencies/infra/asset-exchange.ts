@@ -1,13 +1,20 @@
-import "@zaimu/finance/crypto-assets";
 import { unitsToDecimal } from "@zaimu/finance/asset-amount";
 import { type AssetQuote, createBrapiAssetQuoteProvider } from "@zaimu/finance/asset-quote-provider";
-import { currencyDigits, isCryptoAsset, normalizeCurrency } from "@zaimu/finance/money";
+import { cryptoAsset } from "@zaimu/finance/crypto-assets";
+import {
+	currencyDigits,
+	isCryptoAsset,
+	normalizeCurrency,
+	registerAssetDecimals,
+} from "@zaimu/finance/money";
 import { withProviderSlot } from "~/modules/financial-history/application/provider-slots";
 import { appendGlobalCacheInvalidation } from "~/shared/infra/cache/global-invalidation";
 import { queryRaw } from "~/shared/infra/sql";
 import { type AssetQuoteStore, createAssetQuoteService } from "../application/asset-quotes";
 import { createCoinbaseAssetQuoteProvider } from "../application/coinbase-quotes";
 import { currencyRateDate } from "../application/currency-exchange";
+import { fraction } from "../application/decimal-fraction";
+import { administeredQuote } from "./administered-quotes";
 import { getCurrencyRate } from "./currency-exchange";
 
 export const assetQuoteStore: AssetQuoteStore = {
@@ -42,9 +49,11 @@ export const assetQuoteStore: AssetQuoteStore = {
 };
 
 export const getAssetQuote = createAssetQuoteService({
+	administered: administeredQuote,
 	async identity(assetCode) {
 		const [asset] = await queryRaw<{ quoteProvider: string | null }>(
-			'SELECT "quoteProvider" FROM "Asset" WHERE "code"=$1 AND "kind"=\'CRYPTO\'',
+			// An alias is quoted as its base asset.
+			`SELECT CASE WHEN asset."baseAssetCode" IS NULL THEN asset."quoteProvider" ELSE base."quoteProvider" END AS "quoteProvider" FROM "Asset" asset LEFT JOIN "Asset" base ON base."code"=asset."baseAssetCode" WHERE asset."code"=$1 AND asset."kind"='CRYPTO'`,
 			[assetCode],
 		);
 		return asset?.quoteProvider ?? null;
@@ -75,18 +84,14 @@ export const getAssetQuote = createAssetQuoteService({
 	store: assetQuoteStore,
 });
 
-function fraction(value: string): { units: bigint; scale: bigint } {
-	const match = /^(\d+)(?:\.(\d+))?(?:e([+-]?\d+))?$/i.exec(value);
-	if (!match) throw new RangeError("Taxa decimal inválida");
-	const decimal = match[2] ?? "";
-	const exponent = Number(match[3] ?? 0);
-	if (!Number.isSafeInteger(exponent) || Math.abs(exponent) > 1000)
-		throw new RangeError("Taxa fora da precisão suportada");
-	let units = BigInt(match[1] + decimal);
-	const digits = decimal.length - exponent;
-	if (digits < 0) units *= 10n ** BigInt(-digits);
-	if (units <= 0n) throw new RangeError("Taxa deve ser positiva");
-	return { scale: 10n ** BigInt(Math.max(0, digits)), units };
+/** Codes outside the static catalog may have been created by another process: learn their precision here. */
+async function ensureAssetDecimals(code: string) {
+	if (!isCryptoAsset(code) || cryptoAsset(code)) return;
+	const [asset] = await queryRaw<{ decimals: number }>(
+		`SELECT "decimals" FROM "Asset" WHERE "code"=$1 AND "kind"='CRYPTO'`,
+		[code],
+	);
+	if (asset) registerAssetDecimals(code, asset.decimals);
 }
 
 /** Historical conversion with exact quantities and one final half-away-from-zero rounding. */
@@ -98,6 +103,7 @@ export async function convertAssetAmount(
 ): Promise<string> {
 	const from = normalizeCurrency(fromInput),
 		to = normalizeCurrency(toInput);
+	await Promise.all([ensureAssetDecimals(from), ensureAssetDecimals(to)]);
 	const date = currencyRateDate(dateInput);
 	if (!/^-?\d+(?:\.\d{1,18})?$/.test(amount)) throw new RangeError("Valor decimal inválido");
 	const [integer, decimals = ""] = amount.replace("-", "").split(".");

@@ -31,6 +31,7 @@
 		"backend/src/modules/accounts/tests/shared-writes.integration.test.ts",
 		"backend/src/modules/accounts/tests/balance-adjustments.integration.test.ts",
 		"backend/src/modules/accounts/tests/crypto-accounts.integration.test.ts",
+		"backend/src/modules/crypto-assets/tests/crypto-assets.integration.test.ts",
 		"backend/src/modules/networks/tests/networks.integration.test.ts",
 		"backend/src/modules/networks/tests/network-catalog-sync.integration.test.ts",
 		"backend/src/modules/monthly-budgets/tests/monthly-budgets.integration.test.ts",

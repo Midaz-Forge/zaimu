@@ -40,6 +40,10 @@ const exceptions: Exception[] = [
 		reason: "Catálogo de lojas: aparece em listas de lançamentos, não no dashboard (nenhuma leitura de Store).",
 	},
 	{
+		pattern: /^\/crypto-assets(?:\/|$)/,
+		reason: "Catálogo de criptomoedas; trocar o ativo base de um alias invalida todos os caches pelo outbox (appendGlobalCacheInvalidation).",
+	},
+	{
 		pattern: /^\/crypto-networks(?:\/|$)/,
 		reason: "Catálogo de redes cripto (nomes e metadados); o dashboard só carrega o id da rede.",
 	},

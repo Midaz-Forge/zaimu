@@ -1,6 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { addAssetAmounts, decimalToUnits, formatAsset, unitsToDecimal } from "./asset-amount";
-import { cryptoAsset, cryptoAssets, cryptoCurrencyCode, registerCryptoAssets } from "./crypto-assets";
+import {
+	cryptoAsset,
+	cryptoAssets,
+	cryptoCurrencyCode,
+	registerCryptoAssets,
+	registerStoredCryptoAssets,
+} from "./crypto-assets";
 import { currencyDigits, isCryptoAsset, normalizeCurrency } from "./money";
 
 describe("crypto assets", () => {
@@ -42,6 +48,18 @@ describe("crypto assets", () => {
 		expect(cryptoAsset("ETH")).toBe(eth);
 		expect(cryptoAsset("MELI")).toBeUndefined();
 		expect(cryptoAsset("MUSD")).toBeUndefined();
+	});
+
+	test("stored assets become selectable and rename catalog entries without losing their identity", () => {
+		const bitcoin = cryptoAsset("BTC")!;
+		registerStoredCryptoAssets([
+			{ code: "TSTALIAS", decimals: 4, name: "Test alias" },
+			{ code: "BTC", decimals: 8, name: "Renamed" },
+		]);
+		expect(cryptoAssets.filter(asset => asset.code === "TSTALIAS")).toHaveLength(1);
+		expect(currencyDigits("TSTALIAS")).toBe(4);
+		expect(cryptoAsset("BTC")).toEqual({ ...bitcoin, name: "Renamed" });
+		registerStoredCryptoAssets([{ code: "BTC", decimals: 8, name: bitcoin.name }]);
 	});
 
 	test("keeps 18 decimals exact without floating point", () => {

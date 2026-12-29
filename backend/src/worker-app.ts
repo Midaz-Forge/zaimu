@@ -2,6 +2,7 @@ import { markOperationFailed, operation } from "@zaimu/observability";
 import { closeDatabase } from "sql";
 import { handleBankSyncSignal } from "./modules/bank-sync/application/signals";
 import { handleBankSyncSync, recoverBankSyncRuns } from "./modules/bank-sync/application/sync";
+import { listCryptoAssets } from "./modules/crypto-assets/application/crypto-assets";
 import { refreshHeldAssetQuotes } from "./modules/financial-history/application/asset-quote-refresh";
 import { handleCurrencyHistoryCommand } from "./modules/financial-history/application/currency-history-jobs";
 import { recoverHistoryCollections } from "./modules/financial-history/application/history-collections";
@@ -57,6 +58,8 @@ onShutdown({
 	},
 });
 
+// Amounts of administrator-created assets need their stored precision; retried on every tick.
+await listCryptoAssets().catch(error => console.error("Crypto asset precision unavailable", error));
 await broker.start();
 await broker.consume("cache-invalidation", event => cacheInvalidation.handle(event));
 await broker.consume("bank-sync-sync", handleBankSyncSync);
@@ -89,6 +92,7 @@ scheduleTimer = setInterval(
 		if (shutdownSignal.aborted) return;
 		const tick = operation("schedule.tick", async () => {
 			await Promise.all([
+				listCryptoAssets(),
 				deliverNotifications(),
 				settleCashback(),
 				publishScheduleMaterialization(broker),
