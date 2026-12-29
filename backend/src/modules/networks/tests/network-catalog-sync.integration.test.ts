@@ -4,6 +4,7 @@ import { closeDatabase, queryRaw } from "sql";
 import contract from "../../../../../packages/sql/out/prisma/contract.json";
 import { installContractFixture } from "../../../../../packages/sql/tests/contract-fixture";
 import { requireFixtureUrl } from "../../../../../scripts/testing/fixture";
+import { saveAccountHoldings } from "../../accounts/application/account-holdings";
 import { listNetworkCatalog } from "../application/list-network-catalog";
 import type { SourceNetwork } from "../application/network-catalog-sources";
 import { proposeNetwork } from "../application/network-proposals";
@@ -24,6 +25,11 @@ const network = (
 	name,
 	normalizedName: name.toLowerCase(),
 });
+const coins = [
+	{ code: "NXPC", coinId: "nexpace", decimals: 18, name: "Nexpace" },
+	{ code: "MINE", coinId: "other", decimals: 18, name: "Other" },
+	{ code: "LONG", coinId: "x".repeat(40), decimals: 18, name: "Long" },
+];
 const source = [
 	network("Avalanche", "avalanche", "43114", ["USDC"]),
 	network("Polygon POS", "polygon-pos", "137", ["USDC", "ETH"]),
@@ -46,7 +52,7 @@ beforeAll(async () => {
 		`INSERT INTO "user" ("id","email","name","role") VALUES ('owner','owner@test.invalid','Owner','USER'),('admin','admin@test.invalid','Admin','ADMIN')`,
 	);
 	await queryRaw(
-		`INSERT INTO "Asset" ("code","kind","name","decimals") VALUES ('ETH','CRYPTO','Ether',18),('NXPC','CRYPTO','Nexpace',18)`,
+		`INSERT INTO "Asset" ("code","kind","name","decimals") VALUES ('ETH','CRYPTO','Ether',18),('MINE','CRYPTO','Admin coin',4)`,
 	);
 	await queryRaw(
 		`INSERT INTO "CryptoNetwork" ("id","name","normalizedName","status","coingeckoId") VALUES ('polygon','Polygon','polygon','APPROVED','polygon-pos'),('base','Base','base','APPROVED',NULL),('litecoin','Litecoin','litecoin','APPROVED',NULL)`,
@@ -61,7 +67,11 @@ beforeAll(async () => {
 afterAll(() => closeDatabase());
 
 test("the sync links stored networks, creates the others and refreshes known assets", async () => {
-	expect(await storeNetworkCatalog(source)).toEqual({ created: 3, updated: 2 });
+	expect(await storeNetworkCatalog({ coins, networks: source })).toEqual({
+		assets: 2,
+		created: 3,
+		updated: 2,
+	});
 	const rows = await catalog();
 	expect(rows.get("137")).toMatchObject({
 		id: "polygon",
@@ -76,8 +86,25 @@ test("the sync links stored networks, creates the others and refreshes known ass
 	});
 });
 
+test("native coins become assets with a market quote, keeping what an admin stored", async () => {
+	expect(
+		await queryRaw(
+			`SELECT "code","name","decimals","quoteProvider" FROM "Asset" WHERE "code" IN ('NXPC','MINE','LONG') ORDER BY "code"`,
+		),
+	).toEqual([
+		{ code: "LONG", decimals: 18, name: "Long", quoteProvider: null },
+		{ code: "MINE", decimals: 4, name: "Admin coin", quoteProvider: null },
+		{ code: "NXPC", decimals: 18, name: "Nexpace", quoteProvider: "defillama:nexpace" },
+	]);
+	const henesys = (await catalog()).get("68414")!;
+	await saveAccountHoldings("wallet", [{ assetCode: "NXPC", balance: "1.5", networkId: henesys.id }]);
+	expect(
+		await queryRaw(`SELECT "balance"::text FROM "BalanceAdjustment" WHERE "assetCode"='NXPC'`),
+	).toEqual([{ balance: "1.500000000000000000" }]);
+});
+
 test("it runs once a day and never undoes an admin edit", async () => {
-	expect(await storeNetworkCatalog(source)).toBeNull();
+	expect(await storeNetworkCatalog({ coins, networks: source })).toBeNull();
 	const henesys = (await catalog()).get("68414")!;
 	await proposeNetwork(
 		"admin",
@@ -86,7 +113,11 @@ test("it runs once a day and never undoes an admin edit", async () => {
 		{ allowedAssetCodes: [], allowedDestinationIds: ["polygon"], name: "MapleStory" },
 		{ autoApprove: true },
 	);
-	expect(await storeNetworkCatalog(source, { force: true })).toEqual({ created: 0, updated: 5 });
+	expect(await storeNetworkCatalog({ coins, networks: source }, { force: true })).toEqual({
+		assets: 0,
+		created: 0,
+		updated: 5,
+	});
 	expect((await catalog()).get("68414")).toMatchObject({
 		allowedAssetCodes: [],
 		allowedDestinationIds: ["polygon"],
@@ -112,14 +143,14 @@ test("the sync moves the default network of an asset and stores where it is pric
 	const events = async () =>
 		(await queryRaw(`SELECT 1 FROM "OutboxEvent" WHERE "eventType"='invalidate-all'`)).length;
 	const before = await events();
-	await storeNetworkCatalog(updated, { force: true });
+	await storeNetworkCatalog({ coins, networks: updated }, { force: true });
 	expect((await catalog()).get("43114")?.defaultAssetCodes).toEqual(["LTC"]);
 	expect((await catalog()).get("Litecoin")?.defaultAssetCodes).toEqual([]);
 	expect(
 		await queryRaw(`SELECT "quoteCoinId" FROM "CryptoNetworkAsset" WHERE "networkId"='polygon'`),
 	).toEqual([{ quoteCoinId: "polygon-usdc" }]);
 	expect(await events()).toBe(before + 1);
-	await storeNetworkCatalog(updated, { force: true });
+	await storeNetworkCatalog({ coins, networks: updated }, { force: true });
 	expect(await events()).toBe(before + 1);
 });
 

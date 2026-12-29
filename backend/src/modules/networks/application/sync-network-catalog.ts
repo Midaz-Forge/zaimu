@@ -1,7 +1,7 @@
 import { cryptoAssets } from "@zaimu/finance/crypto-assets";
 import { appendGlobalCacheInvalidation } from "~/shared/infra/cache/global-invalidation";
 import { queryRaw, withRawTransaction } from "~/shared/infra/sql";
-import { fetchNetworkCatalog, type SourceNetwork } from "./network-catalog-sources";
+import { fetchNetworkCatalog, type SourceCatalog, type SourceNetwork } from "./network-catalog-sources";
 
 const SYNC_INTERVAL_HOURS = 24;
 const RETRY_MS = 3_600_000;
@@ -21,7 +21,10 @@ interface StoredNetwork extends Record<string, unknown> {
 	normalizedName: string;
 }
 
-const freshSql = `SELECT 1 FROM "CryptoNetwork" WHERE "syncedAt">now()-interval '${SYNC_INTERVAL_HOURS} hours' LIMIT 1`;
+/** `Asset.quoteProvider` holds 40 characters; a coin with a longer id is left to manual quotes. */
+const MAX_PROVIDER = 40;
+/** A catalog stored before the sync created native coins has none of them, so it counts as outdated. */
+const freshSql = `SELECT 1 FROM "CryptoNetwork" WHERE "syncedAt">now()-interval '${SYNC_INTERVAL_HOURS} hours' AND EXISTS (SELECT 1 FROM "Asset" WHERE "quoteProvider" LIKE 'defillama:%') LIMIT 1`;
 
 /** Pairs every source network with the stored one it describes, or with a new id. */
 export function matchNetworks(stored: readonly StoredNetwork[], source: readonly SourceNetwork[]) {
@@ -51,14 +54,14 @@ export function matchNetworks(stored: readonly StoredNetwork[], source: readonly
 }
 
 /** Stores the catalog in one transaction. Names, status and admin rules of existing networks are kept. */
-export async function storeNetworkCatalog(source: readonly SourceNetwork[], { force = false } = {}) {
+export async function storeNetworkCatalog({ coins, networks }: SourceCatalog, { force = false } = {}) {
 	return withRawTransaction(async query => {
 		await query(`SELECT pg_advisory_xact_lock(hashtextextended('crypto-network-catalog',0))`);
 		if (!force && (await query(freshSql)).length) return null;
 		const stored = await query<StoredNetwork>(
 			`SELECT "id","chainId","coingeckoId","normalizedName" FROM "CryptoNetwork" WHERE "status"='APPROVED' FOR UPDATE`,
 		);
-		const matches = matchNetworks(stored, source);
+		const matches = matchNetworks(stored, networks);
 		const idByChain = new Map<string | null, string>(
 			[...stored, ...matches.map(({ id, network }) => ({ chainId: network.chainId, id }))]
 				.filter(row => row.chainId)
@@ -117,8 +120,25 @@ export async function storeNetworkCatalog(source: readonly SourceNetwork[], { fo
 		);
 		// Totals cached with the previous price source are stale for every holder.
 		if (repriced.length) await appendGlobalCacheInvalidation("crypto-network-quotes");
+		// Whatever an admin stored under the same code wins.
+		const assets = await query(
+			`INSERT INTO "Asset" ("code","kind","name","decimals","quoteProvider") SELECT "code",'CRYPTO',"name","decimals","quoteProvider" FROM jsonb_to_recordset($1::jsonb) AS source("code" text,"name" text,"decimals" int,"quoteProvider" text) ON CONFLICT ("code") DO NOTHING RETURNING "code"`,
+			[
+				JSON.stringify(
+					coins.map(({ code, coinId, decimals, name }) => {
+						const provider = `defillama:${coinId}`;
+						return {
+							code,
+							decimals,
+							name,
+							quoteProvider: provider.length <= MAX_PROVIDER ? provider : null,
+						};
+					}),
+				),
+			],
+		);
 		const created = matches.filter(match => match.created).length;
-		return { created, updated: matches.length - created };
+		return { assets: assets.length, created, updated: matches.length - created };
 	});
 }
 

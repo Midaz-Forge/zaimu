@@ -6,6 +6,7 @@ import {
 	fetchNetworkCatalog,
 	matchBridgedCoins,
 	matchCoins,
+	missingNativeCoins,
 } from "./network-catalog-sources";
 
 const assets = [
@@ -102,6 +103,51 @@ test("networks carry their native and token assets, and Chainlist adds only acti
 		{ chainId: "505", known: [], name: "Impostor" },
 	]);
 	expect(catalog[0]?.iconUrl).toBe("https://img.test/base.png");
+});
+
+test("native coins the app does not offer are described once, unless their ticker is ambiguous", () => {
+	const platform = (id: string, coin: string, chainId: number | null = null) => ({
+		chain_identifier: chainId,
+		id,
+		image: null,
+		name: id,
+		native_coin_id: coin,
+	});
+	const coin = (id: string, symbol: string, name = id) => ({ id, name, platforms: {}, symbol });
+	expect(
+		missingNativeCoins(
+			assets,
+			[
+				coin("nexpace", "nxpc", "Nexpace"),
+				coin("zano", "zano", "Zano"),
+				coin("ethereum", "eth"),
+				coin("one", "dup"),
+				coin("two", "dup"),
+				coin("odd", "a-b"),
+				coin("low", "low", "Low"),
+			],
+			[
+				platform("henesys", "nexpace", 68414),
+				platform("zano", "zano"),
+				platform("base", "ethereum", 8453),
+				platform("one", "one"),
+				platform("two", "two"),
+				platform("odd", "odd"),
+				platform("low", "low", 7),
+				platform("missing", "unlisted"),
+			],
+			[
+				chain(68414, "Henesys", {
+					nativeCurrency: { decimals: 18, name: "NEXPACE", symbol: "NXPC" },
+				}),
+				chain(7, "Low", { nativeCurrency: { decimals: 6, name: "Low", symbol: "LOW" } }),
+			],
+		),
+	).toEqual([
+		{ code: "NXPC", coinId: "nexpace", decimals: 18, name: "Nexpace" },
+		{ code: "ZANO", coinId: "zano", decimals: 18, name: "Zano" },
+		{ code: "LOW", coinId: "low", decimals: 6, name: "Low" },
+	]);
 });
 
 test("a truncated or failed source aborts instead of wiping known assets", async () => {

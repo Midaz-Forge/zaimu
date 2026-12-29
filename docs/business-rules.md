@@ -44,7 +44,7 @@ Quando uma despesa corresponde a várias categorias planejadas, seu valor é dis
 
 Administradores criam e editam criptomoedas na tela administrativa; a alteração vale para todos imediatamente. O símbolo identifica os valores registrados e nunca muda: outro símbolo é cadastrado como alias. As casas decimais (até 18) só podem aumentar, para que todo valor registrado continue representável; símbolos de moedas fiduciárias não são aceitos. Cada criptomoeda tem uma única origem de cotação:
 
-- **Mercado**: criptomoedas do catálogo, com cotação pública.
+- **Mercado**: criptomoedas do catálogo ou criadas pela atualização das redes, com cotação pública.
 - **Alias**: nome, símbolo e saldo próprios, com a cotação da criptomoeda base. O alias tem um só nível: a base não pode ser alias, e uma criptomoeda que tem aliases não pode virar alias.
 - **Paridade com moeda fiduciária**: cada unidade vale uma unidade da moeda escolhida (como o Meli Dólar, que só tem cotação dentro do Mercado Pago). É uma aproximação: uma cotação manual corrige somente a data informada, e as demais datas seguem a paridade.
 - **Manual**: vale a última cotação informada até a data. Datas anteriores à primeira ficam sem cotação, e os totais que dependem delas, indisponíveis.
@@ -58,6 +58,8 @@ Rede cripto (Ethereum, Solana, Bitcoin etc.) é uma entidade global compartilhad
 Mesclar uma rede em outra reaponta posições, ajustes de saldo, transações e taxas para a rede escolhida, na mesma transação, e preserva proposta e auditoria. Uma rede em uso nunca é excluída.
 
 O catálogo é atualizado todo dia com CoinGecko (redes, ícones e os ativos de cada uma) e Chainlist (redes EVM ativas que a CoinGecko não lista; redes de teste, descontinuadas ou sinalizadas ficam de fora). A atualização cria redes já aprovadas e completa as existentes, sem mudar nome nem restrições definidas por administradores.
+
+A moeda nativa de cada rede da CoinGecko que o app ainda não oferece (como NXPC, da Henesys) é criada junto, com cotação de mercado. Um símbolo usado por moedas nativas de redes diferentes não é criado automaticamente, e o que um administrador já cadastrou com o mesmo símbolo é mantido.
 
 Os ativos conhecidos de uma rede são apenas sugestão, porque nenhuma fonte é completa: ao escolher a rede de um ativo, as conhecidas aparecem primeiro e todas as outras continuam disponíveis. Só um administrador restringe uma rede, informando os ativos que ela aceita ou as redes para as quais transfere; lista vazia significa sem restrição. A restrição de destino vale apenas para a saída da rede. Henesys já começa aceitando só NXPC e transferindo só para Avalanche. Uma restrição nova não invalida o que já foi registrado: posições existentes seguem utilizáveis e transações antigas podem ser editadas mantendo a mesma rota.
 

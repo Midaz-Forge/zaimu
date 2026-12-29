@@ -1,4 +1,4 @@
-import type { CryptoAsset } from "@zaimu/finance/crypto-assets";
+import { type CryptoAsset, cryptoCurrencyCode } from "@zaimu/finance/crypto-assets";
 import { normalizeFinancialInstitutionName } from "~/modules/accounts/domain/normalize-financial-institution-name";
 
 export interface CoinGeckoPlatform {
@@ -21,7 +21,7 @@ export interface ChainlistChain {
 	faucets: string[];
 	icon?: string;
 	name: string;
-	nativeCurrency: { name: string; symbol: string };
+	nativeCurrency: { decimals?: number; name: string; symbol: string };
 	redFlags?: string[];
 	rpc: string[];
 	shortName: string;
@@ -29,6 +29,17 @@ export interface ChainlistChain {
 	title?: string;
 }
 type CatalogAsset = Pick<CryptoAsset, "code" | "name" | "symbol">;
+/** Native coin of a network that the app does not offer yet. */
+export interface SourceCoin {
+	code: string;
+	coinId: string;
+	decimals: number;
+	name: string;
+}
+export interface SourceCatalog {
+	coins: SourceCoin[];
+	networks: SourceNetwork[];
+}
 export interface SourceNetworkAsset {
 	code: string;
 	/** Network suggested first for the asset; at most one per asset. */
@@ -164,6 +175,44 @@ function defaultPlatforms(
 	return defaults;
 }
 
+/**
+ * Native coins missing from the app's catalog, so the assets of a network can be recorded on it. Only CoinGecko
+ * identities count: anyone can register a Chainlist chain with any currency. A ticker shared by the native coins
+ * of different networks is skipped, because an asset code must never change meaning.
+ */
+export function missingNativeCoins(
+	assets: readonly CatalogAsset[],
+	coins: readonly CoinGeckoCoin[],
+	platforms: readonly CoinGeckoPlatform[],
+	chains: readonly ChainlistChain[],
+): SourceCoin[] {
+	const offered = new Set(assets.map(asset => asset.code));
+	const coinsById = new Map(coins.map(coin => [coin.id, coin]));
+	const chainsById = new Map(chains.map(chain => [chain.chainId, chain.nativeCurrency]));
+	const found = new Map<string, SourceCoin>();
+	for (const platform of platforms) {
+		const coin = coinsById.get(platform.native_coin_id ?? "");
+		const name = coin?.name.trim();
+		if (!coin || !name || name.length > 100 || !/^[a-z0-9]{1,12}$/i.test(coin.symbol)) continue;
+		const code = cryptoCurrencyCode(coin.symbol);
+		if (offered.has(code) || code.length > 12) continue;
+		const currency = platform.chain_identifier ? chainsById.get(platform.chain_identifier) : undefined;
+		const published =
+			currency?.symbol.toUpperCase() === coin.symbol.toUpperCase() ? currency.decimals : 18;
+		// 18 is the most the ledger keeps, so an unknown precision never refuses a real amount.
+		const decimals = Number.isInteger(published) && published! >= 0 && published! <= 18 ? published! : 18;
+		const previous = found.get(coin.id);
+		found.set(coin.id, {
+			code,
+			coinId: coin.id,
+			decimals: Math.max(decimals, previous?.decimals ?? 0),
+			name,
+		});
+	}
+	const byCode = groupBy([...found.values()], coin => coin.code);
+	return [...byCode.values()].flatMap(group => (group.length === 1 ? group : []));
+}
+
 function usableChain(chain: ChainlistChain) {
 	return (
 		chain.status !== "deprecated" &&
@@ -279,7 +328,10 @@ async function getList<T>(request: typeof fetch, url: string, minimum: number): 
 	return body as T[];
 }
 
-export async function fetchNetworkCatalog(assets: readonly CatalogAsset[], request: typeof fetch = fetch) {
+export async function fetchNetworkCatalog(
+	assets: readonly CatalogAsset[],
+	request: typeof fetch = fetch,
+): Promise<SourceCatalog> {
 	const [platforms, coins, chains] = await Promise.all([
 		getList<CoinGeckoPlatform>(request, `${COINGECKO}/asset_platforms`, 100),
 		getList<CoinGeckoCoin>(request, `${COINGECKO}/coins/list?include_platform=true`, 1000),
@@ -305,5 +357,14 @@ export async function fetchNetworkCatalog(assets: readonly CatalogAsset[], reque
 			if (top) matched.set(asset.code, top.id);
 		}
 	}
-	return buildNetworkCatalog({ assets, chains, coinIds: matched, coins, platforms });
+	const missing = missingNativeCoins(assets, coins, platforms, chains);
+	for (const coin of missing) matched.set(coin.code, coin.coinId);
+	const networks = buildNetworkCatalog({
+		assets: [...assets, ...missing.map(({ code, name }) => ({ code, name, symbol: code }))],
+		chains,
+		coinIds: matched,
+		coins,
+		platforms,
+	});
+	return { coins: missing, networks };
 }
