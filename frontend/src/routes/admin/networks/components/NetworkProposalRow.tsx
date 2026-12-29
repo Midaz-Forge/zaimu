@@ -97,6 +97,7 @@ export function NetworkProposalRow({
 					{canAssociate && (
 						<CustomSelect
 							label="Associar a rede aprovada"
+							maxVisible={100}
 							onValueChange={setTarget}
 							options={(networks ?? [])
 								.filter(item => item.status === "APPROVED" && item.id !== proposal.networkId)

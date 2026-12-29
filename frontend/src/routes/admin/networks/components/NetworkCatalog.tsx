@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { ActionGroup } from "@/components/ui/ActionGroup";
 import { Button } from "@/components/ui/Button";
 import { CollapsibleListingSection } from "@/components/ui/CollapsibleListingSection";
@@ -11,7 +12,10 @@ import { viewString } from "@/lib/view-state";
 import { useAuthStore } from "@/stores/auth";
 import { NetworkCatalogRow } from "./NetworkCatalogRow";
 
+const PAGE_SIZE = 50;
+
 export function NetworkCatalog() {
+	const [visible, setVisible] = useState(PAGE_SIZE);
 	const userId = useAuthStore(state => state.user?.id);
 	const [search, setSearch] = useUrlViewState("search", "", viewString);
 	const [input, setInput] = useDebouncedInput(search, setSearch);
@@ -20,12 +24,13 @@ export function NetworkCatalog() {
 		queryKey: ["admin-network-catalog", userId],
 	});
 	const catalog = query.data?.filter(item => item.status === "APPROVED");
-	const networks = catalog?.filter(item =>
-		item.name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()),
+	const term = search.trim().toLocaleLowerCase();
+	const networks = catalog?.filter(
+		item => item.name.toLocaleLowerCase().includes(term) || (term !== "" && item.chainId === term),
 	);
 	return (
 		<CollapsibleListingSection
-			description="Redes aprovadas disponíveis para todos. Renomear uma rede preserva o histórico das contas."
+			description="Redes disponíveis para todos, atualizadas todo dia com CoinGecko e Chainlist. Suas edições de nome e restrições são mantidas."
 			summary={
 				query.isPending
 					? "Carregando quantidade..."
@@ -62,7 +67,18 @@ export function NetworkCatalog() {
 					</ActionGroup>
 				</div>
 			) : networks?.length ? (
-				networks.map(network => <NetworkCatalogRow key={network.id} network={network} />)
+				<>
+					{networks.slice(0, visible).map(network => (
+						<NetworkCatalogRow key={network.id} network={network} networks={query.data} />
+					))}
+					{networks.length > visible && (
+						<ActionGroup>
+							<Button onClick={() => setVisible(visible + PAGE_SIZE)} variant="outline">
+								Carregar mais
+							</Button>
+						</ActionGroup>
+					)}
+				</>
 			) : (
 				<p className="text-muted-foreground text-sm">
 					{search ? "Nenhuma rede encontrada." : "Nenhuma rede cadastrada."}

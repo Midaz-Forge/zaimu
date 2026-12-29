@@ -225,6 +225,7 @@ export function BalanceAdjustmentForm({
 							)}
 							{isCrypto && assetCode && (
 								<NetworkPicker
+									assetCode={assetCode}
 									disabled={!!adjustment}
 									onChange={setPickedNetworkId}
 									value={networkId}

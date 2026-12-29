@@ -1,6 +1,6 @@
 import { Search01Icon, Tick02Icon, UnfoldMoreIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { type ReactNode, useId, useRef, useState } from "react";
+import { Fragment, type ReactNode, useId, useRef, useState } from "react";
 import { LuCheck, LuChevronDown, LuSearch } from "react-icons/lu";
 import { inputControlClassName } from "@/components/ui/input-styles";
 import { useDebouncedInput } from "@/hooks/use-debounced-input";
@@ -23,6 +23,7 @@ export function CustomSelectPopover({
 	hideLabel = false,
 	icon,
 	label,
+	maxVisible = Number.POSITIVE_INFINITY,
 	onValueChange,
 	options,
 	placeholder,
@@ -43,6 +44,7 @@ export function CustomSelectPopover({
 	/** Leading icon of the glass trigger. */
 	icon?: ReactNode;
 	label: string;
+	maxVisible?: number;
 	onValueChange: (value: string) => void;
 	options: Option[];
 	placeholder: string;
@@ -68,6 +70,8 @@ export function CustomSelectPopover({
 				text.toLocaleLowerCase("pt-BR").includes(normalizedSearch),
 			),
 	);
+	const visibleOptions = filteredOptions.slice(0, maxVisible);
+	const hiddenCount = filteredOptions.length - visibleOptions.length;
 	const selectedOption = options.find(option =>
 		values ? values.includes(option.value) : option.value === value,
 	);
@@ -129,6 +133,11 @@ export function CustomSelectPopover({
 								className="flex shrink-0 text-[#8b8b9e] [&_svg]:size-3.5"
 							>
 								{icon}
+							</span>
+						) : null}
+						{selectedOption?.icon && !values ? (
+							<span aria-hidden="true" className="flex shrink-0">
+								{selectedOption.icon}
 							</span>
 						) : null}
 						<span
@@ -323,63 +332,88 @@ export function CustomSelectPopover({
 									</Button>
 								</div>
 							) : (
-								filteredOptions.map(option => (
-									<button
-										aria-selected={
-											values ? values.includes(option.value) : option.value === value
-										}
-										className={
-											glass
-												? cn(
-														"relative flex w-full cursor-pointer items-center rounded-[11px] py-2 pr-8 pl-2.5 text-left text-[13px] font-semibold transition-colors outline-none hover:bg-white/6 focus-visible:bg-white/8 disabled:cursor-not-allowed disabled:opacity-50",
-														(
-															values
-																? values.includes(option.value)
-																: option.value === value
-														)
-															? "bg-[oklch(0.55_0.21_285/.16)] text-[#f4f4f8] hover:bg-[oklch(0.55_0.21_285/.22)]"
-															: option.special
-																? "text-[#c4c4d2]"
-																: "text-[#e4e4ee]",
-													)
-												: "hover:border-border hover:bg-accent hover:text-accent-foreground focus-visible:border-ring focus-visible:bg-accent focus-visible:text-accent-foreground relative flex w-full cursor-pointer items-center rounded-xl border border-transparent py-2 pr-8 pl-3 text-left text-sm outline-none disabled:cursor-not-allowed disabled:opacity-50"
-										}
-										disabled={option.disabled}
-										key={option.value}
-										onClick={() => {
-											onValueChange(option.value);
-											if (!values) changeOpen(false);
-										}}
-										ref={element => {
-											if (option.value === initialScrollValue)
-												initialScrollRef.current = element;
-											if (
+								visibleOptions.map((option, index) => (
+									<Fragment key={option.value}>
+										{option.group && option.group !== visibleOptions[index - 1]?.group ? (
+											<p
+												className="text-muted-foreground px-3 pt-2 pb-1 text-xs font-semibold"
+												role="presentation"
+											>
+												{option.group}
+											</p>
+										) : null}
+										<button
+											aria-selected={
 												values
 													? values.includes(option.value)
 													: option.value === value
-											) {
-												selectedRef.current = element;
 											}
-										}}
-										role="option"
-										type="button"
-									>
-										{option.label}
-										{(values ? values.includes(option.value) : option.value === value) &&
-											(glass ? (
-												<LuCheck
-													aria-hidden="true"
-													className="absolute right-2.5 size-4 text-[oklch(0.76_0.17_285)]"
-												/>
-											) : (
-												<HugeiconsIcon
-													className="absolute right-2 size-4"
-													icon={Tick02Icon}
-													strokeWidth={2}
-												/>
-											))}
-									</button>
+											className={
+												glass
+													? cn(
+															"relative flex w-full cursor-pointer items-center rounded-[11px] py-2 pr-8 pl-2.5 text-left text-[13px] font-semibold transition-colors outline-none hover:bg-white/6 focus-visible:bg-white/8 disabled:cursor-not-allowed disabled:opacity-50",
+															(
+																values
+																	? values.includes(option.value)
+																	: option.value === value
+															)
+																? "bg-[oklch(0.55_0.21_285/.16)] text-[#f4f4f8] hover:bg-[oklch(0.55_0.21_285/.22)]"
+																: option.special
+																	? "text-[#c4c4d2]"
+																	: "text-[#e4e4ee]",
+														)
+													: "hover:border-border hover:bg-accent hover:text-accent-foreground focus-visible:border-ring focus-visible:bg-accent focus-visible:text-accent-foreground relative flex w-full cursor-pointer items-center rounded-xl border border-transparent py-2 pr-8 pl-3 text-left text-sm outline-none disabled:cursor-not-allowed disabled:opacity-50"
+											}
+											disabled={option.disabled}
+											onClick={() => {
+												onValueChange(option.value);
+												if (!values) changeOpen(false);
+											}}
+											ref={element => {
+												if (option.value === initialScrollValue)
+													initialScrollRef.current = element;
+												if (
+													values
+														? values.includes(option.value)
+														: option.value === value
+												) {
+													selectedRef.current = element;
+												}
+											}}
+											role="option"
+											type="button"
+										>
+											{option.icon ? (
+												<span aria-hidden="true" className="mr-2 flex shrink-0">
+													{option.icon}
+												</span>
+											) : null}
+											<span className="min-w-0 break-words">{option.label}</span>
+											{(values
+												? values.includes(option.value)
+												: option.value === value) &&
+												(glass ? (
+													<LuCheck
+														aria-hidden="true"
+														className="absolute right-2.5 size-4 text-[oklch(0.76_0.17_285)]"
+													/>
+												) : (
+													<HugeiconsIcon
+														className="absolute right-2 size-4"
+														icon={Tick02Icon}
+														strokeWidth={2}
+													/>
+												))}
+										</button>
+									</Fragment>
 								))
+							)}
+							{!isLoading && !error && hiddenCount > 0 && (
+								<p className="text-muted-foreground px-3 py-3 text-center text-xs">
+									{hiddenCount === 1
+										? "Mais 1 opção. Busque para encontrá-la."
+										: `Mais ${hiddenCount} opções. Busque para encontrá-las.`}
+								</p>
 							)}
 							{!isLoading && !error && filteredOptions.length === 0 && (
 								<p

@@ -4,6 +4,9 @@ import { CustomSelectPopover } from "./CustomSelectPopover";
 
 export interface Option {
 	disabled?: boolean;
+	/** Heading shown above the first option of the group; groups keep the order they are supplied in. */
+	group?: string;
+	icon?: ReactNode;
 	keywords?: string[];
 	label: string;
 	special?: boolean;
@@ -22,6 +25,7 @@ export function CustomSelect({
 	hideLabel,
 	icon,
 	label,
+	maxVisible,
 	onValueChange,
 	options,
 	placeholder,
@@ -44,6 +48,8 @@ export function CustomSelect({
 	/** Leading icon of the glass trigger. */
 	icon?: ReactNode;
 	label: string;
+	/** Renders only the first matches of a very long list and asks the user to search for the rest. */
+	maxVisible?: number;
 	onValueChange: (value: string) => void;
 	options: Option[];
 	placeholder: string;
@@ -91,6 +97,7 @@ export function CustomSelect({
 			initialScrollValue={initialScrollValue}
 			isLoading={isLoading}
 			label={label}
+			maxVisible={maxVisible}
 			onOpenChange={onOpenChange}
 			onRetry={onRetry}
 			onValueChange={nextValue => {

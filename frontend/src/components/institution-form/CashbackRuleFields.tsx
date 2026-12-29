@@ -116,7 +116,11 @@ export function CashbackRuleFields({
 				)}
 			</FormFieldRow>
 			{crypto ? (
-				<NetworkPicker onChange={networkId => patch({ networkId })} value={rule.networkId ?? null} />
+				<NetworkPicker
+					assetCode={rule.assetCode}
+					onChange={networkId => patch({ networkId })}
+					value={rule.networkId ?? null}
+				/>
 			) : (
 				<CheckboxField
 					checkboxProps={{

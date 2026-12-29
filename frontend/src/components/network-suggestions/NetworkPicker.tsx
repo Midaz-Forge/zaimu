@@ -1,21 +1,31 @@
 import { useState } from "react";
 import { CustomSelect } from "@/components/ui/CustomSelect";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { networkOptions } from "./network-options";
+import { NetworkIcon } from "./NetworkIcon";
 import { NetworkSuggestionForm } from "./NetworkSuggestionForm";
 import { useNetworks } from "./useNetworks";
 
 const SUGGEST_VALUE = "__suggest-network__";
+/** The catalog has over a thousand networks; the rest is reached by searching. */
+const MAX_VISIBLE = 100;
 
 export function NetworkPicker({
+	assetCode,
 	disabled,
 	label = "Rede",
 	onChange,
+	originNetworkId,
 	placeholder = "Ex: Ethereum",
 	value,
 }: {
+	/** Asset being moved: its known networks come first and networks that refuse it are left out. */
+	assetCode?: string | null;
 	disabled?: boolean;
 	label?: string;
 	onChange: (networkId: string | null) => void;
+	/** For the destination of a transfer: leaves out networks the origin cannot reach. */
+	originNetworkId?: string | null;
 	placeholder?: string;
 	value: string | null;
 }) {
@@ -25,12 +35,9 @@ export function NetworkPicker({
 	if (networks.isError) return <p role="alert">Não foi possível carregar as redes.</p>;
 	const options = [
 		{ label: "Sugerir nova rede", special: true, value: SUGGEST_VALUE },
-		...(networks.data ?? [])
-			.filter(network => network.status === "APPROVED" || network.status === "PENDING")
-			.map(network => ({
-				label: network.status === "PENDING" ? `${network.name} (pendente)` : network.name,
-				value: network.id,
-			})),
+		...networkOptions(networks.data ?? [], { assetCode, originNetworkId, value }).map(
+			({ iconUrl, ...option }) => ({ ...option, icon: <NetworkIcon iconUrl={iconUrl} /> }),
+		),
 	];
 	return (
 		<div className="grid gap-3">
@@ -38,6 +45,7 @@ export function NetworkPicker({
 				autoSelectSingle={false}
 				disabled={disabled}
 				label={label}
+				maxVisible={MAX_VISIBLE}
 				onValueChange={id => {
 					if (id === SUGGEST_VALUE) return setSuggesting(true);
 					setSuggesting(false);

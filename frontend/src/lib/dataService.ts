@@ -3979,12 +3979,13 @@ export const dataService = {
 		async getAll(): Promise<GetCryptoNetworksResponse> {
 			const owner = getCurrentCacheIdentity();
 			const cached = owner
-				? ((await localMeta.get("network-catalog", owner)) as GetCryptoNetworksResponse | undefined)
+				? ((await localMeta.get("network-catalog-v2", owner)) as
+						GetCryptoNetworksResponse | undefined)
 				: undefined;
 			if (isGuestMode() || !navigator.onLine) return cached ?? [];
 			try {
 				const rows = await getCryptoNetworks({}).then(result => result.data);
-				if (owner) await localMeta.set("network-catalog", rows, owner);
+				if (owner) await localMeta.set("network-catalog-v2", rows, owner);
 				return rows;
 			} catch (error) {
 				if (isConnectivityError(error)) return cached ?? [];

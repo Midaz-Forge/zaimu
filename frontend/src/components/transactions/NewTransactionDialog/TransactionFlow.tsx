@@ -565,6 +565,7 @@ export function TransactionFlow({
 		<>
 			{kind === "INCOME" && sides.destinationCrypto ? (
 				<NetworkPicker
+					assetCode={draft.currency}
 					label="Rede"
 					onChange={networkId =>
 						setDraft(current => ({ ...current, destinationNetworkId: networkId ?? "" }))
@@ -573,6 +574,7 @@ export function TransactionFlow({
 				/>
 			) : sides.originCrypto ? (
 				<NetworkPicker
+					assetCode={draft.currency}
 					label={kind === "TRANSFER" ? "Rede de origem" : "Rede"}
 					onChange={networkId =>
 						setDraft(current => ({ ...current, originNetworkId: networkId ?? "" }))
@@ -582,10 +584,12 @@ export function TransactionFlow({
 			) : null}
 			{kind === "TRANSFER" && sides.destinationCrypto ? (
 				<NetworkPicker
+					assetCode={draft.destinationCurrency || draft.currency}
 					label="Rede de destino"
 					onChange={networkId =>
 						setDraft(current => ({ ...current, destinationNetworkId: networkId ?? "" }))
 					}
+					originNetworkId={draft.originNetworkId || null}
 					value={draft.destinationNetworkId || null}
 				/>
 			) : null}

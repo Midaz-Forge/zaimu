@@ -16,11 +16,24 @@ import { useDebouncedInput } from "@/hooks/use-debounced-input";
 import { patchCryptoNetworksById, postCryptoNetworks } from "@/lib/api";
 import { captureCacheMutation, invalidateMutationCache, mutationCacheMeta } from "@/lib/mutation-cache";
 import { showToast } from "@/stores";
+import { NetworkRuleFields, type NetworkRules } from "./NetworkRuleFields";
 import type { AdminNetwork } from "./types";
 
-function NetworkForm({ network, onClose }: { network?: AdminNetwork; onClose: () => void }) {
+function NetworkForm({
+	network,
+	networks,
+	onClose,
+}: {
+	network?: AdminNetwork;
+	networks: AdminNetwork[];
+	onClose: () => void;
+}) {
 	const queryClient = useQueryClient();
 	const [name, setName] = useDebouncedInput(network?.name ?? "", () => undefined);
+	const [rules, setRules] = useState<NetworkRules>({
+		allowedAssetCodes: network?.allowedAssetCodes ?? [],
+		allowedDestinationIds: network?.allowedDestinationIds ?? [],
+	});
 	const [pending, setPending] = useState(false);
 	return (
 		<form
@@ -32,13 +45,13 @@ function NetworkForm({ network, onClose }: { network?: AdminNetwork; onClose: ()
 				setPending(true);
 				void (
 					network
-						? patchCryptoNetworksById({ body, path: { id: network.id } })
+						? patchCryptoNetworksById({ body: { ...body, ...rules }, path: { id: network.id } })
 						: postCryptoNetworks({ body })
 				)
 					.then(result => result.data)
 					.then(async () => {
 						await invalidateMutationCache(queryClient, start, mutationCacheMeta("network"));
-						showToast(network ? "Rede renomeada" : "Rede criada", "positive");
+						showToast(network ? "Rede atualizada" : "Rede criada", "positive");
 						onClose();
 					})
 					.catch(error => showToast(error.message, "negative"))
@@ -57,6 +70,14 @@ function NetworkForm({ network, onClose }: { network?: AdminNetwork; onClose: ()
 					type="text"
 					value={name}
 				/>
+				{network && (
+					<NetworkRuleFields
+						network={network}
+						networks={networks}
+						onChange={setRules}
+						rules={rules}
+					/>
+				)}
 			</DialogBody>
 			<DialogFooter>
 				<Button disabled={pending} onClick={onClose} type="button" variant="outline">
@@ -70,20 +91,28 @@ function NetworkForm({ network, onClose }: { network?: AdminNetwork; onClose: ()
 	);
 }
 
-/** Admin dialog to create or rename a network; changes publish immediately. */
-export function NetworkFormDialog({ network, trigger }: { network?: AdminNetwork; trigger: ReactNode }) {
+/** Admin dialog to create a network or edit its name and restrictions; changes publish immediately. */
+export function NetworkFormDialog({
+	network,
+	networks = [],
+	trigger,
+}: {
+	network?: AdminNetwork;
+	networks?: AdminNetwork[];
+	trigger: ReactNode;
+}) {
 	const [open, setOpen] = useState(false);
 	return (
 		<Dialog onOpenChange={setOpen} open={open}>
 			<DialogTrigger asChild>{trigger}</DialogTrigger>
 			<DialogContent>
 				<DialogHeader>
-					<DialogTitle>{network ? `Renomear rede - ${network.name}` : "Criar rede"}</DialogTitle>
+					<DialogTitle>{network ? `Editar rede - ${network.name}` : "Criar rede"}</DialogTitle>
 					<DialogDescription>
-						O nome fica disponível para todos os usuários assim que for salvo.
+						As mudanças valem para todos os usuários assim que forem salvas.
 					</DialogDescription>
 				</DialogHeader>
-				{open && <NetworkForm network={network} onClose={() => setOpen(false)} />}
+				{open && <NetworkForm network={network} networks={networks} onClose={() => setOpen(false)} />}
 			</DialogContent>
 		</Dialog>
 	);

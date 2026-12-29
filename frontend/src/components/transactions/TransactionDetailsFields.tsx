@@ -254,6 +254,7 @@ export function TransactionDetailsFields({
 			</FormFieldRow>
 			{cryptoSides?.originNetwork ? (
 				<NetworkPicker
+					assetCode={currencyCode}
 					label={cryptoSides.originNetwork.label}
 					onChange={networkId => cryptoSides.originNetwork?.onChange(networkId ?? "")}
 					value={cryptoSides.originNetwork.value || null}
@@ -261,8 +262,10 @@ export function TransactionDetailsFields({
 			) : null}
 			{cryptoSides?.destinationNetwork ? (
 				<NetworkPicker
+					assetCode={counterpartCurrency ?? currencyCode}
 					label={cryptoSides.destinationNetwork.label}
 					onChange={networkId => cryptoSides.destinationNetwork?.onChange(networkId ?? "")}
+					originNetworkId={cryptoSides.originNetwork?.value || null}
 					value={cryptoSides.destinationNetwork.value || null}
 				/>
 			) : null}

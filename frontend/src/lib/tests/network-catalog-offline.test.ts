@@ -29,14 +29,20 @@ test("offline network catalog serves the cached rows of the current owner only",
 		user: { id: "offline-owner" } as NonNullable<ReturnType<typeof useAuthStore.getState>["user"]>,
 	});
 	const bitcoin = {
+		allowedAssetCodes: [],
+		allowedDestinationIds: [],
+		chainId: null,
+		iconUrl: null,
 		id: "bitcoin",
+		knownAssetCodes: ["BTC"],
 		name: "Bitcoin",
+		nativeAssetCode: "BTC",
 		normalizedName: "bitcoin",
 		status: "APPROVED",
 		userId: null,
 		version: 1,
 	};
-	await localMeta.set("network-catalog", [bitcoin], "user:offline-owner");
+	await localMeta.set("network-catalog-v2", [bitcoin], "user:offline-owner");
 	expect(await dataService.networks.getAll()).toEqual([bitcoin]);
 	useAuthStore.setState({
 		user: { id: "other-owner" } as NonNullable<ReturnType<typeof useAuthStore.getState>["user"]>,

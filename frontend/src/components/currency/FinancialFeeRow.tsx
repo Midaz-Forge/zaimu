@@ -95,6 +95,7 @@ export function FinancialFeeRow({
 			) : null}
 			{assetKind === "crypto" ? (
 				<NetworkPicker
+					assetCode={assetCode}
 					disabled={amountLocked || assetCode === currencyCode}
 					label="Rede da taxa"
 					onChange={networkId => onChange({ ...fee, networkId })}
