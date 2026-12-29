@@ -1,0 +1,149 @@
+[
+  {
+    "id": "column.public.CryptoNetworkAsset.isDefault",
+    "label": "Add column \"isDefault\" to \"CryptoNetworkAsset\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "isDefault",
+        "table": "CryptoNetworkAsset"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"isDefault\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "CryptoNetworkAsset",
+          "isDefault"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"isDefault\" on \"CryptoNetworkAsset\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"isDefault\"",
+        "sql": "ALTER TABLE \"public\".\"CryptoNetworkAsset\" ADD COLUMN \"isDefault\" bool DEFAULT false NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"isDefault\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "CryptoNetworkAsset",
+          "isDefault"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"isDefault\" on \"CryptoNetworkAsset\""
+        }
+      },
+      {
+        "description": "verify column \"isDefault\" has type \"boolean\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "CryptoNetworkAsset",
+          "isDefault",
+          "boolean"
+        ]
+      },
+      {
+        "description": "verify column \"isDefault\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "CryptoNetworkAsset",
+          "isDefault",
+          "NO"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.CryptoNetworkAsset.quoteCoinId",
+    "label": "Add column \"quoteCoinId\" to \"CryptoNetworkAsset\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "quoteCoinId",
+        "table": "CryptoNetworkAsset"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"quoteCoinId\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "CryptoNetworkAsset",
+          "quoteCoinId"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"quoteCoinId\" on \"CryptoNetworkAsset\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"quoteCoinId\"",
+        "sql": "ALTER TABLE \"public\".\"CryptoNetworkAsset\" ADD COLUMN \"quoteCoinId\" character varying(70)"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"quoteCoinId\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "CryptoNetworkAsset",
+          "quoteCoinId"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"quoteCoinId\" on \"CryptoNetworkAsset\""
+        }
+      },
+      {
+        "description": "verify column \"quoteCoinId\" has type \"character varying(70)\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "CryptoNetworkAsset",
+          "quoteCoinId",
+          "character varying(70)"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "cryptoNetwork.defaultNetworks",
+    "invariantId": "cryptoNetwork.defaultNetworks.v1",
+    "label": "Set the default network of native assets and request a catalog sync",
+    "operationClass": "data",
+    "target": {
+      "id": "postgres"
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "Mark default networks and reset the sync date",
+        "sql": "-- Default network of the assets with a seeded network of their own; the catalog sync fills in every other asset.\nINSERT INTO public.\"CryptoNetworkAsset\" (\"networkId\",\"assetCode\",\"native\",\"isDefault\")\nSELECT network.\"id\",known.asset,true,true\nFROM (VALUES\n ('crypto-network-bitcoin','BTC'),\n ('crypto-network-ethereum','ETH'),\n ('crypto-network-solana','SOL'),\n ('crypto-network-polygon','POL'),\n ('crypto-network-bnb-chain','BNB'),\n ('crypto-network-avalanche','AVAX'),\n ('crypto-network-tron','TRX'),\n ('crypto-network-litecoin','LTC'),\n ('crypto-network-xrp-ledger','XRP'),\n ('crypto-network-cardano','ADA'),\n ('crypto-network-dogecoin','DOGE'),\n ('crypto-network-polkadot','DOT'),\n ('crypto-network-bitcoin-cash','BCH'),\n ('crypto-network-stellar','XLM'),\n ('crypto-network-cosmos','ATOM'),\n ('crypto-network-near','NEAR'),\n ('crypto-network-ton','TON'),\n ('crypto-network-sui','SUI'),\n ('crypto-network-aptos','APT')\n) known(id,asset)\nJOIN public.\"CryptoNetwork\" network ON network.\"id\"=known.id\nON CONFLICT (\"networkId\",\"assetCode\") DO UPDATE SET \"isDefault\"=true;\n\n-- The next worker tick reloads the catalog instead of waiting for the daily interval.\nUPDATE public.\"CryptoNetwork\" SET \"syncedAt\"=NULL WHERE \"syncedAt\" IS NOT NULL;\n"
+      }
+    ],
+    "postcheck": []
+  }
+]

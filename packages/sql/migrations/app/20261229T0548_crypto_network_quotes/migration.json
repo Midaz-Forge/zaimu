@@ -1,0 +1,10 @@
+{
+  "formatVersion": 1,
+  "from": "f97950e8c57552bbf5b5ed7254935bcfb36b95e6b69082ae189d33dbd84b9ccf",
+  "to": "6c5e61138f12d9e80c52f1b11fd3b16ff03781ea4706bf97e3a476ef52f9aa3c",
+  "providedInvariants": [
+    "cryptoNetwork.defaultNetworks.v1"
+  ],
+  "createdAt": "2026-12-29T05:48:02.603Z",
+  "migrationHash": "21ac230de16456d341f094fd55162e16047b09af9f918be457b2ddc71e38a6cc"
+}

@@ -164,6 +164,8 @@ namespace public {
     networkId Varchar(36)
     assetCode Varchar(12)
     native Boolean @default(false)
+    isDefault Boolean @default(false)
+    quoteCoinId Varchar(70)?
     network CryptoNetwork @relation(fields: [networkId], references: [id], onDelete: Cascade, index: false)
     @@id([networkId, assetCode])
     @@map("CryptoNetworkAsset")
