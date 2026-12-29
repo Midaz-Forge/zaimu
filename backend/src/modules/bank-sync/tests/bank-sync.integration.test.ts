@@ -2791,4 +2791,36 @@ describe("bank sync local integration", () => {
 			),
 		).toHaveLength(1);
 	});
+	test("a purchase titled IOF is a tax line too: linked when alone, left alone when it competes", async () => {
+		const { line, settle, target } = await ruleCard("iof-purchase-card");
+		await sql.executeRaw(
+			`UPDATE "FinancialAccount" SET "countryCode"='BR' WHERE "id"='iof-purchase-card-account'`,
+		);
+		const { mutateCreditBook } = await import("~/modules/creditCards/application/normalized-credit-book");
+		const { newBookPurchase } = await import("@zaimu/finance/credit-book");
+		const titled = (totalAmount: number) =>
+			mutateCreditBook("owner", "iof-purchase-card", book => {
+				newBookPurchase(book, {
+					description: "IOF COMPRA INTERNACIONAL",
+					installments: 1,
+					purchaseDate: "2026-04-04",
+					totalAmount,
+				});
+			});
+		await processRemote(line("alone", 100, "LOJA A"), target);
+		await titled(3.5);
+		await processRemote(line("disputed", 60.85, "LOJA B"), target);
+		await titled(2.13);
+		await processRemote(line("tax", 2.13, "IOF COMPRA INTERNACIONAL"), target);
+		expect(await settle()).toBe(1);
+		expect(
+			await sql.queryRaw(
+				`SELECT "description","totalAmount"::float AS "total" FROM "CreditPurchaseRecord" WHERE "creditCardId"='iof-purchase-card' ORDER BY "totalAmount"`,
+			),
+		).toEqual([
+			{ description: "IOF COMPRA INTERNACIONAL", total: 2.13 },
+			{ description: "LOJA B", total: 60.85 },
+			{ description: "LOJA A", total: 103.5 },
+		]);
+	});
 });
