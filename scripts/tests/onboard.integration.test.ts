@@ -191,3 +191,58 @@ test("a full run creates the key before the steps that need it", () => {
 	expect(text).toContain(`bun run sops:add ${publicKey(personal())} --to dev`);
 	expect(run(["sops", "decrypt", "backend/local.enc.env"]).out).toBe("PORT=3333\n");
 });
+
+/** Answers `ask` in a 20-column terminal, once its prompt is on screen. Returns what was drawn, one entry per redraw. */
+async function typeInto(typed: string) {
+	let screen = "";
+	let sent = false;
+	const code = `const m = await import("./scripts/onboard.ts"); await m.ask("VALUE:", { erase: true }); process.exit(0);`;
+	const child = Bun.spawn([process.execPath, "-e", code], {
+		cwd: root,
+		env: { HOME: home, PATH: process.env.PATH, TERM: "xterm" },
+		terminal: {
+			cols: 20,
+			data(terminal, chunk) {
+				screen += new TextDecoder().decode(chunk);
+				if (sent || !screen.includes("VALUE: ")) return;
+				sent = true;
+				terminal.write(typed);
+			},
+			rows: 24,
+		},
+	});
+	const exitCode = await child.exited;
+	await Bun.sleep(50);
+	child.terminal?.close();
+	return { exitCode, frames: screen.split("\x1b[J"), screen };
+}
+
+test("a typed value is visible until Enter, then every row it took is erased", async () => {
+	for (const [value, rows] of [
+		["short", 0],
+		["exactly-13-ch", 1],
+		["exactly-13-ch-and-a-second-full-1", 2],
+		["a-value-that-wraps-over-three-rows", 2],
+	] as const) {
+		const { exitCode, frames } = await typeInto(`${value}\r`);
+		expect(exitCode).toBe(0);
+		expect(frames.at(-2)).toContain(`VALUE: ${value}`);
+		// The last redraw starts by going back to the row of the question.
+		expect(frames.at(-2)?.endsWith(`${rows ? `\x1b[${rows}A` : "C"}\r`)).toBe(true);
+		expect(frames.at(-1)?.trim()).toBe("VALUE: [hidden]");
+	}
+});
+
+test("the other lines of a multi-line paste never reach the screen", async () => {
+	const { frames, screen } = await typeInto("first\rsecond\rthird\r");
+	expect(frames.at(-1)?.trim()).toBe("VALUE: [hidden]");
+	expect(screen).not.toContain("second");
+	expect(screen).not.toContain("third");
+});
+
+test("interrupting a question erases what was typed", async () => {
+	const { exitCode, frames } = await typeInto("a-value-that-wraps\x03");
+	expect(exitCode).toBe(130);
+	expect(frames.at(-2)?.endsWith("\x1b[1A\r")).toBe(true);
+	expect(frames.at(-1)?.trim()).toBe("VALUE:");
+});

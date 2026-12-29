@@ -30,7 +30,7 @@ push. The public key is safe to share; the private one never leaves your machine
 
 - **New copy of the template:** its files are encrypted for the template's maintainer but hold no value. `access` offers to make you
   the only recipient, and refuses when any file already holds a value or `.sops.yaml` lists several people.
-- **Secrets:** typing is hidden and values go straight to `sops`. Enter skips a value or accepts the suggestion; `@path` reads a file
+- **Secrets:** what you type is erased from the screen on Enter and values go straight to `sops`. Enter skips a value or accepts the suggestion; `@path` reads a file
   (certificates and keystores become base64). Copy `TF_SECRET` to a password manager. Kubernetes secrets open in your editor.
 - **Bootstrap:** the only step that changes anything outside your machine. It asks first, and OpenTofu asks again after showing its
   plan. The permissions each credential needs are in the [continuous delivery guide](cd.md).

@@ -8,8 +8,8 @@
  *   bun run onboard <step>...       runs only those steps, even when they look done: tools, key, access, env, github, aws, secrets,
  *                                   bootstrap
  *
- * Every step checks the current state first, so the command can be interrupted and repeated. Values are typed without echo, stored
- * through `sops` from stdin and never printed. Only `bootstrap` creates anything outside this machine, after a confirmation and with
+ * Every step checks the current state first, so the command can be interrupted and repeated. Typed values are erased from
+ * the screen on Enter, stored through `sops` from stdin and never printed. Only `bootstrap` creates anything outside this machine, after a confirmation and with
  * OpenTofu's own approval of the plan.
  */
 import { randomBytes } from "node:crypto";
@@ -24,7 +24,7 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { createInterface } from "node:readline/promises";
+import { createInterface } from "node:readline";
 import { Writable } from "node:stream";
 import { unquoteDotenv } from "./dotenv-unquote";
 import { storeVariables } from "./github-apps";
@@ -109,21 +109,71 @@ async function interactive(command: string[], env: Env = {}) {
 	return (await child.exited) === 0;
 }
 
-/** Empty without a terminal, so every question falls back to its default there. */
-async function ask(question: string, { hidden = false } = {}) {
-	if (!process.stdin.isTTY) return "";
-	const output = hidden ? new Writable({ write: (_chunk, _encoding, done) => done() }) : process.stdout;
+/** Where the cursor ends up after writing `text` from the first column, wrapping like the terminal does. */
+function cursorAfter(text: string, columns: number) {
+	let row = 0;
+	let column = 0;
+	for (const character of text) {
+		const width = Bun.stringWidth(character);
+		if (column + width > columns) {
+			row++;
+			column = 0;
+		}
+		column += width;
+	}
+	return column >= columns ? { column: 0, row: row + 1 } : { column, row };
+}
+
+/** Empty without a terminal, so every question falls back to its default there. `erase` removes the answer from the screen. */
+export function ask(question: string, { erase = false } = {}) {
+	if (!process.stdin.isTTY) return Promise.resolve("");
+	const prompt = `${question} `;
+	const columns = () => process.stdout.columns || 80;
+	// readline only edits the line: its own drawing leaves copies of text that wraps, which could then not be erased.
+	const output = new Writable({ write: (_chunk, _encoding, done) => done() });
 	const terminal = createInterface({ input: process.stdin, output, terminal: true });
-	terminal.on("SIGINT", () => {
-		process.stdout.write("\n");
-		process.exit(130);
+	let beforeCursor = "";
+	let finished = false;
+	const redraw = (text: string) => {
+		const { row } = cursorAfter(beforeCursor, columns());
+		process.stdout.write(`${row ? `\x1b[${row}A` : ""}\r\x1b[J${text}`);
+	};
+	const draw = () => {
+		// Removing the listener does not stop the call for the key being handled.
+		if (finished) return;
+		// A control character, such as a pasted tab, would move the cursor.
+		const visible = (text: string) => prompt + text.replace(/\p{Cc}/gu, " ");
+		const text = visible(terminal.line);
+		const end = cursorAfter(text, columns());
+		const before = visible(terminal.line.slice(0, terminal.cursor));
+		const cursor = cursorAfter(before, columns());
+		const up = end.row - cursor.row;
+		// A full row only wraps when something follows it.
+		redraw(
+			`${text}${end.column ? "" : "\r\n"}${up ? `\x1b[${up}A` : ""}\r${cursor.column ? `\x1b[${cursor.column}C` : ""}`,
+		);
+		beforeCursor = before;
+	};
+	return new Promise<string>(done => {
+		const finish = (shown: string) => {
+			// Now, because the other lines of a multi-line paste arrive right after the first one.
+			finished = true;
+			process.stdin.off("keypress", draw);
+			redraw(`${prompt}${shown}\n`);
+			terminal.close();
+		};
+		terminal.on("SIGINT", () => {
+			finish("");
+			process.exit(130);
+		});
+		terminal.once("line", line => {
+			const answer = line.trim();
+			finish(erase && answer ? "[hidden]" : answer);
+			done(answer);
+		});
+		process.stdin.on("keypress", draw);
+		draw();
 	});
-	// Written once the terminal no longer echoes, so nothing typed after it can show up.
-	if (hidden) process.stdout.write(`${question} `);
-	const answer = await terminal.question(hidden ? "" : `${question} `);
-	terminal.close();
-	if (hidden) process.stdout.write("\n");
-	return answer.trim();
 }
 
 const confirm = async (question: string) => /^y(es)?$/i.test(await ask(`${question} [y/N]`));
@@ -275,7 +325,9 @@ async function setUpEnv() {
 	const missing = packagesWithoutEnv();
 	if (!missing.length) return console.log("Already there; edit with `sops <package>/local.enc.env`.");
 	const examples = missing.map(name => ({ name, text: read(`${name}/.env.example`) }));
-	console.log("Addresses of your own local services. Enter keeps the example's value; typing is hidden.");
+	console.log(
+		"Addresses of your own local services. Enter keeps the example's value; what you type is erased afterwards.",
+	);
 	const answers: Record<string, string> = {};
 	for (const name of PERSONAL_URLS) {
 		const example = examples
@@ -283,7 +335,7 @@ async function setUpEnv() {
 			.find(Boolean);
 		if (example)
 			answers[name] =
-				(await ask(`${name} (${example}):`, { hidden: true })) ||
+				(await ask(`${name} (${example}):`, { erase: true })) ||
 				unquoteDotenv(`${name}=${example}`).slice(name.length + 1);
 	}
 	for (const { name, text } of examples) {
@@ -405,7 +457,7 @@ async function fillFile(file: string, names: string[]) {
 	for (const name of names) {
 		const suggested = suggestions.get(name);
 		const help = HELP[name] ? ` - ${HELP[name]}` : "";
-		const answer = await ask(`${name}${help} (Enter: ${suggested?.label ?? "skip"}):`, { hidden: true });
+		const answer = await ask(`${name}${help} (Enter: ${suggested?.label ?? "skip"}):`, { erase: true });
 		const value = answer.startsWith("@") ? fileValue(name, answer.slice(1)) : answer || suggested?.value;
 		if (value) entries[name] = value;
 	}
@@ -432,7 +484,7 @@ async function fillFile(file: string, names: string[]) {
 
 async function fillSecrets() {
 	if (!process.stdin.isTTY) throw new Error("needs a terminal");
-	console.log("Typing is hidden. Enter skips a value, and @path reads it from a file.");
+	console.log("What you type is erased afterwards. Enter skips a value, and @path reads it from a file.");
 	if (has(BOOTSTRAP)) await fillFile(BOOTSTRAP, missingRequired());
 	const optional = [
 		{ files: DEV_FILES, label: "development secrets shared by the team" },
