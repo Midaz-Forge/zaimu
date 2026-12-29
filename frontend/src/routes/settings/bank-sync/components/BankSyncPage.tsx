@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
-import { LuUnplug } from "react-icons/lu";
+import { LuStore, LuUnplug } from "react-icons/lu";
 import { ActionGroup } from "@/components/ui/ActionGroup";
 import { Button } from "@/components/ui/Button";
 import { ConfirmActionButton } from "@/components/ui/ConfirmActionButton";
@@ -146,6 +146,24 @@ export function BankSyncPage() {
 					<section className="space-y-3">
 						<h2 className="text-lg font-semibold">Conectar banco</h2>
 						<ConnectBankForm onConnected={connected} providers={available} />
+					</section>
+				)}
+
+				{data.connections.length > 0 && (
+					<section className="space-y-3">
+						<h2 className="text-lg font-semibold">Lojas não identificadas</h2>
+						<p className="text-muted-foreground text-sm">
+							Dê uma loja às compras em que o banco não informou nenhuma e crie regras para as
+							próximas.
+						</p>
+						<ActionGroup>
+							<Button asChild variant="outline">
+								<Link to="/settings/bank-sync/stores">
+									<LuStore />
+									Identificar lojas
+								</Link>
+							</Button>
+						</ActionGroup>
 					</section>
 				)}
 

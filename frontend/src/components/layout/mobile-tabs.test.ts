@@ -32,6 +32,7 @@ describe("mobile tab routes", () => {
 		["/budget/", "more", "/budget"],
 		["/settings", "more", "/settings"],
 		["/settings/account", "more", "/settings/account"],
+		["/settings/bank-sync/stores/", "more", "/settings/bank-sync/stores"],
 		["/settings/preferences/", "more", "/settings/preferences"],
 		["/settings/sharing", "more", "/settings/sharing"],
 		["/tools", "more", "/tools"],

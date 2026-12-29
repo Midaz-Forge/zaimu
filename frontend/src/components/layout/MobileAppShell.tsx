@@ -95,6 +95,11 @@ const BankSyncPage = lazy(() =>
 		default: module.BankSyncPage,
 	})),
 );
+const MissingStoresPage = lazy(() =>
+	import("@/routes/settings/bank-sync/stores/components").then(module => ({
+		default: module.MissingStoresPage,
+	})),
+);
 const SharingPage = lazy(() =>
 	import("@/routes/settings/sharing/components/SharingPage").then(module => ({
 		default: module.SharingPage,
@@ -150,6 +155,7 @@ const screenByPath = {
 	"/settings": AjustesPage,
 	"/settings/account": AccountPage,
 	"/settings/bank-sync": BankSyncPage,
+	"/settings/bank-sync/stores": MissingStoresPage,
 	"/settings/preferences": PreferencesPage,
 	"/settings/sharing": SharingPage,
 	"/tools": ToolsPage,

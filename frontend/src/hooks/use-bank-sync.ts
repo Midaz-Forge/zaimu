@@ -1,4 +1,4 @@
-import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import {
 	bankSyncApi,
@@ -35,6 +35,7 @@ export const bankSyncKeys = {
 	remoteTransactions: (identity: string | null, connectionId: string, accountId: string) =>
 		["identity", identity, "bank-sync", "transactions", connectionId, accountId] as const,
 	status: (identity: string | null) => ["identity", identity, "bank-sync", "status"] as const,
+	stores: (identity: string | null) => ["identity", identity, "bank-sync", "stores"] as const,
 };
 
 export function useBankSyncOverview({ watchPending = false }: { watchPending?: boolean } = {}) {
@@ -71,6 +72,35 @@ export function useBankLoans() {
 		queryKey: bankSyncKeys.loans(identity),
 		retry: false,
 	});
+}
+
+/** Card purchases the bank gave no store for, grouped by description, and the rules already created. */
+export function useMissingStores() {
+	const identity = useCacheIdentity();
+	const authenticated = useAuthStore(s => s.isAuthenticated);
+	return useQuery({
+		enabled: authenticated && Boolean(identity),
+		queryFn: bankSyncApi.missingStores,
+		queryKey: bankSyncKeys.stores(identity),
+		retry: false,
+	});
+}
+
+const storeRuleMutation = <Input, Result>(
+	client: QueryClient,
+	identity: string | null,
+	mutationFn: (input: Input) => Promise<Result>,
+) => ({
+	meta: { cacheOperations: ["statement", "store"] } satisfies CacheMutationMeta,
+	mutationFn,
+	onError: (error: Error) => showToast(error.message || "Não foi possível salvar a regra.", "negative"),
+	onSuccess: () => client.invalidateQueries({ queryKey: bankSyncKeys.stores(identity) }),
+});
+export function useSaveStoreRule() {
+	return useMutation(storeRuleMutation(useQueryClient(), useCacheIdentity(), bankSyncApi.saveStoreRule));
+}
+export function useDeleteStoreRule() {
+	return useMutation(storeRuleMutation(useQueryClient(), useCacheIdentity(), bankSyncApi.deleteStoreRule));
 }
 
 /**

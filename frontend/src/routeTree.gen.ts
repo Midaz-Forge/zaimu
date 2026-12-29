@@ -45,6 +45,7 @@ import { Route as SettingsAccountIndexRouteImport } from './routes/settings/acco
 import { Route as SettingsBankSyncIndexRouteImport } from './routes/settings/bank-sync/index'
 import { Route as SettingsPreferencesIndexRouteImport } from './routes/settings/preferences/index'
 import { Route as SettingsSharingIndexRouteImport } from './routes/settings/sharing/index'
+import { Route as SettingsBankSyncStoresIndexRouteImport } from './routes/settings/bank-sync/stores/index'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -227,6 +228,12 @@ const SettingsSharingIndexRoute = SettingsSharingIndexRouteImport.update({
   path: '/sharing/',
   getParentRoute: () => SettingsRoute,
 } as any)
+const SettingsBankSyncStoresIndexRoute =
+  SettingsBankSyncStoresIndexRouteImport.update({
+    id: '/bank-sync/stores/',
+    path: '/bank-sync/stores/',
+    getParentRoute: () => SettingsRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -265,6 +272,7 @@ export interface FileRoutesByFullPath {
   '/settings/bank-sync/': typeof SettingsBankSyncIndexRoute
   '/settings/preferences/': typeof SettingsPreferencesIndexRoute
   '/settings/sharing/': typeof SettingsSharingIndexRoute
+  '/settings/bank-sync/stores/': typeof SettingsBankSyncStoresIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -301,6 +309,7 @@ export interface FileRoutesByTo {
   '/settings/bank-sync': typeof SettingsBankSyncIndexRoute
   '/settings/preferences': typeof SettingsPreferencesIndexRoute
   '/settings/sharing': typeof SettingsSharingIndexRoute
+  '/settings/bank-sync/stores': typeof SettingsBankSyncStoresIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -340,6 +349,7 @@ export interface FileRoutesById {
   '/settings/bank-sync/': typeof SettingsBankSyncIndexRoute
   '/settings/preferences/': typeof SettingsPreferencesIndexRoute
   '/settings/sharing/': typeof SettingsSharingIndexRoute
+  '/settings/bank-sync/stores/': typeof SettingsBankSyncStoresIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -380,6 +390,7 @@ export interface FileRouteTypes {
     | '/settings/bank-sync/'
     | '/settings/preferences/'
     | '/settings/sharing/'
+    | '/settings/bank-sync/stores/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -416,6 +427,7 @@ export interface FileRouteTypes {
     | '/settings/bank-sync'
     | '/settings/preferences'
     | '/settings/sharing'
+    | '/settings/bank-sync/stores'
   id:
     | '__root__'
     | '/'
@@ -454,6 +466,7 @@ export interface FileRouteTypes {
     | '/settings/bank-sync/'
     | '/settings/preferences/'
     | '/settings/sharing/'
+    | '/settings/bank-sync/stores/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -739,6 +752,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsSharingIndexRouteImport
       parentRoute: typeof SettingsRoute
     }
+    '/settings/bank-sync/stores/': {
+      id: '/settings/bank-sync/stores/'
+      path: '/bank-sync/stores'
+      fullPath: '/settings/bank-sync/stores/'
+      preLoaderRoute: typeof SettingsBankSyncStoresIndexRouteImport
+      parentRoute: typeof SettingsRoute
+    }
   }
 }
 
@@ -766,6 +786,7 @@ interface SettingsRouteChildren {
   SettingsBankSyncIndexRoute: typeof SettingsBankSyncIndexRoute
   SettingsPreferencesIndexRoute: typeof SettingsPreferencesIndexRoute
   SettingsSharingIndexRoute: typeof SettingsSharingIndexRoute
+  SettingsBankSyncStoresIndexRoute: typeof SettingsBankSyncStoresIndexRoute
 }
 
 const SettingsRouteChildren: SettingsRouteChildren = {
@@ -774,6 +795,7 @@ const SettingsRouteChildren: SettingsRouteChildren = {
   SettingsBankSyncIndexRoute: SettingsBankSyncIndexRoute,
   SettingsPreferencesIndexRoute: SettingsPreferencesIndexRoute,
   SettingsSharingIndexRoute: SettingsSharingIndexRoute,
+  SettingsBankSyncStoresIndexRoute: SettingsBankSyncStoresIndexRoute,
 }
 
 const SettingsRouteWithChildren = SettingsRoute._addFileChildren(
