@@ -7,6 +7,8 @@ export type NetworkCatalogRow = VisibleNetwork & {
 	/** Admin restriction on transfers leaving the network: empty reaches any network. */
 	allowedDestinationIds: string[];
 	chainId: string | null;
+	/** Assets that start on this network when the user has not chosen one. */
+	defaultAssetCodes: string[];
 	iconUrl: string | null;
 	/** Assets published as existing on the network; a suggestion, never a limit. */
 	knownAssetCodes: string[];
@@ -18,9 +20,9 @@ export type NetworkCatalogRow = VisibleNetwork & {
 export function listNetworkCatalog(userId: string, admin = false) {
 	return queryRaw<NetworkCatalogRow>(
 		`SELECT network."id",network."name",network."normalizedName",network."status",network."version",network."userId",network."chainId",network."iconUrl",network."allowedAssetCodes",network."allowedDestinationIds",
-		 COALESCE(known."codes",'{}') AS "knownAssetCodes",known."native" AS "nativeAssetCode"
+		 COALESCE(known."codes",'{}') AS "knownAssetCodes",COALESCE(known."defaults",'{}') AS "defaultAssetCodes",known."native" AS "nativeAssetCode"
 		 FROM "CryptoNetwork" network
-		 LEFT JOIN (SELECT "networkId",array_agg("assetCode"::text ORDER BY "assetCode") AS "codes",MIN("assetCode") FILTER (WHERE "native") AS "native" FROM "CryptoNetworkAsset" GROUP BY "networkId") known ON known."networkId"=network."id"
+		 LEFT JOIN (SELECT "networkId",array_agg("assetCode"::text ORDER BY "assetCode") AS "codes",array_agg("assetCode"::text ORDER BY "assetCode") FILTER (WHERE "isDefault") AS "defaults",MIN("assetCode") FILTER (WHERE "native") AS "native" FROM "CryptoNetworkAsset" GROUP BY "networkId") known ON known."networkId"=network."id"
 		 WHERE network."status"='APPROVED' OR ($2 AND network."status"<>'MERGED') OR (network."userId"=$1 AND network."status" IN ('PENDING','REJECTED_PRIVATE'))
 		 ORDER BY network."normalizedName",network."id"`,
 		[userId, admin],

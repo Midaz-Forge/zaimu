@@ -122,6 +122,9 @@ export interface DashboardSchedule {
 }
 
 export interface DashboardFlow {
+	/** Network of the booked side, present only when it is crypto. */
+	networkId?: string | null;
+	destinationNetworkId?: string | null;
 	nativeAmount?: string;
 	nativeCurrency?: string;
 	destinationCurrency?: string;
@@ -289,13 +292,13 @@ WHERE ${loanScopeSql(view, "loan", s)} AND payment."paidDate" IS NULL AND paymen
 
 const comparisonMovementsSql = (view: ViewContext, s: ScopeParams) => `
 SELECT 'flow' AS kind, jsonb_build_object(
-  'tags', COALESCE((SELECT jsonb_agg(assignment."tag" ORDER BY assignment."tag") FROM "TagAssignment" assignment WHERE assignment."entityId"=transaction."id" AND assignment."entityType"='TRANSACTION'), '[]'::jsonb), 'currency', transaction."bookingCurrency", 'destinationCurrency', transaction."destinationCurrency", 'destinationAmount', transaction."destinationAmount"::text, 'cardPayment', (transaction."paymentCreditCardId" IS NOT NULL OR EXISTS(SELECT 1 FROM "DetachedFinancialRecord" detached WHERE detached."entityType"='Transaction' AND detached."entityId"=transaction."id" AND detached."kind"='CARD_PAYMENT')), 'id', transaction."id", 'storeName', transaction."storeName", 'description', transaction."description", 'amount', transaction."amount"::text, 'date', transaction."date", 'type', transaction."type"::text,
+  'tags', COALESCE((SELECT jsonb_agg(assignment."tag" ORDER BY assignment."tag") FROM "TagAssignment" assignment WHERE assignment."entityId"=transaction."id" AND assignment."entityType"='TRANSACTION'), '[]'::jsonb), 'currency', transaction."bookingCurrency", 'destinationCurrency', transaction."destinationCurrency", 'destinationAmount', transaction."destinationAmount"::text, 'networkId', COALESCE(transaction."originNetworkId", transaction."destinationNetworkId"), 'destinationNetworkId', transaction."destinationNetworkId", 'cardPayment', (transaction."paymentCreditCardId" IS NOT NULL OR EXISTS(SELECT 1 FROM "DetachedFinancialRecord" detached WHERE detached."entityType"='Transaction' AND detached."entityId"=transaction."id" AND detached."kind"='CARD_PAYMENT')), 'id', transaction."id", 'storeName', transaction."storeName", 'description', transaction."description", 'amount', transaction."amount"::text, 'date', transaction."date", 'type', transaction."type"::text,
   'originAccountId', transaction."originFinancialAccountId", 'destinationAccountId', transaction."destinationFinancialAccountId", 'recurring', transaction."recurrenceId" IS NOT NULL
 ) AS data
 FROM "Transaction" transaction
 WHERE ${movementScopeSql(view, "transaction", s)} AND transaction."date" BETWEEN $2::date AND $3::date
 UNION ALL
-SELECT 'flow', jsonb_build_object('currency', fee->>'assetCode', 'originAccountId', transaction."originFinancialAccountId", 'amount', fee->>'amount', 'date', transaction."date", 'type', 'EXPENSE', 'recurring', transaction."recurrenceId" IS NOT NULL)
+SELECT 'flow', jsonb_build_object('currency', fee->>'assetCode', 'networkId', fee->>'networkId', 'originAccountId', transaction."originFinancialAccountId", 'amount', fee->>'amount', 'date', transaction."date", 'type', 'EXPENSE', 'recurring', transaction."recurrenceId" IS NOT NULL)
 FROM "Transaction" transaction CROSS JOIN LATERAL jsonb_array_elements(COALESCE(transaction."fees"::jsonb, '[]'::jsonb)) fee
 WHERE ${movementScopeSql(view, "transaction", s)} AND transaction."date" BETWEEN $2::date AND $3::date
 AND transaction."originFinancialAccountId" IS NOT NULL AND fee->>'type'='FIXED'
@@ -338,7 +341,7 @@ WHERE ${movementScopeSql(view, "transaction", s)} AND transaction."date" BETWEEN
 const movementsSql = (view: ViewContext, s: ScopeParams) => `${comparisonMovementsSql(view, s)}
 UNION ALL
 SELECT 'forecastTransaction', jsonb_build_object(
-  'currency', transaction."bookingCurrency", 'amount', transaction."amount"::text, 'date', transaction."date", 'description', COALESCE(
+  'currency', transaction."bookingCurrency", 'networkId', COALESCE(transaction."originNetworkId", transaction."destinationNetworkId"), 'amount', transaction."amount"::text, 'date', transaction."date", 'description', COALESCE(
     NULLIF(NULLIF(BTRIM(transaction."description"), ''), 'Compra'), NULLIF(BTRIM(transaction."storeName"), ''), NULLIF(BTRIM(transaction."description"), ''),
     CASE WHEN transaction."paymentCreditCardId" IS NOT NULL THEN 'Pagamento do cartão - ' || COALESCE(payment_account."name", payment_account."institutionAlias", payment_institution."name", 'Cartão de crédito') END
   ),

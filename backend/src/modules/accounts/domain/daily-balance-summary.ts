@@ -3,6 +3,8 @@ export interface DailyAccountBalance {
 	balance: number | string;
 	currency: string;
 	date: string;
+	/** Set for crypto: networks of one asset are separate positions, each with its own quote. */
+	networkId?: string | null;
 }
 
 export function dailyBalanceSummary(rows: DailyAccountBalance[], date: string) {
@@ -12,13 +14,15 @@ export function dailyBalanceSummary(rows: DailyAccountBalance[], date: string) {
 			amount: Number(row.balance),
 			currency: row.currency,
 			financialAccountId: row.accountId,
+			...(row.networkId ? { networkId: row.networkId } : {}),
 		}));
-	const endingBalances = [...Map.groupBy(accountEndingBalances, row => row.currency)].map(
-		([currency, values]) => ({
-			amount: values.reduce((sum, row) => sum + row.amount, 0),
-			currency,
-		}),
-	);
+	const endingBalances = [
+		...Map.groupBy(accountEndingBalances, row => `${row.currency}:${row.networkId ?? ""}`).values(),
+	].map(values => ({
+		amount: values.reduce((sum, row) => sum + row.amount, 0),
+		currency: values[0]!.currency,
+		...(values[0]!.networkId ? { networkId: values[0]!.networkId } : {}),
+	}));
 	return {
 		accountEndingBalances,
 		endingBalance: endingBalances.find(row => row.currency === "BRL")?.amount ?? 0,

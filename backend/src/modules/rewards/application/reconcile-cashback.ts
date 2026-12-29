@@ -82,9 +82,14 @@ export const addDays = (date: string, days: number) => {
 };
 
 /** Reward in its asset by the quote of the purchase date; null while there is no quote, and the worker retries. */
-export async function rewardAmount(sourceAmount: string, currency: string, assetCode: string, date: string) {
+export async function rewardAmount(
+	sourceAmount: string,
+	currency: string,
+	{ assetCode, networkId }: { assetCode: string; networkId: string | null },
+	date: string,
+) {
 	try {
-		return await convertAssetAmount(sourceAmount, currency, assetCode, date);
+		return await convertAssetAmount(sourceAmount, currency, assetCode, date, { to: networkId });
 	} catch (error) {
 		if (error instanceof HttpException) throw error;
 		console.warn(`Cashback quote unavailable: ${currency}-${assetCode} on ${date}`);
@@ -182,7 +187,7 @@ export async function insertReward(
 ) {
 	const { column, id } = sourceKey(source);
 	const sourceAmount = rewardPrincipal(Number(row.total), input.rate);
-	const amount = await rewardAmount(sourceAmount, row.currency, input.destination.assetCode, row.date);
+	const amount = await rewardAmount(sourceAmount, row.currency, input.destination, row.date);
 	const [reward] = await query<CashbackRewardRow>(
 		`INSERT INTO "CashbackReward" ("id","userId","${column}","institutionId","ruleId","name","rate","baseAmount","baseCurrency","purchaseDate","sourceAmount","amount","assetCode","destinationAccountId","networkId","estimatedDate","replacesCardCashback","autoCredit")
 		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::date,$11,$12,$13,$14,$15,$16::date,$17,$18) RETURNING ${rewardColumns}`,
@@ -218,7 +223,7 @@ async function followPurchase(query: RawQuery, reward: CashbackRewardRow, row: C
 	const sameDate = reward.purchaseDate === row.date;
 	if (sameTotal && sameDate && reward.amount !== null) return reward;
 	const sourceAmount = rewardPrincipal(Number(row.total), Number(reward.rate));
-	const amount = await rewardAmount(sourceAmount, row.currency, reward.assetCode, row.date);
+	const amount = await rewardAmount(sourceAmount, row.currency, reward, row.date);
 	const [updated] = await query<CashbackRewardRow>(
 		`UPDATE "CashbackReward" SET "baseAmount"=$2,"baseCurrency"=$3,"purchaseDate"=$4::date,"sourceAmount"=$5,"amount"=$6,"estimatedDate"="estimatedDate"+($4::date-"purchaseDate"),"updatedAt"=now() WHERE "id"=$1 RETURNING ${rewardColumns}`,
 		[reward.id, row.total, row.currency, row.date, sourceAmount, amount],

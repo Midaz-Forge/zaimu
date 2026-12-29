@@ -14,6 +14,7 @@ import { type AssetQuoteStore, createAssetQuoteService } from "../application/as
 import { createCoinbaseAssetQuoteProvider } from "../application/coinbase-quotes";
 import { currencyRateDate } from "../application/currency-exchange";
 import { fraction } from "../application/decimal-fraction";
+import { createDefiLlamaAssetQuoteProvider } from "../application/defillama-quotes";
 import { administeredQuote } from "./administered-quotes";
 import { getCurrencyRate } from "./currency-exchange";
 
@@ -50,11 +51,11 @@ export const assetQuoteStore: AssetQuoteStore = {
 
 export const getAssetQuote = createAssetQuoteService({
 	administered: administeredQuote,
-	async identity(assetCode) {
+	async identity(assetCode, networkId) {
 		const [asset] = await queryRaw<{ quoteProvider: string | null }>(
-			// An alias is quoted as its base asset.
-			`SELECT CASE WHEN asset."baseAssetCode" IS NULL THEN asset."quoteProvider" ELSE base."quoteProvider" END AS "quoteProvider" FROM "Asset" asset LEFT JOIN "Asset" base ON base."code"=asset."baseAssetCode" WHERE asset."code"=$1 AND asset."kind"='CRYPTO'`,
-			[assetCode],
+			// An alias is quoted as its base; a bridged version has its own market.
+			`SELECT COALESCE('defillama:'||version."quoteCoinId",CASE WHEN asset."baseAssetCode" IS NULL THEN asset."quoteProvider" ELSE base."quoteProvider" END) AS "quoteProvider" FROM "Asset" asset LEFT JOIN "Asset" base ON base."code"=asset."baseAssetCode" LEFT JOIN "CryptoNetworkAsset" version ON version."assetCode"=COALESCE(asset."baseAssetCode",asset."code") AND version."networkId"=$2::text WHERE asset."code"=$1 AND asset."kind"='CRYPTO'`,
+			[assetCode, networkId],
 		);
 		return asset?.quoteProvider ?? null;
 	},
@@ -66,6 +67,16 @@ export const getAssetQuote = createAssetQuoteService({
 				client: {
 					fetchQuotes: (date, codes, currency) =>
 						withProviderSlot("coinbase", 6, () => client.fetchQuotes(date, codes, currency)),
+				},
+			};
+		}
+		if (identity.startsWith("defillama:")) {
+			const client = createDefiLlamaAssetQuoteProvider();
+			return {
+				assetId: identity.slice(10),
+				client: {
+					fetchQuotes: (date, ids, currency) =>
+						withProviderSlot("defillama", 6, () => client.fetchQuotes(date, ids, currency)),
 				},
 			};
 		}
@@ -94,12 +105,19 @@ async function ensureAssetDecimals(code: string) {
 	if (asset) registerAssetDecimals(code, asset.decimals);
 }
 
+/** Network each crypto side is held on; ignored for fiat sides. */
+export interface ConversionNetworks {
+	from?: string | null;
+	to?: string | null;
+}
+
 /** Historical conversion with exact quantities and one final half-away-from-zero rounding. */
 export async function convertAssetAmount(
 	amount: string,
 	fromInput: string,
 	toInput: string,
 	dateInput: string | Date,
+	networks: ConversionNetworks = {},
 ): Promise<string> {
 	const from = normalizeCurrency(fromInput),
 		to = normalizeCurrency(toInput);
@@ -114,7 +132,7 @@ export async function convertAssetAmount(
 	const sourceFiat = sourceCrypto ? "USD" : from;
 	const targetFiat = targetCrypto ? "USD" : to;
 	if (sourceCrypto && from !== to) {
-		const price = fraction((await getAssetQuote(date, from, "USD")).price);
+		const price = fraction((await getAssetQuote(date, from, "USD", networks.from)).price);
 		numerator *= price.units;
 		denominator *= price.scale;
 	}
@@ -125,7 +143,7 @@ export async function convertAssetAmount(
 		denominator *= rate.scale;
 	}
 	if (targetCrypto && from !== to) {
-		const price = fraction((await getAssetQuote(date, to, "USD")).price);
+		const price = fraction((await getAssetQuote(date, to, "USD", networks.to)).price);
 		numerator *= price.scale;
 		denominator *= price.units;
 	}

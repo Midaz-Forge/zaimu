@@ -46,6 +46,25 @@ test("multiple holdings in one container are converted before addition and missi
 		}),
 	).rejects.toBeInstanceOf(DashboardConversionUnavailable);
 });
+test("the same asset on two networks is valued by the quote of each one", async () => {
+	const data = loaded();
+	data.accounts[0]!.currency = "BRL";
+	data.flows = [];
+	const holding = { accountId: "usd", assetCode: "USDC", balance: "10", date: "2026-10-08" };
+	data.balanceRows = [
+		{ ...holding, networkId: "ethereum" },
+		{ ...holding, networkId: "linea" },
+	] as typeof data.balanceRows;
+	const context = await dashboardCurrencyContext(data, "BRL", today, false, {
+		assetConvert: async (_amount, _source, _target, _date, networks) =>
+			networks?.from === "linea" ? "45.00" : "50.00",
+		estimate: async () => null,
+		historical: async () => 1,
+		latest: async () => ({ date: "2026-10-08", rate: 1 }),
+		request: async () => null,
+	});
+	expect(context.assetBalances.get("usd:2026-10-08")).toBe(95);
+});
 test("native gas and forecast rows convert decimal strings using their financial date", async () => {
 	const data = loaded();
 	data.balanceRows = [];

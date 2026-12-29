@@ -1,4 +1,5 @@
 import { cryptoAssets } from "@zaimu/finance/crypto-assets";
+import { appendGlobalCacheInvalidation } from "~/shared/infra/cache/global-invalidation";
 import { queryRaw, withRawTransaction } from "~/shared/infra/sql";
 import { fetchNetworkCatalog, type SourceNetwork } from "./network-catalog-sources";
 
@@ -92,18 +93,30 @@ export async function storeNetworkCatalog(source: readonly SourceNetwork[], { fo
 		);
 		const links = JSON.stringify(
 			matches.flatMap(({ id, network }) =>
-				network.assets.map(({ code, native }) => ({ assetCode: code, native, networkId: id })),
+				network.assets.map(({ code, ...asset }) => ({ ...asset, assetCode: code, networkId: id })),
 			),
 		);
-		const linkset = `jsonb_to_recordset($1::jsonb) AS source("networkId" text,"assetCode" text,"native" boolean)`;
+		const linkset = `jsonb_to_recordset($1::jsonb) AS source("networkId" text,"assetCode" text,"native" boolean,"isDefault" boolean,"quoteCoinId" text)`;
 		await query(
 			`DELETE FROM "CryptoNetworkAsset" known WHERE known."networkId"=ANY($2::text[]) AND NOT EXISTS (SELECT 1 FROM ${linkset} WHERE source."networkId"=known."networkId" AND source."assetCode"=known."assetCode")`,
 			[links, matches.map(match => match.id)],
 		);
+		// Networks outside the sources keep their assets, but an asset has a single default network.
 		await query(
-			`INSERT INTO "CryptoNetworkAsset" ("networkId","assetCode","native") SELECT "networkId","assetCode","native" FROM ${linkset} ON CONFLICT ("networkId","assetCode") DO UPDATE SET "native"=EXCLUDED."native" WHERE "CryptoNetworkAsset"."native"<>EXCLUDED."native"`,
+			`UPDATE "CryptoNetworkAsset" known SET "isDefault"=false WHERE known."isDefault" AND EXISTS (SELECT 1 FROM ${linkset} WHERE source."isDefault" AND source."assetCode"=known."assetCode" AND source."networkId"<>known."networkId")`,
 			[links],
 		);
+		const repriced = await query<{ quoteCoinId: string | null }>(
+			`WITH previous AS (SELECT * FROM "CryptoNetworkAsset"), stored AS (
+			 INSERT INTO "CryptoNetworkAsset" ("networkId","assetCode","native","isDefault","quoteCoinId") SELECT "networkId","assetCode","native","isDefault","quoteCoinId" FROM ${linkset}
+			 ON CONFLICT ("networkId","assetCode") DO UPDATE SET "native"=EXCLUDED."native","isDefault"=EXCLUDED."isDefault","quoteCoinId"=EXCLUDED."quoteCoinId"
+			 WHERE ("CryptoNetworkAsset"."native","CryptoNetworkAsset"."isDefault","CryptoNetworkAsset"."quoteCoinId") IS DISTINCT FROM (EXCLUDED."native",EXCLUDED."isDefault",EXCLUDED."quoteCoinId")
+			 RETURNING "networkId","assetCode","quoteCoinId")
+			 SELECT stored."quoteCoinId" FROM stored LEFT JOIN previous USING ("networkId","assetCode") WHERE stored."quoteCoinId" IS DISTINCT FROM previous."quoteCoinId"`,
+			[links],
+		);
+		// Totals cached with the previous price source are stale for every holder.
+		if (repriced.length) await appendGlobalCacheInvalidation("crypto-network-quotes");
 		const created = matches.filter(match => match.created).length;
 		return { created, updated: matches.length - created };
 	});

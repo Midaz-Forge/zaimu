@@ -61,7 +61,13 @@ O catálogo é atualizado todo dia com CoinGecko (redes, ícones e os ativos de 
 
 Os ativos conhecidos de uma rede são apenas sugestão, porque nenhuma fonte é completa: ao escolher a rede de um ativo, as conhecidas aparecem primeiro e todas as outras continuam disponíveis. Só um administrador restringe uma rede, informando os ativos que ela aceita ou as redes para as quais transfere; lista vazia significa sem restrição. A restrição de destino vale apenas para a saída da rede. Henesys já começa aceitando só NXPC e transferindo só para Avalanche. Uma restrição nova não invalida o que já foi registrado: posições existentes seguem utilizáveis e transações antigas podem ser editadas mantendo a mesma rota.
 
-Todo saldo, ajuste de saldo e lado cripto de transação informa rede; fiat nunca informa. Mover um ativo entre redes é uma transferência com taxa, não uma conversão. A cotação continua por ativo, independente da rede. Rede aprovada ou pendente do próprio usuário pode ser escolhida; rede de outro usuário ainda pendente ou rejeitada não.
+Todo saldo, ajuste de saldo e lado cripto de transação informa rede; fiat nunca informa. Mover um ativo entre redes é uma transferência com taxa, não uma conversão.
+
+Cada ativo tem uma rede padrão, a sua própria quando existe (Bitcoin para BTC) ou a principal em que foi emitido (Ethereum para USDC). Ela já vem escolhida e pode ser trocada; uma transferência começa na rede de origem quando esta possui o ativo. Trocar o ativo limpa a rede que sabidamente não o possui.
+
+A cotação pertence ao ativo na rede. Onde o ativo foi emitido pelo próprio emissor, vale a cotação do ativo. Onde só existe uma versão de ponte (bridged) catalogada, ela é um token com mercado próprio e usa a sua cotação histórica. Rede sem versão conhecida, ou com versões ambíguas, usa a cotação do ativo. Falta de cotação de uma versão de ponte torna o valor indisponível, sem trocar pela do ativo.
+
+Rede aprovada ou pendente do próprio usuário pode ser escolhida; rede de outro usuário ainda pendente ou rejeitada não.
 
 ## Endereços e sincronização on-chain
 

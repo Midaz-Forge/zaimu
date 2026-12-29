@@ -1158,6 +1158,7 @@ export const SyncController = new Elysia({ prefix: "/sync" })
 							currency: value<string | undefined>(entity, "currency"),
 							date: value<string>(entity, "date"),
 							fees: value<AssetFinancialFee[] | undefined>(entity, "fees"),
+							networkId: booking.networkId,
 							targetCurrency: await financialAccountCurrency(
 								booking.accountId ?? destinationFinancialAccountId,
 								value<string | undefined>(entity, "bookingCurrency") ??
@@ -1190,7 +1191,9 @@ export const SyncController = new Elysia({ prefix: "/sync" })
 											},
 										)
 									: null,
+							destinationNetworkId,
 							explicitSides: value<string | undefined>(entity, "conversionSource") === "POINTS",
+							networkId: booking.networkId,
 							paymentAmount: value<string | undefined>(entity, "paymentAmount"),
 							paymentCurrency: paymentCard?.currency,
 						});

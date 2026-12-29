@@ -21,7 +21,8 @@ export function createAssetQuoteService({
 	/** Pegged or manual quote of an asset without a provider identity. */
 	administered?(date: string, assetCode: string, quoteCurrency: string): Promise<AssetQuote | null>;
 	store: AssetQuoteStore;
-	identity(assetCode: string): Promise<string | null>;
+	/** A network only changes the identity of assets whose version there has its own market. */
+	identity(assetCode: string, networkId: string | null): Promise<string | null>;
 	provider(identity: string): { client: AssetQuoteProvider; assetId: string } | null;
 }) {
 	const pending = new Map<string, Promise<AssetQuote>>();
@@ -29,17 +30,18 @@ export function createAssetQuoteService({
 		dateInput: string | Date,
 		assetInput: string,
 		currencyInput: string,
+		networkId: string | null = null,
 	): Promise<AssetQuote> {
 		const date = currencyRateDate(dateInput);
 		const assetCode = assetInput.trim().toUpperCase();
 		const quoteCurrency = currencyInput.trim().toUpperCase();
 		if (!/^[A-Z0-9]{2,12}$/.test(assetCode) || !/^[A-Z]{3}$/.test(quoteCurrency))
 			throw new RangeError("Ativo ou moeda inválidos");
-		const key = `${date}:${assetCode}:${quoteCurrency}`;
+		const key = `${date}:${assetCode}:${quoteCurrency}:${networkId ?? ""}`;
 		const existing = pending.get(key);
 		if (existing) return existing;
 		const operation = (async () => {
-			const mapping = await identity(assetCode);
+			const mapping = await identity(assetCode, networkId);
 			if (!mapping) {
 				const quote = await administered?.(date, assetCode, quoteCurrency);
 				if (!quote) throw new CurrencyRateUnavailableError(date, assetCode);

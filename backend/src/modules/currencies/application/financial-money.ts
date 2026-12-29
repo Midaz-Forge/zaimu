@@ -138,6 +138,8 @@ export async function resolveAssetFinancialMoney(
 		targetCurrency: string;
 		date: string | Date;
 		fees?: AssetFinancialFee[];
+		/** Network of the booked side, which prices whichever of the two currencies is crypto. */
+		networkId?: string | null;
 	},
 	convert: typeof convertAssetAmount = convertAssetAmount,
 ) {
@@ -161,16 +163,24 @@ export async function resolveAssetFinancialMoney(
 			if (asset === currency) nativeFees += value;
 		}
 	}
+	const networks = { from: input.networkId, to: input.networkId };
 	const amount = await convert(
 		unitsToDecimal(principal + nativeFees, currency),
 		currency,
 		input.targetCurrency,
 		input.date,
+		networks,
 	);
 	const feeAmount =
 		nativeFees === 0n
 			? unitsToDecimal(0n, input.targetCurrency)
-			: await convert(unitsToDecimal(nativeFees, currency), currency, input.targetCurrency, input.date);
+			: await convert(
+					unitsToDecimal(nativeFees, currency),
+					currency,
+					input.targetCurrency,
+					input.date,
+					networks,
+				);
 	return {
 		amount,
 		bookingCurrency: input.targetCurrency.toUpperCase(),
@@ -188,12 +198,15 @@ export async function resolveAssetTransactionMoneySides(input: {
 	date: string | Date;
 	destinationCurrency?: string | null;
 	destinationAmount?: string | null;
+	destinationNetworkId?: string | null;
+	/** Network of `currency`, the booked side. */
+	networkId?: string | null;
 	paymentCurrency?: string | null;
 	paymentAmount?: string | null;
 	explicitSides?: boolean;
 }) {
 	let manual = false;
-	async function side(currency?: string | null, amount?: string | null) {
+	async function side(currency?: string | null, amount?: string | null, networkId?: string | null) {
 		if (!currency) {
 			if (amount != null) throw new HttpException("Valor efetivo exige destino", 400);
 			return null;
@@ -208,12 +221,19 @@ export async function resolveAssetTransactionMoneySides(input: {
 		}
 		if (!input.explicitSides && currency === input.currency)
 			return unitsToDecimal(decimalToUnits(input.amount, currency), currency);
-		const converted = await convertAssetAmount(input.amount, input.currency, currency, input.date);
+		const converted = await convertAssetAmount(input.amount, input.currency, currency, input.date, {
+			from: input.networkId,
+			to: networkId,
+		});
 		if (decimalToUnits(converted, currency) <= 0n)
 			throw new HttpException("Valor convertido abaixo da precisão do ativo", 400);
 		return converted;
 	}
-	const destinationAmount = await side(input.destinationCurrency, input.destinationAmount);
+	const destinationAmount = await side(
+		input.destinationCurrency,
+		input.destinationAmount,
+		input.destinationNetworkId,
+	);
 	const paymentAmount = await side(input.paymentCurrency, input.paymentAmount);
 	return {
 		conversionSource: input.explicitSides

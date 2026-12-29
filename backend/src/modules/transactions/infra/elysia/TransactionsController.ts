@@ -913,6 +913,7 @@ export const TransactionsController = new Elysia({
 					(body.feeAmount
 						? [{ amount: body.feeAmount, name: body.feeDescription ?? "Taxa", type: "FIXED" }]
 						: []),
+				networkId: booking.networkId,
 				targetCurrency: await financialAccountCurrency(
 					booking.accountId ?? body.destinationFinancialAccountId,
 					body.bookingCurrency ?? body.currency,
@@ -939,7 +940,9 @@ export const TransactionsController = new Elysia({
 							},
 						)
 					: null,
+				destinationNetworkId,
 				explicitSides,
+				networkId: booking.networkId,
 				paymentAmount: body.paymentAmount,
 				paymentCurrency: body.paymentCreditCardId
 					? await creditCardCurrency(body.paymentCreditCardId)
@@ -1319,6 +1322,7 @@ export const TransactionsController = new Elysia({
 										]
 									: []
 								: (existing.fees as never)),
+						networkId: booking.networkId,
 						targetCurrency: await financialAccountCurrency(
 							booking.accountId ?? destinationFinancialAccountId,
 							body.bookingCurrency ?? existing.bookingCurrency,
@@ -1359,10 +1363,12 @@ export const TransactionsController = new Elysia({
 									},
 								)
 							: null,
+						destinationNetworkId,
 						explicitSides:
 							(await isPointsAccount(originFinancialAccountId)) ||
 							(Boolean(originFinancialAccountId) &&
 								(await isPointsAccount(destinationFinancialAccountId))),
+						networkId: booking.networkId,
 						paymentAmount:
 							body.paymentAmount ??
 							(!moneyChanged && body.paymentCreditCardId === undefined

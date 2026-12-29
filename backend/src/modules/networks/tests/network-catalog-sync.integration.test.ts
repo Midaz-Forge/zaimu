@@ -17,7 +17,7 @@ const network = (
 	chainId: string | null,
 	codes: string[] = [],
 ): SourceNetwork => ({
-	assets: codes.map(code => ({ code, native: false })),
+	assets: codes.map(code => ({ code, isDefault: false, native: false, quoteCoinId: null })),
 	chainId,
 	coingeckoId,
 	iconUrl: `https://img.test/${chainId}.png`,
@@ -93,6 +93,34 @@ test("it runs once a day and never undoes an admin edit", async () => {
 		id: henesys.id,
 		name: "MapleStory",
 	});
+});
+
+test("the sync moves the default network of an asset and stores where it is priced apart", async () => {
+	await queryRaw(`UPDATE "CryptoNetworkAsset" SET "isDefault"=true WHERE "networkId"='litecoin'`);
+	const [avalanche, polygon, ...others] = source;
+	const updated = [
+		{
+			...avalanche!,
+			assets: [{ code: "LTC", isDefault: true, native: false, quoteCoinId: null }],
+		},
+		{
+			...polygon!,
+			assets: [{ code: "USDC", isDefault: false, native: false, quoteCoinId: "polygon-usdc" }],
+		},
+		...others,
+	];
+	const events = async () =>
+		(await queryRaw(`SELECT 1 FROM "OutboxEvent" WHERE "eventType"='invalidate-all'`)).length;
+	const before = await events();
+	await storeNetworkCatalog(updated, { force: true });
+	expect((await catalog()).get("43114")?.defaultAssetCodes).toEqual(["LTC"]);
+	expect((await catalog()).get("Litecoin")?.defaultAssetCodes).toEqual([]);
+	expect(
+		await queryRaw(`SELECT "quoteCoinId" FROM "CryptoNetworkAsset" WHERE "networkId"='polygon'`),
+	).toEqual([{ quoteCoinId: "polygon-usdc" }]);
+	expect(await events()).toBe(before + 1);
+	await storeNetworkCatalog(updated, { force: true });
+	expect(await events()).toBe(before + 1);
 });
 
 test("known assets never block; only admin lists do, and existing records stay valid", async () => {

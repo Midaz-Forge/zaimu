@@ -14,6 +14,7 @@ export const NetworkReturn = t.Object({
 	allowedAssetCodes: t.Array(t.String()),
 	allowedDestinationIds: t.Array(t.String()),
 	chainId: t.Nullable(t.String()),
+	defaultAssetCodes: t.Array(t.String()),
 	iconUrl: t.Nullable(t.String()),
 	id: t.String(),
 	knownAssetCodes: t.Array(t.String()),

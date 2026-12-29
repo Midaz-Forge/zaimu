@@ -2,6 +2,7 @@ import { cryptoAssets } from "@zaimu/finance/crypto-assets";
 import { businessNow } from "@zaimu/finance/time-zone";
 import Elysia, { t } from "elysia";
 import { requireUserId } from "~/modules/auth";
+import { NetworkId } from "~/modules/networks/infra/dto/network";
 import { supportedCurrencies } from "../application/currency-catalog";
 import { currencyRateDate, normalizeCurrency } from "../application/currency-exchange";
 import { convertAssetAmount, getAssetQuote } from "./asset-exchange";
@@ -32,13 +33,14 @@ export const CurrenciesController = new Elysia({ prefix: "/currencies" })
 			const date = currencyRateDate(query.date);
 			if (date > businessNow().toISOString().slice(0, 10))
 				throw new RangeError("Cotação futura indisponível");
-			return getAssetQuote(date, query.assetCode, "USD");
+			return getAssetQuote(date, query.assetCode, "USD", query.networkId);
 		},
 		{
 			detail: { operationId: "getCurrenciesAssetQuote" },
 			query: t.Object({
 				assetCode: t.String({ pattern: "^[A-Za-z0-9]{2,12}$" }),
 				date: t.String({ pattern: "^\\d{4}-\\d{2}-\\d{2}$" }),
+				networkId: t.Optional(NetworkId),
 			}),
 			response: t.Object({
 				assetCode: t.String(),
@@ -56,7 +58,11 @@ export const CurrenciesController = new Elysia({ prefix: "/currencies" })
 			const date = currencyRateDate(query.date),
 				from = query.from.toUpperCase(),
 				to = query.to.toUpperCase();
-			return { amount: await convertAssetAmount(query.amount, from, to, date), date, from, to };
+			const amount = await convertAssetAmount(query.amount, from, to, date, {
+				from: query.fromNetworkId,
+				to: query.toNetworkId,
+			});
+			return { amount, date, from, to };
 		},
 		{
 			detail: { operationId: "getCurrenciesConvertAsset" },
@@ -64,7 +70,9 @@ export const CurrenciesController = new Elysia({ prefix: "/currencies" })
 				amount: t.String({ maxLength: 60, pattern: "^-?[0-9]+(\\.[0-9]{1,18})?$" }),
 				date: t.String({ pattern: "^\\d{4}-\\d{2}-\\d{2}$" }),
 				from: t.String({ pattern: "^[A-Za-z0-9]{2,12}$" }),
+				fromNetworkId: t.Optional(NetworkId),
 				to: t.String({ pattern: "^[A-Za-z0-9]{2,12}$" }),
+				toNetworkId: t.Optional(NetworkId),
 			}),
 			response: ConvertAssetReturn,
 		},

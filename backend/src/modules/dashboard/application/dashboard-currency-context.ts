@@ -64,6 +64,7 @@ export async function dashboardCurrencyContext(
 				row.assetCode,
 				target,
 				date,
+				{ from: row.networkId },
 			);
 			const key = `${row.accountId}:${row.date}`;
 			assetBalances.set(key, (assetBalances.get(key) ?? 0) + Number(converted));
@@ -80,7 +81,9 @@ export async function dashboardCurrencyContext(
 		try {
 			row.nativeCurrency = source;
 			row.amount = Number(
-				await (dependencies.assetConvert ?? convertAssetAmount)(row.amount, source, currency, date),
+				await (dependencies.assetConvert ?? convertAssetAmount)(row.amount, source, currency, date, {
+					from: row.networkId,
+				}),
 			);
 			if (row.destinationAmount != null)
 				row.destinationAmount = Number(
@@ -89,6 +92,7 @@ export async function dashboardCurrencyContext(
 						row.destinationCurrency ?? source,
 						currency,
 						date,
+						{ from: row.destinationNetworkId },
 					),
 				);
 			row.currency = currency;
@@ -102,7 +106,9 @@ export async function dashboardCurrencyContext(
 		const date = dateKey(row.date) > reference ? reference : dateKey(row.date);
 		try {
 			row.amount = Number(
-				await (dependencies.assetConvert ?? convertAssetAmount)(row.amount, source, currency, date),
+				await (dependencies.assetConvert ?? convertAssetAmount)(row.amount, source, currency, date, {
+					from: row.networkId,
+				}),
 			);
 			row.currency = currency;
 		} catch {

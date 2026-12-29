@@ -4,6 +4,7 @@ import {
 	type ChainlistChain,
 	type CoinGeckoCoin,
 	fetchNetworkCatalog,
+	matchBridgedCoins,
 	matchCoins,
 } from "./network-catalog-sources";
 
@@ -79,7 +80,13 @@ test("networks carry their native and token assets, and Chainlist adds only acti
 		coins,
 		platforms,
 	});
-	expect(catalog.map(({ assets: known, chainId, name }) => ({ chainId, known, name }))).toEqual([
+	expect(
+		catalog.map(({ assets: known, chainId, name }) => ({
+			chainId,
+			known: known.map(({ code, native }) => ({ code, native })),
+			name,
+		})),
+	).toEqual([
 		{
 			chainId: "8453",
 			known: [
@@ -102,4 +109,68 @@ test("a truncated or failed source aborts instead of wiping known assets", async
 		fetchNetworkCatalog(assets, (async () => response()) as unknown as typeof fetch);
 	await expect(answer(() => Response.json([]))).rejects.toThrow("too little data");
 	await expect(answer(() => new Response("", { status: 429 }))).rejects.toThrow("429");
+});
+
+/** The order of `platforms` matters: CoinGecko lists the main one first. */
+const bridgedCoins: CoinGeckoCoin[] = [
+	{
+		id: "usd-coin",
+		name: "USDC",
+		platforms: Object.fromEntries([
+			["ethereum", "0x1"],
+			["base", "0x2"],
+		]),
+		symbol: "usdc",
+	},
+	{ id: "bridged-usdc", name: "Bridged USDC", platforms: { linea: "a", velas: "b" }, symbol: "usdc" },
+	{ id: "linea-usdc", name: "Linea Bridged USDC (Linea)", platforms: { linea: "c" }, symbol: "usdc" },
+	{ id: "base-usdc", name: "Base Bridged USDC (Base)", platforms: { base: "d" }, symbol: "usdc.e" },
+	{ id: "gnosis-usdc", name: "Bridged USDC (Gnosis)", platforms: { xdai: "e" }, symbol: "usdc.e" },
+	{ id: "one", name: "One Bridged USDC (Mode)", platforms: { mode: "f" }, symbol: "usdc" },
+	{ id: "two", name: "Two Bridged USDC (Mode)", platforms: { mode: "g" }, symbol: "usdc" },
+	{ id: "wormhole", name: "Wormhole Bridged USDC", platforms: { sui: "h" }, symbol: "usdc" },
+	{ id: "unrelated", name: "USDC Farm", platforms: { blast: "i" }, symbol: "usdc" },
+];
+
+test("a bridged version is priced apart only where the asset was not issued and the version is unambiguous", () => {
+	const issued = (platform: string) => platform === "ethereum" || platform === "base";
+	const links = matchBridgedCoins(assets, new Map([["USDC", "usd-coin"]]), bridgedCoins, issued);
+	expect(Object.fromEntries(links.map(link => [link.platform, link.coinId]))).toEqual({
+		linea: "linea-usdc",
+		velas: "bridged-usdc",
+		xdai: "gnosis-usdc",
+	});
+});
+
+test("each asset has one default network, its own even when others use it as native currency", () => {
+	const platform = (id: string, native_coin_id = "") => ({
+		chain_identifier: null,
+		id,
+		name: id,
+		native_coin_id,
+	});
+	const catalog = buildNetworkCatalog({
+		assets,
+		chains: [],
+		coinIds: new Map([
+			["ETH", "ethereum"],
+			["TON", "the-open-network"],
+			["USDC", "usd-coin"],
+		]),
+		coins: [...bridgedCoins, ...coins.filter(coin => coin.id !== "usd-coin")],
+		platforms: [
+			platform("base", "ethereum"),
+			platform("linea", "ethereum"),
+			platform("ethereum", "ethereum"),
+			platform("ton-chain", "the-open-network"),
+		],
+	});
+	const defaults = catalog.flatMap(network =>
+		network.assets.filter(asset => asset.isDefault).map(asset => [asset.code, network.name]),
+	);
+	expect(defaults.toSorted()).toEqual([
+		["ETH", "ethereum"],
+		["TON", "ton-chain"],
+		["USDC", "ethereum"],
+	]);
 });

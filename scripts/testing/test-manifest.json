@@ -4,6 +4,7 @@
 		"backend/src/shared/infra/observability/tests/pipeline.e2e.test.ts"
 	],
 	"backend:integration": [
+		"backend/src/modules/currencies/tests/network-quotes.integration.test.ts",
 		"backend/src/modules/bank-sync/tests/bank-loans.integration.test.ts",
 		"backend/src/modules/chain-sync/tests/chain-sync.integration.test.ts",
 		"backend/src/modules/loans/tests/loan-edit-date.integration.test.ts",
@@ -104,6 +105,7 @@
 		"backend/tests/performance/writes.performance.test.ts"
 	],
 	"backend:unit": [
+		"backend/src/modules/currencies/application/defillama-quotes.test.ts",
 		"backend/src/modules/bank-sync/infra/providers/polp/loan-mapping.test.ts",
 		"backend/src/modules/bank-sync/domain/loan-reconciliation.test.ts",
 		"backend/src/shared/infra/compute/offload.test.ts",

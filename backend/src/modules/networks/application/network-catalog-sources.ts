@@ -29,8 +29,16 @@ export interface ChainlistChain {
 	title?: string;
 }
 type CatalogAsset = Pick<CryptoAsset, "code" | "name" | "symbol">;
+export interface SourceNetworkAsset {
+	code: string;
+	/** Network suggested first for the asset; at most one per asset. */
+	isDefault: boolean;
+	native: boolean;
+	/** CoinGecko coin that prices the asset here when it is a bridged version with its own market. */
+	quoteCoinId: string | null;
+}
 export interface SourceNetwork {
-	assets: { code: string; native: boolean }[];
+	assets: SourceNetworkAsset[];
 	chainId: string | null;
 	coingeckoId: string | null;
 	iconUrl: string | null;
@@ -44,6 +52,19 @@ const CHAINLIST = "https://chainid.network/chains.json";
 const MARKET_SYMBOLS = 50;
 /** Assets whose name and symbol do not lead to their coin. */
 const coinOverrides: Record<string, string> = { TON: "the-open-network" };
+/** Networks of assets that several networks use as native currency, or that were issued on their own network. */
+const homePlatforms: Record<string, string> = {
+	ADA: "cardano",
+	ARB: "arbitrum-one",
+	BNB: "binance-smart-chain",
+	BTC: "ordinals",
+	ETH: "ethereum",
+	OP: "optimistic-ethereum",
+	SOL: "solana",
+	XRP: "xrp",
+};
+/** `AssetQuoteSnapshot.provider` holds the id with its provider prefix. */
+const MAX_COIN_ID = 70;
 const testNetwork =
 	/test|dev ?net|sepolia|goerli|holesky|hoodi|rinkeby|ropsten|kovan|staging|sandbox|stagenet|\blocal|\b(alpha|beta)\b/i;
 
@@ -82,6 +103,67 @@ export function matchCoins(assets: readonly CatalogAsset[], coins: readonly Coin
 	return { ambiguous, matched };
 }
 
+/**
+ * Bridged versions are separate coins with their own price: "Polygon Bridged USDC" is not USDC. One is linked
+ * only where the asset itself was not issued, and never when a network has several candidates. Wormhole tokens
+ * are skipped: they coexist with the version people actually hold (Polygon, BNB Chain).
+ */
+export function matchBridgedCoins(
+	assets: readonly CatalogAsset[],
+	coinIds: ReadonlyMap<string, string>,
+	coins: readonly CoinGeckoCoin[],
+	issued: (platform: string, code: string) => boolean,
+) {
+	const bridged = groupBy(
+		coins.filter(
+			coin =>
+				/\bbridged\b/i.test(coin.name) &&
+				!/wormhole/i.test(coin.name) &&
+				coin.id.length <= MAX_COIN_ID,
+		),
+		coin => coin.symbol.toUpperCase().replace(/\.E$/, ""),
+	);
+	const links: { code: string; coinId: string; platform: string }[] = [];
+	for (const asset of assets) {
+		if (!coinIds.has(asset.code)) continue;
+		const byPlatform = new Map<string, CoinGeckoCoin[]>();
+		for (const coin of bridged.get(asset.symbol.toUpperCase()) ?? [])
+			for (const platform of Object.keys(coin.platforms)) {
+				if (issued(platform, asset.code)) continue;
+				byPlatform.set(platform, [...(byPlatform.get(platform) ?? []), coin]);
+			}
+		for (const [platform, candidates] of byPlatform) {
+			// Generic entries such as "Bridged USDC" span many networks; the one made for the network wins.
+			const own = candidates.filter(coin => Object.keys(coin.platforms).length === 1);
+			const [only] = own.length === 1 ? own : candidates.length === 1 ? candidates : [];
+			if (only) links.push({ code: asset.code, coinId: only.id, platform });
+		}
+	}
+	return links;
+}
+
+/** Own network first, then the only one where it is native, then the platform CoinGecko lists first. */
+function defaultPlatforms(
+	coinIds: ReadonlyMap<string, string>,
+	coins: readonly CoinGeckoCoin[],
+	platforms: readonly CoinGeckoPlatform[],
+) {
+	const natives = groupBy(platforms, platform => platform.native_coin_id ?? "");
+	const known = new Set(platforms.map(platform => platform.id));
+	const coinsById = new Map(coins.map(coin => [coin.id, coin]));
+	const defaults = new Map<string, string>();
+	for (const [code, coinId] of coinIds) {
+		const native = natives.get(coinId) ?? [];
+		const platform =
+			homePlatforms[code] ??
+			(native.length === 1
+				? native[0].id
+				: Object.keys(coinsById.get(coinId)?.platforms ?? {}).find(id => known.has(id)));
+		if (platform) defaults.set(code, platform);
+	}
+	return defaults;
+}
+
 function usableChain(chain: ChainlistChain) {
 	return (
 		chain.status !== "deprecated" &&
@@ -117,6 +199,14 @@ export function buildNetworkCatalog(input: {
 	for (const platform of input.platforms)
 		if (platform.native_coin_id) link(platform.id, platform.native_coin_id, true);
 
+	const bridgedByPlatform = groupBy(
+		matchBridgedCoins(input.assets, input.coinIds, input.coins, (platform, code) =>
+			Boolean(assetsByPlatform.get(platform)?.has(code)),
+		),
+		link => link.platform,
+	);
+	const defaults = defaultPlatforms(input.coinIds, input.coins, input.platforms);
+
 	const networks: SourceNetwork[] = [];
 	const names = new Set<string>();
 	const chainIds = new Set<string>();
@@ -133,10 +223,20 @@ export function buildNetworkCatalog(input: {
 		const chainId = platform.chain_identifier ? String(platform.chain_identifier) : null;
 		const icon = platform.image?.small;
 		const network = {
-			assets: [...(assetsByPlatform.get(platform.id) ?? [])].map(([code, native]) => ({
-				code,
-				native,
-			})),
+			assets: [
+				...[...(assetsByPlatform.get(platform.id) ?? [])].map(([code, native]) => ({
+					code,
+					isDefault: defaults.get(code) === platform.id,
+					native,
+					quoteCoinId: null,
+				})),
+				...(bridgedByPlatform.get(platform.id) ?? []).map(({ code, coinId }) => ({
+					code,
+					isDefault: false,
+					native: false,
+					quoteCoinId: coinId,
+				})),
+			],
 			chainId: chainId && !chainIds.has(chainId) ? chainId : null,
 			coingeckoId: platform.id,
 			iconUrl: icon?.startsWith("https://") && icon.length <= 500 ? icon : null,
@@ -155,7 +255,7 @@ export function buildNetworkCatalog(input: {
 			.get(symbol)
 			?.find(asset => symbol === "ETH" || compact(asset.name) === compact(chain.nativeCurrency.name));
 		add({
-			assets: native ? [{ code: native.code, native: true }] : [],
+			assets: native ? [{ code: native.code, isDefault: false, native: true, quoteCoinId: null }] : [],
 			chainId,
 			coingeckoId: null,
 			iconUrl: null,

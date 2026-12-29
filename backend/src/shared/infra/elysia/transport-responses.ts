@@ -414,6 +414,7 @@ export const transportResponses = {
 						amount: t.Union([t.String(), t.Number()]),
 						currency: t.String(),
 						financialAccountId: t.String(),
+						networkId: t.Optional(t.String()),
 					}),
 				),
 				date: t.String(),
@@ -422,6 +423,7 @@ export const transportResponses = {
 					t.Object({
 						amount: t.Number(),
 						currency: t.String(),
+						networkId: t.Optional(t.String()),
 					}),
 				),
 				transactions: t.Array(contracts.TransactionReturn),
