@@ -539,6 +539,11 @@ state token) become the GitHub secrets `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_
 `S3_PUBLIC_URL=https://cdn.<base_domain>`): paste them into the backend's secret files (`overlays/*/secret.enc.yaml`, `production.enc.env`,
 through `sops`).
 
+The bucket's CORS policy (`infra/cloud/bootstrap/cdn-cors.tf`) lets the web app load fonts and fetch files from the CDN. Its origins
+are the `VITE_APP_URL` of every `.github/vars/<environment>.env` plus the variable `cdn_allowed_origins`, for apps served on several
+domains; with neither, no policy is created. After changing it, run `bun run infra:bootstrap apply` and purge the CDN cache of the files
+already served, because cached responses keep the old headers.
+
 ### Setup
 
 1. **Prerequisites, by hand, once:**
