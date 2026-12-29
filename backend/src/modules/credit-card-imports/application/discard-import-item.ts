@@ -27,7 +27,7 @@ export async function discardImportItem(
 		if (!item) throw new HttpException("Item da importação não encontrado", 404);
 		const [dependent] = await queryRaw<{ id: string }>(
 			`SELECT "id" FROM "CreditCardImportItem" WHERE "creditCardImportId"=$1 AND "id"<>$2
-			 AND (starts_with("description", $3) OR "refundReview"->>'purchaseId'=$4) LIMIT 1`,
+			 AND (starts_with("description", $3) OR "refundReview"->>'purchaseId'=$4 OR "refundReview"->>'anticipationItemId'=$2) LIMIT 1`,
 			[importId, itemId, `[import-source:${itemId}] `, `pending:${itemId}`],
 		);
 		if (dependent)

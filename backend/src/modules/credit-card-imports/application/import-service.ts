@@ -67,6 +67,7 @@ import {
 	withPendingPurchase,
 } from "../domain/pending-purchase-reference";
 import { uniquePurchaseMatches } from "../domain/unique-purchase-matches";
+import { absorbedAnticipations, assertNotAbsorbed } from "./absorbed-anticipations";
 import { groupAnticipatedItems } from "./group-anticipated-items";
 import { type ImportReviewProgress, importReviewProgress } from "./import-review-progress";
 import { materializeImportedPurchase, materializeImportedPurchases } from "./materialize-imported-purchase";
@@ -299,6 +300,7 @@ async function reconcileUniquePurchases(userId: string, importId: string, credit
 			}
 		>(`SELECT * FROM "CreditCardImportItem" WHERE "creditCardImportId"=$1`, [importId]);
 		const duplicates = await getPotentialDuplicates(creditCardId, items, importId);
+		for (const id of (await absorbedAnticipations(importId)).keys()) duplicates.delete(id);
 		const entries = await readCreditEntries(creditCardId);
 		// Two bank records are two transactions: a bank draft never takes an installment another record holds.
 		const bankDrafts = new Set(
@@ -557,6 +559,8 @@ export async function combinePendingAnticipationRefunds(userId: string, importId
 			await cleanupItemTags(paymentIds);
 			await query(`DELETE FROM "CreditCardImportItem" WHERE "id"=ANY($1)`, [paymentIds]);
 		}
+		// A refund review that already names its anticipation is the user's pairing; the automatic one keeps out.
+		const paired = new Set([...(await absorbedAnticipations(importId))].flat());
 		const book = await readCreditBook(userId, batch.creditCardId);
 		const sources = book.purchases.map(p => ({
 			description: p.description,
@@ -572,7 +576,7 @@ export async function combinePendingAnticipationRefunds(userId: string, importId
 			installments,
 			sourceId: matchedSourceId,
 		} of anticipationRefundPairs(
-			items.filter(item => !isInvoicePayment(item.description)),
+			items.filter(item => !isInvoicePayment(item.description) && !paired.has(item.id)),
 			sources,
 		)) {
 			let description = withImportedAnticipation(credit.description, installments);
@@ -675,6 +679,9 @@ async function importItemsReturn(creditCardId: string, importId: string, itemIds
 			!duplicates.has(item.id)
 		)
 			duplicates.set(item.id, []);
+	const absorbed = await absorbedAnticipations(importId);
+	// The refund decides the original purchase, so an absorbed anticipation has nothing left to reconcile.
+	for (const id of absorbed.keys()) duplicates.delete(id);
 	const duplicateCandidates = [...duplicates.values()].flat();
 	const duplicateIds = duplicateCandidates.map(candidate => candidate.id);
 	const duplicateTags = await getTagsByEntity(tagEntityType.creditPurchase, duplicateIds);
@@ -696,6 +703,7 @@ async function importItemsReturn(creditCardId: string, importId: string, itemIds
 		if (!bankRecord) return;
 		const refund = Number(item.installmentAmount) < 0;
 		return reviewPendencies({
+			absorbedByRefund: absorbed.has(item.id),
 			anticipationWithoutOriginal:
 				!refund &&
 				!!importedAnticipation(item.description) &&
@@ -714,6 +722,7 @@ async function importItemsReturn(creditCardId: string, importId: string, itemIds
 		omitNullKeys(
 			{
 				...item,
+				...(absorbed.has(item.id) && { absorbedByRefundId: absorbed.get(item.id) }),
 				...(bankRecords.has(item.id) && { syncPendencies: pendenciesOf(item) }),
 				currentInstallment: item.currentInstallment,
 				debtSplit: itemDebtSplits.get(item.id) ?? null,
@@ -999,7 +1008,9 @@ async function approveItemsImpl(
 			.build(),
 	);
 	if (!card) throw new HttpException("Cartão não encontrado", 404);
+	if (itemId) await assertNotAbsorbed(importId, [itemId]);
 	await normalizePendingCardImport(userId, importId, creditCardImport.creditCardId);
+	const absorbed = await absorbedAnticipations(importId);
 	const allItems = await queryRows(
 		db.sql.public.CreditCardImportItem.select(
 			"id",
@@ -1037,7 +1048,8 @@ async function approveItemsImpl(
 		.filter(item =>
 			itemId
 				? item.id === itemId
-				: canBulkApprovePurchase(
+				: !absorbed.has(item.id) &&
+					canBulkApprovePurchase(
 						{ ...item, metadataMissing: item.metadataMissing as string[] },
 						duplicates.has(item.id),
 						includeUnmatched,

@@ -80,3 +80,71 @@ for (const width of [1280, 390]) {
 		await expect(page.getByRole("dialog")).toHaveCount(0);
 	});
 }
+
+for (const width of [1280, 390]) {
+	test(`an anticipation absorbed by a refund is settled only through it at ${width}px`, async ({
+		baseURL,
+		page,
+	}) => {
+		await page.setViewportSize({ height: 900, width });
+		const base = {
+			createdAt: "2026-06-10",
+			currentInstallment: 1,
+			duplicates: [],
+			installments: 3,
+			isSelected: true,
+			purchaseDate: "2026-06-10",
+			tags: [],
+			taxes: [],
+			updatedAt: "2026-06-10",
+		};
+		const items = [
+			{
+				...base,
+				description: "Loja Exemplo",
+				id: "refund",
+				installmentAmount: -250,
+				installments: 1,
+				refundReview: {
+					anticipate: true,
+					anticipationItemId: "anticipation",
+					purchaseId: "original",
+				},
+				syncPendencies: ["REFUND"],
+				totalAmount: -250,
+			},
+			{
+				...base,
+				absorbedByRefundId: "refund",
+				description: "Loja Exemplo [[anticipated:2:10000;3:10000]]",
+				id: "anticipation",
+				installmentAmount: 200,
+				syncPendencies: ["LINKED_TO_REFUND"],
+				totalAmount: 300,
+			},
+		];
+		await page.route("**/*", route => {
+			const url = new URL(route.request().url());
+			if (url.origin === baseURL) return route.continue();
+			if (url.pathname.endsWith("/credit-card-imports/june"))
+				return route.fulfill({
+					json: { ...summaries[0], hasMore: false, items, nextCursor: null, pendingItemCount: 2 },
+				});
+			return route.fulfill({
+				json: url.pathname.includes("/credit-card-imports") ? [summaries[0]] : [],
+			});
+		});
+		await page.goto("/tests/browser/fixtures/credit-card-imports-review.html", {
+			waitUntil: "domcontentloaded",
+		});
+		await expect(page.getByText(/aprove o reembolso vinculado/i)).toBeVisible();
+		await expect(page.getByRole("button", { exact: true, name: "Editar" })).toBeDisabled();
+		// The refund comes first and stays actionable; the anticipation does not.
+		for (const name of ["Aprovar", "Descartar item"]) {
+			await expect(page.getByRole("button", { exact: true, name }).first()).toBeEnabled();
+			await expect(page.getByRole("button", { exact: true, name }).last()).toBeDisabled();
+		}
+		await page.waitForTimeout(500);
+		await page.screenshot({ path: `/tmp/zaimu-absorbed-anticipation-${width}.png` });
+	});
+}

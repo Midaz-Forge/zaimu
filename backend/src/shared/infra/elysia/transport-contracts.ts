@@ -530,6 +530,7 @@ const SyncPendencies = t.Optional(
 			t.Literal("EDITED"),
 			t.Literal("FOREIGN_CURRENCY"),
 			t.Literal("INVOICE_PAYMENT"),
+			t.Literal("LINKED_TO_REFUND"),
 			t.Literal("MISSING_CALENDAR"),
 			t.Literal("MISSING_CURRENCY"),
 			t.Literal("MISSING_INSTALLMENTS"),
@@ -543,6 +544,8 @@ const SyncPendencies = t.Optional(
 );
 
 export const CreditCardImportItemReturn = t.Object({
+	/** The pending refund that absorbs this anticipation; the item is only settled through it. */
+	absorbedByRefundId: t.Optional(t.String()),
 	createdAt: t.String(),
 	currency: t.Optional(t.String()),
 	currentInstallment: t.Number(),

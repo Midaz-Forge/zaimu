@@ -1374,8 +1374,7 @@ describe("normalized refund transactions", () => {
 		test("partial refund review can absorb a pending anticipation item", async () => {
 			const { queryRaw, withRawTransaction } = await import("~/shared/infra/sql");
 			const { withImportedAnticipation } = await import("@zaimu/finance/imported-anticipation");
-			const { approveReviewedRefund, saveRefundReview } =
-				await import("../../credit-card-imports/application/refund-review");
+			const { saveRefundReview } = await import("../../credit-card-imports/application/refund-review");
 			const f = await withRawTransaction(async () => {
 				const base = await fixture(queryRaw);
 				await queryRaw(
@@ -1411,7 +1410,36 @@ describe("normalized refund transactions", () => {
 					purchaseId: f.purchaseId,
 				});
 
-				const approved = await approveReviewedRefund(context.userId, f.importId, f.itemId);
+				// The anticipation now waits for its refund and cannot be settled by itself.
+				const { approveItems, getImportReturn } =
+					await import("../../credit-card-imports/application/import-service");
+				const { assertNotAbsorbed } =
+					await import("../../credit-card-imports/application/absorbed-anticipations");
+				const { discardImportItem } =
+					await import("../../credit-card-imports/application/discard-import-item");
+				await queryRaw(
+					`INSERT INTO "BankSyncRecord" ("id","identity","userId","remoteAccountId","reviewItemId","snapshot","state") VALUES ($1::text,$1::text,$2,'absorbed-remote',$1::text,'{"currency":"BRL","date":"2026-01-15"}'::jsonb,'REVIEW')`,
+					[f.anticipationId, context.userId],
+				);
+				const { items } = await getImportReturn(context.userId, f.importId);
+				expect(items.find(item => item.id === f.anticipationId)).toMatchObject({
+					absorbedByRefundId: f.itemId,
+					duplicates: [],
+					syncPendencies: ["LINKED_TO_REFUND"],
+				});
+				expect(items.find(item => item.id === f.itemId)).not.toHaveProperty("absorbedByRefundId");
+				const linked = "vinculada a um reembolso pendente";
+				await expect(approveItems(context.userId, f.importId, f.anticipationId)).rejects.toThrow(
+					linked,
+				);
+				await expect(assertNotAbsorbed(f.importId, [f.anticipationId])).rejects.toThrow(linked);
+				await expect(discardImportItem(context.userId, f.importId, f.anticipationId)).rejects.toThrow(
+					"dependem deste item",
+				);
+
+				// Approving everything settles the pair through the refund, never the anticipation first.
+				const approved = await approveItems(context.userId, f.importId);
+				expect(approved.created).toBe(1);
 				expect(approved.removedItemIds).toEqual(expect.arrayContaining([f.itemId, f.anticipationId]));
 				expect(approved.pendingItemCount).toBe(0);
 				expect(approved.finished).toBe(true);

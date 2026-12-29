@@ -146,3 +146,40 @@ test("unassociated sync refund shows the purchase name until associated", () => 
 	expect(associated).toContain("Estorno de compra");
 	expect(associated).not.toContain("Assinatura mensal");
 });
+
+test("an anticipation absorbed by a refund cannot be edited, discarded or approved alone", () => {
+	const renderRow = (absorbedByRefundId?: string) =>
+		renderToStaticMarkup(
+			<TooltipProvider>
+				<CreditCardImportItemRow
+					creditCardId="card"
+					creditCardName="Card"
+					currencyCode="BRL"
+					disabled={false}
+					item={{
+						...item,
+						absorbedByRefundId,
+						description: "Loja [[anticipated:2:10000;3:10000]]",
+						installmentAmount: 200,
+						reconciledCreditPurchaseId: "original",
+						syncPendencies: [absorbedByRefundId ? "LINKED_TO_REFUND" : "CONFIRMATION"],
+						totalAmount: 300,
+					}}
+					onApprove={() => {}}
+					onDiscard={() => {}}
+					onEdit={() => {}}
+					onReconcile={() => {}}
+					onRecurrenceChange={() => {}}
+					onReviewRefund={() => {}}
+				/>
+			</TooltipProvider>,
+		);
+	const disabled = (markup: string, label: string) =>
+		markup.match(new RegExp(`<button[^>]*aria-label="${label}"[^>]*>`, "u"))![0].includes("disabled=");
+	for (const label of ["Editar", "Descartar item", "Aprovar"]) {
+		expect(disabled(renderRow("refund"), label)).toBe(true);
+		expect(disabled(renderRow(), label)).toBe(false);
+	}
+	expect(renderRow("refund")).toContain("aprove o reembolso vinculado");
+	expect(renderRow("refund")).toContain("Vinculada ao reembolso pendente");
+});

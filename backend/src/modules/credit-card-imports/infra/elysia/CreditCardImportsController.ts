@@ -22,6 +22,7 @@ import { distributedCache } from "~/shared/infra/cache";
 import { rejectLegacyFinancialFields } from "~/shared/infra/elysia/strict-json-body";
 import { userEventBus } from "~/shared/infra/realtime";
 import { db, executeStatement, queryFirst, queryRaw, queryRows } from "~/shared/infra/sql";
+import { assertNotAbsorbed } from "../../application/absorbed-anticipations";
 import { approveWithRecurrence } from "../../application/approve-with-recurrence";
 import { associateImportedTax } from "../../application/associate-import-tax";
 import { discardImportItem } from "../../application/discard-import-item";
@@ -234,6 +235,10 @@ export const CreditCardImportsController = new Elysia({ prefix: "/credit-card-im
 			const creditCardImport = await getImport(userId, params.id);
 			if (creditCardImport.status !== "PENDING")
 				throw new HttpException("Esta importação já foi aprovada", 400);
+			await assertNotAbsorbed(params.id, [
+				params.itemId,
+				...(body.taxPurchaseItemId ? [body.taxPurchaseItemId] : []),
+			]);
 			if (body.taxPurchaseItemId) {
 				await associateImportedTax(userId, params.id, params.itemId, body.taxPurchaseItemId, {
 					amount: body.totalAmount,
@@ -458,6 +463,7 @@ export const CreditCardImportsController = new Elysia({ prefix: "/credit-card-im
 			const creditCardImport = await getImport(userId, params.id);
 			if (creditCardImport.status !== "PENDING")
 				throw new HttpException("Esta importação já foi aprovada", 400);
+			await assertNotAbsorbed(params.id, [params.itemId]);
 			const item = await queryFirst(
 				db.sql.public.CreditCardImportItem.select(
 					"id",

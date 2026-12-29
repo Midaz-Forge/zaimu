@@ -14,6 +14,16 @@ describe("reviewPendencies", () => {
 	test("asks for confirmation when nothing is identified", () => {
 		expect(reviewPendencies(clean)).toEqual(["CONFIRMATION"]);
 	});
+	test("an anticipation absorbed by a refund only points to the refund", () => {
+		expect(
+			reviewPendencies({
+				...clean,
+				absorbedByRefund: true,
+				anticipationWithoutOriginal: true,
+				duplicated: true,
+			}),
+		).toEqual(["LINKED_TO_REFUND"]);
+	});
 	test("lists every reason the draft has, without repeating", () => {
 		expect(
 			reviewPendencies({

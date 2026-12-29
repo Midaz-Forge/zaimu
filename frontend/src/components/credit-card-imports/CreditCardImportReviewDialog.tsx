@@ -314,6 +314,8 @@ export function CreditCardImportReviewDialog({
 			failureMessage: "Não foi possível descartar o item.",
 			loadingMessage: "Descartando item...",
 			onFailureRefresh: () => refreshReview(targetImportId),
+			// The anticipation the refund absorbed can be reviewed on its own again.
+			onSuccess: () => (item.refundReview?.anticipationItemId ? invalidate(targetImportId) : undefined),
 			progress: "record",
 			recovery: {
 				entityId: item.id,
@@ -357,6 +359,7 @@ export function CreditCardImportReviewDialog({
 			itemIds: items
 				.filter(
 					item =>
+						!item.absorbedByRefundId &&
 						item.duplicates.length === 0 &&
 						(item.installmentAmount >= 0 || Boolean(item.refundReview)) &&
 						!item.metadataMissing?.length &&
@@ -806,6 +809,8 @@ export function CreditCardImportReviewDialog({
 						candidate =>
 							candidate.installmentAmount > 0 &&
 							!candidate.isStatementCharge &&
+							(!candidate.absorbedByRefundId ||
+								candidate.absorbedByRefundId === reviewingRefund.id) &&
 							Boolean(importedAnticipation(candidate.description)),
 					)}
 					reviewKey={importId!}

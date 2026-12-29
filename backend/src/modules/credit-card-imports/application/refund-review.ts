@@ -25,6 +25,7 @@ import { db, executeStatement, queryRaw, queryRows, withRawTransaction } from "~
 import { approveImportedRefund } from "../domain/existing-imported-refund";
 import { getFinancingSource } from "../domain/financing-source-reference";
 import type { RefundImportReviewDTO } from "../infra/elysia/CreditCardImportsDTO";
+import { absorbedAnticipations } from "./absorbed-anticipations";
 import type { ImportReviewProgress } from "./import-review-progress";
 import {
 	approveItems,
@@ -76,7 +77,7 @@ async function pendingSource(importId: string, sourceId: string) {
 	return source;
 }
 
-async function pendingAnticipation(importId: string, anticipationItemId: string) {
+async function pendingAnticipation(importId: string, anticipationItemId: string, refundId: string) {
 	const [anticipation] = await queryRaw<PendingSource>(
 		`SELECT * FROM "CreditCardImportItem" WHERE "id"=$1 AND "creditCardImportId"=$2`,
 		[anticipationItemId, importId],
@@ -88,6 +89,9 @@ async function pendingAnticipation(importId: string, anticipationItemId: string)
 		!importedAnticipation(anticipation.description)
 	)
 		throw new HttpException("Antecipação pendente não encontrada", 409);
+	const absorbingRefundId = (await absorbedAnticipations(importId)).get(anticipationItemId);
+	if (absorbingRefundId && absorbingRefundId !== refundId)
+		throw new HttpException("Antecipação já vinculada a outro reembolso pendente", 409);
 	return anticipation;
 }
 
@@ -250,7 +254,7 @@ export async function saveRefundReview(
 			? await pendingSource(importId, data.purchaseId.slice(8))
 			: undefined;
 		const anticipation = data.anticipationItemId
-			? await pendingAnticipation(importId, data.anticipationItemId)
+			? await pendingAnticipation(importId, data.anticipationItemId, item.id)
 			: undefined;
 		try {
 			applyReview(
@@ -288,7 +292,7 @@ export async function approveReviewedRefund(
 		if (!data) throw new HttpException("Salve a revisão do reembolso antes de aprovar", 409);
 		assertReview(data);
 		const anticipation = data.anticipationItemId
-			? await pendingAnticipation(importId, data.anticipationItemId)
+			? await pendingAnticipation(importId, data.anticipationItemId, item.id)
 			: undefined;
 		let purchaseId = data.purchaseId;
 		if (purchaseId?.startsWith("pending:")) {

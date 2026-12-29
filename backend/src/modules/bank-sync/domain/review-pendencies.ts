@@ -6,6 +6,7 @@ export type SyncPendency =
 	| "EDITED"
 	| "FOREIGN_CURRENCY"
 	| "INVOICE_PAYMENT"
+	| "LINKED_TO_REFUND"
 	| "MISSING_CALENDAR"
 	| "MISSING_CURRENCY"
 	| "MISSING_INSTALLMENTS"
@@ -16,6 +17,8 @@ export type SyncPendency =
 	| "REFUND";
 
 export interface ReviewPendencyFacts {
+	/** An anticipation a pending refund absorbs: approving the refund is the only thing left to do with it. */
+	absorbedByRefund?: boolean;
 	/** The record already had an entry: the draft is the bank's correction of it. */
 	bankChangedEntry: boolean;
 	/** An anticipation whose original purchase is not linked yet. */
@@ -40,6 +43,7 @@ const missingData: Record<string, SyncPendency> = {
 
 /** Never empty: a draft with nothing identified (e.g. refused by a financial rule) still asks for confirmation. */
 export function reviewPendencies(facts: ReviewPendencyFacts): SyncPendency[] {
+	if (facts.absorbedByRefund) return ["LINKED_TO_REFUND"];
 	const found: (SyncPendency | false | undefined)[] = [
 		facts.bankChangedEntry && "BANK_CHANGED_ENTRY",
 		...facts.missing.map(field => missingData[field]),

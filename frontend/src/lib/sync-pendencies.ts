@@ -9,6 +9,7 @@ const labels: Record<SyncPendency, string> = {
 	EDITED: "você editou o item, que agora depende da sua aprovação",
 	FOREIGN_CURRENCY: "moeda diferente da usada no destino",
 	INVOICE_PAYMENT: "pagamento de fatura sem registro correspondente",
+	LINKED_TO_REFUND: "aprove o reembolso vinculado para concluir esta antecipação",
 	MISSING_CALENDAR: "o banco não informou as datas da fatura",
 	MISSING_CURRENCY: "o banco não informou a moeda",
 	MISSING_INSTALLMENTS: "o banco não informou as parcelas corretamente",

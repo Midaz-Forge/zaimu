@@ -124,7 +124,9 @@ export function CreditCardImportItemRow({
 	const financedOperation = getFinancedOperation(item.description);
 	const cancellation = item.installmentAmount < 0 ? importedAnticipation(item.description) : null;
 	const anticipated = item.installmentAmount > 0 ? importedAnticipation(item.description) : null;
-	const requiresOriginal = Boolean(anticipated);
+	// The refund that absorbs an anticipation is the one reviewed and approved.
+	const absorbed = Boolean(item.absorbedByRefundId);
+	const requiresOriginal = Boolean(anticipated) && !absorbed;
 	const anticipatedAmount =
 		anticipated?.reduce((sum, installment) => sum + installment.amountCents, 0) ?? 0;
 	const currency = createCurrencyFormatter(currencyCode);
@@ -166,14 +168,14 @@ export function CreditCardImportItemRow({
 							/>
 						) : (
 							<ImportAction
-								disabled={disabled}
+								disabled={disabled || absorbed}
 								icon={<LuPencil />}
 								onClick={onEdit}
 								text="Editar"
 							/>
 						)}
 						<ImportAction
-							disabled={disabled}
+							disabled={disabled || absorbed}
 							icon={<LuTrash2 />}
 							onClick={onDiscard}
 							text="Descartar item"
@@ -181,6 +183,7 @@ export function CreditCardImportItemRow({
 						<ImportAction
 							disabled={
 								disabled ||
+								absorbed ||
 								(item.installmentAmount < 0
 									? !item.refundReview
 									: item.duplicates.length > 0 ||
@@ -215,6 +218,7 @@ export function CreditCardImportItemRow({
 								Antecipação de {anticipated.length} parcelas
 							</AppBadge>
 						)}
+						{absorbed && <AppBadge variant="outline">Vinculada ao reembolso pendente</AppBadge>}
 						{requiresOriginal && !item.reconciledCreditPurchaseId && (
 							<AppBadge variant="outline">
 								{item.duplicates.length
