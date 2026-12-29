@@ -1,0 +1,116 @@
+[
+  {
+    "id": "table.CardTaxRule",
+    "label": "Create table \"CardTaxRule\"",
+    "summary": "Creates table \"CardTaxRule\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "CardTaxRule"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"CardTaxRule\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"CardTaxRule\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"CardTaxRule\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"CardTaxRule\"",
+        "sql": "CREATE TABLE \"public\".\"CardTaxRule\" (\n  \"code\" character varying(40) NOT NULL,\n  \"countryCode\" character varying(2) NOT NULL,\n  \"createdAt\" timestamp(3) DEFAULT (now()) NOT NULL,\n  \"currency\" character varying(3) DEFAULT 'BRL' NOT NULL,\n  \"descriptionPattern\" character varying(200) NOT NULL,\n  \"exclusionPattern\" character varying(200),\n  \"id\" character varying(36) NOT NULL,\n  \"isActive\" bool DEFAULT true NOT NULL,\n  \"name\" character varying(100) NOT NULL,\n  \"ratePercent\" numeric(9,4) NOT NULL,\n  \"updatedAt\" timestamp(3) DEFAULT (now()) NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"CardTaxRule\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"CardTaxRule\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"CardTaxRule\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "unique.CardTaxRule.CardTaxRule_countryCode_currency_code_key",
+    "label": "Add unique constraint on \"CardTaxRule\" (countryCode, currency, code)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "CardTaxRule_countryCode_currency_code_key",
+        "table": "CardTaxRule"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"CardTaxRule_countryCode_currency_code_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "CardTaxRule_countryCode_currency_code_key",
+          "public",
+          "\"public\".\"CardTaxRule\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"CardTaxRule_countryCode_currency_code_key\" on \"CardTaxRule\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"CardTaxRule_countryCode_currency_code_key\"",
+        "sql": "ALTER TABLE \"public\".\"CardTaxRule\" ADD CONSTRAINT \"CardTaxRule_countryCode_currency_code_key\" UNIQUE (\"countryCode\", \"currency\", \"code\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"CardTaxRule_countryCode_currency_code_key\" exists on (countryCode, currency, code)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "CardTaxRule_countryCode_currency_code_key",
+          "public",
+          "\"public\".\"CardTaxRule\"",
+          "u",
+          "[\"countryCode\",\"currency\",\"code\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "cardTaxRule.brazilIofInternational",
+    "invariantId": "cardTaxRule.brazilIofInternational.v1",
+    "label": "Seed the Brazilian IOF international purchase rule",
+    "operationClass": "data",
+    "target": {
+      "id": "postgres"
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "Insert the Brazilian IOF rule when absent",
+        "sql": "-- Brazil levies IOF on international credit card purchases; other countries have no equivalent rule.\nINSERT INTO public.\"CardTaxRule\" (\"id\",\"countryCode\",\"currency\",\"code\",\"name\",\"ratePercent\",\"descriptionPattern\",\"exclusionPattern\",\"isActive\",\"createdAt\",\"updatedAt\")\nVALUES ('card-tax-rule-br-iof-international','BR','BRL','IOF_INTERNATIONAL','IOF de compra internacional',3.5,'\\biof\\b','\\b(parcel|rotativ|diari|adicional|juros|mora|multa|tarifa)\\w*',true,now(),now())\nON CONFLICT (\"countryCode\",\"currency\",\"code\") DO NOTHING;\n"
+      }
+    ],
+    "postcheck": []
+  }
+]

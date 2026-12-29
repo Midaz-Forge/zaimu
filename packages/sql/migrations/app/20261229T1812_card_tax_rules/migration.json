@@ -1,0 +1,10 @@
+{
+  "formatVersion": 1,
+  "from": "6c5e61138f12d9e80c52f1b11fd3b16ff03781ea4706bf97e3a476ef52f9aa3c",
+  "to": "2f50c5dc1793ad753e55bcd97353074f582b994f78dd2789d1c275dc9dc63320",
+  "providedInvariants": [
+    "cardTaxRule.brazilIofInternational.v1"
+  ],
+  "createdAt": "2026-12-29T18:12:06.487Z",
+  "migrationHash": "2ebcf40d9b0876c9523e076a1d5b3bf2d6fe93032b33617cb3ace759d1efd731"
+}
