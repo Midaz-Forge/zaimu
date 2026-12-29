@@ -55,6 +55,7 @@ const rules: { match: RegExp; reason: string }[] = [
 	{ match: /^(\w+) \/admin\//, reason: adminReason },
 	{ match: /^(\w+) \/financial-history\/admin\//, reason: adminReason },
 	{ match: /^(\w+) \/bank-sync\//, reason: externalReason },
+	{ match: /^(\w+) \/chain-sync\//, reason: externalReason },
 	{
 		match: /^POST \/api\/auth\/(sign-up\/email|delete-user|request-password-reset|reset-password)$/,
 		reason: "identity lifecycle: creates or destroys identities or sends email (external service)",

@@ -5,6 +5,7 @@
 	],
 	"backend:integration": [
 		"backend/src/modules/bank-sync/tests/bank-loans.integration.test.ts",
+		"backend/src/modules/chain-sync/tests/chain-sync.integration.test.ts",
 		"backend/src/modules/loans/tests/loan-edit-date.integration.test.ts",
 		"backend/src/shared/infra/shutdown.integration.test.ts",
 		"backend/src/modules/auth/tests/client-ip.integration.test.ts",
@@ -296,7 +297,18 @@
 		"backend/src/modules/currencies/application/asset-quotes.test.ts",
 		"backend/src/modules/networks/application/network-catalog-sources.test.ts",
 		"backend/src/modules/currencies/application/coinbase-quotes.test.ts",
-		"backend/src/modules/sharing/domain/share-rules.test.ts"
+		"backend/src/modules/sharing/domain/share-rules.test.ts",
+		"backend/src/modules/chain-sync/domain/address.test.ts",
+		"backend/src/modules/chain-sync/infra/explorers/BitcoinExplorer.test.ts",
+		"backend/src/modules/chain-sync/infra/explorers/EvmExplorer.test.ts",
+		"backend/src/modules/chain-sync/infra/explorers/SolanaExplorer.test.ts",
+		"backend/src/modules/chain-sync/infra/explorers/StellarExplorer.test.ts",
+		"backend/src/modules/chain-sync/infra/explorers/TronExplorer.test.ts",
+		"backend/src/modules/chain-sync/infra/explorers/aligned-windows.test.ts",
+		"backend/src/modules/chain-sync/infra/explorers/http.test.ts",
+		"backend/src/modules/chain-sync/infra/explorers/index.test.ts",
+		"backend/src/modules/chain-sync/domain/records.test.ts",
+		"backend/src/modules/chain-sync/domain/token-list.test.ts"
 	],
 	"sql:e2e": [
 		"packages/sql/tests/migrate-transition.e2e.test.ts",

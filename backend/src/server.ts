@@ -11,6 +11,7 @@ import { AiController } from "./modules/ai/infra";
 import { inheritAuthSession } from "./modules/auth/session";
 import { BankSyncController } from "./modules/bank-sync/infra/BankSyncController";
 import { createBatchController } from "./modules/batch/infra/elysia/BatchController";
+import { ChainSyncController } from "./modules/chain-sync/infra/ChainSyncController";
 import { CreditCardImportsController } from "./modules/credit-card-imports/infra";
 import { CreditCardsController } from "./modules/creditCards/infra";
 import { CryptoAssetsController } from "./modules/crypto-assets/infra";
@@ -51,6 +52,7 @@ export const server = app.use([
 	CurrenciesController,
 	ReferenceRateController,
 	BankSyncController,
+	ChainSyncController,
 	AiController,
 	AccountProfilesController,
 	AccountsController,

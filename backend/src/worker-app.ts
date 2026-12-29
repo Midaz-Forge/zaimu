@@ -2,6 +2,8 @@ import { markOperationFailed, operation } from "@zaimu/observability";
 import { closeDatabase } from "sql";
 import { handleBankSyncSignal } from "./modules/bank-sync/application/signals";
 import { handleBankSyncSync, recoverBankSyncRuns } from "./modules/bank-sync/application/sync";
+import { enqueueDueChainSyncs } from "./modules/chain-sync/application/addresses";
+import { handleChainSync } from "./modules/chain-sync/application/sync-address";
 import { listCryptoAssets } from "./modules/crypto-assets/application/crypto-assets";
 import { refreshHeldAssetQuotes } from "./modules/financial-history/application/asset-quote-refresh";
 import { handleCurrencyHistoryCommand } from "./modules/financial-history/application/currency-history-jobs";
@@ -64,6 +66,7 @@ await broker.start();
 await broker.consume("cache-invalidation", event => cacheInvalidation.handle(event));
 await broker.consume("bank-sync-sync", handleBankSyncSync);
 await broker.consume("bank-sync-signal", handleBankSyncSignal);
+await broker.consume("chain-sync", handleChainSync);
 await broker.consume("import-file", () => handleImportFile());
 await broker.consume("currency-rate-history-fetch", handleCurrencyHistoryCommand);
 await broker.consume("schedule-materialization", handleScopedScheduleMaterialization);
@@ -81,6 +84,7 @@ await deliverNotifications();
 // Retried on every tick: a failure here (a migration still running, for example) must not keep the worker down.
 void settleCashback().catch(error => console.error("Cashback settlement failed", error));
 await recoverBankSyncRuns();
+await enqueueDueChainSyncs();
 await recoverImportFiles();
 await recoverHistoryCollections();
 void refreshHeldAssetQuotes().catch(() => console.warn("Held asset quote refresh unavailable"));
@@ -97,6 +101,7 @@ scheduleTimer = setInterval(
 				settleCashback(),
 				publishScheduleMaterialization(broker),
 				recoverBankSyncRuns(),
+				enqueueDueChainSyncs(),
 				recoverImportFiles(),
 				recoverHistoryCollections(),
 				refreshHeldAssetQuotes(),

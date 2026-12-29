@@ -158,6 +158,21 @@ async function mergeNetwork(query: Query, sourceId: string, targetId: string) {
 		sourceId,
 		targetId,
 	]);
+	// An address already linked on the target keeps that link; its duplicate goes away with its records.
+	await query(
+		`DELETE FROM "CryptoAccountAddress" source USING "CryptoAccountAddress" target WHERE source."networkId"=$1 AND target."networkId"=$2 AND target."financialAccountId"=source."financialAccountId" AND target."address"=source."address"`,
+		[sourceId, targetId],
+	);
+	// The merged network may have another source: its history is read again and reconciled.
+	await query(
+		`UPDATE "CryptoAccountAddress" SET "networkId"=$2,"cursor"=NULL,"status"='QUEUED',"workerToken"=NULL,"lockedUntil"=NOW(),"updatedAt"=NOW() WHERE "networkId"=$1`,
+		[sourceId, targetId],
+	);
+	await query(
+		`INSERT INTO "CryptoTokenDecision" ("userId","networkId","contract","assetCode") SELECT "userId",$2,"contract","assetCode" FROM "CryptoTokenDecision" WHERE "networkId"=$1 ON CONFLICT DO NOTHING`,
+		[sourceId, targetId],
+	);
+	await query(`DELETE FROM "CryptoTokenDecision" WHERE "networkId"=$1`, [sourceId]);
 	await query(`UPDATE "CashbackReward" SET "networkId"=$2,"updatedAt"=now() WHERE "networkId"=$1`, [
 		sourceId,
 		targetId,

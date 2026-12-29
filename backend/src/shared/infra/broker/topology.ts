@@ -4,6 +4,7 @@ import { brokerExchange, brokerQueue, sharedEventsExchange } from "../service-na
 export const queueNames = [
 	"bank-sync-sync",
 	"bank-sync-signal",
+	"chain-sync",
 	"import-file",
 	"cache-invalidation",
 	"schedule-materialization",
