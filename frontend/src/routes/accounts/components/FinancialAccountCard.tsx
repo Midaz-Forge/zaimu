@@ -42,6 +42,7 @@ import {
 } from "@/lib/financial-account";
 import { cn } from "@/lib/utils";
 import { accountTypeIcons } from "./account-type-icons";
+import { AccountAddresses } from "./AccountAddresses";
 import { AccountAssetBreakdown } from "./AccountAssetBreakdown";
 import { AccountProfileDialog } from "./AccountProfileDialog";
 import { BalanceAdjustmentsDialog } from "./BalanceAdjustmentsDialog";
@@ -145,6 +146,9 @@ export function FinancialAccountCard({
 								/>
 							)}
 						</div>
+					)}
+					{account.type === "CRYPTO" && !readOnly && !shared && (
+						<AccountAddresses account={account} />
 					)}
 				</div>
 				<div className="relative flex shrink-0 gap-1.5">

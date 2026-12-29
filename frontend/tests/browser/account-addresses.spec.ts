@@ -1,0 +1,154 @@
+import { expect, type Page, test } from "@playwright/test";
+
+const evm = "0xf8b1a2c3d4e5f60718293a4b5c6d7e8f901b4410";
+const network = (id: string, name: string) => ({
+	allowedAssetCodes: [],
+	allowedDestinationIds: [],
+	chainId: null,
+	iconUrl: null,
+	id,
+	knownAssetCodes: [],
+	name,
+	normalizedName: name.toLowerCase(),
+	status: "APPROVED",
+	userId: null,
+	version: 1,
+});
+const address = (id: string, networkId: string, value: string, extra = {}) => ({
+	address: value,
+	error: null,
+	financialAccountId: "wallet",
+	id,
+	lastSyncedAt: "2026-12-29T12:00:00.000Z",
+	networkId,
+	status: "IDLE",
+	supported: true,
+	...extra,
+});
+
+async function serveApi(page: Page) {
+	const saved: { body: unknown; method: string; path: string }[] = [];
+	await page.route(
+		url => url.port === "55452" || !["127.0.0.1", "localhost"].includes(url.hostname),
+		async route => {
+			const request = route.request();
+			const { pathname } = new URL(request.url());
+			const headers = {
+				"access-control-allow-credentials": "true",
+				"access-control-allow-headers": "*, content-type, x-currency",
+				"access-control-allow-methods": "*, PUT, DELETE, PATCH",
+				"access-control-allow-origin": new URL(page.url()).origin,
+			};
+			if (request.method() === "OPTIONS") return route.fulfill({ headers, status: 204 });
+			if (request.method() !== "GET") {
+				saved.push({ body: request.postDataJSON(), method: request.method(), path: pathname });
+				return route.fulfill({ headers, json: { queued: 1, success: true } });
+			}
+			if (pathname.replace(/\/$/, "").endsWith("/crypto-networks"))
+				return route.fulfill({
+					headers,
+					json: [
+						network("eth", "Ethereum"),
+						network("btc", "Bitcoin"),
+						network("sol", "Solana"),
+						network("base", "Base"),
+					],
+				});
+			if (pathname.replace(/\/$/, "").endsWith("/chain-sync"))
+				return route.fulfill({
+					headers,
+					json: {
+						addresses: [
+							address("1", "eth", evm),
+							address("2", "btc", "bc1qjw3h8m0z7k5v2n9x4c6t1rutmtp", { status: "RUNNING" }),
+							address("3", "sol", "DYZiQ8v7bWm3kLx9Tn2pRc5sFh6gJd4aEuso4RY", {
+								error: "O explorer está indisponível. Tentaremos de novo.",
+								status: "FAILED",
+							}),
+							address("4", "base", evm, { status: "UNSUPPORTED", supported: false }),
+						],
+						duplicates: [
+							{
+								amount: "40",
+								assetCode: "USDC",
+								direction: "OUT",
+								entryAmount: "40.1",
+								entryDate: "2026-03-11",
+								entryDescription: "Pagamento do João",
+								financialAccountId: "wallet",
+								hash: "0xabc",
+								id: "dup",
+								networkId: "eth",
+								occurredAt: "2026-03-10T15:00:00.000Z",
+							},
+						],
+						tokens: [
+							{
+								contract: "0x1234567890abcdef1234567890abcdef12345678",
+								count: 3,
+								financialAccountIds: ["wallet"],
+								ignored: false,
+								lastAt: "2026-03-10T15:00:00.000Z",
+								name: "Claim rewards at a-very-long-scam-domain.example",
+								networkId: "eth",
+								symbol: "USDC",
+							},
+						],
+					},
+				});
+			return route.fulfill({ headers, json: [] });
+		},
+	);
+	return saved;
+}
+
+for (const width of [1280, 390]) {
+	test(`shows, reviews and links the addresses of an account at ${width}px`, async ({ page }) => {
+		await page.setViewportSize({ height: 900, width });
+		const saved = await serveApi(page);
+		await page.goto("/tests/browser/fixtures/account-addresses.html");
+		await expect(page.getByRole("button", { name: "Vincular endereço" })).toBeVisible();
+		await page.screenshot({ path: `/tmp/zaimu-addresses-card-${width}.png` });
+
+		await page.getByRole("button", { name: "Endereços da conta" }).click();
+		const dialog = page.getByRole("dialog", { name: /Endereços de/ });
+		await expect(dialog.getByText("Sem busca automática nesta rede")).toBeVisible();
+		await expect(dialog.getByText("Sincronizando…")).toBeVisible();
+		await expect(dialog.getByText("O explorer está indisponível.")).toBeVisible();
+		await page.screenshot({ path: `/tmp/zaimu-addresses-dialog-${width}.png` });
+
+		await dialog.getByRole("button", { name: "É a mesma" }).click();
+		await expect
+			.poll(() => saved.at(-1))
+			.toEqual({ body: { action: "LINK" }, method: "POST", path: "/chain-sync/records/dup/resolve" });
+		await dialog.getByRole("button", { name: "Ignorar" }).scrollIntoViewIfNeeded();
+		await page.screenshot({ path: `/tmp/zaimu-addresses-review-${width}.png` });
+		await dialog.getByRole("button", { name: "Ignorar" }).click();
+		await expect
+			.poll(() => saved.at(-1)?.body)
+			.toEqual({
+				assetCode: null,
+				contract: "0x1234567890abcdef1234567890abcdef12345678",
+				networkId: "eth",
+			});
+
+		await dialog.getByRole("button", { name: "Vincular endereço" }).click();
+		await dialog.getByText("Ex: Ethereum, Polygon").click();
+		await page.getByRole("option", { name: "Ethereum" }).click();
+		await page.getByRole("option", { name: "Base" }).click();
+		await page.keyboard.press("Escape");
+		await dialog.getByLabel("Endereço público").fill(evm);
+		await page.screenshot({ path: `/tmp/zaimu-addresses-form-${width}.png` });
+		await dialog.getByRole("button", { exact: true, name: "Vincular" }).click();
+		await expect
+			.poll(() => saved.at(-1))
+			.toEqual({
+				body: { address: evm, financialAccountId: "wallet", networkIds: ["eth", "base"] },
+				method: "POST",
+				path: "/chain-sync/addresses",
+			});
+		expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+			true,
+		);
+	});
+}

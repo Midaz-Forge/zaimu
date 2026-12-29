@@ -15,6 +15,7 @@ const auxiliaryOperations = {
 	accountTransfer: ["account-transfers", "institution-notifications"],
 	adminUser: ["admin-users"],
 	bankSync: ["bank-sync"],
+	chainSync: ["chain-sync"],
 	dataShare: ["data-shares", "institution-notifications"],
 	history: ["admin-history-coverage", "admin-history-completion"],
 	institution: [

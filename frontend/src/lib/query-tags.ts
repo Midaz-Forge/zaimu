@@ -5,6 +5,7 @@ import { getFinancialAccountYieldsQueryKey } from "./api/generated/api/hooks/acc
 import { getAccountTransfersQueryKey } from "./api/generated/api/hooks/accountTransfers/useGetAccountTransfers";
 import { getAdminUsersQueryKey } from "./api/generated/api/hooks/admin/useGetAdminUsers";
 import { getBankSyncQueryKey } from "./api/generated/api/hooks/bankSync/useGetBankSync";
+import { getChainSyncQueryKey } from "./api/generated/api/hooks/chainSync/useGetChainSync";
 import { getCreditCardImportsQueryKey } from "./api/generated/api/hooks/creditCardImports/useGetCreditCardImports";
 import { getCreditCardsQueryKey } from "./api/generated/api/hooks/creditCards/useGetCreditCards";
 import { getCreditCardsByIdStatementsQueryKey } from "./api/generated/api/hooks/creditCards/useGetCreditCardsByIdStatements";
@@ -57,6 +58,7 @@ export const auxiliaryQueryTags = {
 	"admin-network-catalog": getCryptoNetworksQueryKey()[0],
 	"admin-users": getAdminUsersQueryKey({ query: { email: "" } })[0],
 	"bank-sync": getBankSyncQueryKey()[0],
+	"chain-sync": getChainSyncQueryKey()[0],
 	"data-shares": getSharesQueryKey()[0],
 	"institution-notifications": getFinancialInstitutionsQueryKey()[0],
 	"institution-policies": getFinancialInstitutionsQueryKey()[0],

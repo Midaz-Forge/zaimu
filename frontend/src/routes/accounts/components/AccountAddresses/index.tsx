@@ -1,0 +1,63 @@
+import { useState } from "react";
+import { LuWallet } from "react-icons/lu";
+import { NetworkIcon, useNetworks } from "@/components/network-suggestions";
+import { Button } from "@/components/ui/Button";
+import { Chip } from "@/components/ui/Chip";
+import { useChainSync } from "@/hooks/use-chain-sync";
+import type { FinancialAccount } from "@/lib/api";
+import { shortAddress } from "@/lib/short-address";
+import { AccountAddressesDialog } from "./AccountAddressesDialog";
+import { reviewsOf } from "./reviews-of";
+
+const MAX_ICONS = 4;
+
+/** Public addresses of a crypto account: the networks at a glance, everything else in the dialog. */
+export function AccountAddresses({ account }: { account: FinancialAccount }) {
+	const [open, setOpen] = useState(false);
+	const sync = useChainSync();
+	const networks = useNetworks().data;
+	if (!sync.data) return null;
+	const addresses = sync.data.addresses.filter(row => row.financialAccountId === account.id);
+	const reviews = reviewsOf(sync.data, account.id);
+	const pending = reviews.duplicates.length + reviews.tokens.length;
+	const distinct = new Set(addresses.map(row => row.address)).size;
+	return (
+		<div className="flex max-w-full flex-wrap items-center gap-1.5">
+			<Button
+				aria-label={addresses.length ? "Endereços da conta" : undefined}
+				className="h-7 max-w-full self-start rounded-full px-2.5 text-[12px]"
+				onClick={() => setOpen(true)}
+				size="sm"
+				variant="outline"
+			>
+				{addresses.length ? (
+					<>
+						<span className="flex -space-x-1.5">
+							{addresses.slice(0, MAX_ICONS).map(row => (
+								<NetworkIcon
+									iconUrl={networks?.find(network => network.id === row.networkId)?.iconUrl}
+									key={row.id}
+								/>
+							))}
+						</span>
+						<span className="truncate tabular-nums">
+							{distinct === 1 ? shortAddress(addresses[0]!.address) : `${distinct} endereços`}
+						</span>
+					</>
+				) : (
+					<>
+						<LuWallet aria-hidden="true" /> Vincular endereço
+					</>
+				)}
+			</Button>
+			{pending > 0 && <Chip tone="warning">{pending} a revisar</Chip>}
+			<AccountAddressesDialog
+				account={account}
+				addresses={addresses}
+				onOpenChange={setOpen}
+				open={open}
+				reviews={reviews}
+			/>
+		</div>
+	);
+}

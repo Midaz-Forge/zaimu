@@ -24,6 +24,7 @@ const operationsByAggregate: Record<string, CacheOperations> = {
 	account: ["account"],
 	accountTransfer: ["accountTransfer"],
 	cashbackDue: ["notification"],
+	chainSync: ["chainSync", "transaction"],
 	creditCard: ["creditCard"],
 	creditCardImport: ["statement"],
 	dataShare: ["dataShare"],
