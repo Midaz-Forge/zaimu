@@ -292,6 +292,7 @@ export function FinancialAccountCard({
 								values={account.assets.map(asset => ({
 									amount: asset.balance,
 									currency: asset.assetCode,
+									networkId: asset.networkId,
 								}))}
 							/>
 						</p>

@@ -6,6 +6,7 @@ const network = (id: string, name: string, extra: Record<string, unknown> = {}) 
 	allowedAssetCodes: [],
 	allowedDestinationIds: [],
 	chainId: null,
+	defaultAssetCodes: [],
 	iconUrl: null,
 	id,
 	knownAssetCodes: [],
@@ -20,7 +21,12 @@ const network = (id: string, name: string, extra: Record<string, unknown> = {}) 
 const networks = [
 	network("avalanche", "Avalanche", { chainId: "43114", iconUrl: icon }),
 	network("base", "Base", { chainId: "8453", iconUrl: icon, knownAssetCodes: ["ETH"] }),
-	network("ethereum", "Ethereum", { chainId: "1", iconUrl: icon, knownAssetCodes: ["ETH"] }),
+	network("ethereum", "Ethereum", {
+		chainId: "1",
+		defaultAssetCodes: ["ETH"],
+		iconUrl: icon,
+		knownAssetCodes: ["ETH"],
+	}),
 	network("henesys", "Henesys", {
 		allowedAssetCodes: ["NXPC"],
 		allowedDestinationIds: ["avalanche"],
@@ -55,6 +61,9 @@ for (const width of [1280, 390])
 			if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}-${width}.png` });
 		};
 		await page.goto("/tests/browser/fixtures/network-picker.html", { waitUntil: "domcontentloaded" });
+		// The asset's default network is preselected without opening the picker.
+		await expect(page.getByRole("combobox", { name: "Rede de origem" })).toHaveText("Ethereum");
+		await shot("default");
 
 		await page.getByRole("combobox", { name: "Rede de origem" }).click();
 		const options = page.getByRole("option");

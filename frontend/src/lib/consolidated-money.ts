@@ -3,6 +3,8 @@ import { isCryptoAsset } from "@zaimu/finance/money";
 export interface MoneyPosition {
 	amount: number | string;
 	currency: string;
+	/** Network holding a crypto amount: the same asset may be priced differently on each one. */
+	networkId?: string | null;
 }
 
 export async function consolidateMoney(

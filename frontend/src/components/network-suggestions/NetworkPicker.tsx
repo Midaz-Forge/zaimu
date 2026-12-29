@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CustomSelect } from "@/components/ui/CustomSelect";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { networkOptions } from "./network-options";
+import { networkOptions, suggestedNetwork } from "./network-options";
 import { NetworkIcon } from "./NetworkIcon";
 import { NetworkSuggestionForm } from "./NetworkSuggestionForm";
 import { useNetworks } from "./useNetworks";
@@ -31,6 +31,16 @@ export function NetworkPicker({
 }) {
 	const networks = useNetworks();
 	const [suggesting, setSuggesting] = useState(false);
+	const catalog = networks.data;
+	const previousAsset = useRef(assetCode);
+	// The catalog loads after the form opens, so the default can only be filled in once it arrives.
+	useEffect(() => {
+		if (!catalog || disabled) return;
+		const assetChanged = previousAsset.current !== assetCode;
+		previousAsset.current = assetCode;
+		const next = suggestedNetwork(catalog, { assetChanged, assetCode, originNetworkId, value });
+		if (next !== value) onChange(next);
+	}, [assetCode, catalog, disabled, onChange, originNetworkId, value]);
 	if (networks.isPending) return <Skeleton className="h-16" />;
 	if (networks.isError) return <p role="alert">Não foi possível carregar as redes.</p>;
 	const options = [

@@ -834,7 +834,11 @@ export function getFinancialAccountMoneyPositions(
 		return account.yieldCurrency
 			? [{ amount: getFinancialAccountCurrencyValue(account), currency: account.yieldCurrency }]
 			: [];
-	return account.assets.map(asset => ({ amount: asset.balance, currency: asset.assetCode }));
+	return account.assets.map(asset => ({
+		amount: asset.balance,
+		currency: asset.assetCode,
+		networkId: asset.networkId,
+	}));
 }
 
 /** Account lists leave hidden accounts out; a dialog opened from one of them still has to offer it. */

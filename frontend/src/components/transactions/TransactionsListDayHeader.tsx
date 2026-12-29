@@ -7,7 +7,7 @@ interface TransactionsListDayHeaderProps {
 	date: string;
 	/** Current date: today's and future balances use the latest quote, since today's daily snapshot may not exist yet. */
 	referenceDate: string;
-	endingBalances?: Array<{ currency: string; amount: number | string }>;
+	endingBalances?: Array<{ currency: string; amount: number | string; networkId?: string | null }>;
 	/** "Hoje", "Ontem" or "Futuro", shown as a pill beside the date. */
 	relativeLabel?: string;
 }
@@ -22,9 +22,10 @@ export const TransactionsListDayHeader = memo(function TransactionsListDayHeader
 	// The API sends every balance as a number, but crypto positions are valued from an exact decimal string.
 	const positions = useMemo(
 		() =>
-			endingBalances?.map(({ amount, currency }) => ({
+			endingBalances?.map(({ amount, currency, networkId }) => ({
 				amount: isCryptoAsset(currency) ? Number(amount).toFixed(currencyDigits(currency)) : amount,
 				currency,
+				networkId,
 			})),
 		[endingBalances],
 	);

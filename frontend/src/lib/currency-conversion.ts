@@ -182,7 +182,8 @@ export async function valueAssetPosition(
 			},
 			quotes: {
 				getQuote: async (quoteDate, assetCode, quoteCurrency) => {
-					const key = `asset-quote:${quoteDate}:${assetCode}:${quoteCurrency}`;
+					const networkId = position.networkId ?? undefined;
+					const key = `asset-quote:${quoteDate}:${assetCode}:${quoteCurrency}${networkId ? `:${networkId}` : ""}`;
 					const cached = (await localMeta.get(key)) as AssetQuote | null;
 					if (cached) return cached;
 					const { default: client } = await import("./api/client-api");
@@ -190,7 +191,7 @@ export async function valueAssetPosition(
 						await client<AssetQuote>({
 							authenticated: false,
 							method: "GET",
-							params: { assetCode, date: quoteDate },
+							params: { assetCode, date: quoteDate, networkId },
 							url: "/currencies/asset-quote",
 						})
 					).data;
@@ -219,7 +220,13 @@ export async function valueAssetPosition(
 		amount = (
 			await client<{ amount: string; from: string; to: string; date: string }>({
 				method: "GET",
-				params: { amount: position.amount, date: day, from: position.currency, to: currency },
+				params: {
+					amount: position.amount,
+					date: day,
+					from: position.currency,
+					fromNetworkId: position.networkId ?? undefined,
+					to: currency,
+				},
 				url: "/currencies/convert-asset",
 			})
 		).data.amount;

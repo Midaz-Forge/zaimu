@@ -32,6 +32,7 @@ test("offline network catalog serves the cached rows of the current owner only",
 		allowedAssetCodes: [],
 		allowedDestinationIds: [],
 		chainId: null,
+		defaultAssetCodes: ["BTC"],
 		iconUrl: null,
 		id: "bitcoin",
 		knownAssetCodes: ["BTC"],
@@ -42,7 +43,7 @@ test("offline network catalog serves the cached rows of the current owner only",
 		userId: null,
 		version: 1,
 	};
-	await localMeta.set("network-catalog-v2", [bitcoin], "user:offline-owner");
+	await localMeta.set("network-catalog-v3", [bitcoin], "user:offline-owner");
 	expect(await dataService.networks.getAll()).toEqual([bitcoin]);
 	useAuthStore.setState({
 		user: { id: "other-owner" } as NonNullable<ReturnType<typeof useAuthStore.getState>["user"]>,

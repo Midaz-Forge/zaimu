@@ -52,7 +52,13 @@ export function AccountAssetBreakdown({
 								≈{" "}
 								<PreferredMoneyAmount
 									currency={displayCurrency}
-									values={[{ amount: asset.balance, currency: asset.assetCode }]}
+									values={[
+										{
+											amount: asset.balance,
+											currency: asset.assetCode,
+											networkId: asset.networkId,
+										},
+									]}
 								/>
 							</span>
 						)}

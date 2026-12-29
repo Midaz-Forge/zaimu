@@ -21,7 +21,7 @@ import {
 import { pendingRecurrenceDates, projectRecurrenceCreditBook } from "@zaimu/finance/recurrence-projection";
 import { cardStatementLabel } from "@zaimu/finance/shortfall-labels";
 import { addDays, format, startOfDay } from "date-fns";
-import { assetsByCode, fiatAssets, primaryCurrency } from "./account-assets";
+import { type AccountAsset, assetsByCode, fiatAssets, primaryCurrency } from "./account-assets";
 import type { DashboardPeriod, FinancialAccountYield } from "./api";
 import { activeCurrency } from "./currency-context";
 import { valueAssetPosition } from "./currency-conversion";
@@ -118,6 +118,21 @@ export async function getGuestDashboardFinancialContext(
 			date,
 			(yields as FinancialAccountYield[] | null) ?? [],
 		);
+	/** Each network prices its own holding; the forecasting book only keeps the total per asset. */
+	const valueHoldings = async (assets: readonly AccountAsset[], assetCode: string, date: Date) =>
+		(
+			await Promise.all(
+				assets
+					.filter(asset => asset.assetCode === assetCode)
+					.map(asset =>
+						valueAssetPosition(
+							{ amount: asset.balance, currency: assetCode, networkId: asset.networkId },
+							activeCurrency(),
+							key(date),
+						),
+					),
+			)
+		).reduce((total, value) => total + value, 0);
 	// Native quantities are valued before entering the numeric fiat forecasting engine.
 	const valueAccounts = async (date: Date) =>
 		(
@@ -127,11 +142,7 @@ export async function getGuestDashboardFinancialContext(
 						assetsByCode(account.assets).map(async asset => ({
 							...account,
 							balance: isCryptoAsset(asset.assetCode)
-								? await valueAssetPosition(
-										{ amount: asset.balance, currency: asset.assetCode },
-										activeCurrency(),
-										key(date),
-									)
+								? await valueHoldings(account.assets, asset.assetCode, date)
 								: Number(asset.balance),
 							currency: isCryptoAsset(asset.assetCode) ? activeCurrency() : asset.assetCode,
 							id:
@@ -395,6 +406,7 @@ export async function getGuestDashboardFinancialContext(
 			amount: string | number;
 			date: Date;
 			description?: string | null;
+			networkId?: string | null;
 			storeName?: string | null;
 			tags?: readonly string[];
 			yieldIncome?: boolean;
@@ -440,6 +452,7 @@ export async function getGuestDashboardFinancialContext(
 											amount: String(item.destinationAmount),
 											currency:
 												item.destinationCurrency ?? item.bookingCurrency ?? "BRL",
+											networkId: item.destinationNetworkId,
 										},
 										currency,
 										item.date.slice(0, 10) > key(today)
@@ -447,6 +460,7 @@ export async function getGuestDashboardFinancialContext(
 											: item.date.slice(0, 10),
 									)
 								: Number(item.destinationAmount),
+					networkId: item.originNetworkId ?? item.destinationNetworkId,
 					originAccountId: item.originFinancialAccountId,
 					recurring: Boolean(item.recurrenceId),
 					recurringAmount: recurringPayments.get(item.id),
@@ -521,7 +535,7 @@ export async function getGuestDashboardFinancialContext(
 				return {
 					...row,
 					amount: await valueAssetPosition(
-						{ amount: row.amount, currency: source },
+						{ amount: row.amount, currency: source, networkId: row.networkId },
 						currency,
 						key(row.date) > key(today) ? key(today) : key(row.date),
 					),
@@ -553,7 +567,7 @@ export async function getGuestDashboardFinancialContext(
 			movements.push({
 				amount: isCryptoAsset(assetCode)
 					? await valueAssetPosition(
-							{ amount: text, currency: assetCode },
+							{ amount: text, currency: assetCode, networkId: fee.networkId },
 							currency,
 							day > key(today) ? key(today) : day,
 						)

@@ -161,7 +161,7 @@ export function FinancialAccountStatementDialog({
 				day.date,
 				(day.accountEndingBalances ?? [])
 					.filter(balance => balance.financialAccountId === account.id)
-					.map(({ currency, amount }) => ({ amount, currency })),
+					.map(({ amount, currency, networkId }) => ({ amount, currency, networkId })),
 			]) ?? [],
 	);
 	for (const entry of yieldEntries) {
@@ -236,9 +236,10 @@ export function FinancialAccountStatementDialog({
 							<span className="font-semibold">
 								<PreferredMoneyAmount
 									highlightNegative
-									values={account.assets.map(({ assetCode, balance }) => ({
+									values={account.assets.map(({ assetCode, balance, networkId }) => ({
 										amount: balance,
 										currency: assetCode,
+										networkId,
 									}))}
 								/>
 							</span>
