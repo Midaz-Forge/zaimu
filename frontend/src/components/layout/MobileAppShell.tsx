@@ -29,6 +29,11 @@ const InstitutionsPage = lazy(() =>
 		default: module.InstitutionsPage,
 	})),
 );
+const CryptoAssetsPage = lazy(() =>
+	import("@/routes/admin/crypto-assets/components/CryptoAssetsPage").then(module => ({
+		default: module.CryptoAssetsPage,
+	})),
+);
 const NetworksPage = lazy(() =>
 	import("@/routes/admin/networks/components/NetworksPage").then(module => ({
 		default: module.NetworksPage,
@@ -129,6 +134,7 @@ const screenByPath = {
 	"/": DashboardPage,
 	"/accounts": AccountsPage,
 	"/admin": AdminPage,
+	"/admin/crypto-assets": CryptoAssetsPage,
 	"/admin/history": HistoryPage,
 	"/admin/institutions": InstitutionsPage,
 	"/admin/networks": NetworksPage,

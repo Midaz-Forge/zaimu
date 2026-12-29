@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import {
 	LuChartNoAxesCombined,
 	LuChevronRight,
+	LuCoins,
 	LuLandmark,
 	LuNetwork,
 	LuReceiptText,
@@ -16,6 +17,12 @@ const sections = [
 		icon: LuLandmark,
 		title: "Instituições",
 		to: "/admin/institutions",
+	},
+	{
+		description: "Edite as criptomoedas disponíveis, cadastre novas e defina de onde vem a cotação.",
+		icon: LuCoins,
+		title: "Criptomoedas",
+		to: "/admin/crypto-assets",
 	},
 	{
 		description: "Consulte as redes cripto globais e revise propostas de novas redes.",

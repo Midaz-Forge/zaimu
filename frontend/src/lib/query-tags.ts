@@ -8,6 +8,7 @@ import { getBankSyncQueryKey } from "./api/generated/api/hooks/bankSync/useGetBa
 import { getCreditCardImportsQueryKey } from "./api/generated/api/hooks/creditCardImports/useGetCreditCardImports";
 import { getCreditCardsQueryKey } from "./api/generated/api/hooks/creditCards/useGetCreditCards";
 import { getCreditCardsByIdStatementsQueryKey } from "./api/generated/api/hooks/creditCards/useGetCreditCardsByIdStatements";
+import { getCryptoAssetsQueryKey } from "./api/generated/api/hooks/cryptoAssets/useGetCryptoAssets";
 import { getDashboardQueryKey } from "./api/generated/api/hooks/dashboard/useGetDashboard";
 import { getSharesQueryKey } from "./api/generated/api/hooks/dataSharing/useGetShares";
 import { getSharesNicknamesQueryKey } from "./api/generated/api/hooks/dataSharing/useGetSharesNicknames";
@@ -48,6 +49,7 @@ export const cacheDomainTags = {
 export const auxiliaryQueryTags = {
 	"account-nicknames": getSharesNicknamesQueryKey()[0],
 	"account-transfers": getAccountTransfersQueryKey()[0],
+	"admin-crypto-assets": getCryptoAssetsQueryKey()[0],
 	"admin-history-completion": getFinancialHistoryAdminCoverageQueryKey({})[0],
 	"admin-history-coverage": getFinancialHistoryAdminCoverageQueryKey({})[0],
 	"admin-institution-card-profiles": getFinancialInstitutionsQueryKey()[0],

@@ -34,6 +34,7 @@ import { Route as BudgetIndexRouteImport } from './routes/budget/index'
 import { Route as SettingsIndexRouteImport } from './routes/settings/index'
 import { Route as ToolsIndexRouteImport } from './routes/tools/index'
 import { Route as ToolsLoanComparisonRouteImport } from './routes/tools/loan-comparison'
+import { Route as AdminCryptoAssetsIndexRouteImport } from './routes/admin/crypto-assets/index'
 import { Route as AdminHistoryIndexRouteImport } from './routes/admin/history/index'
 import { Route as AdminInstitutionsIndexRouteImport } from './routes/admin/institutions/index'
 import { Route as AdminNetworksIndexRouteImport } from './routes/admin/networks/index'
@@ -170,6 +171,11 @@ const ToolsLoanComparisonRoute = ToolsLoanComparisonRouteImport.update({
   path: '/tools/loan-comparison',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AdminCryptoAssetsIndexRoute = AdminCryptoAssetsIndexRouteImport.update({
+  id: '/admin/crypto-assets/',
+  path: '/admin/crypto-assets/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AdminHistoryIndexRoute = AdminHistoryIndexRouteImport.update({
   id: '/admin/history/',
   path: '/admin/history/',
@@ -248,6 +254,7 @@ export interface FileRoutesByFullPath {
   '/budget/': typeof BudgetIndexRoute
   '/settings/': typeof SettingsIndexRoute
   '/tools/': typeof ToolsIndexRoute
+  '/admin/crypto-assets/': typeof AdminCryptoAssetsIndexRoute
   '/admin/history/': typeof AdminHistoryIndexRoute
   '/admin/institutions/': typeof AdminInstitutionsIndexRoute
   '/admin/networks/': typeof AdminNetworksIndexRoute
@@ -283,6 +290,7 @@ export interface FileRoutesByTo {
   '/budget': typeof BudgetIndexRoute
   '/settings': typeof SettingsIndexRoute
   '/tools': typeof ToolsIndexRoute
+  '/admin/crypto-assets': typeof AdminCryptoAssetsIndexRoute
   '/admin/history': typeof AdminHistoryIndexRoute
   '/admin/institutions': typeof AdminInstitutionsIndexRoute
   '/admin/networks': typeof AdminNetworksIndexRoute
@@ -321,6 +329,7 @@ export interface FileRoutesById {
   '/budget/': typeof BudgetIndexRoute
   '/settings/': typeof SettingsIndexRoute
   '/tools/': typeof ToolsIndexRoute
+  '/admin/crypto-assets/': typeof AdminCryptoAssetsIndexRoute
   '/admin/history/': typeof AdminHistoryIndexRoute
   '/admin/institutions/': typeof AdminInstitutionsIndexRoute
   '/admin/networks/': typeof AdminNetworksIndexRoute
@@ -360,6 +369,7 @@ export interface FileRouteTypes {
     | '/budget/'
     | '/settings/'
     | '/tools/'
+    | '/admin/crypto-assets/'
     | '/admin/history/'
     | '/admin/institutions/'
     | '/admin/networks/'
@@ -395,6 +405,7 @@ export interface FileRouteTypes {
     | '/budget'
     | '/settings'
     | '/tools'
+    | '/admin/crypto-assets'
     | '/admin/history'
     | '/admin/institutions'
     | '/admin/networks'
@@ -432,6 +443,7 @@ export interface FileRouteTypes {
     | '/budget/'
     | '/settings/'
     | '/tools/'
+    | '/admin/crypto-assets/'
     | '/admin/history/'
     | '/admin/institutions/'
     | '/admin/networks/'
@@ -464,6 +476,7 @@ export interface RootRouteChildren {
   AdminIndexRoute: typeof AdminIndexRoute
   BudgetIndexRoute: typeof BudgetIndexRoute
   ToolsIndexRoute: typeof ToolsIndexRoute
+  AdminCryptoAssetsIndexRoute: typeof AdminCryptoAssetsIndexRoute
   AdminHistoryIndexRoute: typeof AdminHistoryIndexRoute
   AdminInstitutionsIndexRoute: typeof AdminInstitutionsIndexRoute
   AdminNetworksIndexRoute: typeof AdminNetworksIndexRoute
@@ -649,6 +662,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ToolsLoanComparisonRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/admin/crypto-assets/': {
+      id: '/admin/crypto-assets/'
+      path: '/admin/crypto-assets'
+      fullPath: '/admin/crypto-assets/'
+      preLoaderRoute: typeof AdminCryptoAssetsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/admin/history/': {
       id: '/admin/history/'
       path: '/admin/history'
@@ -780,6 +800,7 @@ const rootRouteChildren: RootRouteChildren = {
   AdminIndexRoute: AdminIndexRoute,
   BudgetIndexRoute: BudgetIndexRoute,
   ToolsIndexRoute: ToolsIndexRoute,
+  AdminCryptoAssetsIndexRoute: AdminCryptoAssetsIndexRoute,
   AdminHistoryIndexRoute: AdminHistoryIndexRoute,
   AdminInstitutionsIndexRoute: AdminInstitutionsIndexRoute,
   AdminNetworksIndexRoute: AdminNetworksIndexRoute,

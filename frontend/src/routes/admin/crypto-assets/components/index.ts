@@ -1,0 +1,1 @@
+export { CryptoAssetsPage } from "./CryptoAssetsPage";

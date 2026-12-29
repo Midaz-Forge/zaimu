@@ -1,0 +1,216 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { type ReactNode, useState } from "react";
+import { CurrencySelect } from "@/components/currency/CurrencySelect";
+import { Button } from "@/components/ui/Button";
+import { CustomSelect } from "@/components/ui/CustomSelect";
+import {
+	Dialog,
+	DialogBody,
+	DialogContent,
+	DialogDescription,
+	DialogFooter,
+	DialogHeader,
+	DialogTitle,
+	DialogTrigger,
+} from "@/components/ui/Dialog";
+import { FormField } from "@/components/ui/FormField";
+import { useDebouncedInput } from "@/hooks/use-debounced-input";
+import { patchCryptoAssetsByCode, postCryptoAssets } from "@/lib/api";
+import { showToast } from "@/stores";
+import { useCurrencyStore } from "@/stores/currency";
+import { quoteSource } from "./quote-source";
+import type { AdminCryptoAsset, QuoteSource } from "./types";
+import { useCryptoAssets } from "./use-crypto-assets";
+
+const sourceLabels: Record<QuoteSource, string> = {
+	ALIAS: "Alias de outra criptomoeda",
+	MANUAL: "Manual (valores informados)",
+	MARKET: "Mercado",
+	PEG: "Paridade com moeda fiduciária",
+};
+
+function CryptoAssetForm({ asset, onClose }: { asset?: AdminCryptoAsset; onClose: () => void }) {
+	const queryClient = useQueryClient();
+	const catalog = useCryptoAssets();
+	const [name, setName] = useDebouncedInput(asset?.name ?? "", () => undefined);
+	const [code, setCode] = useDebouncedInput(asset?.code ?? "", () => undefined);
+	const [decimals, setDecimals] = useDebouncedInput(String(asset?.decimals ?? ""), () => undefined);
+	const [source, setSource] = useState<QuoteSource>(asset ? quoteSource(asset) : "ALIAS");
+	const [base, setBase] = useState(asset?.baseAssetCode ?? "");
+	const [peg, setPeg] = useState(asset?.pegCurrency ?? "USD");
+	const [pending, setPending] = useState(false);
+	const hasAliases = Boolean(asset && catalog.data?.some(item => item.baseAssetCode === asset.code));
+	const bases = catalog.data?.filter(item => !item.baseAssetCode && item.code !== asset?.code) ?? [];
+	// Market assets keep their provider; the others choose between a peg and manual values.
+	const sources: QuoteSource[] = [
+		...(asset?.marketQuote ? (["MARKET"] as const) : (["PEG", "MANUAL"] as const)),
+		...(hasAliases ? [] : (["ALIAS"] as const)),
+	];
+	const validSource = source === "ALIAS" ? Boolean(base) : source !== "PEG" || Boolean(peg);
+	const validCode = /^[A-Z0-9]{2,12}$/.test(code);
+	const validDecimals = /^\d{1,2}$/.test(decimals) && Number(decimals) <= 18;
+	return (
+		<form
+			className="contents"
+			onSubmit={event => {
+				event.preventDefault();
+				const body = {
+					baseAssetCode: source === "ALIAS" ? base : null,
+					name: name.trim(),
+					pegCurrency: source === "PEG" ? peg : null,
+				};
+				setPending(true);
+				void (
+					asset
+						? patchCryptoAssetsByCode({ body, path: { code: asset.code } })
+						: postCryptoAssets({ body: { ...body, code, decimals: Number(decimals) } })
+				)
+					.then(async () => {
+						// Names and quote sources reach any converted value on screen.
+						await Promise.all([
+							queryClient.invalidateQueries(),
+							useCurrencyStore.getState().refreshCryptoAssets(),
+						]);
+						showToast(asset ? "Criptomoeda atualizada" : "Criptomoeda criada", "positive");
+						onClose();
+					})
+					.catch(error => showToast(error.message, "negative"))
+					.finally(() => setPending(false));
+			}}
+		>
+			<DialogBody>
+				<div className="space-y-4">
+					<FormField
+						id="crypto-asset-name"
+						label="Nome"
+						maxLength={100}
+						name="crypto-asset-name"
+						onChange={event => setName(event.currentTarget.value)}
+						placeholder="Ex: Meli Dólar"
+						required
+						type="text"
+						value={name}
+					/>
+					<FormField
+						disabled={Boolean(asset)}
+						id="crypto-asset-code"
+						label="Símbolo"
+						maxLength={12}
+						name="crypto-asset-code"
+						onChange={event =>
+							setCode(event.currentTarget.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))
+						}
+						placeholder="Ex: MUSD"
+						required
+						type="text"
+						value={code}
+					/>
+					<CustomSelect
+						autoSelectSingle={false}
+						label="Cotação"
+						onValueChange={value => setSource(value as QuoteSource)}
+						options={sources.map(value => ({ label: sourceLabels[value], value }))}
+						placeholder="Ex: Paridade com moeda fiduciária"
+						required
+						value={source}
+					/>
+					{hasAliases && (
+						<p className="text-muted-foreground text-sm">
+							Esta criptomoeda tem aliases, por isso não pode ser alias de outra.
+						</p>
+					)}
+					{source === "ALIAS" && (
+						<CustomSelect
+							autoSelectSingle={false}
+							error={catalog.error?.message}
+							isLoading={catalog.isPending}
+							label="Alias de"
+							onRetry={() => void catalog.refetch()}
+							onValueChange={value => {
+								setBase(value);
+								const selected = bases.find(item => item.code === value);
+								if (!asset && selected) setDecimals(String(selected.decimals));
+							}}
+							options={bases.map(item => ({
+								keywords: [item.code, item.name],
+								label: `${item.code} - ${item.name}`,
+								value: item.code,
+							}))}
+							placeholder="Ex: USDC - USDC"
+							required
+							searchable
+							value={base}
+						/>
+					)}
+					{source === "PEG" && (
+						<>
+							<CurrencySelect
+								assetKind="fiat"
+								label="Paridade com"
+								onValueChange={setPeg}
+								value={peg}
+							/>
+							<p className="text-muted-foreground text-sm">
+								Cada unidade vale 1 {peg}. Para corrigir um dia específico, informe uma
+								cotação manual na lista de criptomoedas.
+							</p>
+						</>
+					)}
+					{source === "MANUAL" && (
+						<p className="text-muted-foreground text-sm">
+							Informe os valores no botão de cotações da lista. Até a primeira cotação, totais
+							com esta criptomoeda ficam indisponíveis.
+						</p>
+					)}
+					<FormField
+						disabled={Boolean(asset)}
+						id="crypto-asset-decimals"
+						inputMode="numeric"
+						label="Casas decimais (0 a 18)"
+						maxLength={2}
+						name="crypto-asset-decimals"
+						onChange={event => setDecimals(event.currentTarget.value.replace(/\D/g, ""))}
+						placeholder="Ex: 6"
+						required
+						type="text"
+						value={decimals}
+					/>
+				</div>
+			</DialogBody>
+			<DialogFooter>
+				<Button disabled={pending} onClick={onClose} type="button" variant="outline">
+					Descartar
+				</Button>
+				<Button
+					disabled={pending || !name.trim() || !validSource || !validCode || !validDecimals}
+					type="submit"
+				>
+					Salvar
+				</Button>
+			</DialogFooter>
+		</form>
+	);
+}
+
+/** Admin dialog to create or edit a crypto asset; changes publish immediately. */
+export function CryptoAssetFormDialog({ asset, trigger }: { asset?: AdminCryptoAsset; trigger: ReactNode }) {
+	const [open, setOpen] = useState(false);
+	return (
+		<Dialog onOpenChange={setOpen} open={open}>
+			<DialogTrigger asChild>{trigger}</DialogTrigger>
+			<DialogContent>
+				<DialogHeader>
+					<DialogTitle>
+						{asset ? `Editar criptomoeda - ${asset.code}` : "Criar criptomoeda"}
+					</DialogTitle>
+					<DialogDescription>
+						{asset
+							? "Símbolo e casas decimais não mudam, para preservar os valores já registrados."
+							: "Símbolo e casas decimais não podem ser alterados depois."}
+					</DialogDescription>
+				</DialogHeader>
+				{open && <CryptoAssetForm asset={asset} onClose={() => setOpen(false)} />}
+			</DialogContent>
+		</Dialog>
+	);
+}

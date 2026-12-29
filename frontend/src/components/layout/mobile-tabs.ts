@@ -4,6 +4,7 @@ export type MobileTabId = (typeof mobileTabIds)[number];
 
 export const mobileScreenPaths = [
 	"/admin",
+	"/admin/crypto-assets",
 	"/admin/history",
 	"/admin/institutions",
 	"/admin/networks",
@@ -52,6 +53,7 @@ const tabByScreen = {
 	"/": "overview",
 	"/accounts": "accounts",
 	"/admin": "more",
+	"/admin/crypto-assets": "more",
 	"/admin/history": "more",
 	"/admin/institutions": "more",
 	"/admin/networks": "more",

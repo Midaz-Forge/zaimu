@@ -1,4 +1,4 @@
-import { cryptoAssets } from "@zaimu/finance/crypto-assets";
+import { cryptoAssets, registerStoredCryptoAssets } from "@zaimu/finance/crypto-assets";
 import { type CurrencyLocation, effectiveCurrency } from "@zaimu/finance/currency-preference";
 import { isCryptoAsset } from "@zaimu/finance/money";
 import { create } from "zustand";
@@ -6,13 +6,14 @@ import { create } from "zustand";
 const withCryptoCatalog = (codes: string[]) =>
 	[...new Set([...codes, ...cryptoAssets.map(asset => asset.code)])].sort();
 const fiatCurrencies = (codes: string[]) => codes.filter(code => !isCryptoAsset(code));
+import { getCryptoAssets, type GetCryptoAssetsResponse } from "@/lib/api";
 import { getCurrencyPreferences } from "@/lib/api/generated/api/clients/getCurrencyPreferences";
 import { getFinancialHistoryCurrencies } from "@/lib/api/generated/api/clients/getFinancialHistoryCurrencies";
 import { patchCurrencyPreferences } from "@/lib/api/generated/api/clients/patchCurrencyPreferences";
 import { setActiveCurrency } from "@/lib/currency-context";
 import { detectCurrencyLocation } from "@/lib/currency-location";
 import { localMeta } from "@/lib/local-meta";
-import { getCurrentCacheIdentity } from "@/lib/query-cache";
+import { type CacheIdentity, getCurrentCacheIdentity } from "@/lib/query-cache";
 import { useAuthStore } from "./auth";
 
 const provisionalCurrencies = Intl.supportedValuesOf("currency").filter(
@@ -27,10 +28,27 @@ interface CurrencyState {
 	loading: boolean;
 	error: string | null;
 	refresh: () => Promise<void>;
+	/** Reloads administrator-edited crypto assets, so new codes and names reach every picker. */
+	refreshCryptoAssets: () => Promise<void>;
 	refreshLocation: () => Promise<void>;
 	setPreference: (currency: string) => Promise<void>;
 }
 let pending: Promise<void> | undefined;
+/** Cached assets apply first: amounts of codes outside the bundled catalog need their precision offline too. */
+async function loadCryptoAssets(owner: CacheIdentity) {
+	const cached = (await localMeta.get("crypto-assets", owner)) as GetCryptoAssetsResponse | undefined;
+	if (cached) registerStoredCryptoAssets(cached);
+	if (!useAuthStore.getState().isAuthenticated) return;
+	try {
+		const assets = await getCryptoAssets({ signal: AbortSignal.timeout(10_000) }).then(
+			result => result.data,
+		);
+		registerStoredCryptoAssets(assets);
+		await localMeta.set("crypto-assets", assets, owner);
+	} catch {
+		/* Retain the cached assets offline. */
+	}
+}
 const resolved = (preferred: string | null, location: CurrencyLocation | null, currencies: string[]) =>
 	effectiveCurrency(preferred, location, navigator.languages, fiatCurrencies(currencies));
 export const useCurrencyStore = create<CurrencyState>((set, get) => ({
@@ -92,7 +110,12 @@ export const useCurrencyStore = create<CurrencyState>((set, get) => ({
 						return cached?.preferredCurrency ?? null;
 					}
 				})();
-				const [currencies, storedPreference] = await Promise.all([catalogPromise, preferencePromise]);
+				const [catalog, storedPreference] = await Promise.all([
+					catalogPromise,
+					preferencePromise,
+					loadCryptoAssets(owner),
+				]);
+				const currencies = withCryptoCatalog(catalog);
 				let preferred = storedPreference;
 				const location = await detectCurrencyLocation(fiatCurrencies(currencies));
 				if (getCurrentCacheIdentity() !== owner) return;
@@ -127,6 +150,12 @@ export const useCurrencyStore = create<CurrencyState>((set, get) => ({
 		});
 		pending = operation;
 		return operation;
+	},
+	refreshCryptoAssets: async () => {
+		const owner = getCurrentCacheIdentity();
+		if (!owner) return;
+		await loadCryptoAssets(owner);
+		if (getCurrentCacheIdentity() === owner) set({ currencies: withCryptoCatalog(get().currencies) });
 	},
 	refreshLocation: async () => {
 		const owner = getCurrentCacheIdentity();
