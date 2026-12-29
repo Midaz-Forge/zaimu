@@ -5,6 +5,7 @@ import { handleBankSyncSync, recoverBankSyncRuns } from "./modules/bank-sync/app
 import { refreshHeldAssetQuotes } from "./modules/financial-history/application/asset-quote-refresh";
 import { handleCurrencyHistoryCommand } from "./modules/financial-history/application/currency-history-jobs";
 import { recoverHistoryCollections } from "./modules/financial-history/application/history-collections";
+import { syncNetworkCatalog } from "./modules/networks/application/sync-network-catalog";
 import { deliverNotifications } from "./modules/notifications/notification-deliveries";
 import { enqueueDailyAccountYieldRecalculations } from "./modules/reference-rates/application/daily-account-yield-jobs";
 import {
@@ -80,6 +81,9 @@ await recoverBankSyncRuns();
 await recoverImportFiles();
 await recoverHistoryCollections();
 void refreshHeldAssetQuotes().catch(() => console.warn("Held asset quote refresh unavailable"));
+const refreshNetworkCatalog = () =>
+	syncNetworkCatalog().catch(error => console.warn("Crypto network catalog sync failed", error));
+void refreshNetworkCatalog();
 scheduleTimer = setInterval(
 	/* @otel-ignore */ () => {
 		if (shutdownSignal.aborted) return;
@@ -92,6 +96,7 @@ scheduleTimer = setInterval(
 				recoverImportFiles(),
 				recoverHistoryCollections(),
 				refreshHeldAssetQuotes(),
+				refreshNetworkCatalog(),
 				ensureReferenceRateBootstrapJobs(),
 				enqueueDailyReferenceRateFetches(),
 				enqueueDailyAccountYieldRecalculations(),

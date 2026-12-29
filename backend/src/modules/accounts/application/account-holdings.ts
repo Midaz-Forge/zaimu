@@ -1,6 +1,7 @@
 import { decimalToUnits } from "@zaimu/finance/asset-amount";
 import { registerAssetDecimals } from "@zaimu/finance/money";
 import { businessNow } from "@zaimu/finance/time-zone";
+import { assertNetworkAcceptsHolding } from "~/modules/networks/application/network-rules";
 import { HttpException } from "~/shared/errors";
 import { queryRawDecimal } from "~/shared/infra/sql";
 import { businessDateSql } from "~/shared/infra/sql/business-date";
@@ -86,6 +87,8 @@ export async function saveAccountHoldings(accountId: string, assets: AccountHold
 		);
 		if (!asset) throw new HttpException("Ativo inválido", 400);
 		await assertHoldingDenomination(account.userId, account.type, asset.kind, holding.networkId);
+		if (holding.networkId)
+			await assertNetworkAcceptsHolding(accountId, holding.assetCode, holding.networkId);
 		if (asset.kind === "CRYPTO") registerAssetDecimals(holding.assetCode, asset.decimals);
 		decimalToUnits(holding.balance ?? "0", holding.assetCode);
 	}

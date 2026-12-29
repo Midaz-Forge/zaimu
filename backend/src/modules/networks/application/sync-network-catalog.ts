@@ -1,0 +1,127 @@
+import { cryptoAssets } from "@zaimu/finance/crypto-assets";
+import { queryRaw, withRawTransaction } from "~/shared/infra/sql";
+import { fetchNetworkCatalog, type SourceNetwork } from "./network-catalog-sources";
+
+const SYNC_INTERVAL_HOURS = 24;
+const RETRY_MS = 3_600_000;
+/**
+ * Restrictions no source publishes, by chain id. Applied only when the network is first created, so what an
+ * admin changes afterwards is never overwritten.
+ */
+const initialRules: Record<string, { assetCodes: string[]; destinationChainIds: string[] }> = {
+	// Henesys (MapleStory Universe) is an Avalanche L1 that only moves NXPC and only transfers out to Avalanche.
+	"68414": { assetCodes: ["NXPC"], destinationChainIds: ["43114"] },
+};
+
+interface StoredNetwork extends Record<string, unknown> {
+	chainId: string | null;
+	coingeckoId: string | null;
+	id: string;
+	normalizedName: string;
+}
+
+const freshSql = `SELECT 1 FROM "CryptoNetwork" WHERE "syncedAt">now()-interval '${SYNC_INTERVAL_HOURS} hours' LIMIT 1`;
+
+/** Pairs every source network with the stored one it describes, or with a new id. */
+export function matchNetworks(stored: readonly StoredNetwork[], source: readonly SourceNetwork[]) {
+	const byCoingecko = new Map(stored.filter(row => row.coingeckoId).map(row => [row.coingeckoId, row]));
+	const byChain = new Map(stored.filter(row => row.chainId).map(row => [row.chainId, row]));
+	const byName = new Map(stored.map(row => [row.normalizedName, row]));
+	const taken = new Set<string>();
+	const matches: { created: boolean; id: string; network: SourceNetwork }[] = [];
+	for (const network of source) {
+		const named = byName.get(network.normalizedName);
+		const row =
+			(network.coingeckoId ? byCoingecko.get(network.coingeckoId) : undefined) ??
+			(network.chainId ? byChain.get(network.chainId) : undefined) ??
+			(network.coingeckoId && named && !named.coingeckoId && !named.chainId ? named : undefined);
+		if (row) {
+			if (taken.has(row.id)) continue;
+			taken.add(row.id);
+			const chainOwner = network.chainId ? byChain.get(network.chainId) : undefined;
+			matches.push({
+				created: false,
+				id: row.id,
+				network: chainOwner && chainOwner.id !== row.id ? { ...network, chainId: null } : network,
+			});
+		} else if (!named) matches.push({ created: true, id: crypto.randomUUID(), network });
+	}
+	return matches;
+}
+
+/** Stores the catalog in one transaction. Names, status and admin rules of existing networks are kept. */
+export async function storeNetworkCatalog(source: readonly SourceNetwork[], { force = false } = {}) {
+	return withRawTransaction(async query => {
+		await query(`SELECT pg_advisory_xact_lock(hashtextextended('crypto-network-catalog',0))`);
+		if (!force && (await query(freshSql)).length) return null;
+		const stored = await query<StoredNetwork>(
+			`SELECT "id","chainId","coingeckoId","normalizedName" FROM "CryptoNetwork" WHERE "status"='APPROVED' FOR UPDATE`,
+		);
+		const matches = matchNetworks(stored, source);
+		const idByChain = new Map<string | null, string>(
+			[...stored, ...matches.map(({ id, network }) => ({ chainId: network.chainId, id }))]
+				.filter(row => row.chainId)
+				.map(row => [row.chainId, row.id]),
+		);
+		const rows = matches.map(({ created, id, network }) => {
+			const rules = created && network.chainId ? initialRules[network.chainId] : undefined;
+			return {
+				allowedAssetCodes: rules?.assetCodes ?? [],
+				allowedDestinationIds: (rules?.destinationChainIds ?? []).flatMap(
+					chainId => idByChain.get(chainId) ?? [],
+				),
+				chainId: network.chainId,
+				coingeckoId: network.coingeckoId,
+				created,
+				iconUrl: network.iconUrl,
+				id,
+				name: network.name,
+				normalizedName: network.normalizedName,
+			};
+		});
+		const recordset = `jsonb_to_recordset($1::jsonb) AS source("id" text,"name" text,"normalizedName" text,"chainId" text,"coingeckoId" text,"iconUrl" text,"created" boolean,"allowedAssetCodes" text[],"allowedDestinationIds" text[])`;
+		const payload = JSON.stringify(rows);
+		await query(
+			`UPDATE "CryptoNetwork" network SET "chainId"=COALESCE(source."chainId",network."chainId"),"coingeckoId"=COALESCE(source."coingeckoId",network."coingeckoId"),"iconUrl"=COALESCE(source."iconUrl",network."iconUrl"),"syncedAt"=now() FROM ${recordset} WHERE network."id"=source."id" AND NOT source."created"`,
+			[payload],
+		);
+		await query(
+			`INSERT INTO "CryptoNetwork" ("id","name","normalizedName","status","chainId","coingeckoId","iconUrl","allowedAssetCodes","allowedDestinationIds","syncedAt","updatedAt")
+			 SELECT "id","name","normalizedName",'APPROVED',"chainId","coingeckoId","iconUrl","allowedAssetCodes","allowedDestinationIds",now(),now() FROM ${recordset} WHERE "created"`,
+			[payload],
+		);
+		const links = JSON.stringify(
+			matches.flatMap(({ id, network }) =>
+				network.assets.map(({ code, native }) => ({ assetCode: code, native, networkId: id })),
+			),
+		);
+		const linkset = `jsonb_to_recordset($1::jsonb) AS source("networkId" text,"assetCode" text,"native" boolean)`;
+		await query(
+			`DELETE FROM "CryptoNetworkAsset" known WHERE known."networkId"=ANY($2::text[]) AND NOT EXISTS (SELECT 1 FROM ${linkset} WHERE source."networkId"=known."networkId" AND source."assetCode"=known."assetCode")`,
+			[links, matches.map(match => match.id)],
+		);
+		await query(
+			`INSERT INTO "CryptoNetworkAsset" ("networkId","assetCode","native") SELECT "networkId","assetCode","native" FROM ${linkset} ON CONFLICT ("networkId","assetCode") DO UPDATE SET "native"=EXCLUDED."native" WHERE "CryptoNetworkAsset"."native"<>EXCLUDED."native"`,
+			[links],
+		);
+		const created = matches.filter(match => match.created).length;
+		return { created, updated: matches.length - created };
+	});
+}
+
+let pending: Promise<void> | undefined;
+let nextAttempt = 0;
+/** Called on every worker tick; reaches the sources once a day across replicas and backs off after a failure. */
+export function syncNetworkCatalog(request: typeof fetch = fetch): Promise<void> {
+	if (pending) return pending;
+	if (Date.now() < nextAttempt) return Promise.resolve();
+	nextAttempt = Date.now() + RETRY_MS;
+	pending = (async () => {
+		if ((await queryRaw(freshSql)).length) return;
+		const result = await storeNetworkCatalog(await fetchNetworkCatalog(cryptoAssets, request));
+		if (result) console.log("Crypto network catalog synced", result);
+	})().finally(() => {
+		pending = undefined;
+	});
+	return pending;
+}

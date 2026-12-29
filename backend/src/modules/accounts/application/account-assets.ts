@@ -1,6 +1,7 @@
 import { cryptoAssets } from "@zaimu/finance/crypto-assets";
 import { currencyDigits, registerAssetDecimals } from "@zaimu/finance/money";
 import { supportedCurrencies } from "~/modules/currencies/application/currency-catalog";
+import { assertNetworkAcceptsHolding } from "~/modules/networks/application/network-rules";
 import { visibleNetwork } from "~/modules/networks/application/visible-network";
 import { HttpException } from "~/shared/errors";
 import { queryRawDecimal } from "~/shared/infra/sql";
@@ -99,7 +100,8 @@ async function attachAccountAsset(accountId: string, assetCode: string, options:
 	]);
 	if (!asset) return;
 	await assertHoldingDenomination(account.userId, account.type, asset.kind, options.networkId);
-	if (account.type === "CRYPTO") {
+	if (account.type === "CRYPTO" && options.networkId) {
+		await assertNetworkAcceptsHolding(accountId, assetCode, options.networkId);
 		await queryRawDecimal(
 			`INSERT INTO "CryptoAccountHolding" ("financialAccountId","assetCode","networkId") VALUES ($1,$2,$3) ON CONFLICT DO NOTHING`,
 			[accountId, assetCode, options.networkId],

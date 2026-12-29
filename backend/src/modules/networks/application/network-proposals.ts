@@ -27,6 +27,24 @@ async function assertNameAvailable(query: Query, normalizedName: string, exceptI
 	if (duplicate) throw new HttpException("Já existe uma rede aprovada com esse nome", 409);
 }
 
+export interface NetworkProposalPayload {
+	allowedAssetCodes?: string[];
+	allowedDestinationIds?: string[];
+	name?: string;
+	targetId?: string;
+}
+
+async function assertDestinations(query: Query, networkId: string, destinationIds: string[]) {
+	if (destinationIds.includes(networkId))
+		throw new HttpException("A própria rede já é sempre um destino permitido", 400);
+	const [row] = await query<{ total: number }>(
+		`SELECT COUNT(*)::int AS total FROM "CryptoNetwork" WHERE "id"=ANY($1::text[]) AND "status"='APPROVED'`,
+		[destinationIds],
+	);
+	if (row?.total !== destinationIds.length)
+		throw new HttpException("Escolha apenas redes aprovadas como destino", 400);
+}
+
 /**
  * Anything an admin proposes is applied directly. A new suggestion becomes a pending network owned by
  * its author so it can be used right away; it is published (or rejected) by review.
@@ -35,7 +53,7 @@ export async function proposeNetwork(
 	userId: string,
 	networkId: string | null,
 	kind: NetworkProposalKind,
-	payload: { name?: string; targetId?: string },
+	payload: NetworkProposalPayload,
 	options: { autoApprove?: boolean } = {},
 ): Promise<{ id: string; networkId: string; status: string }> {
 	return withRawTransaction(async query => {
@@ -62,6 +80,15 @@ export async function proposeNetwork(
 			version = network.version;
 			if (kind === "UPDATE" && network.status !== "APPROVED")
 				throw new HttpException("Apenas redes aprovadas podem ser renomeadas", 400);
+			if (kind === "UPDATE") {
+				if (payload.allowedAssetCodes)
+					proposalPayload.allowedAssetCodes = [...new Set(payload.allowedAssetCodes)].sort();
+				if (payload.allowedDestinationIds) {
+					const destinationIds = [...new Set(payload.allowedDestinationIds)];
+					await assertDestinations(query, networkId, destinationIds);
+					proposalPayload.allowedDestinationIds = destinationIds;
+				}
+			}
 			if (kind === "MERGE") {
 				if (network.status === "APPROVED")
 					throw new HttpException("Associação exige rede ainda não aprovada", 400);
@@ -172,7 +199,7 @@ export async function reviewNetworkProposal(
 			reason,
 			status: proposal.status,
 		});
-		const payload = proposal.payload as { name?: string; targetId?: string };
+		const payload = proposal.payload as NetworkProposalPayload;
 		if (action === "ASSOCIATE") {
 			targetId ??= payload.targetId;
 			if (
@@ -199,8 +226,14 @@ export async function reviewNetworkProposal(
 			const name = normalizeFinancialInstitutionName(payload.name ?? network.name);
 			await assertNameAvailable(query, name.normalizedName, network.id);
 			await query(
-				`UPDATE "CryptoNetwork" SET "name"=$2,"normalizedName"=$3,"status"='APPROVED',"userId"=NULL,"version"="version"+1,"updatedAt"=NOW() WHERE "id"=$1`,
-				[network.id, name.name, name.normalizedName],
+				`UPDATE "CryptoNetwork" SET "name"=$2,"normalizedName"=$3,"status"='APPROVED',"userId"=NULL,"allowedAssetCodes"=COALESCE($4::text[],"allowedAssetCodes"),"allowedDestinationIds"=COALESCE($5::text[],"allowedDestinationIds"),"version"="version"+1,"updatedAt"=NOW() WHERE "id"=$1`,
+				[
+					network.id,
+					name.name,
+					name.normalizedName,
+					payload.allowedAssetCodes ?? null,
+					payload.allowedDestinationIds ?? null,
+				],
 			);
 		} else if (proposal.kind === "NEW")
 			await query(

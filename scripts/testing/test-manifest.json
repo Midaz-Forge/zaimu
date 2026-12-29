@@ -32,6 +32,7 @@
 		"backend/src/modules/accounts/tests/balance-adjustments.integration.test.ts",
 		"backend/src/modules/accounts/tests/crypto-accounts.integration.test.ts",
 		"backend/src/modules/networks/tests/networks.integration.test.ts",
+		"backend/src/modules/networks/tests/network-catalog-sync.integration.test.ts",
 		"backend/src/modules/monthly-budgets/tests/monthly-budgets.integration.test.ts",
 		"backend/src/modules/account-transfers/tests/account-transfers.integration.test.ts",
 		"backend/src/modules/credit-card-imports/tests/associate-purchase-as-fee.integration.test.ts",
@@ -292,6 +293,7 @@
 		"backend/src/modules/loans/infra/elysia/LoanContractDTO.test.ts",
 		"backend/src/modules/reference-rates/domain/yield-scheduler-clock.test.ts",
 		"backend/src/modules/currencies/application/asset-quotes.test.ts",
+		"backend/src/modules/networks/application/network-catalog-sources.test.ts",
 		"backend/src/modules/currencies/application/coinbase-quotes.test.ts",
 		"backend/src/modules/sharing/domain/share-rules.test.ts"
 	],
@@ -305,7 +307,8 @@
 		"packages/sql/src/tests/query-metrics.test.ts",
 		"packages/sql/tests/data-sharing.integration.test.ts",
 		"packages/sql/tests/multi-asset-wallet.integration.test.ts",
-		"packages/sql/tests/crypto-accounts.integration.test.ts"
+		"packages/sql/tests/crypto-accounts.integration.test.ts",
+		"packages/sql/tests/crypto-network-catalog.integration.test.ts"
 	],
 	"sql:unit": ["packages/sql/src/query-metrics.test.ts"]
 }

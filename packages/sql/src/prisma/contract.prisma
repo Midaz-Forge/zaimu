@@ -131,17 +131,40 @@ namespace public {
     normalizedName Varchar(100)
     status Varchar(24) @default("PENDING")
     version Int @default(1)
+    /// EVM chain id (EIP-155) as text: published ids exceed 32 bits. Null for non-EVM networks.
+    chainId Varchar(20)?
+    coingeckoId Varchar(100)?
+    iconUrl Varchar(500)?
+    /// Set by an admin. Empty means every asset is accepted; CryptoNetworkAsset never restricts.
+    allowedAssetCodes Varchar(12)[] @default([])
+    /// Networks a transfer leaving this one may reach. Empty means any.
+    allowedDestinationIds Varchar(36)[] @default([])
+    syncedAt TimestampJsDate(3)?
     createdAt TimestampJsDate(3) @default(now())
     updatedAt TimestampJsDate(3) @default(now())
     user User? @relation(fields: [userId], references: [id], onDelete: Cascade, index: false)
     proposals CryptoNetworkProposal[]
+    knownAssets CryptoNetworkAsset[]
     holdings CryptoAccountHolding[]
     balanceAdjustments BalanceAdjustment[]
     originTransactions Transaction[] @relation("TransactionOriginNetwork")
     destinationTransactions Transaction[] @relation("TransactionDestinationNetwork")
     @@index([userId, normalizedName], map: "CryptoNetwork_userId_normalizedName_key", unique: true)
     @@index([status, normalizedName])
+    @@index([chainId], map: "CryptoNetwork_chainId_key", unique: true)
+    @@index([coingeckoId], map: "CryptoNetwork_coingeckoId_key", unique: true)
     @@map("CryptoNetwork")
+  }
+
+  /// Assets published as existing on a network. Written by the catalog sync, used only to order suggestions.
+  /// `assetCode` has no foreign key: `Asset` rows are created on first use.
+  model CryptoNetworkAsset {
+    networkId Varchar(36)
+    assetCode Varchar(12)
+    native Boolean @default(false)
+    network CryptoNetwork @relation(fields: [networkId], references: [id], onDelete: Cascade, index: false)
+    @@id([networkId, assetCode])
+    @@map("CryptoNetworkAsset")
   }
 
   model CryptoNetworkProposal {

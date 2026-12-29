@@ -14,6 +14,7 @@ import {
 	NetworkProposalReturn,
 	NetworkReturn,
 	NetworkReviewProposalReturn,
+	NetworkUpdateBody,
 } from "../dto/network";
 
 const params = t.Object({ id: NetworkId });
@@ -37,7 +38,7 @@ export const NetworksController = new Elysia({ prefix: "/crypto-networks" })
 		async ({ request, params: { id }, body }) =>
 			proposeNetwork(await requireAdmin(request), id, "UPDATE", body, { autoApprove: true }),
 		{
-			body: NetworkNameBody,
+			body: NetworkUpdateBody,
 			detail: { operationId: "patchCryptoNetworksById", tags: ["Networks"] },
 			params,
 			response: NetworkMutationReturn,
@@ -46,7 +47,13 @@ export const NetworksController = new Elysia({ prefix: "/crypto-networks" })
 	.post(
 		"/:id/update-proposal",
 		async ({ request, params: { id }, body }) =>
-			proposeNetwork(await requireUserId(request), id, "UPDATE", body, { autoApprove: false }),
+			proposeNetwork(
+				await requireUserId(request),
+				id,
+				"UPDATE",
+				{ name: body.name },
+				{ autoApprove: false },
+			),
 		{
 			body: NetworkNameBody,
 			detail: { operationId: "postCryptoNetworksByIdUpdateProposal", tags: ["Networks"] },

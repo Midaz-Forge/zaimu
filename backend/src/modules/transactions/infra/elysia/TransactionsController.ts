@@ -1391,6 +1391,7 @@ export const TransactionsController = new Elysia({
 						fiatOnly: Boolean(paymentCreditCardId || existing.recurrenceId),
 						originAccountId: originFinancialAccountId,
 						originNetworkId,
+						transactionId: existing.id,
 						type: transactionType as TransactionKind,
 						userId: actor,
 					})

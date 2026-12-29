@@ -1204,6 +1204,7 @@ export const SyncController = new Elysia({ prefix: "/sync" })
 							fiatOnly: Boolean(paymentCreditCardId || recurrenceId),
 							originAccountId: originFinancialAccountId,
 							originNetworkId,
+							transactionId: existing?.id,
 							type,
 							userId,
 						});

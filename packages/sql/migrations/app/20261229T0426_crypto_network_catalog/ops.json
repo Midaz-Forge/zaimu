@@ -1,0 +1,690 @@
+[
+  {
+    "id": "table.CryptoNetworkAsset",
+    "label": "Create table \"CryptoNetworkAsset\"",
+    "summary": "Creates table \"CryptoNetworkAsset\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "CryptoNetworkAsset"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"CryptoNetworkAsset\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"CryptoNetworkAsset\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"CryptoNetworkAsset\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"CryptoNetworkAsset\"",
+        "sql": "CREATE TABLE \"public\".\"CryptoNetworkAsset\" (\n  \"assetCode\" character varying(12) NOT NULL,\n  \"native\" bool DEFAULT false NOT NULL,\n  \"networkId\" character varying(36) NOT NULL,\n  PRIMARY KEY (\"networkId\", \"assetCode\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"CryptoNetworkAsset\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"CryptoNetworkAsset\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"CryptoNetworkAsset\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "column.public.CryptoNetwork.allowedAssetCodes",
+    "label": "Add column \"allowedAssetCodes\" to \"CryptoNetwork\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "allowedAssetCodes",
+        "table": "CryptoNetwork"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"allowedAssetCodes\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "CryptoNetwork",
+          "allowedAssetCodes"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"allowedAssetCodes\" on \"CryptoNetwork\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"allowedAssetCodes\"",
+        "sql": "ALTER TABLE \"public\".\"CryptoNetwork\" ADD COLUMN \"allowedAssetCodes\" character varying(12)[] DEFAULT '{}' NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"allowedAssetCodes\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "CryptoNetwork",
+          "allowedAssetCodes"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"allowedAssetCodes\" on \"CryptoNetwork\""
+        }
+      },
+      {
+        "description": "verify column \"allowedAssetCodes\" has type \"character varying(12)[]\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "CryptoNetwork",
+          "allowedAssetCodes",
+          "character varying(12)[]"
+        ]
+      },
+      {
+        "description": "verify column \"allowedAssetCodes\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "CryptoNetwork",
+          "allowedAssetCodes",
+          "NO"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.CryptoNetwork.allowedDestinationIds",
+    "label": "Add column \"allowedDestinationIds\" to \"CryptoNetwork\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "allowedDestinationIds",
+        "table": "CryptoNetwork"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"allowedDestinationIds\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "CryptoNetwork",
+          "allowedDestinationIds"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"allowedDestinationIds\" on \"CryptoNetwork\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"allowedDestinationIds\"",
+        "sql": "ALTER TABLE \"public\".\"CryptoNetwork\" ADD COLUMN \"allowedDestinationIds\" character varying(36)[] DEFAULT '{}' NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"allowedDestinationIds\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "CryptoNetwork",
+          "allowedDestinationIds"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"allowedDestinationIds\" on \"CryptoNetwork\""
+        }
+      },
+      {
+        "description": "verify column \"allowedDestinationIds\" has type \"character varying(36)[]\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "CryptoNetwork",
+          "allowedDestinationIds",
+          "character varying(36)[]"
+        ]
+      },
+      {
+        "description": "verify column \"allowedDestinationIds\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "CryptoNetwork",
+          "allowedDestinationIds",
+          "NO"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.CryptoNetwork.chainId",
+    "label": "Add column \"chainId\" to \"CryptoNetwork\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "chainId",
+        "table": "CryptoNetwork"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"chainId\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "CryptoNetwork",
+          "chainId"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"chainId\" on \"CryptoNetwork\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"chainId\"",
+        "sql": "ALTER TABLE \"public\".\"CryptoNetwork\" ADD COLUMN \"chainId\" character varying(20)"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"chainId\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "CryptoNetwork",
+          "chainId"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"chainId\" on \"CryptoNetwork\""
+        }
+      },
+      {
+        "description": "verify column \"chainId\" has type \"character varying(20)\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "CryptoNetwork",
+          "chainId",
+          "character varying(20)"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.CryptoNetwork.coingeckoId",
+    "label": "Add column \"coingeckoId\" to \"CryptoNetwork\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "coingeckoId",
+        "table": "CryptoNetwork"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"coingeckoId\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "CryptoNetwork",
+          "coingeckoId"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"coingeckoId\" on \"CryptoNetwork\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"coingeckoId\"",
+        "sql": "ALTER TABLE \"public\".\"CryptoNetwork\" ADD COLUMN \"coingeckoId\" character varying(100)"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"coingeckoId\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "CryptoNetwork",
+          "coingeckoId"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"coingeckoId\" on \"CryptoNetwork\""
+        }
+      },
+      {
+        "description": "verify column \"coingeckoId\" has type \"character varying(100)\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "CryptoNetwork",
+          "coingeckoId",
+          "character varying(100)"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.CryptoNetwork.iconUrl",
+    "label": "Add column \"iconUrl\" to \"CryptoNetwork\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "iconUrl",
+        "table": "CryptoNetwork"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"iconUrl\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "CryptoNetwork",
+          "iconUrl"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"iconUrl\" on \"CryptoNetwork\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"iconUrl\"",
+        "sql": "ALTER TABLE \"public\".\"CryptoNetwork\" ADD COLUMN \"iconUrl\" character varying(500)"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"iconUrl\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "CryptoNetwork",
+          "iconUrl"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"iconUrl\" on \"CryptoNetwork\""
+        }
+      },
+      {
+        "description": "verify column \"iconUrl\" has type \"character varying(500)\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "CryptoNetwork",
+          "iconUrl",
+          "character varying(500)"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.CryptoNetwork.syncedAt",
+    "label": "Add column \"syncedAt\" to \"CryptoNetwork\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "syncedAt",
+        "table": "CryptoNetwork"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"syncedAt\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "CryptoNetwork",
+          "syncedAt"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"syncedAt\" on \"CryptoNetwork\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"syncedAt\"",
+        "sql": "ALTER TABLE \"public\".\"CryptoNetwork\" ADD COLUMN \"syncedAt\" timestamp(3)"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"syncedAt\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "CryptoNetwork",
+          "syncedAt"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"syncedAt\" on \"CryptoNetwork\""
+        }
+      },
+      {
+        "description": "verify column \"syncedAt\" has type \"timestamp(3) without time zone\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "CryptoNetwork",
+          "syncedAt",
+          "timestamp(3) without time zone"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "checkConstraint.CryptoNetwork.CryptoNetwork_allowedAssetCodes_elem_not_null_c4bb6f1f",
+    "label": "Add check constraint \"CryptoNetwork_allowedAssetCodes_elem_not_null_c4bb6f1f\" on \"CryptoNetwork\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "CryptoNetwork_allowedAssetCodes_elem_not_null_c4bb6f1f",
+        "table": "CryptoNetwork"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"CryptoNetwork_allowedAssetCodes_elem_not_null_c4bb6f1f\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "CryptoNetwork_allowedAssetCodes_elem_not_null_c4bb6f1f",
+          "public",
+          "\"public\".\"CryptoNetwork\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"CryptoNetwork_allowedAssetCodes_elem_not_null_c4bb6f1f\" on \"CryptoNetwork\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add check constraint \"CryptoNetwork_allowedAssetCodes_elem_not_null_c4bb6f1f\"",
+        "sql": "ALTER TABLE \"public\".\"CryptoNetwork\" ADD CONSTRAINT \"CryptoNetwork_allowedAssetCodes_elem_not_null_c4bb6f1f\" CHECK (array_position(\"allowedAssetCodes\", NULL) IS NULL)"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify check constraint \"CryptoNetwork_allowedAssetCodes_elem_not_null_c4bb6f1f\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4)) AS \"result\"",
+        "params": [
+          "CryptoNetwork_allowedAssetCodes_elem_not_null_c4bb6f1f",
+          "public",
+          "\"public\".\"CryptoNetwork\"",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "checkConstraint.CryptoNetwork.CryptoNetwork_allowedDestinationIds_elem_not_null_7e3e653c",
+    "label": "Add check constraint \"CryptoNetwork_allowedDestinationIds_elem_not_null_7e3e653c\" on \"CryptoNetwork\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "CryptoNetwork_allowedDestinationIds_elem_not_null_7e3e653c",
+        "table": "CryptoNetwork"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"CryptoNetwork_allowedDestinationIds_elem_not_null_7e3e653c\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "CryptoNetwork_allowedDestinationIds_elem_not_null_7e3e653c",
+          "public",
+          "\"public\".\"CryptoNetwork\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"CryptoNetwork_allowedDestinationIds_elem_not_null_7e3e653c\" on \"CryptoNetwork\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add check constraint \"CryptoNetwork_allowedDestinationIds_elem_not_null_7e3e653c\"",
+        "sql": "ALTER TABLE \"public\".\"CryptoNetwork\" ADD CONSTRAINT \"CryptoNetwork_allowedDestinationIds_elem_not_null_7e3e653c\" CHECK (array_position(\"allowedDestinationIds\", NULL) IS NULL)"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify check constraint \"CryptoNetwork_allowedDestinationIds_elem_not_null_7e3e653c\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4)) AS \"result\"",
+        "params": [
+          "CryptoNetwork_allowedDestinationIds_elem_not_null_7e3e653c",
+          "public",
+          "\"public\".\"CryptoNetwork\"",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.CryptoNetwork.CryptoNetwork_chainId_key",
+    "label": "Create index \"CryptoNetwork_chainId_key\" on \"CryptoNetwork\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "CryptoNetwork_chainId_key",
+        "table": "CryptoNetwork"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"CryptoNetwork_chainId_key\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"CryptoNetwork_chainId_key\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"CryptoNetwork_chainId_key\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"CryptoNetwork_chainId_key\"",
+        "sql": "CREATE UNIQUE INDEX \"CryptoNetwork_chainId_key\" ON \"public\".\"CryptoNetwork\" (\"chainId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"CryptoNetwork_chainId_key\" exists on \"CryptoNetwork\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND \"i\".\"indisunique\" AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"CryptoNetwork_chainId_key\"",
+          "i",
+          "I",
+          "\"public\".\"CryptoNetwork\"",
+          "btree",
+          "[\"chainId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.CryptoNetwork.CryptoNetwork_coingeckoId_key",
+    "label": "Create index \"CryptoNetwork_coingeckoId_key\" on \"CryptoNetwork\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "CryptoNetwork_coingeckoId_key",
+        "table": "CryptoNetwork"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"CryptoNetwork_coingeckoId_key\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"CryptoNetwork_coingeckoId_key\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"CryptoNetwork_coingeckoId_key\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"CryptoNetwork_coingeckoId_key\"",
+        "sql": "CREATE UNIQUE INDEX \"CryptoNetwork_coingeckoId_key\" ON \"public\".\"CryptoNetwork\" (\"coingeckoId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"CryptoNetwork_coingeckoId_key\" exists on \"CryptoNetwork\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND \"i\".\"indisunique\" AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"CryptoNetwork_coingeckoId_key\"",
+          "i",
+          "I",
+          "\"public\".\"CryptoNetwork\"",
+          "btree",
+          "[\"coingeckoId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.CryptoNetworkAsset.CryptoNetworkAsset_networkId_fkey",
+    "label": "Add foreign key \"CryptoNetworkAsset_networkId_fkey\" on \"CryptoNetworkAsset\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "CryptoNetworkAsset_networkId_fkey",
+        "table": "CryptoNetworkAsset"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"CryptoNetworkAsset_networkId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "CryptoNetworkAsset_networkId_fkey",
+          "public",
+          "\"public\".\"CryptoNetworkAsset\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"CryptoNetworkAsset_networkId_fkey\" on \"CryptoNetworkAsset\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"CryptoNetworkAsset_networkId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"CryptoNetworkAsset\"\nADD CONSTRAINT \"CryptoNetworkAsset_networkId_fkey\"\nFOREIGN KEY (\"networkId\")\nREFERENCES \"public\".\"CryptoNetwork\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"CryptoNetworkAsset_networkId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "CryptoNetworkAsset_networkId_fkey",
+          "public",
+          "\"public\".\"CryptoNetworkAsset\"",
+          "f",
+          "[\"networkId\"]",
+          "\"public\".\"CryptoNetwork\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "cryptoNetwork.linkPublicIdentities",
+    "invariantId": "cryptoNetwork.linkPublicIdentities.v1",
+    "label": "Link the seeded networks to their CoinGecko and EIP-155 identities",
+    "operationClass": "data",
+    "target": {
+      "id": "postgres"
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "Set identities and native assets of seeded networks",
+        "sql": "-- Links the seeded networks to their public identities, so the catalog sync updates them instead of duplicating them.\n-- Litecoin, Dogecoin and Bitcoin Cash are not token platforms: CoinGecko does not list them as networks.\nUPDATE public.\"CryptoNetwork\" network SET \"coingeckoId\"=known.coingecko,\"chainId\"=known.chain\nFROM (VALUES\n ('crypto-network-bitcoin','ordinals',NULL),\n ('crypto-network-ethereum','ethereum','1'),\n ('crypto-network-solana','solana',NULL),\n ('crypto-network-polygon','polygon-pos','137'),\n ('crypto-network-bnb-chain','binance-smart-chain','56'),\n ('crypto-network-arbitrum','arbitrum-one','42161'),\n ('crypto-network-optimism','optimistic-ethereum','10'),\n ('crypto-network-base','base','8453'),\n ('crypto-network-avalanche','avalanche','43114'),\n ('crypto-network-tron','tron',NULL),\n ('crypto-network-xrp-ledger','xrp',NULL),\n ('crypto-network-cardano','cardano',NULL),\n ('crypto-network-polkadot','polkadot',NULL),\n ('crypto-network-stellar','stellar',NULL),\n ('crypto-network-cosmos','cosmos',NULL),\n ('crypto-network-near','near-protocol',NULL),\n ('crypto-network-ton','the-open-network',NULL),\n ('crypto-network-sui','sui',NULL),\n ('crypto-network-aptos','aptos',NULL)\n) known(id,coingecko,chain)\nWHERE network.\"id\"=known.id;\n\n-- Networks outside both sources keep these rows: the sync only rewrites networks it finds.\nINSERT INTO public.\"CryptoNetworkAsset\" (\"networkId\",\"assetCode\",\"native\")\nSELECT network.\"id\",known.asset,true\nFROM (VALUES\n ('crypto-network-litecoin','LTC'),\n ('crypto-network-dogecoin','DOGE'),\n ('crypto-network-bitcoin-cash','BCH')\n) known(id,asset)\nJOIN public.\"CryptoNetwork\" network ON network.\"id\"=known.id\nON CONFLICT DO NOTHING;\n"
+      }
+    ],
+    "postcheck": []
+  }
+]

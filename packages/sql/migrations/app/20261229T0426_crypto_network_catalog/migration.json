@@ -1,0 +1,10 @@
+{
+  "formatVersion": 1,
+  "from": "6316e8753031b9f03a53c1431556a2fa993fec04c75daaebcee8900afefcfa51",
+  "to": "402d0c2fd6b30dce257b914d99954ccdbe253e76d4521f840c26a35dff2296d9",
+  "providedInvariants": [
+    "cryptoNetwork.linkPublicIdentities.v1"
+  ],
+  "createdAt": "2026-12-29T04:26:47.991Z",
+  "migrationHash": "1b03937178e921bbcc34794706909158be7f5ae4e78a4e758fbd304f41551e8e"
+}

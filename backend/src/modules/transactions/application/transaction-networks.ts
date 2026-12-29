@@ -1,6 +1,10 @@
 import { registerAssetDecimals } from "@zaimu/finance/money";
 import { ensureAccountAssetCatalog } from "~/modules/accounts/application/account-assets";
 import { cryptoAccountRejection } from "~/modules/auth/ownership";
+import {
+	assertNetworkAcceptsHolding,
+	assertNetworkRoute,
+} from "~/modules/networks/application/network-rules";
 import { visibleNetwork } from "~/modules/networks/application/visible-network";
 import { HttpException } from "~/shared/errors";
 import { executeRaw, queryRaw } from "~/shared/infra/sql";
@@ -29,6 +33,8 @@ export interface TransactionNetworkInput {
 	fees?: readonly NetworkAwareFee[];
 	/** Card payments and recurrences are fiat-only: they cannot touch crypto accounts. */
 	fiatOnly?: boolean;
+	/** Transaction being edited, whose current route stays valid. */
+	transactionId?: string;
 }
 
 /** Catalog entry of an asset, registering crypto decimals so exact amounts can be parsed. */
@@ -56,6 +62,7 @@ export async function accountTypesById(accountIds: readonly (string | null | und
 
 /** Holdings are declared lazily: the first movement of an asset on a network adds it to the account. */
 export async function attachCryptoHolding(accountId: string, assetCode: string, networkId: string) {
+	await assertNetworkAcceptsHolding(accountId, assetCode, networkId);
 	await executeRaw(
 		`INSERT INTO "CryptoAccountHolding" ("financialAccountId","assetCode","networkId") VALUES ($1,$2,$3) ON CONFLICT ("financialAccountId","assetCode","networkId") DO NOTHING`,
 		[accountId, assetCode.toUpperCase(), networkId],
@@ -144,6 +151,8 @@ export async function resolveTransactionNetworks(input: TransactionNetworkInput)
 			"Origem e destino não podem ser a mesma conta com o mesmo ativo e a mesma rede",
 			409,
 		);
+	if (originNetworkId && destinationNetworkId)
+		await assertNetworkRoute(originNetworkId, destinationNetworkId, input.transactionId);
 	for (const fee of input.fees ?? []) {
 		const feeAsset = (fee.assetCode ?? input.currency).toUpperCase();
 		if ((await resolveAssetKind(feeAsset)) === "FIAT") {
