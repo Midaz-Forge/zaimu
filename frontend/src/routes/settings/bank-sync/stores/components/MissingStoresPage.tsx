@@ -57,7 +57,7 @@ export function MissingStoresPage() {
 				</ActionGroup>
 			)}
 			{groups.length ? (
-				<ul className="grid gap-3">
+				<ul aria-label="Lojas não identificadas" className="grid gap-3">
 					{groups.map(group => (
 						<MissingStoreRow ai={ai.answers.get(group.key)} group={group} key={group.key} />
 					))}

@@ -80,7 +80,8 @@ async function runFlow(page: Page, baseURL: string, viewport: "desktop" | "mobil
 	const shoot = (name: string) =>
 		shots ? page.screenshot({ fullPage: true, path: `${shots}/${name}-${viewport}.png` }) : undefined;
 	await page.goto("/settings/bank-sync/stores");
-	const row = (text: string) => page.getByRole("listitem").filter({ hasText: text });
+	const groupList = page.getByRole("list", { name: "Lojas não identificadas" });
+	const row = (text: string) => groupList.getByRole("listitem").filter({ hasText: text });
 	await expect(row("Mercadolivre*Mercadol")).toContainText("19 compras");
 	// Nothing suggested: there is nothing to accept yet.
 	await expect(row("Diversos").getByRole("button", { name: "Aceitar" })).toBeDisabled();

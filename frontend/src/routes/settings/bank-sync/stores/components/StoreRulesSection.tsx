@@ -14,7 +14,7 @@ export function StoreRulesSection({ rules }: { rules: StoreRule[] }) {
 			summary={rules.length === 1 ? "1 regra" : `${rules.length} regras`}
 			title="Regras criadas"
 		>
-			<ul className="grid gap-2">
+			<ul aria-label="Regras criadas" className="grid gap-2">
 				{rules.map(rule => (
 					<li className="flex min-w-0 items-center gap-3 rounded-xl border p-3" key={rule.id}>
 						<div className="min-w-0 flex-1">

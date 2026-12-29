@@ -139,6 +139,14 @@ describe("card purchases without a store", () => {
 		const { id } = await missing.applyStoreRule("owner", { description: "Diversos", storeName: null });
 		expect(await groupOf("diversos")).toBeUndefined();
 		expect(await storeOf("ignored")).toBeNull();
+		// Ignoring also keeps the marketplace from filling a new purchase of that description.
+		const marketplace = await missing.applyStoreRule("owner", {
+			description: "Mercadolivre*Mercadol",
+			storeName: null,
+		});
+		await sync(purchase("ignored-marketplace", "Mercadolivre*Mercadol 5/5"));
+		expect(await storeOf("ignored-marketplace")).toBeNull();
+		await missing.removeStoreRule("owner", marketplace.id);
 		await missing.removeStoreRule("owner", id);
 		expect(await groupOf("diversos")).toBeDefined();
 	});

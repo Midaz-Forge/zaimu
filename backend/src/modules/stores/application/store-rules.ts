@@ -23,7 +23,8 @@ export async function storeNameForDescription(userId: string, description: strin
 		userId,
 		key,
 	]);
-	if (rule?.storeName) return rule.storeName;
+	// An ignored description has a rule without a store: the marketplace must not fill it again.
+	if (rule) return rule.storeName;
 	const marketplace = marketplaceName(key);
 	return marketplace ? ((await resolveStore(userId, marketplace))?.name ?? null) : null;
 }
