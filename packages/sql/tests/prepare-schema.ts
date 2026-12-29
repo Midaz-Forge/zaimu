@@ -24,6 +24,7 @@ export function needsMigratedSchema(file: string) {
 		file.endsWith("RabbitMqBroker.integration.test.ts") ||
 		file.endsWith("bank-sync.integration.test.ts") ||
 		file.endsWith("bank-loans.integration.test.ts") ||
+		file.endsWith("missing-stores.integration.test.ts") ||
 		file.endsWith("cashback-rewards.integration.test.ts") ||
 		file.endsWith("materialization.test.ts") ||
 		file.endsWith(".performance.test.ts")

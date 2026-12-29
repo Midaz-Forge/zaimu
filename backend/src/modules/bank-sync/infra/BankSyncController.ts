@@ -15,6 +15,7 @@ import {
 } from "../application/configuration";
 import { listBankLoans } from "../application/loan-reviews";
 import { LOAN_NAMESPACES, resolveBankLoan, resolveBankPayment } from "../application/loans";
+import { applyStoreRule, listMissingStores, removeStoreRule } from "../application/missing-stores";
 import { previewCardCalendar, previewRemoteTransactions } from "../application/remote-transactions";
 import { affectedUsers, startSync, syncStatus } from "../application/sync";
 import {
@@ -25,10 +26,13 @@ import {
 	CreateConnectionDTO,
 	CreateConnectionReturn,
 	InstitutionsReturn,
+	MissingStoresReturn,
 	ReauthorizeConnectionDTO,
 	RemoteTransactionsReturn,
 	ResolveBankLoanDTO,
 	ResolveBankLoanPaymentDTO,
+	StoreRuleDTO,
+	StoreRuleResult,
 	SuccessReturn,
 	SupportedCountriesReturn,
 	SyncStartReturn,
@@ -40,7 +44,7 @@ const writeLoans = async (userId: string, operation: () => Promise<void>) => {
 	await withWorkerCacheWrite(await affectedUsers(userId), LOAN_NAMESPACES, operation);
 	return { success: true };
 };
-const loanId = t.String({ maxLength: 36, minLength: 1 });
+const rowId = t.String({ maxLength: 36, minLength: 1 });
 
 export const BankSyncController = new Elysia({ prefix: "/bank-sync" })
 	.get("/", async ({ request }) => getConfiguration(await requireUserId(request)), {
@@ -131,7 +135,7 @@ export const BankSyncController = new Elysia({ prefix: "/bank-sync" })
 		{
 			body: ResolveBankLoanDTO,
 			detail: { operationId: "postBankSyncLoansByIdResolve" },
-			params: t.Object({ id: loanId }),
+			params: t.Object({ id: rowId }),
 			response: SuccessReturn,
 		},
 	)
@@ -146,7 +150,28 @@ export const BankSyncController = new Elysia({ prefix: "/bank-sync" })
 		{
 			body: ResolveBankLoanPaymentDTO,
 			detail: { operationId: "postBankSyncLoansByIdPaymentsByPaymentId" },
-			params: t.Object({ id: loanId, paymentId: t.String({ maxLength: 200, minLength: 1 }) }),
+			params: t.Object({ id: rowId, paymentId: t.String({ maxLength: 200, minLength: 1 }) }),
+			response: SuccessReturn,
+		},
+	)
+	.get("/stores", async ({ request }) => listMissingStores(await requireUserId(request)), {
+		detail: { operationId: "getBankSyncStores" },
+		response: MissingStoresReturn,
+	})
+	.post("/stores/rules", async ({ request, body }) => applyStoreRule(await requireUserId(request), body), {
+		body: StoreRuleDTO,
+		detail: { operationId: "postBankSyncStoresRules" },
+		response: StoreRuleResult,
+	})
+	.delete(
+		"/stores/rules/:id",
+		async ({ request, params }) => {
+			await removeStoreRule(await requireUserId(request), params.id);
+			return { success: true };
+		},
+		{
+			detail: { operationId: "deleteBankSyncStoresRulesById" },
+			params: t.Object({ id: rowId }),
 			response: SuccessReturn,
 		},
 	)

@@ -8,6 +8,7 @@ import { getDebtSplitInput, replaceDebtSplit } from "~/modules/debts/application
 import { enqueueAccountYieldRecalculation } from "~/modules/reference-rates/application/reference-rate-jobs";
 import { refreshCashback } from "~/modules/rewards/application/reconcile-cashback";
 import { resolveStore } from "~/modules/stores/application/resolve-store";
+import { storeNameForDescription } from "~/modules/stores/application/store-rules";
 import { withStoreTags } from "~/modules/stores/application/store-tags";
 import { storeNameForTaxId } from "~/modules/stores/application/store-tax-ids";
 import { getTagsByEntity, replaceEntityTags } from "~/modules/tags/application/tag-assignments";
@@ -47,13 +48,18 @@ export type ProcessOutcome = "imported" | "linked" | "pending" | "unchanged";
 const storeFor = (remote: NormalizedRecord) => (remote.amount < 0 ? remote.storeName : null);
 /**
  * Names the store as the global catalog does when the bank tells its CNPJ. Shared CNPJs leave the store empty, for
- * the user to choose. Only what can hold a store is looked up: a payer never becomes one.
+ * the user to choose. Only what can hold a store is looked up: a payer never becomes one. On card purchases the
+ * user's rule for the description and the marketplaces (iFood is the store, not the restaurant) come first.
  */
 export async function withCatalogStore(
 	userId: string,
 	binding: Binding,
 	remote: NormalizedRecord,
 ): Promise<NormalizedRecord> {
+	if (binding.creditCardId && remote.operation === "PURCHASE") {
+		const storeName = await storeNameForDescription(userId, remote.description);
+		if (storeName) return { ...remote, storeName };
+	}
 	if (!remote.storeTaxId || !(binding.creditCardId || remote.amount < 0)) return remote;
 	return { ...remote, storeName: await storeNameForTaxId(userId, remote.storeTaxId, remote.storeName) };
 }

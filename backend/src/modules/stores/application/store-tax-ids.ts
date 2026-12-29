@@ -1,4 +1,5 @@
 import { queryRaw } from "~/shared/infra/sql";
+import { MARKETPLACE_PATTERN } from "../domain/description-key";
 import { resolveStore } from "./resolve-store";
 
 /**
@@ -26,6 +27,7 @@ export async function storeNameForTaxId(userId: string, taxId: string, bankName:
 /**
  * Learns from what the user did: when the entry of a bank record carries another store than the bank's name (e.g.
  * "Olx" changed to "OLX Brasil", or linked to a purchase that already had its store), that store gets the CNPJ.
+ * Marketplace purchases teach nothing: the CNPJ is the restaurant's or seller's, never the marketplace's.
  */
 export async function learnStoreTaxIds(userId: string) {
 	const learnt = await queryRaw<{ storeId: string }>(
@@ -39,6 +41,7 @@ export async function learnStoreTaxIds(userId: string) {
 		   SELECT r."snapshot"->>'storeTaxId', r."snapshot"->>'storeName', p."storeName"
 		   FROM "BankSyncRecord" r JOIN "CreditPurchaseRecord" p ON p."id"=r."localId" AND p."userId"=r."userId"
 		   WHERE r."userId"=$1 AND r."state"='APPLIED' AND r."localKind"='PURCHASE'
+		     AND lower(r."snapshot"->>'description') !~ $2
 		 ) entry
 		 CROSS JOIN LATERAL (SELECT
 		   lower(regexp_replace(btrim(normalize(entry."localName", NFKC)), '\\s+', ' ', 'g')) AS "local",
@@ -46,7 +49,7 @@ export async function learnStoreTaxIds(userId: string) {
 		 JOIN "Store" s ON s."normalizedName"=names."local"
 		 WHERE entry."taxId" IS NOT NULL AND names."local"<>names."bank"
 		 ON CONFLICT DO NOTHING RETURNING "storeId"`,
-		[userId],
+		[userId, MARKETPLACE_PATTERN],
 	);
 	return learnt.length;
 }

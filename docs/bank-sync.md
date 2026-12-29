@@ -107,6 +107,10 @@ Teste de integração em `backend/src/modules/bank-sync/tests/` usa banco descar
 
 `bun run --cwd backend bank-sync:repair [--user-id ID] [--apply]` (`backend/src/scripts/repair-bank-sync-reconciliation.ts`): sem `--apply` apenas relata. Com `--apply`, desvincula de um lançamento de conta os registros extras da mesma conta do banco que ele absorveu (mantém o de mesmo horário e as edições do lançamento), reprocessa esses registros para que cada um gere seu lançamento e reavalia as pendências da sincronização não editadas. Usa os registros já guardados (`BankSyncRecord.snapshot`); não chama a Polp.
 
+## Lojas não identificadas
+
+A Polp devolve `counterparty: null` em boa parte das compras de cartão (verificado em dez/2026: `Mercadolivre*Mercadol` nunca é identificada, `MERCADOLIVRE*MERCADOLIVRE` sempre), e reler o histórico não muda isso. `application/missing-stores.ts` lista essas compras por descrição (`GET /bank-sync/stores`) e grava as regras (`POST /bank-sync/stores/rules`, `DELETE /bank-sync/stores/rules/:id`, tabela `StoreRule`). A chave da descrição e as plataformas ficam em `stores/domain/description-key.ts`; `withCatalogStore` aplica regra, depois plataforma, depois CNPJ. A sugestão por IA é `POST /ai/suggest-stores`.
+
 ## Compras internacionais sem moeda
 
 Alguns bancos (Inter) informam uma compra estrangeira com `amount` rotulado como BRL e o valor convertido em `brazilian_amount`, sem a moeda original. Quando o rótulo BRL contradiz um `brazilian_amount` diferente, a moeda **não é presumida**: a compra vai para a revisão com o valor cobrado na fatura (`brazilian_amount`) e o campo `currency` pendente em `metadataMissing`. Ela nunca é vinculada nem aprovada automaticamente; o usuário informa a moeda e o valor original na edição da compra, o que resolve a pendência.

@@ -219,3 +219,37 @@ export const ResolveBankLoanPaymentDTO = t.Object({
 	/** Account expense that paid it; null books the payment without an account. */
 	transactionId: t.Nullable(t.String({ maxLength: 36, minLength: 1 })),
 });
+export const MissingStoresReturn = t.Object({
+	/** Card purchases without a store, grouped by what the bank calls them. */
+	groups: t.Array(
+		t.Object({
+			/** The description may name a person, so it never goes to AI. */
+			aiEligible: t.Boolean(),
+			description: t.String(),
+			key: t.String(),
+			lastDate: t.String(),
+			purchases: t.Integer(),
+			suggestion: t.Nullable(
+				t.Object({
+					source: t.Union([t.Literal("MARKETPLACE"), t.Literal("HISTORY"), t.Literal("CATALOG")]),
+					storeName: t.String(),
+				}),
+			),
+		}),
+	),
+	rules: t.Array(
+		t.Object({
+			description: t.String(),
+			id: t.String(),
+			/** Null: the user asked not to be asked about this description. */
+			storeName: nullableString,
+		}),
+	),
+});
+export type MissingStoresReturn = typeof MissingStoresReturn.static;
+export const StoreRuleDTO = t.Object({
+	description: t.String({ maxLength: 500, minLength: 1 }),
+	storeName: t.Nullable(t.String({ maxLength: 200, minLength: 1 })),
+});
+export type StoreRuleDTO = typeof StoreRuleDTO.static;
+export const StoreRuleResult = t.Object({ id: t.String(), purchases: t.Integer() });

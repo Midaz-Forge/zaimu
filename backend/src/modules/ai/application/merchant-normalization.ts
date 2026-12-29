@@ -30,7 +30,9 @@ const ModelOutput = t.Object({
 const system = `Você normaliza nomes de estabelecimentos vindos de extratos e faturas brasileiras.
 Regras:
 - Devolva o nome comercial limpo e legível (ex.: "PAG*MERCADOLIVRE 12/03 SP" -> "Mercado Livre").
-- Remova códigos, prefixos de adquirente (PAG*, MP*, IFD*), parcelas, datas, filiais e cidades.
+- Em marketplaces a loja é a plataforma, não o vendedor ou restaurante (ex.: "IFD*Restaurante X" -> "iFood").
+- Se um nome de "stores" for o mesmo estabelecimento, copie-o exatamente.
+- Remova códigos, prefixos de adquirente (PAG*, MP*, EC*), parcelas, datas, filiais e cidades.
 - Não invente: se não for possível identificar, devolva o texto original com confiança baixa.
 - "confidence" vai de 0 a 1. Responda um objeto por nome, referenciando o "index" recebido.`;
 
@@ -48,12 +50,15 @@ export interface MerchantNormalizationDeps {
 	cacheGet: typeof getCachedSuggestion;
 	cacheSet: typeof setCachedSuggestion;
 	gateway: Pick<AiGateway, "generateObject">;
+	/** Known store names the model should prefer over new spellings. */
+	stores: readonly string[];
 }
 
 const defaultDeps: MerchantNormalizationDeps = {
 	cacheGet: getCachedSuggestion,
 	cacheSet: setCachedSuggestion,
 	gateway: aiGateway,
+	stores: [],
 };
 
 /** Suggests clean merchant names only; resolving/creating a store happens elsewhere, after user acceptance. */
@@ -83,6 +88,7 @@ export async function normalizeMerchants(
 		const { data } = await deps.gateway.generateObject(userId, {
 			input: JSON.stringify({
 				names: missing.map((key, index) => ({ index, name: originals.get(key) })),
+				...(deps.stores.length && { stores: deps.stores }),
 			}),
 			maxOutputTokens: Math.min(4000, 200 + missing.length * 60),
 			schema: ModelOutput,

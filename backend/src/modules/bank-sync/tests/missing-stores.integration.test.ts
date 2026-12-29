@@ -1,0 +1,178 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { requireFixtureUrl } from "../../../../../scripts/testing/fixture";
+import type { Binding } from "../application/candidates";
+import { normalizeTransaction } from "../domain/normalize";
+
+const target: Binding = {
+	connectionId: "connection",
+	creditCardId: "card",
+	financialAccountId: null,
+	id: "binding",
+	paused: false,
+	remoteAccountId: "remote-card",
+	syncedThrough: null,
+};
+let sql: typeof import("~/shared/infra/sql");
+let missing: typeof import("../application/missing-stores");
+let processRecord: typeof import("../application/process-record").processRecord;
+let amount = 10;
+
+/** What the bank reports, each with its own value so none is taken for another. */
+const purchase = (id: string, description: string, changes = {}) =>
+	normalizeTransaction(
+		{
+			accountId: "remote-card",
+			amount: ++amount,
+			billId: "bill",
+			date: "2026-01-15",
+			description,
+			id,
+			provider: "POLP",
+			purchaseDate: "2026-01-15",
+			...changes,
+		},
+		true,
+		[{ closingDate: "2026-02-01", dueDate: "2026-02-10", id: "bill" }],
+	);
+const sync = (remote: ReturnType<typeof purchase>) =>
+	sql.withRawTransaction(() => processRecord("owner", target, remote));
+const storeOf = async (id: string) =>
+	(
+		await sql.queryRaw<{ storeName: string | null }>(
+			`SELECT p."storeName" FROM "BankSyncRecord" r JOIN "CreditPurchaseRecord" p ON p."id"=r."localId" WHERE r."identity"=$1`,
+			[`polp:${id}`],
+		)
+	)[0]?.storeName;
+/** Purchases read before marketplaces and rules existed. */
+const forgetStore = (id: string) =>
+	sql.executeRaw(
+		`UPDATE "CreditPurchaseRecord" SET "storeName"=NULL WHERE "id"=(SELECT "localId" FROM "BankSyncRecord" WHERE "identity"=$1)`,
+		[`polp:${id}`],
+	);
+const groupOf = async (key: string, userId = "owner") =>
+	(await missing.listMissingStores(userId)).groups.find(group => group.key === key);
+
+describe("card purchases without a store", () => {
+	beforeAll(async () => {
+		process.env.DATABASE_URL = requireFixtureUrl("BANK_SYNC_TEST_URL");
+		process.env.REDIS_URL = requireFixtureUrl("CACHE_TEST_REDIS_URL");
+		sql = await import("~/shared/infra/sql");
+		missing = await import("../application/missing-stores");
+		({ processRecord } = await import("../application/process-record"));
+		await sql.executeRaw(
+			`INSERT INTO "Asset" ("code","kind","name","decimals") VALUES ('BRL','FIAT','Brazilian real',2) ON CONFLICT DO NOTHING`,
+		);
+		await sql.executeRaw(`INSERT INTO "user" ("id","email","name","aiEnabled") VALUES ('owner','owner@example.test','Owner',true),('other','other@example.test','Other',true);
+   INSERT INTO "FinancialAccount" ("id","userId","type") VALUES ('card-account','owner','CREDIT_CARD');
+   INSERT INTO "CreditCard" ("id","financialAccountId","creditLimit","dueDay","statementDay") VALUES ('card','card-account',100000,10,1);
+   INSERT INTO "BankSyncConfig" ("userId") VALUES ('owner'),('other');
+   INSERT INTO "BankSyncConnection" ("id","userId","provider","externalId","bankName","status","remoteAccounts") VALUES ('connection','owner','POLP','item','Bank','AUTHORISED','[]');
+   INSERT INTO "BankSyncBinding" ("id","connectionId","remoteAccountId","creditCardId") VALUES ('binding','connection','remote-card','card');
+   INSERT INTO "Store" ("id","name","normalizedName") VALUES ('steam','Steam','steam')`);
+	}, 120000);
+	afterAll(async () => {
+		await sql?.closeDatabase();
+	});
+
+	test("a marketplace is the store even when the bank names the restaurant, whose CNPJ it never takes", async () => {
+		await sync(
+			purchase("ifood", "Ifd*57.377.537 Wirley", {
+				counterpartyName: "Restaurante Teste",
+				counterpartyTaxId: "11.222.333/0001-81",
+			}),
+		);
+		expect(await storeOf("ifood")).toBe("iFood");
+		const { learnStoreTaxIds } = await import("~/modules/stores/application/store-tax-ids");
+		await learnStoreTaxIds("owner");
+		expect(await sql.queryRaw(`SELECT 1 FROM "StoreTaxId"`)).toHaveLength(0);
+	});
+
+	test("groups by description and suggests from marketplace, history and catalog", async () => {
+		await sync(purchase("ml", "MERCADOLIVRE*ZYCO"));
+		await forgetStore("ml");
+		await sync(purchase("known", "Menor Preco", { counterpartyName: "Menor Preço" }));
+		await sync(purchase("unknown", "MENOR  PRECO"));
+		await sync(purchase("steam", "Pag*Steam"));
+		await sync(purchase("person", "60.813.529 Fulano"));
+		expect((await groupOf("mercadolivre*zyco"))?.suggestion).toEqual({
+			source: "MARKETPLACE",
+			storeName: "Mercado Livre",
+		});
+		expect(await groupOf("menor preco")).toMatchObject({
+			purchases: 1,
+			suggestion: { source: "HISTORY", storeName: "Menor Preço" },
+		});
+		expect((await groupOf("pag*steam"))?.suggestion).toEqual({ source: "CATALOG", storeName: "Steam" });
+		expect(await groupOf("60.813.529 fulano")).toMatchObject({ aiEligible: false, suggestion: null });
+		expect((await missing.listMissingStores("other")).groups).toEqual([]);
+	});
+
+	test("accepting fills only the empty purchases, is not an edit and names the next ones", async () => {
+		await sync(purchase("posto-1", "Posto 394"));
+		const repeated = purchase("posto-2", "POSTO 394");
+		await sync(repeated);
+		await sync(purchase("posto-3", "Posto 394", { counterpartyName: "Escolhida" }));
+		const rule = await missing.applyStoreRule("owner", {
+			description: "Posto 394",
+			storeName: "Posto do Zé",
+		});
+		expect(rule.purchases).toBe(2);
+		expect([await storeOf("posto-1"), await storeOf("posto-2"), await storeOf("posto-3")]).toEqual([
+			"Posto do Zé",
+			"Posto do Zé",
+			"Escolhida",
+		]);
+		expect(await groupOf("posto 394")).toBeUndefined();
+		// A later correction of the bank still applies by itself instead of going to review.
+		expect(await sync({ ...repeated, time: "10:00:00" })).toBe("imported");
+		expect(await storeOf("posto-2")).toBe("Posto do Zé");
+		await sync(purchase("posto-4", "Posto 394"));
+		expect(await storeOf("posto-4")).toBe("Posto do Zé");
+		await expect(missing.removeStoreRule("other", rule.id)).rejects.toThrow("Regra não encontrada");
+		await missing.removeStoreRule("owner", rule.id);
+		await sync(purchase("posto-5", "Posto 394"));
+		expect([await storeOf("posto-4"), await storeOf("posto-5")]).toEqual(["Posto do Zé", null]);
+	});
+
+	test("ignoring a description hides it without giving it a store", async () => {
+		await sync(purchase("ignored", "Diversos"));
+		const { id } = await missing.applyStoreRule("owner", { description: "Diversos", storeName: null });
+		expect(await groupOf("diversos")).toBeUndefined();
+		expect(await storeOf("ignored")).toBeNull();
+		await missing.removeStoreRule("owner", id);
+		expect(await groupOf("diversos")).toBeDefined();
+	});
+
+	test("AI sees only unexplained descriptions of the user, never one that may name a person, and writes nothing", async () => {
+		const { suggestStores } = await import("~/modules/ai/application/store-suggestions");
+		const { createAiGateway } = await import("~/modules/ai/application/ai-gateway");
+		const { FakeProvider } = await import("~/modules/ai/infra/FakeProvider");
+		await sync(purchase("ai-1", "Stm Games Br"));
+		await sync(purchase("ai-2", "Xpto 99"));
+		const provider = new FakeProvider({
+			object: request => ({
+				results: (JSON.parse(String(request.input)).names as { index: number; name: string }[]).map(
+					({ index, name }) => ({
+						confidence: name.startsWith("Stm") ? 0.9 : 0.2,
+						index,
+						name: "steam",
+					}),
+				),
+			}),
+		});
+		const overrides = { gateway: createAiGateway({ provider: () => provider }) };
+		const suggestions = await suggestStores(
+			"owner",
+			["stm games br", "xpto 99", "60.813.529 fulano", "pag*steam", "de outra pessoa"],
+			overrides,
+		);
+		expect(suggestions).toEqual([{ isNew: false, key: "stm games br", storeName: "Steam" }]);
+		const sent = String(provider.objectRequests[0]?.input);
+		expect(sent).toContain("Stm Games Br");
+		expect(sent).not.toContain("Fulano");
+		expect(sent).not.toContain("outra pessoa");
+		expect(await storeOf("ai-1")).toBeNull();
+		expect(await suggestStores("other", ["stm games br"], overrides)).toEqual([]);
+		expect(provider.objectRequests).toHaveLength(1);
+	});
+});
