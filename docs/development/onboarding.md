@@ -21,6 +21,9 @@ they look done: `bun run onboard aws secrets`. Outside the full walk, pass `--ow
 | `secrets`   | owner    | asks for the bootstrap credentials and, if you want, the development, CI and production secrets                        |
 | `bootstrap` | owner    | creates the GitHub Apps, then runs `infra:bootstrap apply` or `adopt`                                                  |
 
+`env` goes variable by variable: it only adds the ones missing from a package's `local.enc.env` and `.env`, and never changes a
+filled one. An address already filled in another package or in the machine environment is reused without asking.
+
 ## Joining a project
 
 You cannot grant yourself access: `access` prints `bun run sops:add <your public key> --to dev` for a teammate to run, commit and

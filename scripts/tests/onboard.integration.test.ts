@@ -11,7 +11,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { emptyDocument, emptyKeys, localVariables, STEP_ORDER, STEPS } from "../onboard";
+import { emptyDocument, emptyKeys, missingVariables, STEP_ORDER, STEPS } from "../onboard";
 
 const available = Boolean(Bun.which("sops") && Bun.which("age-keygen") && Bun.which("git"));
 const scripts = join(import.meta.dir, "..");
@@ -80,8 +80,12 @@ test("empty names are listed without decrypting, and filled documents are recogn
 	expect(emptyDocument("s.enc.yaml", secret("ENC[x]", "ENC[y]"))).toBeUndefined();
 });
 
-test("local variables are unquoted, sorted and answered", () => {
-	expect(localVariables("# note\nB='two'\nEMPTY=\nA=1\n", { A: "mine" })).toBe("A=mine\nB=two\n");
+test("only absent variables and empty addresses are missing", () => {
+	const example = "# note\nB='two'\nEMPTY=\nA=1\nREDIS_URL=redis://example\n";
+	expect(missingVariables(example, "")).toEqual({ A: "1", B: "two", REDIS_URL: "redis://example" });
+	expect(missingVariables(example, "A=\nexport B = x\nREDIS_URL=\n")).toEqual({
+		REDIS_URL: "redis://example",
+	});
 });
 
 test("key creates a private key sops can use and is repeatable", () => {
@@ -140,6 +144,37 @@ test("local variables are encrypted for the person alone, before anyone grants a
 	);
 	onboard("env");
 	expect(read("backend/local.enc.env")).toBe(file);
+});
+
+test("filled local variables are kept and reused, and only the missing ones are added", () => {
+	if (!available) return;
+	project({});
+	onboard("key");
+	write("backend/.env.example", "DATABASE_URL=example\nPORT=3333\nREDIS_URL=example\n");
+	write("frontend/.env.example", "VITE_API_URL=example\nVITE_APP_URL=example\n");
+	write("packages/sql/.env.example", "DATABASE_URL=example\n");
+	const args = ["--age", publicKey(personal()), "--input-type", "dotenv", "--output-type", "dotenv"];
+	write(
+		"backend/local.enc.env",
+		run(["sops", "encrypt", ...args, "/dev/stdin"], {}, "DATABASE_URL=mine\nZ=kept\n").out,
+	);
+	write("frontend/.env", "VITE_API_URL='plain'\n");
+	expect(onboard("status").text).toContain(
+		"backend (PORT, REDIS_URL); frontend (VITE_APP_URL); packages/sql (DATABASE_URL)",
+	);
+	const { code, text } = run([process.execPath, join(root, "scripts/onboard.ts"), "env"], {
+		REDIS_URL: "machine",
+	});
+	expect(code).toBe(0);
+	expect(text).toContain("DATABASE_URL: already filled");
+	expect(text).not.toContain("mine");
+	const decrypt = (name: string) => run(["sops", "decrypt", `${name}/local.enc.env`]).out;
+	expect(decrypt("backend")).toBe("DATABASE_URL=mine\nPORT=3333\nREDIS_URL=machine\nZ=kept\n");
+	expect(decrypt("frontend")).toBe("VITE_APP_URL=example\n");
+	expect(decrypt("packages/sql")).toBe("DATABASE_URL=mine\n");
+	const before = read("backend/local.enc.env");
+	expect(onboard("env").text).toContain("All filled");
+	expect(read("backend/local.enc.env")).toBe(before);
 });
 
 test("a fresh copy of the template changes hands, and its values can then be stored sorted", () => {

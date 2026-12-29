@@ -26,8 +26,8 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { Writable } from "node:stream";
-import { unquoteDotenv } from "./dotenv-unquote";
-import { storeVariables } from "./github-apps";
+import { unquoteDotenv, unquoteValue } from "./dotenv-unquote";
+import { storeVariables, upsertSortedDotenv } from "./github-apps";
 
 type Role = "member" | "owner";
 type Env = Record<string, string | undefined>;
@@ -302,44 +302,89 @@ async function getAccess(role: Role) {
 
 // --- env -----------------------------------------------------------------------------------------------------------------------
 
-const packagesWithoutEnv = () =>
-	PACKAGES.filter(
-		name => has(`${name}/.env.example`) && !has(`${name}/local.enc.env`) && !has(`${name}/.env`),
-	);
+const LOCAL_FILES = ["local.enc.env", ".env"];
+const readIfAny = (path: string) => (has(path) ? read(path) : "");
+/** The raw value of a dotenv line, or undefined when the name is not there. SOPS keeps names in plaintext. */
+const rawValue = (text: string, name: string) =>
+	new RegExp(`^[ \\t]*(?:export[ \\t]+)?${name}[ \\t]*=(.*)$`, "m").exec(text)?.[1]?.trim();
 
-/** Non-empty variables of an `.env.example`, unquoted because SOPS keeps dotenv values verbatim, with the answers applied. */
-export function localVariables(example: string, answers: Record<string, string>) {
-	const lines = unquoteDotenv(example).split("\n");
-	return lines
-		.flatMap(line => {
-			const match = /^([A-Za-z_]\w*)=(.+)$/.exec(line);
-			return match ? [`${match[1]}=${answers[match[1] as string] || match[2]}\n`] : [];
-		})
-		.sort()
-		.join("");
+/**
+ * Variables of an `.env.example` that `existing` lacks, with the example's value. It is unquoted because SOPS keeps dotenv values
+ * verbatim. A name left empty was emptied on purpose, except for the addresses nothing runs without.
+ */
+export function missingVariables(example: string, existing: string) {
+	const missing: Record<string, string> = {};
+	for (const line of unquoteDotenv(example).split("\n")) {
+		const [, name, value] = /^([A-Za-z_]\w*)=(.+)$/.exec(line) ?? [];
+		if (!name || !value) continue;
+		const current = rawValue(existing, name);
+		if (current === undefined || (!current && PERSONAL_URLS.includes(name))) missing[name] = value;
+	}
+	return missing;
+}
+
+const missingLocal = () =>
+	PACKAGES.filter(name => has(`${name}/.env.example`)).flatMap(name => {
+		const existing = LOCAL_FILES.map(file => readIfAny(`${name}/${file}`));
+		// Per file, so an empty value in one does not hide a filled one in the other.
+		const missing = existing
+			.map(text => missingVariables(read(`${name}/.env.example`), text))
+			.reduce((left, right) =>
+				Object.fromEntries(Object.entries(left).filter(([key]) => Object.hasOwn(right, key))),
+			);
+		return Object.keys(missing).length ? [{ missing, name }] : [];
+	});
+
+function decryptLocal(file: string) {
+	if (!has(file)) return "";
+	const result = capture(["sops", "decrypt", file]);
+	if (!result.ok) throw new Error(`your key does not open ${file}: ${result.error}`);
+	return result.out;
+}
+
+/** An address already filled in another package or in the machine environment. */
+function knownAddress(name: string, decrypted: Map<string, string>) {
+	for (const text of decrypted.values()) {
+		const value = rawValue(text, name);
+		if (value) return value;
+	}
+	for (const folder of PACKAGES) {
+		const value = unquoteValue(rawValue(readIfAny(`${folder}/.env`), name) ?? "");
+		if (value) return value;
+	}
+	return process.env[name];
 }
 
 async function setUpEnv() {
 	const key = myKey();
 	if (!key) throw new Error("no age key yet: run `bun run onboard key`");
-	const missing = packagesWithoutEnv();
-	if (!missing.length) return console.log("Already there; edit with `sops <package>/local.enc.env`.");
-	const examples = missing.map(name => ({ name, text: read(`${name}/.env.example`) }));
-	console.log(
-		"Addresses of your own local services. Enter keeps the example's value; what you type is erased afterwards.",
-	);
+	const packages = missingLocal();
+	if (!packages.length) return console.log("All filled; edit with `sops <package>/local.enc.env`.");
+	// Opened first, so nobody types values that cannot be stored.
+	const decrypted = new Map(PACKAGES.map(name => [name, decryptLocal(`${name}/local.enc.env`)] as const));
 	const answers: Record<string, string> = {};
+	const questions: [name: string, example: string][] = [];
 	for (const name of PERSONAL_URLS) {
-		const example = examples
-			.map(({ text }) => new RegExp(`^${name}=(.+)$`, "m").exec(text)?.[1])
-			.find(Boolean);
-		if (example)
-			answers[name] =
-				(await ask(`${name} (${example}):`, { erase: true })) ||
-				unquoteDotenv(`${name}=${example}`).slice(name.length + 1);
+		const example = packages.map(({ missing }) => missing[name]).find(Boolean);
+		if (!example) continue;
+		const known = knownAddress(name, decrypted);
+		if (known) {
+			answers[name] = known;
+			console.log(`${name}: already filled, reusing it.`);
+		} else questions.push([name, example]);
 	}
-	for (const { name, text } of examples) {
+	if (questions.length)
+		console.log(
+			"Addresses of your own local services. Enter keeps the example's value; what you type is erased afterwards.",
+		);
+	for (const [name, example] of questions)
+		answers[name] = (await ask(`${name} (${example}):`, { erase: true })) || example;
+	for (const { missing, name } of packages) {
 		const file = `${name}/local.enc.env`;
+		const existed = has(file);
+		const entries = Object.fromEntries(
+			Object.entries(missing).map(([variable, example]) => [variable, answers[variable] ?? example]),
+		);
 		// `--age` rather than the .sops.yaml rule: the file is yours alone and works before anyone grants you access.
 		const args = [
 			"--age",
@@ -352,11 +397,15 @@ async function setUpEnv() {
 			"dotenv",
 		];
 		const result = capture(["sops", "encrypt", ...args, "/dev/stdin"], {
-			stdin: localVariables(text, answers),
+			stdin: upsertSortedDotenv(decrypted.get(name) ?? "", entries),
 		});
 		if (!result.ok || !result.out) throw new Error(`could not encrypt ${file}: ${result.error}`);
 		writeFileSync(join(root, file), result.out, { mode: 0o600 });
-		console.log(`Created ${file} (encrypted, ignored by Git).`);
+		console.log(
+			existed
+				? `Added to ${file}: ${Object.keys(entries).sort().join(", ")}.`
+				: `Created ${file} (encrypted, ignored by Git).`,
+		);
 	}
 }
 
@@ -556,7 +605,10 @@ export const STEPS: Record<string, Step> = {
 		title: "Cloud and GitHub resources (OpenTofu)",
 	},
 	env: {
-		check: () => packagesWithoutEnv().join(", ") || undefined,
+		check: () =>
+			missingLocal()
+				.map(({ missing, name }) => `${name} (${Object.keys(missing).sort().join(", ")})`)
+				.join("; ") || undefined,
 		run: setUpEnv,
 		title: "Your local variables",
 	},
