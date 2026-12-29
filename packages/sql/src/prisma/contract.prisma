@@ -768,6 +768,7 @@ namespace public {
     aiConsentAt TimestampJsDate(3)?
     aiUsages AiUsage[]
     aiSuggestionCaches AiSuggestionCache[]
+    storeRules         StoreRule[]
 
     bankSyncConfig BankSyncConfig?
     bankSyncConnections BankSyncConnection[]
@@ -959,6 +960,7 @@ namespace public {
     restrictedCards CreditCard[]
     taxIds         StoreTaxId[]
     tags           StoreTag[]
+    rules          StoreRule[]
     proposals      StoreProposal[]
 
     @@index([normalizedName], map: "Store_normalizedName_key", unique: true)
@@ -978,6 +980,22 @@ namespace public {
     @@id([storeId, taxId], map: "StoreTaxId_pkey")
     @@index([taxId], map: "StoreTaxId_taxId_idx")
     @@map("StoreTaxId")
+  }
+
+  /// Store a user gave to a bank description; without a store, the description is never suggested again.
+  model StoreRule {
+    id          Varchar(36)  @id(map: "StoreRule_pkey")
+    userId      Varchar(36)
+    description Varchar(500)
+    storeId     Varchar(36)?
+    createdAt   TimestampJsDate(3) @default(now())
+    updatedAt   TimestampJsDate(3) @default(now())
+    user        User   @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "StoreRule_userId_fkey", index: false)
+    store       Store? @relation(fields: [storeId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "StoreRule_storeId_fkey", index: false)
+
+    @@index([userId, description], map: "StoreRule_userId_description_key", unique: true)
+    @@index([storeId], map: "StoreRule_storeId_idx")
+    @@map("StoreRule")
   }
 
   model StoreTag {

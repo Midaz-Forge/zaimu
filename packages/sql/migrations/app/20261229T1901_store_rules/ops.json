@@ -1,0 +1,251 @@
+[
+  {
+    "id": "table.StoreRule",
+    "label": "Create table \"StoreRule\"",
+    "summary": "Creates table \"StoreRule\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "StoreRule"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"StoreRule\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"StoreRule\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"StoreRule\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"StoreRule\"",
+        "sql": "CREATE TABLE \"public\".\"StoreRule\" (\n  \"createdAt\" timestamp(3) DEFAULT (now()) NOT NULL,\n  \"description\" character varying(500) NOT NULL,\n  \"id\" character varying(36) NOT NULL,\n  \"storeId\" character varying(36),\n  \"updatedAt\" timestamp(3) DEFAULT (now()) NOT NULL,\n  \"userId\" character varying(36) NOT NULL,\n  CONSTRAINT \"StoreRule_pkey\" PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"StoreRule\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"StoreRule\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"StoreRule\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "index.StoreRule.StoreRule_storeId_idx",
+    "label": "Create index \"StoreRule_storeId_idx\" on \"StoreRule\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "StoreRule_storeId_idx",
+        "table": "StoreRule"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"StoreRule_storeId_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"StoreRule_storeId_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"StoreRule_storeId_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"StoreRule_storeId_idx\"",
+        "sql": "CREATE INDEX \"StoreRule_storeId_idx\" ON \"public\".\"StoreRule\" (\"storeId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"StoreRule_storeId_idx\" exists on \"StoreRule\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"StoreRule_storeId_idx\"",
+          "i",
+          "I",
+          "\"public\".\"StoreRule\"",
+          "btree",
+          "[\"storeId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.StoreRule.StoreRule_userId_description_key",
+    "label": "Create index \"StoreRule_userId_description_key\" on \"StoreRule\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "StoreRule_userId_description_key",
+        "table": "StoreRule"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"StoreRule_userId_description_key\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"StoreRule_userId_description_key\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"StoreRule_userId_description_key\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"StoreRule_userId_description_key\"",
+        "sql": "CREATE UNIQUE INDEX \"StoreRule_userId_description_key\" ON \"public\".\"StoreRule\" (\"userId\", \"description\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"StoreRule_userId_description_key\" exists on \"StoreRule\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND \"i\".\"indisunique\" AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"StoreRule_userId_description_key\"",
+          "i",
+          "I",
+          "\"public\".\"StoreRule\"",
+          "btree",
+          "[\"userId\",\"description\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.StoreRule.StoreRule_storeId_fkey",
+    "label": "Add foreign key \"StoreRule_storeId_fkey\" on \"StoreRule\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "StoreRule_storeId_fkey",
+        "table": "StoreRule"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"StoreRule_storeId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "StoreRule_storeId_fkey",
+          "public",
+          "\"public\".\"StoreRule\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"StoreRule_storeId_fkey\" on \"StoreRule\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"StoreRule_storeId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"StoreRule\"\nADD CONSTRAINT \"StoreRule_storeId_fkey\"\nFOREIGN KEY (\"storeId\")\nREFERENCES \"public\".\"Store\" (\"id\")\nON DELETE CASCADE\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"StoreRule_storeId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "StoreRule_storeId_fkey",
+          "public",
+          "\"public\".\"StoreRule\"",
+          "f",
+          "[\"storeId\"]",
+          "\"public\".\"Store\"",
+          "[\"id\"]",
+          "c",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.StoreRule.StoreRule_userId_fkey",
+    "label": "Add foreign key \"StoreRule_userId_fkey\" on \"StoreRule\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "StoreRule_userId_fkey",
+        "table": "StoreRule"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"StoreRule_userId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "StoreRule_userId_fkey",
+          "public",
+          "\"public\".\"StoreRule\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"StoreRule_userId_fkey\" on \"StoreRule\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"StoreRule_userId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"StoreRule\"\nADD CONSTRAINT \"StoreRule_userId_fkey\"\nFOREIGN KEY (\"userId\")\nREFERENCES \"public\".\"user\" (\"id\")\nON DELETE CASCADE\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"StoreRule_userId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "StoreRule_userId_fkey",
+          "public",
+          "\"public\".\"StoreRule\"",
+          "f",
+          "[\"userId\"]",
+          "\"public\".\"user\"",
+          "[\"id\"]",
+          "c",
+          "c"
+        ]
+      }
+    ]
+  }
+]
