@@ -35,7 +35,7 @@ import { dataService } from "@/lib/dataService";
 import { createCurrencyFormatter } from "@/lib/format-currency";
 import { queryKeys, useCacheIdentity } from "@/lib/query-cache";
 import { REFUND_POLICY_OPTIONS } from "@/lib/refund-policies";
-import { eligibleRefundSources, matchingRefundSource, sortByRefundProximity } from "./refund-source-match";
+import { eligibleRefundSources, matchingRefundSource, sortRefundSourcesByDate } from "./refund-source-match";
 
 export function RefundImportReviewDialog({
 	action = "approve",
@@ -335,7 +335,7 @@ export function RefundImportReviewDialog({
 									<CustomSelect
 										label="Compra original"
 										onValueChange={setSourceId}
-										options={sortByRefundProximity(item, eligibleSources).map(source => ({
+										options={sortRefundSourcesByDate(eligibleSources).map(source => ({
 											label: `${source.description.trim() || source.storeName?.trim() || "Compra sem nome"} - ${source.purchaseDate.slice(0, 10)} - ${source.installments}x - ${currency.format(source.totalAmount)}`,
 											value: source.id,
 										}))}

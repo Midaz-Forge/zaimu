@@ -120,14 +120,7 @@ export function eligibleRefundSources<T extends RefundSource>(item: RefundItem, 
 	});
 }
 
-/** Purchases whose total is closest to the refunded value come first; the newest breaks a tie. */
-export function sortByRefundProximity<T extends RefundSource>(
-	item: Pick<RefundItem, "installmentAmount">,
-	sources: readonly T[],
-) {
-	const cents = Math.round(Math.abs(item.installmentAmount) * 100);
-	const distance = (source: T) => Math.abs(Math.round(source.totalAmount * 100) - cents);
-	return sources.toSorted(
-		(a, b) => distance(a) - distance(b) || b.purchaseDate.localeCompare(a.purchaseDate),
-	);
+/** Purchases from the most recent to the oldest; equal dates keep the server order. */
+export function sortRefundSourcesByDate<T extends RefundSource>(sources: readonly T[]) {
+	return sources.toSorted((a, b) => b.purchaseDate.localeCompare(a.purchaseDate));
 }

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { withImportedAnticipation } from "@zaimu/finance/imported-anticipation";
-import { eligibleRefundSources, matchingRefundSource, sortByRefundProximity } from "./refund-source-match";
+import { eligibleRefundSources, matchingRefundSource, sortRefundSourcesByDate } from "./refund-source-match";
 
 const item = {
 	description: "AMAZON BR SAO PAULO BRA",
@@ -254,25 +254,25 @@ test("a refund naming its store takes only that store's purchases; file refunds 
 	expect(eligibleRefundSources(refund, byServer).map(row => row.id)).toEqual(["other"]);
 });
 
-test("lists the purchases from the closest total to the farthest, newest first on a tie", () => {
-	const purchase = (id: string, totalAmount: number, purchaseDate = "2026-04-01") => ({
+test("lists the purchases from the most recent to the oldest, regardless of total", () => {
+	const purchase = (id: string, totalAmount: number, purchaseDate: string) => ({
 		...source,
 		id,
 		purchaseDate,
 		totalAmount,
 	});
 	const sources = [
-		purchase("far", 300),
-		purchase("below", 170),
-		purchase("exact-old", 176.03),
-		purchase("above", 185),
-		purchase("exact-new", 176.03, "2026-04-20"),
+		purchase("oldest-exact", 176.03, "2026-03-15"),
+		purchase("newest-far", 300, "2026-04-20"),
+		purchase("same-day-first", 170, "2026-04-01"),
+		purchase("same-day-second", 185, "2026-04-01"),
+		purchase("middle", 176.03, "2026-04-10"),
 	];
-	expect(sortByRefundProximity(item, sources).map(row => row.id)).toEqual([
-		"exact-new",
-		"exact-old",
-		"below",
-		"above",
-		"far",
+	expect(sortRefundSourcesByDate(sources).map(row => row.id)).toEqual([
+		"newest-far",
+		"middle",
+		"same-day-first",
+		"same-day-second",
+		"oldest-exact",
 	]);
 });
