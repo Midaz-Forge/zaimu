@@ -112,3 +112,31 @@ test("asking for an environment that was not applied fails", () => {
 	expect(output).toContain("missing tofu outputs");
 	expect(status).toBe(1);
 });
+
+test("--no-aws applies without AWS credentials and leaves the AWS resources out", () => {
+	const module = join(root, "infra/cloud/bootstrap");
+	mkdirSync(module, { recursive: true });
+	writeFileSync(
+		join(module, "main.tf"),
+		'data "aws_caller_identity" "current" {}\nresource "aws_iam_role" "infra" {\n}\nresource "github_actions_secret" "x" {\n}\n',
+	);
+	const calls = join(root, "calls");
+	for (const name of ["aws", "tofu"]) {
+		writeFileSync(join(root, "bin", name), `#!/bin/sh\necho "${name} $*" >> "${calls}"\n`);
+		chmodSync(join(root, "bin", name), 0o755);
+	}
+	const { AWS_ACCESS_KEY_ID: _, ...env } = process.env;
+	const bootstrap = (...args: string[]) =>
+		Bun.spawnSync([process.execPath, join(root, "scripts/bootstrap.ts"), ...args], {
+			cwd: root,
+			env: { ...env, PATH: `${join(root, "bin")}:${process.env.PATH}` },
+		}).exitCode;
+
+	bootstrap("apply", "--no-keys", "--no-apps", "--no-aws");
+	const log = readFileSync(calls, "utf8");
+	expect(log).not.toMatch(/^aws /m);
+	expect(log).toContain(
+		"bootstrap apply -exclude=data.aws_caller_identity.current -exclude=aws_iam_role.infra\n",
+	);
+	expect(bootstrap("adopt", "--no-aws")).toBe(2);
+});

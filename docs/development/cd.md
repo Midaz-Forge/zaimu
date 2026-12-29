@@ -599,6 +599,7 @@ already served, because cached responses keep the old headers.
     # TF_VAR_base_domain (required); github_owner, github_repository and name_prefix come from the `origin` remote on their own)
     # CLOUDFLARE_API_TOKEN and GITHUB_TOKEN: each one comes from infra/cloud/bootstrap.enc.env, else from your shell, else from a local .env
     # AWS credentials come from the `tofu` profile and ask for the MFA code.
+    # When the change is not in AWS, `bun run infra:bootstrap apply --no-aws` (also `plan`) skips the login and every AWS resource.
 
     # First repository of the AWS and Cloudflare accounts: creates the OIDC provider and the R2 state bucket.
     bun run infra:bootstrap apply

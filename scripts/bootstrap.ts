@@ -29,8 +29,11 @@
  * machine environment or `.env`, in that order (scripts/with-secrets.ts). Variables go through OpenTofu's own
  * `TF_VAR_<name>` (e.g. `TF_VAR_cloudflare_account_id`, `TF_VAR_prod_reviewer_ids='[123]'`), which can live in that same SOPS file.
  * `TF_VAR_github_owner`, `TF_VAR_github_repository` and `TF_VAR_name_prefix` (the repository name) come from the `origin` remote unless already set.
+ * `plan`, `apply` and `refresh` accept `--no-aws`: no AWS login or MFA code, and every AWS resource and whatever depends on one is left
+ * out (`tofu -exclude`). Use it when the change is not in AWS; the first apply and `adopt` need the login.
  * AWS credentials: used as they are when `AWS_ACCESS_KEY_ID` is set, otherwise exported from the `tofu` profile (asks the MFA code).
  */
+import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 const root = resolve(import.meta.dir, "..");
@@ -54,9 +57,32 @@ if (command === "apps") {
 
 const skipKeys = rest.includes("--no-keys");
 const skipApps = rest.includes("--no-apps");
-const tofuRest = rest.filter(arg => arg !== "--no-keys" && arg !== "--no-apps");
+const skipAws = rest.includes("--no-aws");
+const ownFlags = ["--no-keys", "--no-apps", "--no-aws"];
+const tofuRest = rest.filter(arg => !ownFlags.includes(arg));
+
+if (skipAws && !["plan", "apply", "refresh"].includes(command)) {
+	console.error("bootstrap: --no-aws only works with plan, apply and refresh.");
+	process.exit(2);
+}
+
+// Read from the configuration, so an AWS resource added later is left out too. OpenTofu also drops everything that depends on them.
+function awsExclusions() {
+	const dir = resolve(root, "infra/cloud/bootstrap");
+	return readdirSync(dir)
+		.filter(name => name.endsWith(".tf"))
+		.flatMap(name => [
+			...readFileSync(resolve(dir, name), "utf8").matchAll(
+				/^(resource|data)\s+"(aws_\w+)"\s+"([\w-]+)"/gm,
+			),
+		])
+		.map(([, kind, type, name]) => `-exclude=${kind === "data" ? "data." : ""}${type}.${name}`);
+}
+
 const tofuArgs =
-	command === "adopt" ? ["apply", "-var", "adopt_account=true", ...tofuRest] : [command, ...tofuRest];
+	command === "adopt"
+		? ["apply", "-var", "adopt_account=true", ...tofuRest]
+		: [command, ...(skipAws ? awsExclusions() : []), ...tofuRest];
 const env: Record<string, string | undefined> = { ...process.env };
 
 async function exportAwsCredentials(profile: string) {
@@ -95,7 +121,7 @@ function awsLoginProfile(profile: string) {
 	return resolved || profile;
 }
 
-if (command !== "keys" && !env.AWS_ACCESS_KEY_ID) {
+if (command !== "keys" && !skipAws && !env.AWS_ACCESS_KEY_ID) {
 	const profile = env.AWS_BOOTSTRAP_PROFILE ?? "tofu";
 	let exported = await exportAwsCredentials(profile);
 	if (exported.exitCode !== 0) {

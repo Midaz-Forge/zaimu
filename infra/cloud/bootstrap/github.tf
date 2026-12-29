@@ -129,7 +129,6 @@ locals {
     AWS_REGION            = var.region
     BASE_DOMAIN           = var.base_domain
     CLOUDFLARE_ACCOUNT_ID = var.cloudflare_account_id
-    INFRA_ROLE_ARN        = aws_iam_role.infra.arn
     R2_ENDPOINT           = local.r2_endpoint
     S3_BUCKET             = cloudflare_r2_bucket.files.name
     S3_ENDPOINT           = local.r2_endpoint
@@ -143,4 +142,16 @@ resource "github_actions_variable" "this" {
   repository    = data.github_repository.this.name
   variable_name = each.key
   value         = each.value
+}
+
+# Apart from the others because it is the only one that needs AWS: `--no-aws` (scripts/bootstrap.ts) leaves it out, not all of them.
+resource "github_actions_variable" "infra_role_arn" {
+  repository    = data.github_repository.this.name
+  variable_name = "INFRA_ROLE_ARN"
+  value         = aws_iam_role.infra.arn
+}
+
+moved {
+  from = github_actions_variable.this["INFRA_ROLE_ARN"]
+  to   = github_actions_variable.infra_role_arn
 }
