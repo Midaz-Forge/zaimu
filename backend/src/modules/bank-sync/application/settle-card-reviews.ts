@@ -7,9 +7,12 @@ import {
 } from "~/modules/credit-card-imports/application/import-service";
 import { approveReviewedRefund } from "~/modules/credit-card-imports/application/refund-review";
 import { readCreditBook } from "~/modules/creditCards/application/normalized-credit-book";
+import { getCardTaxRuleForCard, IOF_INTERNATIONAL_CODE } from "~/modules/taxes/card-tax-rules";
 import { HttpException } from "~/shared/errors";
 import { executeRaw, queryRaw } from "~/shared/infra/sql";
+import { matchCardTaxRefunds, matchesCardTaxDescription } from "../domain/card-tax-match";
 import { matchRefundPurchases, refundStoreNames } from "../domain/refund-purchase-match";
+import { autoAssociateCardTaxFees } from "./reconcile-card-taxes";
 
 interface CardDraft extends Record<string, unknown> {
 	amount: string;
@@ -23,6 +26,10 @@ interface CardDraft extends Record<string, unknown> {
 	taxId: string | null;
 }
 const cents = (amount: number | string) => Math.round(Math.abs(Number(amount)) * 100);
+const fixedFeeCents = (purchase: { fees?: { amount: number | string; type: string }[] }) =>
+	(purchase.fees ?? [])
+		.filter(fee => fee.type === "FIXED")
+		.reduce((sum, fee) => sum + cents(fee.amount), 0);
 
 /** Bank sync drafts nobody edited that are complete enough to be approved without a choice. */
 const untouchedDrafts = (userId: string, creditCardId: string) =>
@@ -42,11 +49,12 @@ const untouchedDrafts = (userId: string, creditCardId: string) =>
  * and date leave one purchase. A purchase approved later settles an older draft. Returns how many settled.
  */
 export async function settleCardReviews(userId: string, creditCardId: string) {
+	const taxFees = await autoAssociateCardTaxFees(userId, creditCardId);
 	const batches = await queryRaw<{ id: string }>(
 		`SELECT "id" FROM "CreditCardImport" WHERE "userId"=$1 AND "creditCardId"=$2 AND "provider"='BANK_SYNC' AND "status"='PENDING' ORDER BY "statementDate", "id"`,
 		[userId, creditCardId],
 	);
-	if (!batches.length) return 0;
+	if (!batches.length) return taxFees;
 	for (const { id } of batches) await normalizePendingCardImport(userId, id, creditCardId);
 	let settled = 0;
 	/** Runs one approval; what still needs a decision is rolled back and left to the user. */
@@ -71,6 +79,9 @@ export async function settleCardReviews(userId: string, creditCardId: string) {
 		if (Number(draft.amount) > 0 && draft.purchaseId && importedAnticipation(draft.description))
 			await attempt(() => approveItems(userId, draft.importId, draft.id));
 
+	const rule = await getCardTaxRuleForCard(creditCardId, IOF_INTERNATIONAL_CODE);
+	const isTaxRefund = (draft: CardDraft) =>
+		Boolean(rule && Number(draft.amount) < 0 && matchesCardTaxDescription(draft.description, rule));
 	const credits = drafts.filter(draft => Number(draft.amount) < 0);
 	for (const draft of credits) {
 		const { purchaseId } = draft;
@@ -94,9 +105,10 @@ export async function settleCardReviews(userId: string, creditCardId: string) {
 			!draft.purchaseId &&
 			!draft.reviewed &&
 			(draft.taxId || draft.storeName) &&
-			!importedAnticipation(draft.description),
+			!importedAnticipation(draft.description) &&
+			!isTaxRefund(draft),
 	);
-	if (!refunds.length) return settled;
+	if (!refunds.length && !rule) return taxFees + settled;
 	const [stores, taxIdOf, pending, book] = [
 		await storesByTaxId(refunds.flatMap(draft => draft.taxId ?? [])),
 		await purchaseStoreTaxIds(userId),
@@ -121,38 +133,70 @@ export async function settleCardReviews(userId: string, creditCardId: string) {
 				refund.purchaseId,
 				(refundedCents.get(refund.purchaseId) ?? 0) + refund.amountCents,
 			);
-	const matches = matchRefundPurchases(
-		refunds.map(draft => ({
-			amountCents: cents(draft.amount),
-			date: draft.date,
-			id: draft.id,
-			storeNames: refundStoreNames(draft.storeName, draft.taxId, stores),
-			taxId: draft.taxId,
-		})),
-		[
-			...book.purchases.map(purchase => ({
-				date: purchase.purchaseDate,
-				id: purchase.id,
-				pending: false,
-				refundableCents: purchase.totalAmountCents - (refundedCents.get(purchase.id) ?? 0),
-				storeName: purchase.storeName ?? null,
-				taxId: taxIdOf.get(purchase.id) ?? null,
-				totalCents: purchase.totalAmountCents,
-			})),
-			...pending.map(item => ({
-				date: item.date,
-				id: item.id,
-				pending: true,
-				refundableCents: cents(item.total),
-				storeName: item.storeName,
-				taxId: item.taxId,
-				totalCents: cents(item.total),
-			})),
-		],
-	);
+	const matches = refunds.length
+		? matchRefundPurchases(
+				refunds.map(draft => ({
+					amountCents: cents(draft.amount),
+					date: draft.date,
+					id: draft.id,
+					storeNames: refundStoreNames(draft.storeName, draft.taxId, stores),
+					taxId: draft.taxId,
+				})),
+				[
+					...book.purchases.map(purchase => {
+						const fees = fixedFeeCents(purchase);
+						return {
+							date: purchase.purchaseDate,
+							id: purchase.id,
+							pending: false,
+							refundableCents:
+								purchase.totalAmountCents - (refundedCents.get(purchase.id) ?? 0),
+							storeName: purchase.storeName ?? null,
+							taxId: taxIdOf.get(purchase.id) ?? null,
+							totalCents: purchase.totalAmountCents,
+							...(fees > 0 ? { principalCents: purchase.totalAmountCents - fees } : {}),
+						};
+					}),
+					...pending.map(item => ({
+						date: item.date,
+						id: item.id,
+						pending: true,
+						refundableCents: cents(item.total),
+						storeName: item.storeName,
+						taxId: item.taxId,
+						totalCents: cents(item.total),
+					})),
+				],
+			)
+		: [];
 	for (const { purchaseId, refundId } of matches) {
 		const { importId } = refunds.find(draft => draft.id === refundId)!;
 		await attempt(() => approveReviewedRefund(userId, importId, refundId, { purchaseId }));
 	}
-	return settled;
+	if (rule) {
+		const taxRefunds = credits.filter(isTaxRefund);
+		const taxMatches = matchCardTaxRefunds(
+			taxRefunds.map(draft => ({
+				amountCents: cents(draft.amount),
+				date: draft.date,
+				description: draft.description,
+				id: draft.id,
+			})),
+			book.purchases.map(purchase => ({
+				fees: (purchase.fees ?? [])
+					.filter(fee => fee.type === "FIXED")
+					.map(fee => ({ amountCents: cents(fee.amount), name: fee.name })),
+				id: purchase.id,
+				purchaseDate: purchase.purchaseDate,
+				statementId: "",
+				totalCents: purchase.totalAmountCents,
+			})),
+			rule,
+		);
+		for (const { purchaseId, refundId } of taxMatches) {
+			const { importId } = taxRefunds.find(draft => draft.id === refundId)!;
+			await attempt(() => approveReviewedRefund(userId, importId, refundId, { purchaseId }));
+		}
+	}
+	return taxFees + settled;
 }

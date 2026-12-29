@@ -19,6 +19,8 @@ export interface RefundablePurchase {
 	storeName: string | null;
 	taxId: string | null;
 	totalCents: number;
+	/** The principal without fixed fees (e.g. IOF) when a bank refunds them separately. */
+	principalCents?: number;
 }
 
 /** Names a refund's store goes by: the one on the record and those of the stores holding its CNPJ. */
@@ -55,7 +57,8 @@ export function matchRefundPurchases(
 	for (const refund of refunds) {
 		const candidates = purchases.filter(
 			purchase =>
-				purchase.totalCents === refund.amountCents &&
+				(purchase.totalCents === refund.amountCents ||
+					purchase.principalCents === refund.amountCents) &&
 				purchase.refundableCents >= refund.amountCents &&
 				refundPurchaseWithinWindow(purchase.date, refund.date) &&
 				isRefundStore(refund, purchase),

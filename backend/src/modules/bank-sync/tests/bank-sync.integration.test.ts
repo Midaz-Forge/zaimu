@@ -2692,4 +2692,103 @@ describe("bank sync local integration", () => {
 			),
 		).toEqual([{ balance: 140.92, date: "2026-06-09" }]);
 	}, 120000);
+
+	test("a Brazilian card links its international purchase IOF and settles both refunds by the fee", async () => {
+		const { line, settle, target } = await ruleCard("iof-match-card");
+		await sql.executeRaw(
+			`UPDATE "FinancialAccount" SET "countryCode"='BR' WHERE "id"='iof-match-card-account'`,
+		);
+		const store = { counterpartyName: "Stary Pte. Ltd.", counterpartyTaxId: "11222333000181" };
+		expect(
+			await processRemote(
+				line("purchase", 38.52, "STARY PTE. LTD.", {
+					...store,
+					date: "2026-04-04",
+					purchaseDate: "2026-04-04",
+				}),
+				target,
+			),
+		).toBe("imported");
+		expect(
+			await processRemote(
+				line("iof", 1.35, "IOF de compra internacional", {
+					date: "2026-04-05",
+					purchaseDate: "2026-04-05",
+				}),
+				target,
+			),
+		).toBe("imported");
+		expect(await settle()).toBe(1);
+		const [purchase] = await sql.queryRaw<{
+			fees: { amount: number; name: string; type: string }[];
+			totalAmount: string;
+		}>(
+			`SELECT "fees","totalAmount"::text AS "totalAmount" FROM "CreditPurchaseRecord" WHERE "creditCardId"='iof-match-card'`,
+		);
+		expect(purchase?.fees).toEqual([
+			{ amount: 1.35, name: "IOF de compra internacional", type: "FIXED" },
+		]);
+		expect(Number(purchase?.totalAmount)).toBe(39.87);
+		expect(
+			await sql.queryRaw(
+				`SELECT 1 FROM "CreditStatementCharge" c JOIN "CreditCardStatement" s ON s."id"=c."statementId" WHERE s."creditCardId"='iof-match-card' AND c."description"='IOF de compra internacional'`,
+			),
+		).toHaveLength(0);
+		expect(
+			await processRemote(
+				line("refund", -38.52, "ESTORNO STARY", {
+					...store,
+					date: "2026-04-20",
+					purchaseDate: "2026-04-20",
+				}),
+				target,
+			),
+		).toBe("pending");
+		expect(
+			await processRemote(
+				line("iof-refund", -1.35, "ESTORNO IOF DE COMPRA INTERNACIONAL", {
+					date: "2026-04-20",
+					purchaseDate: "2026-04-20",
+				}),
+				target,
+			),
+		).toBe("pending");
+		expect(await settle()).toBe(2);
+		expect(await pendingItems("iof-match-card")).toEqual([]);
+		const refunds = await sql.queryRaw<{ amount: string; description: string }>(
+			`SELECT r."amount"::text AS "amount", p."description" FROM "CreditRefundRecord" r JOIN "CreditPurchaseRecord" p ON p."id"=r."purchaseId" WHERE p."creditCardId"='iof-match-card' ORDER BY r."amount"`,
+		);
+		expect(refunds.map(row => Number(row.amount))).toEqual([1.35, 38.52]);
+	});
+	test("a card outside Brazil keeps the same IOF line as a plain charge", async () => {
+		const { line, settle, target } = await ruleCard("usa-iof-card");
+		await sql.executeRaw(
+			`UPDATE "FinancialAccount" SET "countryCode"='US' WHERE "id"='usa-iof-card-account'`,
+		);
+		expect(
+			await processRemote(
+				line("purchase", 49.99, "FOREIGN SHOP", { date: "2026-04-04", purchaseDate: "2026-04-04" }),
+				target,
+			),
+		).toBe("imported");
+		expect(
+			await processRemote(
+				line("iof", 1.75, "IOF de compra internacional", {
+					date: "2026-04-05",
+					purchaseDate: "2026-04-05",
+				}),
+				target,
+			),
+		).toBe("imported");
+		expect(await settle()).toBe(0);
+		const [purchase] = await sql.queryRaw<{ fees: unknown }>(
+			`SELECT "fees" FROM "CreditPurchaseRecord" WHERE "creditCardId"='usa-iof-card'`,
+		);
+		expect(purchase?.fees).toEqual([]);
+		expect(
+			await sql.queryRaw(
+				`SELECT 1 FROM "CreditStatementCharge" c JOIN "CreditCardStatement" s ON s."id"=c."statementId" WHERE s."creditCardId"='usa-iof-card' AND c."description"='IOF de compra internacional'`,
+			),
+		).toHaveLength(1);
+	});
 });

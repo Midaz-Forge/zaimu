@@ -36,6 +36,15 @@ describe("matchRefundPurchases", () => {
 		expect(matchRefundPurchases([refund()], [purchase({ date: "2025-12-19" })])).toEqual([]);
 	});
 
+	test("accepts a principal refund when fixed fees are refunded separately", () => {
+		expect(
+			matchRefundPurchases(
+				[refund({ amountCents: 8000 })],
+				[purchase({ principalCents: 8000, totalCents: 8280 })],
+			),
+		).toEqual(match);
+	});
+
 	test("rejects another store, value, balance or a later purchase", () => {
 		for (const changes of [
 			{ taxId: "99999999000191" },

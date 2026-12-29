@@ -7,6 +7,7 @@ import { enqueueAccountYieldRecalculation } from "~/modules/reference-rates/appl
 import { HttpException } from "~/shared/errors";
 import { db, executeStatement, queryFirst, queryRows, withRawTransaction } from "~/shared/infra/sql";
 import { requireAdmin } from "./admin-access";
+import { listCardTaxRules, saveCardTaxRule, setCardTaxRuleActive } from "./card-tax-rules";
 import { loadTaxCatalog } from "./catalog";
 
 const Bracket = t.Object({
@@ -23,6 +24,29 @@ const Definition = t.Object({
 	isActive: t.Boolean(),
 	name: t.String(),
 	versions: t.Array(Version),
+});
+const CardTaxRuleBody = t.Object({
+	code: t.String({ maxLength: 40, minLength: 2 }),
+	countryCode: t.String({ maxLength: 2, minLength: 2 }),
+	currency: t.String({ maxLength: 3, minLength: 3 }),
+	descriptionPattern: t.String({ maxLength: 200, minLength: 1 }),
+	exclusionPattern: t.Optional(t.Nullable(t.String({ maxLength: 200 }))),
+	isActive: t.Optional(t.Boolean()),
+	name: t.String({ maxLength: 100, minLength: 1 }),
+	ratePercent: t.Number({ maximum: 100, minimum: 0 }),
+});
+const CardTaxRuleReturn = t.Object({
+	code: t.String(),
+	countryCode: t.String(),
+	createdAt: t.String(),
+	currency: t.String(),
+	descriptionPattern: t.String(),
+	exclusionPattern: t.Nullable(t.String()),
+	id: t.String(),
+	isActive: t.Boolean(),
+	name: t.String(),
+	ratePercent: t.Number(),
+	updatedAt: t.String(),
 });
 const SaveTax = t.Object({
 	applicationOrder: t.Integer({ maximum: 100000, minimum: 0 }),
@@ -69,6 +93,38 @@ async function saveTax(body: typeof SaveTax.static, id?: string) {
 }
 export const TaxesController = new Elysia()
 	.get("/tax-definitions", () => loadTaxCatalog(), { response: t.Array(Definition) })
+	.get(
+		"/admin/card-tax-rules",
+		async ({ request }) => {
+			await requireAdmin(request);
+			return listCardTaxRules();
+		},
+		{ response: t.Array(CardTaxRuleReturn) },
+	)
+	.post(
+		"/admin/card-tax-rules",
+		async ({ request, body }) => {
+			await requireAdmin(request);
+			return saveCardTaxRule(body);
+		},
+		{ body: CardTaxRuleBody, response: t.Object({ id: t.String() }) },
+	)
+	.put(
+		"/admin/card-tax-rules/:id",
+		async ({ request, params, body }) => {
+			await requireAdmin(request);
+			return saveCardTaxRule(body, params.id);
+		},
+		{ body: CardTaxRuleBody, response: t.Object({ id: t.String() }) },
+	)
+	.patch(
+		"/admin/card-tax-rules/:id",
+		async ({ request, params, body }) => {
+			await requireAdmin(request);
+			return setCardTaxRuleActive(params.id, body.isActive);
+		},
+		{ body: t.Object({ isActive: t.Boolean() }), response: t.Object({ success: t.Boolean() }) },
+	)
 	.get(
 		"/admin/access",
 		async ({ request }) => {

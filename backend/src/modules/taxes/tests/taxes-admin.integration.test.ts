@@ -104,6 +104,66 @@ describe("tax administration", () => {
 		]);
 	});
 
+	test("card tax rules are listed, editable by admins and validated", async () => {
+		currentUser = "admin";
+		await queryRaw(
+			`INSERT INTO "CardTaxRule" ("id","countryCode","currency","code","name","ratePercent","descriptionPattern","isActive") VALUES ('seed-br','BR','BRL','IOF_INTERNATIONAL','IOF de compra internacional',3.5,'\\biof\\b',true) ON CONFLICT DO NOTHING`,
+		);
+		const rules = (await (await call("GET", "/admin/card-tax-rules")).json()) as {
+			countryCode: string;
+			id: string;
+			ratePercent: number;
+		}[];
+		expect(rules.map(rule => rule.countryCode)).toContain("BR");
+		const body = {
+			code: "IOF_TEST",
+			countryCode: "us",
+			currency: "usd",
+			descriptionPattern: "\\biof\\b",
+			exclusionPattern: "parcel",
+			name: "IOF teste",
+			ratePercent: 2.5,
+		};
+		const created = await call("POST", "/admin/card-tax-rules", body);
+		expect(created.status).toBe(200);
+		const { id } = (await created.json()) as { id: string };
+		expect(
+			await queryRaw<{ countryCode: string; currency: string; ratePercent: string }>(
+				'SELECT "countryCode","currency","ratePercent"::text AS "ratePercent" FROM "CardTaxRule" WHERE "id"=$1',
+				[id],
+			),
+		).toEqual([{ countryCode: "US", currency: "USD", ratePercent: "2.5000" }]);
+		expect((await call("POST", "/admin/card-tax-rules", body)).status).toBe(409);
+		expect(
+			(
+				await call("PUT", `/admin/card-tax-rules/${id}`, {
+					...body,
+					ratePercent: 4,
+				})
+			).status,
+		).toBe(200);
+		expect(
+			await queryRaw<{ ratePercent: string }>(
+				'SELECT "ratePercent"::text AS "ratePercent" FROM "CardTaxRule" WHERE "id"=$1',
+				[id],
+			),
+		).toEqual([{ ratePercent: "4.0000" }]);
+		expect(
+			(await call("POST", "/admin/card-tax-rules", { ...body, descriptionPattern: "[" })).status,
+		).toBe(400);
+		expect((await call("POST", "/admin/card-tax-rules", { ...body, countryCode: "USA" })).status).toBe(
+			422,
+		);
+		expect((await call("PUT", "/admin/card-tax-rules/missing", body)).status).toBe(404);
+		expect((await call("PATCH", `/admin/card-tax-rules/${id}`, { isActive: false })).status).toBe(200);
+		expect(
+			await queryRaw<{ isActive: boolean }>('SELECT "isActive" FROM "CardTaxRule" WHERE "id"=$1', [id]),
+		).toEqual([{ isActive: false }]);
+		expect((await call("PATCH", "/admin/card-tax-rules/missing", { isActive: true })).status).toBe(404);
+		currentUser = "plain";
+		expect((await call("GET", "/admin/card-tax-rules")).status).toBe(403);
+		currentUser = "admin";
+	});
 	test("user search is case-insensitive, ordered by email, minimum three characters and admin only", async () => {
 		currentUser = "admin";
 		const names = async (email: string) =>
