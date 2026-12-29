@@ -72,7 +72,7 @@ test("rejects a purchase as its own target, an unknown target and another user's
 test("the purchase becomes a fee and keeps every external id on the target", async () => {
 	// The installment id of the fee is accepted like its purchase id.
 	await associate("purchase-fee-user", "purchase-fee-card", ids.installment, ids.target, {
-		name: "IOF INTERNACIONAL",
+		name: "IOF",
 	});
 	expect(
 		(await client.query(`SELECT 1 FROM "CreditPurchaseRecord" WHERE "id"=$1`, [ids.fee])).rowCount,
@@ -81,7 +81,7 @@ test("the purchase becomes a fee and keeps every external id on the target", asy
 		.rows;
 	expect(Number(target.totalAmount)).toBe(102.36);
 	expect(Number(target.originalAmount)).toBe(100);
-	expect(target.fees).toEqual([{ amount: 2.36, name: "IOF INTERNACIONAL", type: "FIXED" }]);
+	expect(target.fees).toEqual([{ amount: 2.36, name: "IOF", type: "FIXED" }]);
 	const installments = (
 		await client.query(`SELECT * FROM "CreditInstallmentRecord" WHERE "purchaseId"=$1`, [ids.target])
 	).rows;

@@ -1829,10 +1829,11 @@ export const dataService = {
 			cardId: string,
 			purchaseId: string,
 			targetPurchaseId: string,
+			name?: string,
 		): Promise<void> {
 			if (isGuestMode()) throw new Error("Indisponível no modo visitante.");
 			await postCreditCardsByIdPurchasesByPurchaseIdAssociateFee({
-				body: { targetPurchaseId },
+				body: name === undefined ? { targetPurchaseId } : { name, targetPurchaseId },
 				path: { id: cardId, purchaseId },
 			});
 		},

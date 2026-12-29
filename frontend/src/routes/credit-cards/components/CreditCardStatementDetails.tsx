@@ -207,8 +207,21 @@ export function CreditCardStatementDetails({
 	});
 	const associateFee = useMutation({
 		meta: { cacheOperations: ["statement"] },
-		mutationFn: ({ purchase, targetId }: { purchase: CreditPurchase; targetId: string }) =>
-			dataService.creditCards.associatePurchaseAsFee(statement.creditCardId, purchase.id, targetId),
+		mutationFn: ({
+			name,
+			purchase,
+			targetId,
+		}: {
+			name: string;
+			purchase: CreditPurchase;
+			targetId: string;
+		}) =>
+			dataService.creditCards.associatePurchaseAsFee(
+				statement.creditCardId,
+				purchase.id,
+				targetId,
+				name,
+			),
 		onError: error => {
 			showToast(
 				error instanceof Error ? error.message : "Não foi possível associar a taxa.",
@@ -775,7 +788,9 @@ export function CreditCardStatementDetails({
 					onOpenChange={open => {
 						if (!open) setAssociatingFee(null);
 					}}
-					onSubmit={targetId => associateFee.mutateAsync({ purchase: associatingFee, targetId })}
+					onSubmit={(targetId, name) =>
+						associateFee.mutateAsync({ name, purchase: associatingFee, targetId })
+					}
 					open
 					pending={associateFee.isPending}
 					purchase={associatingFee}

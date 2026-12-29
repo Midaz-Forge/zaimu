@@ -10,6 +10,8 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/components/ui/Dialog";
+import { FormField } from "@/components/ui/FormField";
+import { useDebouncedInput } from "@/hooks/use-debounced-input";
 import type { CreditPurchase } from "@/lib/api";
 import { createCurrencyFormatter } from "@/lib/format-currency";
 
@@ -22,7 +24,7 @@ export function AssociateCreditPurchaseFeeDialog({
 	targets,
 }: {
 	onOpenChange: (open: boolean) => void;
-	onSubmit: (targetPurchaseId: string) => Promise<unknown>;
+	onSubmit: (targetId: string, name: string) => Promise<unknown>;
 	open: boolean;
 	pending: boolean;
 	purchase: CreditPurchase;
@@ -31,11 +33,13 @@ export function AssociateCreditPurchaseFeeDialog({
 }) {
 	const currency = createCurrencyFormatter(purchase.bookingCurrency ?? "BRL");
 	const [targetId, setTargetId] = useState("");
+	const [name, setName] = useDebouncedInput(purchase.description ?? "", () => undefined);
+	const trimmedName = name.trim();
 	const submit = async (event: SyntheticEvent<HTMLFormElement>) => {
 		event.preventDefault();
-		if (!targetId || pending) return;
+		if (!targetId || !trimmedName || pending) return;
 		try {
-			await onSubmit(targetId);
+			await onSubmit(targetId, trimmedName);
 			onOpenChange(false);
 		} catch {
 			// The mutation reports the error; keep the dialog open to pick another purchase.
@@ -54,6 +58,15 @@ export function AssociateCreditPurchaseFeeDialog({
 				</DialogHeader>
 				<form className="flex min-h-0 min-w-0 flex-1 flex-col gap-5" onSubmit={submit}>
 					<DialogBody>
+						<FormField
+							id="fee-name"
+							label="Título da taxa"
+							maxLength={100}
+							onChange={event => setName(event.currentTarget.value)}
+							placeholder="Ex: IOF"
+							required
+							value={name}
+						/>
 						<CustomSelect
 							label="Compra que recebe a taxa"
 							onValueChange={setTargetId}
@@ -72,7 +85,7 @@ export function AssociateCreditPurchaseFeeDialog({
 						<Button onClick={() => onOpenChange(false)} type="button" variant="outline">
 							Cancelar
 						</Button>
-						<Button disabled={!targetId || pending} type="submit">
+						<Button disabled={!targetId || !trimmedName || pending} type="submit">
 							Associar
 						</Button>
 					</DialogFooter>
