@@ -63,6 +63,21 @@ Os ativos conhecidos de uma rede são apenas sugestão, porque nenhuma fonte é 
 
 Todo saldo, ajuste de saldo e lado cripto de transação informa rede; fiat nunca informa. Mover um ativo entre redes é uma transferência com taxa, não uma conversão. A cotação continua por ativo, independente da rede. Rede aprovada ou pendente do próprio usuário pode ser escolhida; rede de outro usuário ainda pendente ou rejeitada não.
 
+## Endereços e sincronização on-chain
+
+Uma conta cripto pode ter vários endereços públicos, cada um em uma rede; o mesmo endereço pode valer em várias redes (as EVM, por exemplo) e uma rede pode ter vários endereços. Um endereço só pode estar em uma conta do usuário por rede, para o saldo não ser contado duas vezes. Só o endereço público é guardado, e apenas ele é enviado ao explorer. Os endereços são visíveis somente ao titular da conta.
+
+Ao vincular, todo o histórico confirmado é importado; depois a busca se repete a cada três horas ou quando o usuário pede. Rede sem fonte configurada aceita o endereço e avisa que não há busca automática.
+
+- **Token conhecido** é lançado direto. O símbolo do contrato nunca basta, porque tokens falsos copiam símbolos: o contrato precisa constar da lista verificada com símbolo e nome iguais aos do catálogo, ou ter sido identificado pelo usuário. Ativo que a rede não aceita também aguarda revisão.
+- **Token desconhecido** fica em revisão, fora do saldo, até o usuário dizer qual ativo é ou ignorá-lo. A resposta vale para as movimentações seguintes e pode ser mudada enquanto o token estiver ignorado.
+- **Conciliação**: um lançamento existente da mesma conta, rede, ativo e sentido, com o mesmo valor e até um dia de diferença, é vinculado e não se repete. Com valor até 1% diferente, o usuário decide se é o mesmo.
+- **Transferência e troca**: saída e entrada entre endereços do usuário viram uma única transferência; um token que sai e outro que entra na mesma transação viram uma troca. Entre endereços da mesma conta, só a taxa é gasta.
+- **Taxa de rede** acompanha a saída que a pagou, ou vira despesa própria (aprovações, transações com falha).
+- **Saldo**: numa rede com endereço vinculado, o saldo do explorer é a verdade. Se o razão divergir após a importação, um ajuste de saldo é criado no dia. Com vários endereços na mesma conta e rede, isso só ocorre depois que todos foram lidos.
+
+Remover um endereço mantém os lançamentos; vinculá-lo de novo os reconhece.
+
 ## Ajustes de saldo
 
 Um ajuste registra o saldo real de uma conta ao fim de uma data. Ele não é entrada nem saída e não participa de categorias, faturas ou dívidas. Existe no máximo um ajuste por conta, ativo, rede (apenas cripto) e data. O saldo antes da data segue as movimentações registradas; na data, o ajuste fixa o saldo de fechamento. Movimentações anteriores ou do mesmo dia alteram automaticamente a diferença implícita do ajuste, preservando o saldo real informado. Movimentações posteriores partem desse saldo, até o próximo ajuste. Excluir o ajuste remove esse ponto de referência e recalcula o histórico.
