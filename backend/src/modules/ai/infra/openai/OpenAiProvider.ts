@@ -12,7 +12,7 @@ import type {
 } from "../../domain/llm-provider";
 import { fromStrictData, toStrictJsonSchema } from "./strict-schema";
 
-const endpoint = "https://api.openai.com/v1/responses";
+const defaultBaseUrl = "https://api.openai.com/v1";
 
 interface ResponsesOutputItem {
 	arguments?: string;
@@ -57,6 +57,8 @@ const outputText = (output: ResponsesOutputItem[]) =>
 
 export interface OpenAiProviderConfig {
 	apiKey: string;
+	/** Any gateway serving the OpenAI Responses API (e.g. OmniRoute), `/v1` included. */
+	baseUrl?: string;
 	fetch?: typeof fetch;
 	models: Record<LlmTier, string>;
 }
@@ -65,7 +67,11 @@ export interface OpenAiProviderConfig {
 export class OpenAiProvider implements LlmProvider {
 	readonly name = "openai";
 
-	constructor(private readonly config: OpenAiProviderConfig) {}
+	private readonly endpoint: string;
+
+	constructor(private readonly config: OpenAiProviderConfig) {
+		this.endpoint = `${(config.baseUrl ?? defaultBaseUrl).replace(/\/+$/, "")}/responses`;
+	}
 
 	/** `undefined` (unavailable) without OPENAI_API_KEY, AI_MODEL_FAST or AI_MODEL_SMART. */
 	static fromEnv(): OpenAiProvider | undefined {
@@ -73,7 +79,11 @@ export class OpenAiProvider implements LlmProvider {
 		const fast = process.env.AI_MODEL_FAST?.trim();
 		const smart = process.env.AI_MODEL_SMART?.trim();
 		if (!apiKey || !fast || !smart) return undefined;
-		return new OpenAiProvider({ apiKey, models: { fast, smart } });
+		return new OpenAiProvider({
+			apiKey,
+			baseUrl: process.env.OPENAI_BASE_URL?.trim() || undefined,
+			models: { fast, smart },
+		});
 	}
 
 	modelFor(tier: LlmTier) {
@@ -81,8 +91,9 @@ export class OpenAiProvider implements LlmProvider {
 	}
 
 	private async call(body: Record<string, unknown>, signal?: AbortSignal): Promise<ResponsesBody> {
-		const response = await (this.config.fetch ?? fetch)(endpoint, {
-			body: JSON.stringify({ ...body, store: false }),
+		const response = await (this.config.fetch ?? fetch)(this.endpoint, {
+			// Gateways may stream unless told otherwise.
+			body: JSON.stringify({ ...body, store: false, stream: false }),
 			headers: { authorization: `Bearer ${this.config.apiKey}`, "content-type": "application/json" },
 			method: "POST",
 			signal,

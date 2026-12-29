@@ -12,12 +12,20 @@ Rules: [business rules](../business-rules.md#assistência-por-ia), [engineering 
 | ------------------------ | ------------------------------------------------------------- |
 | `AI_PROVIDER`            | Adapter name (`openai`).                                      |
 | `OPENAI_API_KEY`         | Provider credential. Without it the feature is unavailable.   |
+| `OPENAI_BASE_URL`        | OpenAI-compatible gateway, `/v1` included (default OpenAI).   |
 | `AI_MODEL_FAST`          | Model for classification, normalization and short extraction. |
 | `AI_MODEL_SMART`         | Model for PDFs and the assistant.                             |
 | `AI_DAILY_REQUEST_LIMIT` | Per-user daily quota (default 200).                           |
 | `AI_REQUEST_TIMEOUT_MS`  | Provider call timeout (default 60000).                        |
 
 Without key and models, `GET /ai/settings` returns `available: false` and the UI explains it.
+
+### OpenAI-compatible gateway (OmniRoute)
+
+The `openai` adapter calls `<OPENAI_BASE_URL>/responses` (Responses API with a strict JSON schema), so the gateway must serve that
+endpoint and the chosen models must support structured output. Set `OPENAI_BASE_URL`, `OPENAI_API_KEY` (a key of the gateway, limited
+to this use) and the two models, named as the gateway names them, in `backend/dev.enc.env` through `sops`; restart with `bun run dev:up`.
+Inside the development containers the address is the gateway's on the shared `proxy` network, or its public HTTPS host.
 
 ## Adding a task
 

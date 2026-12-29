@@ -236,6 +236,7 @@
 		"backend/src/modules/reference-rates/domain/reference-rate-window.test.ts",
 		"backend/src/modules/stores/domain/normalize-store-name.test.ts",
 		"backend/src/modules/stores/domain/cnpj.test.ts",
+		"backend/src/modules/ai/infra/openai/OpenAiProvider.test.ts",
 		"backend/src/modules/bank-sync/domain/refund-purchase-match.test.ts",
 		"backend/src/modules/ai/domain/ai-extraction-verifier.test.ts",
 		"backend/src/modules/ai/domain/redact.test.ts",
