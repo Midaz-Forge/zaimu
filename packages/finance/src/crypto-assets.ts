@@ -55,7 +55,7 @@ export function registerCryptoAssets(assets: readonly CryptoAsset[]) {
 		registerAssetDecimals(code, asset.digits);
 	}
 }
-/** Applies database assets over the bundled catalog: new codes become selectable and renames take effect. */
+/** Applies database assets over the bundled catalog: new codes become selectable, renames and raised decimals take effect. */
 export function registerStoredCryptoAssets(
 	assets: readonly { code: string; decimals: number; name: string }[],
 ) {
@@ -63,7 +63,7 @@ export function registerStoredCryptoAssets(
 		const code = normalizeCurrency(input);
 		const previous = registry.get(code);
 		const asset: CryptoAsset = previous
-			? { ...previous, name }
+			? { ...previous, digits: Math.max(previous.digits, decimals), name }
 			: {
 					assetId: `stored:${code}`,
 					code,

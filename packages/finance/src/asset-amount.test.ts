@@ -51,15 +51,16 @@ describe("crypto assets", () => {
 	});
 
 	test("stored assets become selectable and rename catalog entries without losing their identity", () => {
-		const bitcoin = cryptoAsset("BTC")!;
+		const dogecoin = cryptoAsset("DOGE")!;
 		registerStoredCryptoAssets([
 			{ code: "TSTALIAS", decimals: 4, name: "Test alias" },
-			{ code: "BTC", decimals: 8, name: "Renamed" },
+			{ code: "DOGE", decimals: 10, name: "Renamed" },
 		]);
 		expect(cryptoAssets.filter(asset => asset.code === "TSTALIAS")).toHaveLength(1);
 		expect(currencyDigits("TSTALIAS")).toBe(4);
-		expect(cryptoAsset("BTC")).toEqual({ ...bitcoin, name: "Renamed" });
-		registerStoredCryptoAssets([{ code: "BTC", decimals: 8, name: bitcoin.name }]);
+		expect(cryptoAsset("DOGE")).toEqual({ ...dogecoin, digits: 10, name: "Renamed" });
+		expect(currencyDigits("DOGE")).toBe(10);
+		registerStoredCryptoAssets([{ code: "DOGE", decimals: 8, name: dogecoin.name }]);
 	});
 
 	test("keeps 18 decimals exact without floating point", () => {

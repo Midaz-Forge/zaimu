@@ -85,23 +85,34 @@ export async function createCryptoAsset(body: CreateCryptoAssetBody) {
 	return asset;
 }
 
-/** Code and decimals never change: recorded amounts are identified by one and parsed with the other. */
+/**
+ * The code identifies recorded amounts, so another symbol is an alias, never a rename. Decimals only grow: a
+ * smaller precision could not represent amounts already recorded.
+ */
 export async function updateCryptoAsset(codeInput: string, body: UpdateCryptoAssetBody) {
 	const code = codeInput.trim().toUpperCase();
 	const name = assetName(body.name);
-	return withRawTransaction(async () => {
+	const asset = await withRawTransaction(async () => {
 		await lockAliases();
 		const current = await storedCryptoAsset(code);
 		if (!current) throw new HttpException("Criptomoeda não encontrada", 404);
 		const base = await resolveBase(code, body.baseAssetCode);
+		if (body.decimals < current.decimals)
+			throw new HttpException(`As casas decimais só podem aumentar (atual: ${current.decimals})`, 400);
 		const peg = resolvePeg(body.pegCurrency, base, current.marketQuote);
 		const [updated] = await queryRaw<CryptoAssetReturn>(
-			`UPDATE "Asset" SET "name"=$2,"baseAssetCode"=$3,"pegCurrency"=$4,"updatedAt"=NOW() WHERE "code"=$1 RETURNING ${columns}`,
-			[code, name, base, peg],
+			`UPDATE "Asset" SET "name"=$2,"baseAssetCode"=$3,"pegCurrency"=$4,"decimals"=$5,"updatedAt"=NOW() WHERE "code"=$1 RETURNING ${columns}`,
+			[code, name, base, peg, body.decimals],
 		);
-		// Another quote source: cached conversions of every holder are stale.
-		if (base !== current.baseAssetCode || peg !== current.pegCurrency)
+		// Another quote source or precision: cached values of every holder are stale.
+		if (
+			base !== current.baseAssetCode ||
+			peg !== current.pegCurrency ||
+			body.decimals !== current.decimals
+		)
 			await appendGlobalCacheInvalidation(`crypto-asset:${code}`);
 		return updated!;
 	});
+	registerAssetDecimals(asset.code, asset.decimals);
+	return asset;
 }

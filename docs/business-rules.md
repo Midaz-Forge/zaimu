@@ -42,7 +42,7 @@ Quando uma despesa corresponde a várias categorias planejadas, seu valor é dis
 
 ## Criptomoedas e cotações
 
-Administradores criam e editam criptomoedas na tela administrativa; a alteração vale para todos imediatamente. Símbolo e casas decimais são definidos na criação e nunca mudam, para preservar os valores registrados; símbolos de moedas fiduciárias não são aceitos. Cada criptomoeda tem uma única origem de cotação:
+Administradores criam e editam criptomoedas na tela administrativa; a alteração vale para todos imediatamente. O símbolo identifica os valores registrados e nunca muda: outro símbolo é cadastrado como alias. As casas decimais (até 18) só podem aumentar, para que todo valor registrado continue representável; símbolos de moedas fiduciárias não são aceitos. Cada criptomoeda tem uma única origem de cotação:
 
 - **Mercado**: criptomoedas do catálogo, com cotação pública.
 - **Alias**: nome, símbolo e saldo próprios, com a cotação da criptomoeda base. O alias tem um só nível: a base não pode ser alias, e uma criptomoeda que tem aliases não pode virar alias.

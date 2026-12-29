@@ -67,6 +67,10 @@ for (const width of [1280, 390])
 		await page.getByRole("button", { name: "Editar Dólar Teste" }).click();
 		await expect(dialog.getByRole("textbox", { name: /^Símbolo/ })).toBeDisabled();
 		await dialog.getByRole("textbox", { name: /^Nome/ }).fill("Dólar Editado");
+		const decimals = dialog.getByRole("textbox", { name: "Casas decimais (6 a 18)" });
+		await decimals.fill("5");
+		await expect(dialog.getByRole("button", { name: "Salvar" })).toBeDisabled();
+		await decimals.fill("8");
 		await dialog.getByRole("combobox", { name: "Cotação" }).click();
 		await page.getByRole("option", { name: "Paridade com moeda fiduciária" }).click();
 		await shot("edit");
@@ -74,7 +78,7 @@ for (const width of [1280, 390])
 		await expect(dialog).toBeHidden();
 		await expect(page.getByText("TSTUSD - Dólar Editado")).toBeVisible();
 		expect(sent[1]).toMatchObject({
-			body: { baseAssetCode: null, name: "Dólar Editado", pegCurrency: "USD" },
+			body: { baseAssetCode: null, decimals: 8, name: "Dólar Editado", pegCurrency: "USD" },
 			method: "PATCH",
 		});
 		await expect(page.getByText("Paridade com USD")).toBeVisible();

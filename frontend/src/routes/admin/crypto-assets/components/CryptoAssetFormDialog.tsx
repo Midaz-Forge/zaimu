@@ -48,7 +48,9 @@ function CryptoAssetForm({ asset, onClose }: { asset?: AdminCryptoAsset; onClose
 	];
 	const validSource = source === "ALIAS" ? Boolean(base) : source !== "PEG" || Boolean(peg);
 	const validCode = /^[A-Z0-9]{2,12}$/.test(code);
-	const validDecimals = /^\d{1,2}$/.test(decimals) && Number(decimals) <= 18;
+	const minimumDecimals = asset?.decimals ?? 0;
+	const validDecimals =
+		/^\d{1,2}$/.test(decimals) && Number(decimals) >= minimumDecimals && Number(decimals) <= 18;
 	return (
 		<form
 			className="contents"
@@ -56,6 +58,7 @@ function CryptoAssetForm({ asset, onClose }: { asset?: AdminCryptoAsset; onClose
 				event.preventDefault();
 				const body = {
 					baseAssetCode: source === "ALIAS" ? base : null,
+					decimals: Number(decimals),
 					name: name.trim(),
 					pegCurrency: source === "PEG" ? peg : null,
 				};
@@ -63,7 +66,7 @@ function CryptoAssetForm({ asset, onClose }: { asset?: AdminCryptoAsset; onClose
 				void (
 					asset
 						? patchCryptoAssetsByCode({ body, path: { code: asset.code } })
-						: postCryptoAssets({ body: { ...body, code, decimals: Number(decimals) } })
+						: postCryptoAssets({ body: { ...body, code } })
 				)
 					.then(async () => {
 						// Names and quote sources reach any converted value on screen.
@@ -163,10 +166,10 @@ function CryptoAssetForm({ asset, onClose }: { asset?: AdminCryptoAsset; onClose
 						</p>
 					)}
 					<FormField
-						disabled={Boolean(asset)}
+						disabled={minimumDecimals === 18}
 						id="crypto-asset-decimals"
 						inputMode="numeric"
-						label="Casas decimais (0 a 18)"
+						label={`Casas decimais (${minimumDecimals} a 18)`}
 						maxLength={2}
 						name="crypto-asset-decimals"
 						onChange={event => setDecimals(event.currentTarget.value.replace(/\D/g, ""))}
@@ -205,8 +208,8 @@ export function CryptoAssetFormDialog({ asset, trigger }: { asset?: AdminCryptoA
 					</DialogTitle>
 					<DialogDescription>
 						{asset
-							? "Símbolo e casas decimais não mudam, para preservar os valores já registrados."
-							: "Símbolo e casas decimais não podem ser alterados depois."}
+							? "O símbolo não muda: para usar outro, crie um alias desta criptomoeda. As casas decimais só podem aumentar."
+							: "O símbolo não pode ser alterado depois, e as casas decimais só podem aumentar."}
 					</DialogDescription>
 				</DialogHeader>
 				{open && <CryptoAssetForm asset={asset} onClose={() => setOpen(false)} />}

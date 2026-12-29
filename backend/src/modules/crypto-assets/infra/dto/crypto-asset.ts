@@ -7,6 +7,8 @@ const FiatCode = t.String({ pattern: "^[A-Za-z]{3}$" });
 export const UpdateCryptoAssetBody = t.Object({
 	/** Asset this one is an alias of (it is quoted as its base); null makes it independent. */
 	baseAssetCode: t.Nullable(CryptoAssetCode),
+	/** Never below the current value on updates: recorded amounts may use every digit. */
+	decimals: t.Integer({ maximum: 18, minimum: 0 }),
 	name: t.String({ maxLength: 100, minLength: 1 }),
 	/** Fiat currency one unit is worth; null leaves the asset to its manual quotes. */
 	pegCurrency: t.Nullable(FiatCode),
@@ -16,7 +18,6 @@ export type UpdateCryptoAssetBody = typeof UpdateCryptoAssetBody.static;
 export const CreateCryptoAssetBody = t.Object({
 	...UpdateCryptoAssetBody.properties,
 	code: CryptoAssetCode,
-	decimals: t.Integer({ maximum: 18, minimum: 0 }),
 });
 export type CreateCryptoAssetBody = typeof CreateCryptoAssetBody.static;
 
