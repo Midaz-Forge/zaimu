@@ -19,25 +19,33 @@ export const withoutAcquirer = (key: string) => key.replace(acquirer, "");
 
 export const compact = (text: string) => descriptionKey(text).replace(/[^a-z0-9]/g, "");
 
-/** What a user typed as a pattern: "Ifd*", "ifd *" and "Ifd" are the same beginning. */
-export const patternKey = (pattern: string) => descriptionKey(pattern).replace(/[* ]+$/, "");
-
 /** A pattern has to point to a store: too short, or a payment processor alone ("Pag*"), would cover many. */
-export const isUsablePattern = (pattern: string) =>
-	compact(pattern).length >= 3 && withoutAcquirer(`${patternKey(pattern)}*`) !== "";
+export function isUsablePattern(pattern: string) {
+	const key = descriptionKey(pattern);
+	return compact(key).length >= 3 && withoutAcquirer(key.endsWith("*") ? key : `${key}*`) !== "";
+}
+
+const isWordCharacter = (character: string | undefined) => /[a-z0-9]/.test(character ?? "");
 
 /**
  * Whether a description key starts with a store's name or a pattern, whole words only and behind a payment processor
- * too: "Steam" covers "Pag*Steam" and "Steam Games", never "Steamworks".
+ * too: "Steam" covers "Pag*Steam" and "Steam Games", never "Steamworks". An asterisk is part of the match: "Ifd*"
+ * covers "IFD *Pizzaria" but not "Ifd Pizzaria".
  */
 export function startsWithStoreName(key: string, storeName: string) {
-	const name = compact(storeName);
+	const start = descriptionKey(storeName);
+	const name = compact(start);
 	if (name.length < 3) return false;
 	return [key, withoutAcquirer(key)].some(text => {
-		let start = "";
+		if (start.includes("*"))
+			return (
+				text.startsWith(start) &&
+				!(isWordCharacter(start.at(-1)) && isWordCharacter(text[start.length]))
+			);
+		let read = "";
 		for (const word of text.split(/[^a-z0-9]+/)) {
-			start += word;
-			if (start.length >= name.length) return start === name;
+			read += word;
+			if (read.length >= name.length) return read === name;
 		}
 		return false;
 	});

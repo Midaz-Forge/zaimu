@@ -1,5 +1,12 @@
+import { HttpException } from "~/shared/errors";
 import { queryRaw } from "~/shared/infra/sql";
-import { descriptionKey, marketplaceName, startsWithStoreName } from "../domain/description-key";
+import {
+	descriptionKey,
+	marketplaceName,
+	startsWithStoreName,
+	type StorePattern,
+	systemPatterns,
+} from "../domain/description-key";
 import { resolveStore } from "./resolve-store";
 
 export interface StoreRule extends Record<string, unknown> {
@@ -27,13 +34,13 @@ export const matchStoreRule = (rules: readonly StoreRule[], key: string) =>
 
 /** Beginnings that lead everybody to a store, approved by an administrator. */
 export const listStorePatterns = () =>
-	queryRaw<{ pattern: string; storeName: string }>(
+	queryRaw<StorePattern>(
 		`SELECT p."pattern", kept."name" AS "storeName" FROM "StorePattern" p JOIN "Store" named ON named."id"=p."storeId"
 		 JOIN "Store" kept ON kept."id"=COALESCE(named."mergedIntoId", named."id") ORDER BY length(p."pattern") DESC, p."pattern"`,
 	);
 
 /** The store everybody's descriptions lead to: the longest approved pattern, else a built-in marketplace. */
-export const sharedStoreName = (patterns: Awaited<ReturnType<typeof listStorePatterns>>, key: string) =>
+export const sharedStoreName = (patterns: readonly StorePattern[], key: string) =>
 	patterns.find(({ pattern }) => startsWithStoreName(key, pattern))?.storeName ?? marketplaceName(key);
 
 /** The store a card description leads to: the user's rule, else what holds for everybody. */
@@ -66,3 +73,21 @@ export const deleteStoreRule = (userId: string, id: string) =>
 		id,
 		userId,
 	]);
+
+/** Every pattern that holds for all users: the approved ones, which an administrator can remove, and the built-in ones. */
+export async function listSharedPatterns() {
+	const approved = (await listStorePatterns()).map(row => ({ ...row, system: false }));
+	const replaced = new Set(approved.map(row => row.pattern));
+	return [
+		...approved,
+		...systemPatterns.filter(row => !replaced.has(row.pattern)).map(row => ({ ...row, system: true })),
+	].sort((a, b) => a.pattern.localeCompare(b.pattern));
+}
+
+/** Purchases that already received the store, and the users' own rules, stay. */
+export async function removeStorePattern(pattern: string) {
+	const removed = await queryRaw(`DELETE FROM "StorePattern" WHERE "pattern"=$1 RETURNING "pattern"`, [
+		pattern,
+	]);
+	if (!removed.length) throw new HttpException("Regra não encontrada", 404);
+}

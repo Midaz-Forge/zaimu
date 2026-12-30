@@ -6,6 +6,7 @@ import {
 	proposeStoreEdit,
 	reviewStoreProposal,
 } from "~/modules/stores/application/store-proposals";
+import { listSharedPatterns, removeStorePattern } from "~/modules/stores/application/store-rules";
 import { withTags } from "~/modules/stores/application/store-tags";
 import { storesForBankEntry } from "~/modules/stores/application/store-tax-ids";
 import { normalizeStoreName } from "~/modules/stores/domain/normalize-store-name";
@@ -19,6 +20,7 @@ import {
 	StoreId,
 	StoreItemReturn,
 	StoreNameBody,
+	StorePatternsReturn,
 	StoreProposalMutationReturn,
 	StoreReviewBody,
 	StoreReviewProposalReturn,
@@ -147,6 +149,30 @@ export const StoresController = new Elysia({ prefix: "/stores" })
 			detail: { operationId: "getStoresSuggested", tags: ["Stores"] },
 			query: t.Object({ entryId: StoreId }),
 			response: t.Array(StoreItemReturn),
+		},
+	)
+	.get(
+		"/patterns",
+		async ({ request }) => {
+			await requireAdmin(request);
+			return listSharedPatterns();
+		},
+		{
+			detail: { operationId: "getStoresPatterns", tags: ["Stores"] },
+			response: StorePatternsReturn,
+		},
+	)
+	.delete(
+		"/patterns",
+		async ({ query, request }) => {
+			await requireAdmin(request);
+			await removeStorePattern(query.pattern);
+			return { success: true };
+		},
+		{
+			detail: { operationId: "deleteStoresPatterns", tags: ["Stores"] },
+			query: t.Object({ pattern: t.String({ maxLength: 200, minLength: 1 }) }),
+			response: t.Object({ success: t.Boolean() }),
 		},
 	)
 	.patch(

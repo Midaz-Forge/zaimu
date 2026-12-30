@@ -1,27 +1,30 @@
-import { compact, withoutAcquirer } from "../../../../../shared/store-description";
+import { compact, startsWithStoreName, withoutAcquirer } from "../../../../../shared/store-description";
 
 export {
 	descriptionKey,
 	isUsablePattern,
-	patternKey,
 	startsWithStoreName,
 	withoutAcquirer,
 } from "../../../../../shared/store-description";
 
+export interface StorePattern extends Record<string, unknown> {
+	pattern: string;
+	storeName: string;
+}
 /** Marketplaces are the store of what is bought through them; the seller, restaurant or app stays in the description. */
-const marketplaces = [
-	{ name: "iFood", pattern: "ifd ?\\*|ifood([^a-z]|$)" },
-	{ name: "Mercado Livre", pattern: "mercado ?livre([^a-z]|$)" },
-	{ name: "Shopee", pattern: "shopee([^a-z]|$)" },
-	{ name: "99 Food", pattern: "99 ?food([^a-z]|$)" },
-	{ name: "Google Play", pattern: "(dl ?\\* ?)?google([^a-z]|$)" },
-	{ name: "Amazon", pattern: "amazon ?(mktplc|marketplace)([^a-z]|$)" },
-] as const;
-/** Matches a lower-cased description; valid both in JavaScript and in PostgreSQL. */
-export const MARKETPLACE_PATTERN = `^(${marketplaces.map(({ pattern }) => pattern).join("|")})`;
-const matchers = marketplaces.map(({ name, pattern }) => ({ name, regex: new RegExp(`^(${pattern})`) }));
+export const systemPatterns: readonly StorePattern[] = [
+	{ pattern: "99 food", storeName: "99 Food" },
+	{ pattern: "amazon marketplace", storeName: "Amazon" },
+	{ pattern: "amazon mktplc", storeName: "Amazon" },
+	{ pattern: "google", storeName: "Google Play" },
+	{ pattern: "ifd*", storeName: "iFood" },
+	{ pattern: "ifood", storeName: "iFood" },
+	{ pattern: "mercado livre", storeName: "Mercado Livre" },
+	{ pattern: "shopee", storeName: "Shopee" },
+];
 
-export const marketplaceName = (key: string) => matchers.find(({ regex }) => regex.test(key))?.name ?? null;
+export const marketplaceName = (key: string) =>
+	systemPatterns.find(({ pattern }) => startsWithStoreName(key, pattern))?.storeName ?? null;
 
 const MIN_CATALOG_NAME = 4;
 

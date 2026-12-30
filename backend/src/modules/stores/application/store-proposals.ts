@@ -2,8 +2,8 @@ import { assertInstitutionReview } from "~/modules/accounts/domain/assert-instit
 import { normalizeStoreName } from "~/modules/stores/domain/normalize-store-name";
 import { normalizeTags } from "~/modules/tags/application/tag-text";
 import { HttpException } from "~/shared/errors";
-import { withRawTransaction } from "~/shared/infra/sql";
-import { isUsablePattern, patternKey } from "../domain/description-key";
+import { queryRaw, withRawTransaction } from "~/shared/infra/sql";
+import { descriptionKey, isUsablePattern } from "../domain/description-key";
 import { applyStoreNames } from "./apply-store-names";
 import { listStorePatterns, sharedStoreName } from "./store-rules";
 
@@ -88,7 +88,7 @@ async function replaceStoreTags(query: Query, store: StoreRow, tags: string[] | 
 }
 
 function proposedPattern(input: string | undefined) {
-	const pattern = patternKey(input ?? "");
+	const pattern = descriptionKey(input ?? "");
 	if (!isUsablePattern(pattern) || pattern.length > MAX_NAME_LENGTH)
 		throw new HttpException("Padrão amplo demais: use o começo que identifica a loja", 400);
 	return pattern;
@@ -223,6 +223,27 @@ export async function proposeStoreEdit(
 		);
 		return { id, status: "PENDING" };
 	});
+}
+
+/**
+ * A pattern a user noticed always goes to review, but never holds back their own rule: false when there is nothing to
+ * send (it already holds for everybody or waits for review) or the user has too many suggestions pending.
+ */
+export async function suggestStorePattern(
+	userId: string,
+	store: { id: string; name: string },
+	pattern: string,
+) {
+	if (sharedStoreName(await listStorePatterns(), pattern) === store.name) return false;
+	const [pending] = await queryRaw<{ own: number; same: number }>(
+		`SELECT COUNT(*) FILTER (WHERE "authorId"=$1)::int AS "own",
+		   COUNT(*) FILTER (WHERE "kind"='PATTERN' AND "storeId"=$2 AND "payload"->>'pattern'=$3)::int AS "same"
+		 FROM "StoreProposal" WHERE "status"='PENDING'`,
+		[userId, store.id, pattern],
+	);
+	if (pending.same || pending.own >= MAX_PENDING_PROPOSALS_PER_USER) return false;
+	await proposeStoreEdit(userId, store.id, "PATTERN", { pattern });
+	return true;
 }
 
 export async function reviewStoreProposal(

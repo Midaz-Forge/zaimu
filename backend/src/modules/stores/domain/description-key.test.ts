@@ -3,10 +3,8 @@ import {
 	catalogMatcher,
 	descriptionKey,
 	isUsablePattern,
-	MARKETPLACE_PATTERN,
 	marketplaceName,
 	mayNamePerson,
-	patternKey,
 	startsWithStoreName,
 } from "./description-key";
 
@@ -27,10 +25,8 @@ test("a marketplace is the store, not its seller or restaurant", () => {
 	expect(marketplaceName(descriptionKey("Amazon Br *Amazon"))).toBeNull();
 	expect(marketplaceName(descriptionKey("Dl *Google Webnovel"))).toBe("Google Play");
 	expect(marketplaceName(descriptionKey("GOOGLE CHATGPT"))).toBe("Google Play");
-	expect(new RegExp(MARKETPLACE_PATTERN).test("dl *google webnovel")).toBe(true);
 	expect(marketplaceName("shopeepay")).toBeNull();
 	expect(marketplaceName("mercado bom")).toBeNull();
-	expect(new RegExp(MARKETPLACE_PATTERN).test("ifd *restaurante")).toBe(true);
 });
 test("the catalog matches the longest name, behind a payment processor too", () => {
 	const match = catalogMatcher(["Amazon", "Amazon Prime", "Steam", "Oab"]);
@@ -55,10 +51,25 @@ test("a store name covers every description that starts with its whole words", (
 	expect(startsWithStoreName("padaria trigal", "Padaria Boa Vista")).toBe(false);
 	expect(startsWithStoreName("mp*melimais", "Meli+")).toBe(false);
 });
-test("a pattern is the same with or without the asterisk, and a payment processor alone is not one", () => {
-	expect(["Ifd*", "IFD *", "ifd"].map(patternKey)).toEqual(["ifd", "ifd", "ifd"]);
-	expect(startsWithStoreName(descriptionKey("Ifd*Marben Servicos de"), "ifd")).toBe(true);
-	expect(startsWithStoreName(descriptionKey("Pag*Steam 1/2"), patternKey("Pag*Steam"))).toBe(true);
+test("a pattern ignores case and spacing, and its asterisk is part of the match", () => {
+	const covers = (pattern: string, description: string) =>
+		startsWithStoreName(descriptionKey(description), pattern);
+	for (const pattern of ["Ifd*", "IFD *", "ifd*"])
+		for (const description of ["Ifd*Marben Servicos de", "IFD *PIZZARIA", "ifd*57.377.537 wirley 1/6"])
+			expect(covers(pattern, description)).toBe(true);
+	expect(covers("Ifd*", "Ifd Pizzaria")).toBe(false);
+	expect(covers("Ifd", "Ifd Pizzaria")).toBe(true);
+	expect(covers("Pag*Steam", "PAG*STEAM 1/2")).toBe(true);
+	expect(covers("Pag*Steam", "Pag*Steamworks")).toBe(false);
+	expect(covers("Pag*Steam", "Steam")).toBe(false);
+});
+test("a payment processor alone or a very short beginning is not a pattern", () => {
 	expect(["Ifd*", "Pag*Steam"].map(isUsablePattern)).toEqual([true, true]);
-	expect(["Pag*", "mp", "a*", "  "].map(isUsablePattern)).toEqual([false, false, false, false]);
+	expect(["Pag*", "pag", "mp", "a*", "  "].map(isUsablePattern)).toEqual([
+		false,
+		false,
+		false,
+		false,
+		false,
+	]);
 });

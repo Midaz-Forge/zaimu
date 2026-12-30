@@ -42,3 +42,12 @@ export const StoreReviewProposalReturn = t.Object({
 	targetName: t.Nullable(t.String()),
 	version: t.Integer(),
 });
+export const StorePatternsReturn = t.Array(
+	t.Object({
+		/** Beginning of the bank description, lower-cased. */
+		pattern: t.String(),
+		storeName: t.String(),
+		/** Built into the application: it cannot be removed. */
+		system: t.Boolean(),
+	}),
+);

@@ -176,10 +176,9 @@ describe("card purchases without a store", () => {
 		const rule = await missing.applyStoreRule("owner", {
 			description: "Rpp*",
 			pattern: true,
-			share: true,
 			storeName: "Rappi",
 		});
-		expect(rule.purchases).toBe(2);
+		expect(rule).toMatchObject({ purchases: 2, suggested: true });
 		// The restaurant the bank names neither takes the purchase nor gives its CNPJ to the platform.
 		await sync(
 			purchase("rappi-3", "Rpp*Pizzaria Tres", {
@@ -196,17 +195,27 @@ describe("card purchases without a store", () => {
 		const [proposal] = await sql.queryRaw<{ id: string; pattern: string }>(
 			`SELECT "id","payload"->>'pattern' AS "pattern" FROM "StoreProposal" WHERE "kind"='PATTERN'`,
 		);
-		expect(proposal.pattern).toBe("rpp");
+		expect(proposal.pattern).toBe("rpp*");
 		await reviewStoreProposal("admin", proposal.id, "APPROVE");
 		expect(await storeNameForDescription("other", "Rpp*Outra")).toBe("Rappi");
-		await expect(
-			missing.applyStoreRule("other", {
-				description: "rpp",
+		// Already shared: the rule is created without another suggestion.
+		expect(
+			await missing.applyStoreRule("other", {
+				description: "RPP *",
 				pattern: true,
-				share: true,
 				storeName: "Rappi",
 			}),
-		).rejects.toThrow("já vale para todos");
+		).toMatchObject({ suggested: false });
+		const { listSharedPatterns, removeStorePattern } =
+			await import("~/modules/stores/application/store-rules");
+		const shared = await listSharedPatterns();
+		expect(shared).toContainEqual({ pattern: "rpp*", storeName: "Rappi", system: false });
+		expect(shared).toContainEqual({ pattern: "ifd*", storeName: "iFood", system: true });
+		await removeStorePattern("rpp*");
+		await expect(removeStorePattern("ifd*")).rejects.toThrow("não encontrada");
+		expect(await storeNameForDescription("owner", "Rpp*Outra")).toBe("Rappi");
+		await sql.executeRaw(`DELETE FROM "StoreRule" WHERE "userId"='other'`);
+		expect(await storeNameForDescription("other", "Rpp*Outra")).toBeNull();
 		for (const description of ["Pag*", "ab"])
 			await expect(
 				missing.applyStoreRule("owner", { description, pattern: true, storeName: "Rappi" }),

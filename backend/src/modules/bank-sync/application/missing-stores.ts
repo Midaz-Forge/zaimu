@@ -1,6 +1,6 @@
 import { mutateCreditBook } from "~/modules/creditCards/application/normalized-credit-book";
 import { resolveStore } from "~/modules/stores/application/resolve-store";
-import { proposeStoreEdit } from "~/modules/stores/application/store-proposals";
+import { suggestStorePattern } from "~/modules/stores/application/store-proposals";
 import {
 	deleteStoreRule,
 	listStorePatterns,
@@ -14,7 +14,6 @@ import {
 	descriptionKey,
 	isUsablePattern,
 	mayNamePerson,
-	patternKey,
 	startsWithStoreName,
 } from "~/modules/stores/domain/description-key";
 import { normalizeStoreName } from "~/modules/stores/domain/normalize-store-name";
@@ -119,12 +118,12 @@ export async function listMissingStores(userId: string): Promise<MissingStoresRe
  */
 export async function applyStoreRule(
 	userId: string,
-	{ description, pattern = false, share = false, storeName }: StoreRuleDTO,
+	{ description, pattern = false, storeName }: StoreRuleDTO,
 ) {
-	const key = pattern ? patternKey(description) : descriptionKey(description);
+	const key = descriptionKey(description);
 	if (!key || (storeName !== null && !normalizeStoreName(storeName).name))
 		throw new HttpException("Informe a descrição e a loja", 400);
-	if ((pattern || share) && storeName === null) throw new HttpException("Informe a loja do padrão", 400);
+	if (pattern && storeName === null) throw new HttpException("Informe a loja do padrão", 400);
 	if (pattern && !isUsablePattern(description))
 		throw new HttpException("Padrão amplo demais: use o começo que identifica a loja", 400);
 	const cards = await queryRaw<{ id: string }>(
@@ -148,9 +147,9 @@ export async function applyStoreRule(
 			store?.id ?? null,
 			prefix,
 		);
-		if (!store) return { id, purchases: 0 };
+		if (!store) return { id, purchases: 0, suggested: false };
 		// The user's purchases do not wait for the review that extends the pattern to everybody.
-		if (share) await proposeStoreEdit(userId, store.id, "PATTERN", { pattern: key });
+		const suggested = pattern && (await suggestStorePattern(userId, store, key));
 		const byCard = new Map<string, Set<string>>();
 		const rules = await listStoreRules(userId);
 		for (const purchase of await syncedPurchases(userId)) {
@@ -183,7 +182,7 @@ export async function applyStoreRule(
 						await localSnapshot("PURCHASE", purchaseId, userId),
 					);
 		}
-		return { id, purchases: updated };
+		return { id, purchases: updated, suggested };
 	});
 }
 

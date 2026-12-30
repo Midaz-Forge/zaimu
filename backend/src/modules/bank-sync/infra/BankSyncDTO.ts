@@ -251,11 +251,15 @@ export const MissingStoresReturn = t.Object({
 export type MissingStoresReturn = typeof MissingStoresReturn.static;
 export const StoreRuleDTO = t.Object({
 	description: t.String({ maxLength: 500, minLength: 1 }),
-	/** The description is a beginning the user noticed ("Ifd*"), covering everything that starts with it. */
+	/** The description is a beginning the user noticed ("Ifd*"), covering everything that starts with it. It is also
+	 * suggested to administrators, who may extend it to everybody. */
 	pattern: t.Optional(t.Boolean()),
-	/** Also suggests the pattern to administrators, who may extend it to everybody. */
-	share: t.Optional(t.Boolean()),
 	storeName: t.Nullable(t.String({ maxLength: 200, minLength: 1 })),
 });
 export type StoreRuleDTO = typeof StoreRuleDTO.static;
-export const StoreRuleResult = t.Object({ id: t.String(), purchases: t.Integer() });
+export const StoreRuleResult = t.Object({
+	id: t.String(),
+	purchases: t.Integer(),
+	/** The pattern was sent to administrators for review. */
+	suggested: t.Boolean(),
+});

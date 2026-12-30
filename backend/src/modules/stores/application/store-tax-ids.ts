@@ -1,6 +1,7 @@
 import { queryRaw } from "~/shared/infra/sql";
-import { MARKETPLACE_PATTERN } from "../domain/description-key";
+import { descriptionKey } from "../domain/description-key";
 import { resolveStore } from "./resolve-store";
+import { listStorePatterns, listStoreRules, matchStoreRule, sharedStoreName } from "./store-rules";
 
 /**
  * The catalog store of a company the bank named. A store users picked for this CNPJ wins over the one the sync
@@ -31,30 +32,35 @@ export async function storeNameForTaxId(userId: string, taxId: string, bankName:
  * restaurant's or seller's, never the marketplace's.
  */
 export async function learnStoreTaxIds(userId: string) {
-	const learnt = await queryRaw<{ storeId: string }>(
-		`INSERT INTO "StoreTaxId" ("storeId","taxId","source")
-		 SELECT DISTINCT COALESCE(s."mergedIntoId", s."id"), entry."taxId", 'USER'
+	const candidates = await queryRaw<{ description: string | null; storeId: string; taxId: string }>(
+		`SELECT DISTINCT COALESCE(s."mergedIntoId", s."id") AS "storeId", entry."taxId", entry."description"
 		 FROM (
-		   SELECT r."snapshot"->>'storeTaxId' AS "taxId", r."snapshot"->>'storeName' AS "bankName", t."storeName" AS "localName"
+		   SELECT r."snapshot"->>'storeTaxId' AS "taxId", r."snapshot"->>'storeName' AS "bankName", t."storeName" AS "localName", NULL::text AS "description"
 		   FROM "BankSyncRecord" r JOIN "Transaction" t ON t."id"=r."localId" AND t."userId"=r."userId"
 		   WHERE r."userId"=$1 AND r."state"='APPLIED' AND r."localKind"='TRANSACTION' AND t."type"='EXPENSE'
 		   UNION ALL
-		   SELECT r."snapshot"->>'storeTaxId', r."snapshot"->>'storeName', p."storeName"
+		   SELECT r."snapshot"->>'storeTaxId', r."snapshot"->>'storeName', p."storeName", r."snapshot"->>'description'
 		   FROM "BankSyncRecord" r JOIN "CreditPurchaseRecord" p ON p."id"=r."localId" AND p."userId"=r."userId"
 		   WHERE r."userId"=$1 AND r."state"='APPLIED' AND r."localKind"='PURCHASE'
-		     AND lower(r."snapshot"->>'description') !~ $2
-		     AND NOT EXISTS (
-		       SELECT 1 FROM (SELECT "description" AS "start" FROM "StoreRule" WHERE "userId"=$1 AND "prefix"
-		         UNION ALL SELECT "pattern" FROM "StorePattern") known
-		       WHERE strpos(regexp_replace(lower(r."snapshot"->>'description'), '[^a-z0-9]', '', 'g'), regexp_replace(known."start", '[^a-z0-9]', '', 'g'))>0)
 		 ) entry
 		 CROSS JOIN LATERAL (SELECT
 		   lower(regexp_replace(btrim(normalize(entry."localName", NFKC)), '\\s+', ' ', 'g')) AS "local",
 		   lower(regexp_replace(btrim(normalize(COALESCE(entry."bankName", ''), NFKC)), '\\s+', ' ', 'g')) AS "bank") names
 		 JOIN "Store" s ON s."normalizedName"=names."local"
-		 WHERE entry."taxId" IS NOT NULL AND names."local"<>names."bank"
-		 ON CONFLICT DO NOTHING RETURNING "storeId"`,
-		[userId, MARKETPLACE_PATTERN],
+		 WHERE entry."taxId" IS NOT NULL AND names."local"<>names."bank"`,
+		[userId],
+	);
+	if (!candidates.length) return 0;
+	const [rules, patterns] = await Promise.all([listStoreRules(userId), listStorePatterns()]);
+	const taught = candidates.filter(({ description }) => {
+		if (!description) return true;
+		const key = descriptionKey(description);
+		return !matchStoreRule(rules, key)?.prefix && !sharedStoreName(patterns, key);
+	});
+	const learnt = await queryRaw<{ storeId: string }>(
+		`INSERT INTO "StoreTaxId" ("storeId","taxId","source") SELECT DISTINCT pair."storeId", pair."taxId", 'USER'
+		 FROM unnest($1::text[], $2::text[]) AS pair("storeId","taxId") ON CONFLICT DO NOTHING RETURNING "storeId"`,
+		[taught.map(row => row.storeId), taught.map(row => row.taxId)],
 	);
 	return learnt.length;
 }
