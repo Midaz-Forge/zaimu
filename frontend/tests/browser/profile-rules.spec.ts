@@ -10,6 +10,18 @@ for (const width of [1280, 390])
 		await page.setViewportSize({ height: 1000, width });
 		await page.route("**/*", async route => {
 			const url = new URL(route.request().url());
+			if (url.port === "55452" && url.pathname.replace(/\/$/, "") === "/stores")
+				return route.fulfill({
+					json: {
+						hasMore: false,
+						items: [{ id: "amazon", name: "Amazon", tags: [] }],
+						nextCursor: null,
+					},
+				});
+			if (url.port === "55452" && url.pathname.replace(/\/$/, "") === "/tags")
+				return route.fulfill({
+					json: { hasMore: false, items: [{ name: "Alimentação" }], nextCursor: null },
+				});
 			if (url.pathname.includes("/financial-institutions/fixture/policies"))
 				return route.fulfill({
 					json: [
@@ -62,6 +74,31 @@ for (const width of [1280, 390])
 		await choose("Troca do vencimento", /^Padrão \(/);
 		await expect.poll(async () => (await proposal(page)).profiles).toBeUndefined();
 		await expand("Regras de cartão");
+
+		await expand("Cashback por loja e pagamento");
+		await choose("Regras de cashback", "Regras deste perfil");
+		await dialog.getByRole("button", { name: "Adicionar regra" }).click();
+		await dialog.getByLabel("Nome da regra").fill("Amazon");
+		await dialog.getByRole("textbox", { name: "Cashback" }).fill("300");
+		await dialog.getByRole("button", { name: "Selecionar tags" }).click();
+		await page.getByText("Alimentação", { exact: true }).click();
+		await page.keyboard.press("Escape");
+		await dialog.getByRole("button", { name: "Selecionar loja" }).nth(1).click();
+		await page.getByRole("button", { name: "Amazon" }).last().click();
+		await expect
+			.poll(async () => (await proposal(page)).profiles)
+			.toMatchObject([
+				{
+					creditCardRules: {
+						cashbackRules: [
+							{ name: "Amazon", rate: 3, restrictedStore: "Amazon", tags: ["Alimentação"] },
+						],
+					},
+					id: "epic",
+				},
+			]);
+		await page.screenshot({ path: `/tmp/zaimu-profile-rules-cashback-${width}.png` });
+		await expand("Cashback por loja e pagamento");
 
 		await expand("Empréstimos");
 		await expand("Políticas de rendimento");

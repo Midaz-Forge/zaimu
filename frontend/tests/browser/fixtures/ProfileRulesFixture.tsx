@@ -6,6 +6,7 @@ import { ProfileDialog } from "@/components/institution-form/ProfileDialog";
 import { buildProposalBody, initialFormState } from "@/components/institution-form/proposal";
 import type { ExistingProfile, InstitutionFormSource } from "@/components/institution-form/types";
 import { TooltipProvider } from "@/components/ui/Tooltip";
+import { useAuthStore } from "@/stores/auth";
 
 const institution: InstitutionFormSource = {
 	accountTypes: ["CHECKING", "CREDIT_CARD"],
@@ -37,6 +38,12 @@ function Fixture() {
 	);
 }
 
+useAuthStore.setState({
+	isAuthenticated: true,
+	isGuestMode: false,
+	isInitialized: true,
+	user: { email: "user@example.com", id: "user", name: "User" } as never,
+});
 const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 createRoot(document.getElementById("root")!).render(
 	<QueryClientProvider client={client}>
