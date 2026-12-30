@@ -105,9 +105,11 @@ const summary = (names: string[]) => (names.length > 3 ? `${names.length}` : nam
 const has = (path: string) => existsSync(join(root, path));
 const read = (path: string) => readFileSync(join(root, path), "utf8");
 
-function capture(command: string[], options: { env?: Env; stdin?: string } = {}) {
+/** `detached` leaves the program without a terminal, which `aws` opens to ask for an MFA code even when its output is captured. */
+function capture(command: string[], options: { detached?: boolean; env?: Env; stdin?: string } = {}) {
 	const result = Bun.spawnSync(command, {
 		cwd: root,
+		detached: options.detached,
 		env: { ...process.env, ...options.env },
 		stderr: "pipe",
 		stdin: options.stdin === undefined ? "inherit" : Buffer.from(options.stdin),
@@ -438,8 +440,11 @@ async function setUpEnv() {
 
 const profile = process.env.AWS_BOOTSTRAP_PROFILE ?? "tofu";
 const awsEnv = { AWS_PROFILE: undefined };
-/** The same choice as scripts/bootstrap.ts: credentials of the environment first, otherwise the profile. */
-const awsIdentity = () =>
+/**
+ * The same choice as scripts/bootstrap.ts: credentials of the environment first, otherwise the profile. Only with `prompt` may it
+ * ask for an MFA code; the CLI then caches the session, so the checks that follow pass without asking.
+ */
+const awsIdentity = ({ prompt = false } = {}) =>
 	capture(
 		[
 			"aws",
@@ -449,7 +454,7 @@ const awsIdentity = () =>
 			"json",
 			...(process.env.AWS_ACCESS_KEY_ID ? [] : ["--profile", profile]),
 		],
-		{ env: awsEnv },
+		prompt && process.stdin.isTTY ? { env: awsEnv } : { detached: true, env: awsEnv, stdin: "" },
 	);
 const awsGet = (name: string, from: string) =>
 	capture(["aws", "configure", "get", name, "--profile", from], { env: awsEnv }).out.trim();
@@ -463,7 +468,7 @@ async function setUpAws() {
 	const profiles = capture(["aws", "configure", "list-profiles"], { env: awsEnv })
 		.out.split("\n")
 		.filter(Boolean);
-	if (!awsIdentity().ok && !profiles.includes(profile)) {
+	if (!awsIdentity({ prompt: true }).ok && !profiles.includes(profile)) {
 		console.log(`The bootstrap uses an AWS CLI profile named "${profile}", able to create IAM roles. How do you sign in?
   1) with the AWS console's user and password
   2) with IAM Identity Center (SSO)
@@ -482,8 +487,8 @@ async function setUpAws() {
 				capture(["aws", "configure", "set", name, value, "--profile", profile], { env: awsEnv });
 		}
 	}
-	if (!awsIdentity().ok) await awsLogin(awsGet("source_profile", profile) || profile);
-	const identity = awsIdentity();
+	if (!awsIdentity({ prompt: true }).ok) await awsLogin(awsGet("source_profile", profile) || profile);
+	const identity = awsIdentity({ prompt: true });
 	if (!identity.ok) return console.log(identity.error);
 	const { Account, Arn } = JSON.parse(identity.out) as { Account: string; Arn: string };
 	console.log(

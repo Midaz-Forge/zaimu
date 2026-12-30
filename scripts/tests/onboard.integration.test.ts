@@ -215,6 +215,36 @@ test("status changes nothing and unknown options are refused", () => {
 	expect(onboard("nope").code).toBe(2);
 });
 
+test("status never waits for an MFA code, which only the aws step asks for", async () => {
+	const bin = join(root, "bin");
+	const tool = (name: string, body: string) => {
+		write(`bin/${name}`, `#!/bin/sh\n${body}\n`);
+		run(["chmod", "+x", join(bin, name)]);
+	};
+	for (const name of ["age-keygen", "gh", "sops", "tofu"]) tool(name, "exit 0");
+	// Like the CLI: asks on the terminal when there is one, otherwise on stdin.
+	tool(
+		"aws",
+		`[ "$1" = sts ] || exit 1\nif (: </dev/tty) 2>/dev/null; then echo asked >> "${root}/asked"; fi\nread -r code\nexit 1`,
+	);
+	const start = async (...args: string[]) => {
+		const child = Bun.spawn([process.execPath, join(root, "scripts/onboard.ts"), ...args], {
+			cwd: root,
+			env: { HOME: home, PATH: `${bin}:${process.env.PATH}` },
+			terminal: { cols: 200, rows: 50 },
+		});
+		const timer = setTimeout(() => child.kill("SIGKILL"), 5000);
+		const code = await child.exited;
+		clearTimeout(timer);
+		child.terminal?.close();
+		return code;
+	};
+	expect(await start("status", "--owner")).toBe(1);
+	expect(existsSync(join(root, "asked"))).toBe(false);
+	await start("aws");
+	expect(existsSync(join(root, "asked"))).toBe(true);
+});
+
 test("every step has a place in the order, with the values before the bootstrap", () => {
 	expect([...STEP_ORDER].sort()).toEqual(Object.keys(STEPS).sort());
 	expect(STEP_ORDER.indexOf("secrets")).toBeLessThan(STEP_ORDER.indexOf("bootstrap"));
