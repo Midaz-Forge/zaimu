@@ -1704,9 +1704,21 @@ export function removeRedundantStatementAmounts(book: CreditBook, asOf = current
 	for (const computed of replay.statements) {
 		const stored = byId.get(computed.id);
 		if (stored?.manualTotalAmount == null || stored.statementDate > asOf) continue;
+		// Without the override only refunds credited before closing are net of the invoice amount.
+		if (
+			computed.includedRefundAmount > 0 &&
+			book.refunds.some(
+				refund =>
+					!refund.deletedAt &&
+					refund.creditStatementId === stored.id &&
+					refund.creditDate >= stored.statementDate,
+			)
+		)
+			continue;
 		if (
 			toCents(stored.manualTotalAmount, book.card.currency) ===
-			toCents(computed.calculatedTotalAmount, book.card.currency)
+			toCents(computed.calculatedTotalAmount, book.card.currency) -
+				toCents(computed.includedRefundAmount, book.card.currency)
 		) {
 			stored.manualTotalAmount = null;
 			removed.push(stored.id);

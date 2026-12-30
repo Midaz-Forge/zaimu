@@ -201,3 +201,42 @@ test("refund credit is reported as a payment of the unpaid statement before its 
 	expect(result[0]?.paymentIds).toEqual(["refund"]);
 	expect(result[1]?.paymentIds).toEqual([]);
 });
+
+test("manual total is net of the refunds its statement lists, but not of later payments", () => {
+	const listed = {
+		...refund,
+		amountCents: 2000,
+		cancellationEligible: false,
+		creditDate: "2024-08-12",
+		policy: "KEEP_INSTALLMENTS" as const,
+	};
+	const replay = (payments: { amount: number; date: string }[], credit: CreditRefund = listed) =>
+		rebuildPurchaseStatementLedger({
+			asOf: "2024-08-24",
+			installments,
+			payments,
+			purchases: [purchase],
+			refunds: [credit],
+			statements: statements.map((item, index) => ({
+				...item,
+				manualTotalAmount: index === 0 ? 80 : null,
+			})),
+		}).statements;
+	expect(replay([])[0]).toMatchObject({
+		balanceAmount: 80,
+		includedRefundAmount: 20,
+		invoiceAmount: 80,
+		paymentIds: ["refund"],
+	});
+	// Paying the bank's total settles it and leaves no credit, even when the payment precedes the refund.
+	for (const date of ["2024-08-11", "2024-08-20"]) {
+		const paid = replay([{ amount: 80, date }]);
+		expect(paid[0]).toMatchObject({ balanceAmount: 0, isPaid: true });
+		expect(paid[1]).toMatchObject({ creditInAmount: 0, periodPaymentAmount: 0 });
+	}
+	// Listed on the next statement, the credit is not in this total and still pays it.
+	expect(replay([], { ...listed, creditDate: "2024-08-20", creditStatementId: "09" })[0]).toMatchObject({
+		balanceAmount: 60,
+		includedRefundAmount: 0,
+	});
+});

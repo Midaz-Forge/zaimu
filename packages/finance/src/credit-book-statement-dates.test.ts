@@ -245,6 +245,38 @@ test("writer removes equal manual totals permanently; reads preserve checkpoints
 	expect(removeRedundantStatementAmounts(book, "2026-08-20")).toEqual([]);
 });
 
+test("a manual total explained by purchases net of refunds is redundant; the gross one is not", () => {
+	const refunded = (creditDate: string) => {
+		const book = fixture();
+		const id = book.statements[0]!.id;
+		book.refunds.push({
+			amountCents: 2877,
+			cancellationEligible: false,
+			createdAt: creditDate,
+			creditDate,
+			creditStatementId: id,
+			deletedAt: null,
+			id: "refund",
+			policy: "KEEP_INSTALLMENTS",
+			purchaseId: book.purchases[0]!.id,
+			updatedAt: creditDate,
+		});
+		return { book, id };
+	};
+	const { book, id } = refunded("2026-08-17");
+	setBookStatementAmount(book, id, 100);
+	expect(removeRedundantStatementAmounts(book, "2026-08-20")).toEqual([]);
+	setBookStatementAmount(book, id, 71.23);
+	const invoice = () => replayCreditBook(book, "2026-08-20").statements.find(s => s.id === id);
+	expect(invoice()).toMatchObject({ balanceAmount: 71.23, invoiceAmount: 71.23 });
+	expect(removeRedundantStatementAmounts(book, "2026-08-20")).toEqual([id]);
+	expect(invoice()).toMatchObject({ balanceAmount: 71.23, invoiceAmount: 71.23 });
+	// A credit on the closing day is not net of the calculated invoice amount: the override stays.
+	const closing = refunded("2026-08-20");
+	setBookStatementAmount(closing.book, closing.id, 71.23);
+	expect(removeRedundantStatementAmounts(closing.book, "2026-08-20")).toEqual([]);
+});
+
 test("changing only the due day preserves imported cycles and future installment dates", () => {
 	const book = fixture();
 	book.purchases = [];

@@ -510,6 +510,54 @@ describe("bank sync local integration", () => {
 		);
 		expect(statements).toEqual([{ manualTotalAmount: "321.450000", statementDate: "2020-01-01" }]);
 	});
+	test("a closed bill total net of a listed refund does not discount it twice", async () => {
+		await sql.executeRaw(`WITH inserted_accounts AS (INSERT INTO "FinancialAccount" ("id","userId","type") VALUES ('net-account','owner','CREDIT_CARD') RETURNING "id") INSERT INTO "FinancialAccountAsset" ("financialAccountId","assetCode","balance") SELECT "id",'BRL',0 FROM inserted_accounts;
+   INSERT INTO "CreditCard" ("id","financialAccountId","creditLimit","dueDay","statementDay") VALUES ('net-card','net-account',5000,4,27);`);
+		const { mutateCreditBook, loadCreditBook } =
+			await import("~/modules/creditCards/application/normalized-credit-book");
+		const { ensureBookStatement, newBookPurchase, replayCreditBook } =
+			await import("@zaimu/finance/credit-book");
+		const dates = { dueDate: "2020-02-04", statementDate: "2020-01-27" };
+		await mutateCreditBook("owner", "net-card", book => {
+			const purchase = newBookPurchase(book, {
+				description: "Compra",
+				installments: 1,
+				purchaseDate: "2020-01-10",
+				totalAmount: 1006.18,
+			});
+			book.refunds.push({
+				amountCents: 2877,
+				cancellationEligible: false,
+				createdAt: new Date().toISOString(),
+				creditDate: "2020-01-24",
+				creditStatementId: ensureBookStatement(book, dates.statementDate, dates).id,
+				deletedAt: null,
+				id: "net-refund",
+				policy: "KEEP_INSTALLMENTS",
+				purchaseId: purchase.id,
+				updatedAt: new Date().toISOString(),
+			});
+		});
+		const read = async () => {
+			const book = await sql.withRawTransaction(query => loadCreditBook(query, "owner", "net-card"));
+			return replayCreditBook(book, "2020-01-28").statements.find(
+				item => item.statementDate === dates.statementDate,
+			);
+		};
+		const bill = (totalAmount: number) => [
+			{ closingDate: dates.statementDate, dueDate: dates.dueDate, id: "net", totalAmount },
+		];
+		// Everything explained: no override is kept and repeated syncs change nothing.
+		expect(await applyClosedBillTotals("owner", "net-card", bill(977.41))).toBe(false);
+		expect(await read()).toMatchObject({ invoiceAmount: 977.41, manualTotalAmount: null });
+		// Something still missing locally: the bank's total stands as is.
+		expect(await applyClosedBillTotals("owner", "net-card", bill(990))).toBe(true);
+		expect(await read()).toMatchObject({
+			balanceAmount: 990,
+			invoiceAmount: 990,
+			manualTotalAmount: 990,
+		});
+	});
 	test("failed execution resumes confirmed effects without duplication", async () => {
 		const input = remote("rollback", { amount: -67, date: "2026-04-01" });
 		await expect(

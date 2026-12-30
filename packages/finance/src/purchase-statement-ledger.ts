@@ -51,6 +51,7 @@ export function rebuildPurchaseStatementLedger<T extends StatementInput>(input: 
 					amount: payment.amountCents / currencyScale(input.currency),
 					date: payment.date,
 					id: payment.id,
+					listedStatementId: payment.listedStatementId,
 				})),
 			],
 			input.asOf,
@@ -66,6 +67,8 @@ interface CreditPayment {
 	date: string;
 	/** The refund id, so each statement reports which refunds paid it. */
 	id: string;
+	/** Statement whose lines include the credit. */
+	listedStatementId: string;
 }
 
 const purchaseSideCache = new WeakMap<
@@ -138,7 +141,13 @@ function purchaseSide<T extends StatementInput>(
 			if (refund.creditDate > input.asOf) continue;
 			const amountCents = byId.get(refund.id)!.creditAmountCents;
 			if (!Number.isSafeInteger(amountCents)) throw new RangeError("Total da fatura inválido");
-			if (amountCents > 0) creditPayments.push({ amountCents, date: refund.creditDate, id: refund.id });
+			if (amountCents > 0)
+				creditPayments.push({
+					amountCents,
+					date: refund.creditDate,
+					id: refund.id,
+					listedStatementId: refund.creditStatementId,
+				});
 		}
 	}
 	return { creditPayments, effects, invoiceTotals };

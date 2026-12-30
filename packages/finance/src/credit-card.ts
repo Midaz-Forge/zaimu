@@ -58,6 +58,8 @@ export interface CardPayment {
 	id?: string;
 	amount: number | string;
 	date: FinancialDate;
+	/** Statement that lists this refund credit: a manual total of that statement already includes it. */
+	listedStatementId?: string;
 }
 export type StatementStatus = "OPEN" | "PAID" | "CARRIED";
 export interface StatementBalance {
@@ -65,6 +67,8 @@ export interface StatementBalance {
 	invoiceAmount: number;
 	preClosingPaymentAmount: number;
 	scheduledPaymentAmount: number;
+	/** Refund credit already inside the manual total, so not subtracted from it as a payment. */
+	includedRefundAmount: number;
 	/** Total before this override and before payments, including incoming debt/credit. */
 	calculatedTotalAmount: number;
 	amountDue: number;
@@ -279,7 +283,10 @@ export function calculateStatementBalances<T extends StatementInput>(
 		(a, b) => dateKey(a.dueDate).localeCompare(dateKey(b.dueDate)) || a.id.localeCompare(b.id),
 	);
 	const scheduledByStatement = new Map<string, number>();
-	const dueByStatement = new Map<string, { amount: number; date: string; id?: string }[]>();
+	const dueByStatement = new Map<
+		string,
+		{ amount: number; date: string; id?: string; listedStatementId?: string }[]
+	>();
 	const scheduledIdsByStatement = new Map<string, string[]>();
 	const resolvePayment = createStatementPaymentResolver(chronological);
 	if (payments)
@@ -296,7 +303,12 @@ export function calculateStatementBalances<T extends StatementInput>(
 					]);
 			} else {
 				const list = dueByStatement.get(target.id) ?? [];
-				list.push({ amount: cents, date: dateKey(payment.date), id: payment.id });
+				list.push({
+					amount: cents,
+					date: dateKey(payment.date),
+					id: payment.id,
+					listedStatementId: payment.listedStatementId,
+				});
 				dueByStatement.set(target.id, list);
 			}
 		}
@@ -328,10 +340,16 @@ export function calculateStatementBalances<T extends StatementInput>(
 			a.date.localeCompare(b.date),
 		);
 		const kept: typeof incoming = [];
+		const included: typeof incoming = [];
 		let covered = 0;
 		const due = amountDue - incomingCredit;
 		const canSpill = hasNext && due > 0 && dateKey(statement.statementDate) <= dateKey(asOf);
 		for (const payment of incoming) {
+			// A manual total is net of the refunds the statement lists: they neither pay it again nor move on.
+			if (statement.manualTotalAmount != null && payment.listedStatementId === statement.id) {
+				included.push(payment);
+				continue;
+			}
 			if (canSpill && covered >= due) {
 				const next = chronological[index + 1]!.id;
 				dueByStatement.set(next, [...(dueByStatement.get(next) ?? []), payment]);
@@ -369,13 +387,15 @@ export function calculateStatementBalances<T extends StatementInput>(
 			carriedOutAmount: transferred ? remaining / currencyScale(currency) : 0,
 			chargesAmount: charges / currencyScale(currency),
 			creditInAmount: incomingCredit / currencyScale(currency),
+			includedRefundAmount:
+				included.reduce((sum, payment) => sum + payment.amount, 0) / currencyScale(currency),
 			invoiceAmount: (effectiveTotal - preClosingPayment) / currencyScale(currency),
 			isPaid: status === "PAID",
 			paidAmount:
 				Math.max(0, Math.min(Math.max(0, amountDue), incomingCredit + periodPayment)) /
 				currencyScale(currency),
 			paymentIds: [
-				...kept.flatMap(payment => (payment.id ? [payment.id] : [])),
+				...[...included, ...kept].flatMap(payment => (payment.id ? [payment.id] : [])),
 				...(scheduledIdsByStatement.get(statement.id) ?? []),
 			],
 			periodPaymentAmount: periodPayment / currencyScale(currency),
