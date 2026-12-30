@@ -3,10 +3,12 @@ import { normalizeStoreName } from "~/modules/stores/domain/normalize-store-name
 import { normalizeTags } from "~/modules/tags/application/tag-text";
 import { HttpException } from "~/shared/errors";
 import { withRawTransaction } from "~/shared/infra/sql";
+import { isUsablePattern, patternKey } from "../domain/description-key";
 import { applyStoreNames } from "./apply-store-names";
+import { listStorePatterns, sharedStoreName } from "./store-rules";
 
 type Query = Parameters<Parameters<typeof withRawTransaction>[0]>[0];
-export type StoreProposalKind = "UPDATE" | "MERGE" | "TAGS";
+export type StoreProposalKind = "UPDATE" | "MERGE" | "TAGS" | "PATTERN";
 interface StoreRow extends Record<string, unknown> {
 	id: string;
 	mergedIntoId: string | null;
@@ -16,6 +18,8 @@ interface StoreRow extends Record<string, unknown> {
 }
 interface StoreProposalPayload {
 	name?: string;
+	/** Beginning of a bank description. */
+	pattern?: string;
 	tags?: string[];
 	targetId?: string;
 }
@@ -83,6 +87,20 @@ async function replaceStoreTags(query: Query, store: StoreRow, tags: string[] | 
 	await query(`UPDATE "Store" SET "version"="version"+1,"updatedAt"=NOW() WHERE "id"=$1`, [store.id]);
 }
 
+function proposedPattern(input: string | undefined) {
+	const pattern = patternKey(input ?? "");
+	if (!isUsablePattern(pattern) || pattern.length > MAX_NAME_LENGTH)
+		throw new HttpException("Padrão amplo demais: use o começo que identifica a loja", 400);
+	return pattern;
+}
+
+/** Only purchases read from now on follow it; other users decide about the ones they already have. */
+const saveStorePattern = (query: Query, store: StoreRow, pattern: string | undefined) =>
+	query(
+		`INSERT INTO "StorePattern" ("pattern","storeId") VALUES ($1,$2) ON CONFLICT ("pattern") DO UPDATE SET "storeId"=EXCLUDED."storeId"`,
+		[proposedPattern(pattern), store.id],
+	);
+
 /** Everything that pointed at `source` (cards, CNPJs, tags, older names) follows it into `target`. */
 async function mergeStore(query: Query, source: StoreRow, targetId: string | undefined) {
 	if (!targetId || targetId === source.id) throw new HttpException("Informe a loja de destino", 400);
@@ -115,6 +133,7 @@ async function applyProposal(
 	store: StoreRow,
 	payload: StoreProposalPayload,
 ) {
+	if (kind === "PATTERN") return saveStorePattern(query, store, payload.pattern);
 	if (kind === "TAGS") return replaceStoreTags(query, store, payload.tags);
 	if (kind === "MERGE") await mergeStore(query, store, payload.targetId);
 	else await renameStore(query, store, payload.name);
@@ -176,6 +195,10 @@ export async function proposeStoreEdit(
 			if (tags.length === current.length && tags.every(tag => current.includes(tag)))
 				throw new HttpException("Informe tags diferentes das atuais", 400);
 			stored.tags = tags;
+		} else if (kind === "PATTERN") {
+			stored.pattern = proposedPattern(payload.pattern);
+			if (sharedStoreName(await listStorePatterns(), stored.pattern) === store.name)
+				throw new HttpException("Esse padrão já vale para todos", 409);
 		} else {
 			if (!payload.targetId || payload.targetId === storeId)
 				throw new HttpException("Informe a loja de destino", 400);

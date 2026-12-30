@@ -27,7 +27,8 @@ export async function storeNameForTaxId(userId: string, taxId: string, bankName:
 /**
  * Learns from what the user did: when the entry of a bank record carries another store than the bank's name (e.g.
  * "Olx" changed to "OLX Brasil", or linked to a purchase that already had its store), that store gets the CNPJ.
- * Marketplace purchases teach nothing: the CNPJ is the restaurant's or seller's, never the marketplace's.
+ * Purchases named by a marketplace or by the beginning of their description teach nothing: the CNPJ may be the
+ * restaurant's or seller's, never the marketplace's.
  */
 export async function learnStoreTaxIds(userId: string) {
 	const learnt = await queryRaw<{ storeId: string }>(
@@ -42,6 +43,10 @@ export async function learnStoreTaxIds(userId: string) {
 		   FROM "BankSyncRecord" r JOIN "CreditPurchaseRecord" p ON p."id"=r."localId" AND p."userId"=r."userId"
 		   WHERE r."userId"=$1 AND r."state"='APPLIED' AND r."localKind"='PURCHASE'
 		     AND lower(r."snapshot"->>'description') !~ $2
+		     AND NOT EXISTS (
+		       SELECT 1 FROM (SELECT "description" AS "start" FROM "StoreRule" WHERE "userId"=$1 AND "prefix"
+		         UNION ALL SELECT "pattern" FROM "StorePattern") known
+		       WHERE strpos(regexp_replace(lower(r."snapshot"->>'description'), '[^a-z0-9]', '', 'g'), regexp_replace(known."start", '[^a-z0-9]', '', 'g'))>0)
 		 ) entry
 		 CROSS JOIN LATERAL (SELECT
 		   lower(regexp_replace(btrim(normalize(entry."localName", NFKC)), '\\s+', ' ', 'g')) AS "local",

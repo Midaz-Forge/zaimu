@@ -241,6 +241,8 @@ export const MissingStoresReturn = t.Object({
 		t.Object({
 			description: t.String(),
 			id: t.String(),
+			/** Covers every description that starts with it, not only the equal ones. */
+			prefix: t.Boolean(),
 			/** Null: the user asked not to be asked about this description. */
 			storeName: nullableString,
 		}),
@@ -249,6 +251,10 @@ export const MissingStoresReturn = t.Object({
 export type MissingStoresReturn = typeof MissingStoresReturn.static;
 export const StoreRuleDTO = t.Object({
 	description: t.String({ maxLength: 500, minLength: 1 }),
+	/** The description is a beginning the user noticed ("Ifd*"), covering everything that starts with it. */
+	pattern: t.Optional(t.Boolean()),
+	/** Also suggests the pattern to administrators, who may extend it to everybody. */
+	share: t.Optional(t.Boolean()),
 	storeName: t.Nullable(t.String({ maxLength: 200, minLength: 1 })),
 });
 export type StoreRuleDTO = typeof StoreRuleDTO.static;

@@ -1,11 +1,21 @@
 import { mutateCreditBook } from "~/modules/creditCards/application/normalized-credit-book";
 import { resolveStore } from "~/modules/stores/application/resolve-store";
-import { deleteStoreRule, listStoreRules, saveStoreRule } from "~/modules/stores/application/store-rules";
+import { proposeStoreEdit } from "~/modules/stores/application/store-proposals";
+import {
+	deleteStoreRule,
+	listStorePatterns,
+	listStoreRules,
+	matchStoreRule,
+	saveStoreRule,
+	sharedStoreName,
+} from "~/modules/stores/application/store-rules";
 import {
 	catalogMatcher,
 	descriptionKey,
-	marketplaceName,
+	isUsablePattern,
 	mayNamePerson,
+	patternKey,
+	startsWithStoreName,
 } from "~/modules/stores/domain/description-key";
 import { normalizeStoreName } from "~/modules/stores/domain/normalize-store-name";
 import { HttpException } from "~/shared/errors";
@@ -41,12 +51,12 @@ const syncedPurchases = (userId: string) =>
 
 /** Descriptions whose purchases have no store, with the store that the marketplace, the history or the catalog points to. */
 export async function listMissingStores(userId: string): Promise<MissingStoresReturn> {
-	const [purchases, rules, catalog] = await Promise.all([
+	const [purchases, rules, patterns, catalog] = await Promise.all([
 		syncedPurchases(userId),
 		listStoreRules(userId),
+		listStorePatterns(),
 		queryRaw<{ name: string }>(`SELECT "name" FROM "Store" WHERE "mergedIntoId" IS NULL`),
 	]);
-	const settled = new Set(rules.map(rule => rule.description));
 	const known = new Map<string, Map<string, string>>();
 	const groups = new Map<string, { description: string; lastDate: string; purchases: number }>();
 	for (const { date, description, storeName } of purchases) {
@@ -56,7 +66,7 @@ export async function listMissingStores(userId: string): Promise<MissingStoresRe
 			known.set(key, stores.set(normalizeStoreName(storeName).normalizedName, storeName));
 			continue;
 		}
-		if (!key || settled.has(key)) continue;
+		if (!key) continue;
 		const group = groups.get(key);
 		if (!group)
 			groups.set(key, {
@@ -71,7 +81,7 @@ export async function listMissingStores(userId: string): Promise<MissingStoresRe
 	}
 	const fromCatalog = catalogMatcher(catalog.map(store => store.name));
 	const suggest = (key: string): MissingStoresReturn["groups"][number]["suggestion"] => {
-		const marketplace = marketplaceName(key);
+		const marketplace = sharedStoreName(patterns, key);
 		if (marketplace) return { source: "MARKETPLACE", storeName: marketplace };
 		const stores = known.get(key);
 		if (stores?.size === 1) return { source: "HISTORY", storeName: [...stores.values()][0]! };
@@ -80,6 +90,7 @@ export async function listMissingStores(userId: string): Promise<MissingStoresRe
 	};
 	return {
 		groups: [...groups]
+			.filter(([key]) => !matchStoreRule(rules, key))
 			.map(([key, group]) => ({
 				...group,
 				aiEligible: !mayNamePerson(key),
@@ -92,18 +103,30 @@ export async function listMissingStores(userId: string): Promise<MissingStoresRe
 					b.purchases - a.purchases ||
 					a.key.localeCompare(b.key),
 			),
-		rules: rules.map(({ description, id, storeName }) => ({ description, id, storeName })),
+		rules: rules.map(({ description, id, prefix, storeName }) => ({
+			description,
+			id,
+			prefix,
+			storeName,
+		})),
 	};
 }
 
 /**
- * Remembers the user's answer for a description and gives the store to its purchases that have none. Stores already
+ * Remembers the user's answer for a description: when it starts with the store's name, for everything that does (one
+ * rule per establishment, whatever branch or city follows); otherwise only for that description. A `pattern` is a beginning the user noticed. Then gives the store to its purchases that have none. Stores already
  * chosen are never replaced, and tags do not change. Without a store, the description is only no longer suggested.
  */
-export async function applyStoreRule(userId: string, { description, storeName }: StoreRuleDTO) {
-	const key = descriptionKey(description);
+export async function applyStoreRule(
+	userId: string,
+	{ description, pattern = false, share = false, storeName }: StoreRuleDTO,
+) {
+	const key = pattern ? patternKey(description) : descriptionKey(description);
 	if (!key || (storeName !== null && !normalizeStoreName(storeName).name))
 		throw new HttpException("Informe a descrição e a loja", 400);
+	if ((pattern || share) && storeName === null) throw new HttpException("Informe a loja do padrão", 400);
+	if (pattern && !isUsablePattern(description))
+		throw new HttpException("Padrão amplo demais: use o começo que identifica a loja", 400);
 	const cards = await queryRaw<{ id: string }>(
 		`SELECT c."id" FROM "CreditCard" c JOIN "FinancialAccount" a ON a."id"=c."financialAccountId" WHERE a."userId"=$1`,
 		[userId],
@@ -117,11 +140,22 @@ export async function applyStoreRule(userId: string, { description, storeName }:
 		// The same lock a bank sync run takes for each record it writes.
 		await lockConfiguration(userId);
 		const store = storeName === null ? null : await resolveStore(userId, storeName);
-		const id = await saveStoreRule(userId, key, store?.id ?? null);
+		const named = !pattern && store !== null && startsWithStoreName(key, store.name);
+		const prefix = pattern || named;
+		const id = await saveStoreRule(
+			userId,
+			named ? descriptionKey(store.name) : key,
+			store?.id ?? null,
+			prefix,
+		);
 		if (!store) return { id, purchases: 0 };
+		// The user's purchases do not wait for the review that extends the pattern to everybody.
+		if (share) await proposeStoreEdit(userId, store.id, "PATTERN", { pattern: key });
 		const byCard = new Map<string, Set<string>>();
+		const rules = await listStoreRules(userId);
 		for (const purchase of await syncedPurchases(userId)) {
-			if (purchase.storeName || descriptionKey(purchase.description) !== key) continue;
+			if (purchase.storeName || matchStoreRule(rules, descriptionKey(purchase.description))?.id !== id)
+				continue;
 			byCard.set(
 				purchase.creditCardId,
 				(byCard.get(purchase.creditCardId) ?? new Set()).add(purchase.id),

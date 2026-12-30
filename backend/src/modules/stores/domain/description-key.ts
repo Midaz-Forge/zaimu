@@ -1,24 +1,20 @@
-/**
- * What identifies an establishment in a bank description: case, accents, spacing and the installment suffix
- * ("Mercadolivre*Mercadol 1/4") vary between lines of the same one.
- */
-export const descriptionKey = (description: string) =>
-	description
-		.normalize("NFKD")
-		.replace(/\p{Diacritic}/gu, "")
-		.toLowerCase()
-		.replace(/\s+/g, " ")
-		.replace(/ ?\* ?/g, "*")
-		.trim()
-		.replace(/ \d{1,2}\/\d{1,2}$/, "")
-		.slice(0, 500);
+import { compact, withoutAcquirer } from "../../../../../shared/store-description";
 
-/** Marketplaces are the store of what is bought through them; the seller or restaurant stays in the description. */
+export {
+	descriptionKey,
+	isUsablePattern,
+	patternKey,
+	startsWithStoreName,
+	withoutAcquirer,
+} from "../../../../../shared/store-description";
+
+/** Marketplaces are the store of what is bought through them; the seller, restaurant or app stays in the description. */
 const marketplaces = [
 	{ name: "iFood", pattern: "ifd ?\\*|ifood([^a-z]|$)" },
 	{ name: "Mercado Livre", pattern: "mercado ?livre([^a-z]|$)" },
 	{ name: "Shopee", pattern: "shopee([^a-z]|$)" },
 	{ name: "99 Food", pattern: "99 ?food([^a-z]|$)" },
+	{ name: "Google Play", pattern: "(dl ?\\* ?)?google([^a-z]|$)" },
 	{ name: "Amazon", pattern: "amazon ?(mktplc|marketplace)([^a-z]|$)" },
 ] as const;
 /** Matches a lower-cased description; valid both in JavaScript and in PostgreSQL. */
@@ -27,11 +23,6 @@ const matchers = marketplaces.map(({ name, pattern }) => ({ name, regex: new Reg
 
 export const marketplaceName = (key: string) => matchers.find(({ regex }) => regex.test(key))?.name ?? null;
 
-/** Payment processors that prefix the establishment's name. */
-const acquirer = /^(pag|mp|ec|pg|pp|paypal|ebn|sumup|ton|picpay|dl)\*/;
-export const withoutAcquirer = (key: string) => key.replace(acquirer, "");
-
-const compact = (text: string) => descriptionKey(text).replace(/[^a-z0-9]/g, "");
 const MIN_CATALOG_NAME = 4;
 
 /** Finds the longest catalog name that starts a description; short names would match by accident. */

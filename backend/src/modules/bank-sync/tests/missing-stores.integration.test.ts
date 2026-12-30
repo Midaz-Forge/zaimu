@@ -134,6 +134,85 @@ describe("card purchases without a store", () => {
 		expect([await storeOf("posto-4"), await storeOf("posto-5")]).toEqual(["Posto do Zé", null]);
 	});
 
+	test("one rule per establishment covers whatever follows its name, and a longer or ignored one wins", async () => {
+		await sync(purchase("bakery-1", "Padaria Boa Vista"));
+		await sync(purchase("bakery-2", "PADARIA BOA VISTA .JOAO PESSO BRA"));
+		await sync(purchase("bakery-3", "Padaria Boa Vista Centro"));
+		await sync(purchase("bakery-other", "Padaria Trigal"));
+		await missing.applyStoreRule("owner", { description: "Padaria Boa Vista Centro", storeName: null });
+		const rule = await missing.applyStoreRule("owner", {
+			description: "PADARIA BOA VISTA .JOAO PESSO BRA",
+			storeName: "Padaria Boa Vista",
+		});
+		expect(rule.purchases).toBe(2);
+		expect((await missing.listMissingStores("owner")).rules).toContainEqual({
+			description: "padaria boa vista",
+			id: rule.id,
+			prefix: true,
+			storeName: "Padaria Boa Vista",
+		});
+		expect(await groupOf("padaria boa vista")).toBeUndefined();
+		await sync(purchase("bakery-4", "Pag*Padaria Boa Vista Filial"));
+		await sync(purchase("bakery-5", "Padaria Boa Vista Centro"));
+		expect([
+			await storeOf("bakery-1"),
+			await storeOf("bakery-2"),
+			await storeOf("bakery-4"),
+			await storeOf("bakery-3"),
+			await storeOf("bakery-5"),
+			await storeOf("bakery-other"),
+		]).toEqual(["Padaria Boa Vista", "Padaria Boa Vista", "Padaria Boa Vista", null, null, null]);
+	});
+
+	test("a pattern the user noticed holds for them at once and for everybody after the review", async () => {
+		const { learnStoreTaxIds } = await import("~/modules/stores/application/store-tax-ids");
+		const { storeNameForDescription } = await import("~/modules/stores/application/store-rules");
+		const { reviewStoreProposal } = await import("~/modules/stores/application/store-proposals");
+		await sql.executeRaw(
+			`INSERT INTO "user" ("id","email","name","role") VALUES ('admin','admin@example.test','Admin','ADMIN')`,
+		);
+		await sync(purchase("rappi-1", "Rpp*Pizzaria Um"));
+		await sync(purchase("rappi-2", "RPP *Pizzaria Dois 1/2"));
+		const rule = await missing.applyStoreRule("owner", {
+			description: "Rpp*",
+			pattern: true,
+			share: true,
+			storeName: "Rappi",
+		});
+		expect(rule.purchases).toBe(2);
+		// The restaurant the bank names neither takes the purchase nor gives its CNPJ to the platform.
+		await sync(
+			purchase("rappi-3", "Rpp*Pizzaria Tres", {
+				counterpartyName: "Pizzaria Tres",
+				counterpartyTaxId: "11.444.777/0001-61",
+			}),
+		);
+		expect(await storeOf("rappi-3")).toBe("Rappi");
+		await learnStoreTaxIds("owner");
+		expect(await sql.queryRaw(`SELECT 1 FROM "StoreTaxId" WHERE "taxId"='11444777000161'`)).toHaveLength(
+			0,
+		);
+		expect(await storeNameForDescription("other", "Rpp*Outra")).toBeNull();
+		const [proposal] = await sql.queryRaw<{ id: string; pattern: string }>(
+			`SELECT "id","payload"->>'pattern' AS "pattern" FROM "StoreProposal" WHERE "kind"='PATTERN'`,
+		);
+		expect(proposal.pattern).toBe("rpp");
+		await reviewStoreProposal("admin", proposal.id, "APPROVE");
+		expect(await storeNameForDescription("other", "Rpp*Outra")).toBe("Rappi");
+		await expect(
+			missing.applyStoreRule("other", {
+				description: "rpp",
+				pattern: true,
+				share: true,
+				storeName: "Rappi",
+			}),
+		).rejects.toThrow("já vale para todos");
+		for (const description of ["Pag*", "ab"])
+			await expect(
+				missing.applyStoreRule("owner", { description, pattern: true, storeName: "Rappi" }),
+			).rejects.toThrow("amplo demais");
+	});
+
 	test("ignoring a description hides it without giving it a store", async () => {
 		await sync(purchase("ignored", "Diversos"));
 		const { id } = await missing.applyStoreRule("owner", { description: "Diversos", storeName: null });

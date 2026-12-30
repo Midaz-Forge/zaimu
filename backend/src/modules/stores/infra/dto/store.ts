@@ -4,8 +4,9 @@ import { TagList } from "~/modules/tags/infra/elysia/TagsDTO";
 export const StoreId = t.String({ maxLength: 36, minLength: 1 });
 export const StoreNameBody = t.Object({ name: t.String({ maxLength: 200, minLength: 1 }) });
 export const StoreEditBody = t.Object({
-	kind: t.Union([t.Literal("UPDATE"), t.Literal("MERGE"), t.Literal("TAGS")]),
+	kind: t.Union([t.Literal("UPDATE"), t.Literal("MERGE"), t.Literal("TAGS"), t.Literal("PATTERN")]),
 	name: t.Optional(t.String({ maxLength: 200 })),
+	pattern: t.Optional(t.String({ maxLength: 200 })),
 	tags: t.Optional(TagList),
 	targetId: t.Optional(StoreId),
 });
@@ -28,6 +29,7 @@ export const StoreReviewProposalReturn = t.Object({
 	name: t.String(),
 	payload: t.Object({
 		name: t.Optional(t.String()),
+		pattern: t.Optional(t.String()),
 		previousName: t.Optional(t.String()),
 		previousTags: t.Optional(t.Array(t.String())),
 		tags: t.Optional(t.Array(t.String())),
