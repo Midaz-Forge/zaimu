@@ -8,11 +8,12 @@ import { useSaveStoreRule } from "@/hooks/use-bank-sync";
 import type { AiStoreSuggestion, MissingStoreGroup } from "@/lib/api";
 import { formatLocalDate } from "@/lib/date";
 import { showToast } from "@/stores";
+import { descriptionKey, startsWithStoreName } from "../../../../../../../shared/store-description";
 
 const sources: Record<NonNullable<MissingStoreGroup["suggestion"]>["source"], string> = {
 	CATALOG: "Nome parecido",
 	HISTORY: "Compras anteriores",
-	MARKETPLACE: "Plataforma",
+	MARKETPLACE: "Padrão conhecido",
 };
 const purchasesLabel = (count: number) => (count === 1 ? "1 compra" : `${count} compras`);
 
@@ -51,6 +52,13 @@ export function MissingStoreRow({ ai, group }: { ai?: AiStoreSuggestion | null; 
 						</>
 					) : null}
 				</div>
+				<p className="text-muted-foreground text-sm">
+					{!storeName
+						? "Escolha a loja para criar a regra."
+						: startsWithStoreName(descriptionKey(group.description), storeName)
+							? `Vale para tudo que começa com “${storeName}”.`
+							: "Vale só para esta descrição."}
+				</p>
 			</div>
 			<StoreSelect disabled={save.isPending} onValueChange={setChoice} value={storeName} />
 			<div className="flex gap-2">

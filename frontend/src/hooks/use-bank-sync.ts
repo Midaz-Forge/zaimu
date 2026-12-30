@@ -91,7 +91,7 @@ const storeRuleMutation = <Input, Result>(
 	identity: string | null,
 	mutationFn: (input: Input) => Promise<Result>,
 ) => ({
-	meta: { cacheOperations: ["statement", "store"] } satisfies CacheMutationMeta,
+	meta: { cacheOperations: ["statement", "store", "storeReview"] } satisfies CacheMutationMeta,
 	mutationFn,
 	onError: (error: Error) => showToast(error.message || "Não foi possível salvar a regra.", "negative"),
 	onSuccess: () => client.invalidateQueries({ queryKey: bankSyncKeys.stores(identity) }),

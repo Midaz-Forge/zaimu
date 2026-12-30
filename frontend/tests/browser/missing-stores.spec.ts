@@ -33,8 +33,10 @@ async function runFlow(page: Page, baseURL: string, viewport: "desktop" | "mobil
 		group("menor preco", "Menor Preco", 1, { source: "HISTORY", storeName: "Menor Preço" }),
 		group("stm games br", "Stm Games Br", 4),
 		group("diversos", "Diversos", 2),
+		{ ...group("ifd*marben", "Ifd*Marben Servicos de", 2), aiEligible: false },
+		{ ...group("ifd*57.377.537 wirley", "Ifd*57.377.537 Wirley", 7), aiEligible: false },
 	];
-	let rules: { description: string; id: string; storeName: string | null }[] = [];
+	let rules: { description: string; id: string; prefix: boolean; storeName: string | null }[] = [];
 	const saved: unknown[] = [];
 	const asked: unknown[] = [];
 	await page.route("**/*", async route => {
@@ -45,6 +47,12 @@ async function runFlow(page: Page, baseURL: string, viewport: "desktop" | "mobil
 		if (!["fetch", "xhr"].includes(request.resourceType())) return route.abort();
 		let data: unknown = [];
 		if (path.includes("/auth/get-session")) data = session;
+		else if (path.replace(/\/$/, "") === "/stores")
+			data = {
+				hasMore: false,
+				items: [{ id: "ifood", name: "iFood", tags: [] }],
+				nextCursor: null,
+			};
 		else if (path === "/bank-sync/countries") data = { countries: ["BR"] };
 		else if (path === "/country-preferences") data = { preferredCountry: "BR" };
 		else if (path === "/bank-sync/")
@@ -60,11 +68,24 @@ async function runFlow(page: Page, baseURL: string, viewport: "desktop" | "mobil
 			data = { suggestions: [{ isNew: true, key: "stm games br", storeName: "Steam" }] };
 		} else if (path === "/bank-sync/stores") data = { groups, rules };
 		else if (path === "/bank-sync/stores/rules") {
-			const body = request.postDataJSON() as { description: string; storeName: string | null };
+			const body = request.postDataJSON() as {
+				description: string;
+				pattern?: boolean;
+				storeName: string | null;
+			};
 			saved.push(body);
-			const purchases = groups.find(item => item.description === body.description)!.purchases;
-			groups = groups.filter(item => item.description !== body.description);
-			rules = [...rules, { ...body, id: `rule-${rules.length}` }];
+			const covered = (item: { description: string }) =>
+				body.pattern ? item.description.startsWith("Ifd*") : item.description === body.description;
+			const purchases = groups.filter(covered).reduce((total, item) => total + item.purchases, 0);
+			groups = groups.filter(item => !covered(item));
+			rules = [
+				...rules,
+				{
+					...body,
+					id: `rule-${rules.length}`,
+					prefix: body.pattern === true || body.description === "Menor Preco",
+				},
+			];
 			data = { id: "rule", purchases };
 		} else if (path.startsWith("/bank-sync/stores/rules/")) {
 			rules = rules.filter(rule => !path.endsWith(rule.id));
@@ -83,9 +104,31 @@ async function runFlow(page: Page, baseURL: string, viewport: "desktop" | "mobil
 	const groupList = page.getByRole("list", { name: "Lojas não identificadas" });
 	const row = (text: string) => groupList.getByRole("listitem").filter({ hasText: text });
 	await expect(row("Mercadolivre*Mercadol")).toContainText("19 compras");
+	// The row says how far the rule goes before it is created.
+	await expect(row("Menor Preco")).toContainText("Vale para tudo que começa com “Menor Preço”.");
+	await expect(row("Diversos")).toContainText("Escolha a loja para criar a regra.");
 	// Nothing suggested: there is nothing to accept yet.
 	await expect(row("Diversos").getByRole("button", { name: "Aceitar" })).toBeDisabled();
 	await shoot("list");
+
+	// One rule for a beginning the user noticed, already suggested to everybody.
+	const form = page.locator("section").filter({ hasText: "Criar regra por padrão" });
+	await form.getByRole("button", { name: "Expandir" }).click();
+	const create = form.getByRole("button", { name: "Criar regra" });
+	await form.getByLabel("Descrição começa com").fill("Pag*");
+	await expect(form).toContainText("Amplo demais");
+	await form.getByLabel("Descrição começa com").fill("Ifd*");
+	await expect(form).toContainText("9 compras sem loja: Ifd*Marben Servicos de, Ifd*57.377.537 Wirley.");
+	await expect(create).toBeDisabled();
+	await form.getByRole("button", { name: "Selecionar loja" }).click();
+	await page.getByRole("button", { name: "iFood" }).click();
+	await shoot("pattern");
+	await create.click();
+	await expect(row("Ifd*Marben")).toHaveCount(0);
+	expect(saved.splice(0)).toEqual([
+		{ description: "Ifd*", pattern: true, share: true, storeName: "iFood" },
+	]);
+	await form.getByRole("button", { name: "Minimizar" }).click();
 
 	await page.getByRole("button", { name: "Sugerir com IA" }).click();
 	await expect(row("Stm Games Br")).toContainText("Steam");
@@ -98,13 +141,17 @@ async function runFlow(page: Page, baseURL: string, viewport: "desktop" | "mobil
 	await expect(row("Mercadolivre*Mercadol").getByRole("button", { name: "Aceitar" })).toHaveCount(0);
 	await row("Stm Games Br").getByRole("button", { name: "Aceitar" }).click();
 	await row("Diversos").getByRole("button", { name: "Ignorar" }).click();
-	await expect(page.getByText("3 regras")).toBeVisible();
+	await expect(page.getByText("4 regras")).toBeVisible();
 	expect(saved).toEqual([
 		{ description: "Mercadolivre*Mercadol", storeName: "Mercado Livre" },
 		{ description: "Stm Games Br", storeName: "Steam" },
 		{ description: "Diversos", storeName: null },
 	]);
-	await page.getByRole("button", { name: "Expandir" }).click();
+	await page
+		.locator("section")
+		.filter({ hasText: "Regras criadas" })
+		.getByRole("button", { name: "Expandir" })
+		.click();
 	await shoot("rules");
 	// Removing a rule keeps what the purchases received; the ignored description stays hidden under its rule.
 	await page.getByRole("button", { name: "Excluir regra de Mercadolivre*Mercadol" }).click();
@@ -114,6 +161,7 @@ async function runFlow(page: Page, baseURL: string, viewport: "desktop" | "mobil
 	await expect(row("Diversos")).toHaveCount(0);
 	await row("Menor Preco").getByRole("button", { name: "Aceitar" }).click();
 	await expect(page.getByText("Nada a identificar")).toBeVisible();
+	await expect(page.getByText("Começa com “Menor Preco”")).toBeVisible();
 	await shoot("empty");
 	expect(errors).toEqual([]);
 }

@@ -18,7 +18,9 @@ export function StoreRulesSection({ rules }: { rules: StoreRule[] }) {
 				{rules.map(rule => (
 					<li className="flex min-w-0 items-center gap-3 rounded-xl border p-3" key={rule.id}>
 						<div className="min-w-0 flex-1">
-							<p className="font-medium break-words">{rule.description}</p>
+							<p className="font-medium break-words">
+								{rule.prefix ? `Começa com “${rule.description}”` : rule.description}
+							</p>
 							<p className="text-muted-foreground text-sm">{rule.storeName ?? "Ignorada"}</p>
 						</div>
 						<ConfirmActionButton

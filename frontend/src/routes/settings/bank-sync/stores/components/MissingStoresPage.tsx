@@ -6,6 +6,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { useMissingStores } from "@/hooks/use-bank-sync";
 import { BankSyncLayout } from "@/routes/settings/bank-sync/components";
 import { MissingStoreRow } from "./MissingStoreRow";
+import { StorePatternForm } from "./StorePatternForm";
 import { StoreRulesSection } from "./StoreRulesSection";
 import { useAiStoreSuggestions } from "./use-ai-store-suggestions";
 
@@ -43,6 +44,7 @@ export function MissingStoresPage() {
 	const { groups, rules } = query.data;
 	return (
 		<BankSyncLayout {...layout}>
+			<StorePatternForm groups={groups} />
 			{ai.canAsk && (
 				<ActionGroup>
 					<Button

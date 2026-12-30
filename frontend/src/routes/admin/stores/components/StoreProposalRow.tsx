@@ -29,7 +29,9 @@ export function StoreProposalRow({ proposal }: { proposal: GetStoresReviewPropos
 						? `Juntar ${proposal.name} a ${proposal.targetName ?? "outra loja"}`
 						: proposal.kind === "TAGS"
 							? `Tags de ${proposal.name}: ${proposal.payload.tags?.join(", ") || "nenhuma"}`
-							: `Mudar ${proposal.name} para ${proposal.payload.name ?? ""}`}
+							: proposal.kind === "PATTERN"
+								? `Compras que começam com “${proposal.payload.pattern}” são ${proposal.name}`
+								: `Mudar ${proposal.name} para ${proposal.payload.name ?? ""}`}
 				</h3>
 				{proposal.kind === "TAGS" && (
 					<p className="text-muted-foreground text-sm break-words">
