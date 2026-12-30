@@ -28,6 +28,10 @@ on:
         type: choice
         options: [none, all, desktop, android, ios]
         default: none
+      skip-tests:
+        description: Publish without running the tests (hotfix); a check that already failed still blocks
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -72,6 +76,7 @@ jobs:
         id: ci-status
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SKIP_TESTS: ${{ inputs.skip-tests }}
         run: |
           runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&per_page=20")
           passed_url=$(jq -r '[.workflow_runs[] | select(.status == "completed" and .conclusion == "success")][0].html_url // empty' <<< "$runs")
@@ -81,7 +86,7 @@ jobs:
             exit 0
           fi
           active_url=$(jq -r '[.workflow_runs[] | select(.status != "completed")][0].html_url // empty' <<< "$runs")
-          if [ -n "$active_url" ] || [ "$GITHUB_EVENT_NAME" = "push" ]; then
+          if [ -n "$active_url" ] || [ "$GITHUB_EVENT_NAME" = "push" ] || [ "$SKIP_TESTS" = "true" ]; then
             echo "Waiting for CI run${active_url:+: $active_url}"
             echo "state=wait" >> "$GITHUB_OUTPUT"
             exit 0
@@ -103,6 +108,7 @@ jobs:
       frontend: ${{ needs.detect.outputs.frontend }}
 
   # Watches ci.yml for this commit and fails as soon as any CI job fails, so cancel-images and cancel-apps stop the builds right away.
+  # With `[skip tests]` in the commit subject, or the `skip-tests` input, it does not wait (.github/scripts/skip-tests.sh).
   wait-ci:
     name: Wait for CI
     needs: detect
@@ -111,11 +117,21 @@ jobs:
     timeout-minutes: 60
     permissions:
       actions: read
+      contents: read
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Wait for CI workflow on this commit
         env:
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SKIP_TESTS: ${{ inputs.skip-tests }}
         run: |
+          # Only the subject counts: a body may mention the marker without asking for it.
+          subject=${COMMIT_MESSAGE%%$'\n'*}
+          if [ "$SKIP_TESTS" = "true" ] || [[ "$subject" == *"[skip tests]"* ]]; then
+            exec bash .github/scripts/skip-tests.sh
+          fi
+
           run_id=""
           for _ in $(seq 1 24); do
             run_id=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&branch=main&per_page=1" \

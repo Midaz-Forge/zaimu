@@ -33,7 +33,7 @@ chain has to overlap others. Outputs and environment changes of a background ste
 wait, and composite actions cannot use these keywords internally, though a whole one can run in the background. Never run two local
 composite actions that use the same third-party action at the same time: each downloads it when it starts, and the downloads collide.
 
-`nightly.yml` publishes only if `ci.yml` passes:
+`nightly.yml` publishes only if `ci.yml` passes, unless a [hotfix skips the wait](#hotfixes-without-waiting-for-the-tests):
 
 | Channel | Trigger                                                              | Images                                                                        | Apps                                                       | Google Play        |
 | ------- | -------------------------------------------------------------------- | ----------------------------------------------------------------------------- | ---------------------------------------------------------- | ------------------ |
@@ -90,6 +90,22 @@ for real deploys. Deploy with
 Migrations run before the new backend starts, so the previous version briefly serves
 traffic against the new schema: keep migrations backward compatible (expand, then
 contract in a later release).
+
+## Hotfixes without waiting for the tests
+
+Nightly publication can skip the wait for CI, in either way:
+
+- **Push to `main`** with `[skip tests]` in the commit subject (the first line; the body does not count):
+  `git commit -m "fix(backend): stop the crash [skip tests]"`. `ci.yml` still runs, and its result arrives after the publication.
+  `[skip ci]` is different: GitHub then runs nothing, so nothing is published.
+- **Commit already on `main`**: `gh workflow run nightly.yml --ref main -f target=all -f skip-tests=true`.
+
+For stable, once the images of the commit exist: `gh workflow run stable.yml --ref main -f version=X.Y.Z -f skip-tests=true`.
+
+Skipping is not ignoring: `.github/scripts/skip-tests.sh` accepts tests still running or cancelled, but refuses a commit with a
+check that already failed. Image and app builds are always awaited. Publications are serialized, so a hotfix queues behind a
+nightly run still waiting for its own CI: cancel that run (`gh run cancel <id>`) to go first. Nothing is lost, because the next run
+compares with the last successful one.
 
 ## CI gate and images
 
