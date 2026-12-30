@@ -8,6 +8,11 @@ Status: plano inicial, a expandir pelo agente que o executar. Nada implementado.
 Tela ou diálogo sem teste de navegador falha a execução. As respostas simuladas ficam presas ao contrato da API: se ela
 mudar e a simulação não, o teste falha.
 
+## Relação com o [0019](0019-test-suites-and-coverage.md)
+
+O 0019 define o que cada componente e jornada precisa provar no frontend. Este plano só acrescenta o verificador, a API
+simulada presa ao contrato e o app inteiro sobre a build. Não repetir cenários já cobertos por ele.
+
 ## Estado medido (commit `49e686c6`)
 
 - 35 destinos em `routeTree.gen.ts`, incluindo layouts com filhos. 84 arquivos com `Modal`, `Dialog`, `Sheet` ou

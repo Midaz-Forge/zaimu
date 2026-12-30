@@ -8,6 +8,13 @@ Status: plano inicial, a expandir pelo agente que o executar. Nada implementado.
 Todo arquivo de regra de negócio com 100% de linhas e funções, por testes que falham quando a regra quebra. O CI recusa
 queda. Hoje `--coverage` é opcional e não reprova nada.
 
+## Relação com o [0019](0019-test-suites-and-coverage.md)
+
+O 0019 manda retirar metas de linhas e funções e a consolidação de LCOV. **O usuário decidiu o contrário em 2026-12-29:**
+cobertura obrigatória. Esta decisão substitui só esse ponto. A matriz de cenários do 0019 continua valendo: 100% de linhas
+não prova composição, fuso nem jornada. Confirmar com o usuário também a restrição do 0019 a testes unitários, que a
+cobertura precisa usar, e atualizar o 0019 na expansão.
+
 ## Estado medido (commit `49e686c6`)
 
 - 220 arquivos em `backend/src/modules/**/application/`, sem testes e `index.ts`; 96 em `domain/`.

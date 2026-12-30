@@ -8,6 +8,11 @@ Status: plano inicial, a expandir pelo agente que o executar. Nada implementado.
 A execução dos testes falha se alguma operação da API não tiver, por HTTP, um sucesso e uma recusa testados, ou se o
 acesso real for diferente do documentado.
 
+## Relação com o [0019](0019-test-suites-and-coverage.md)
+
+O 0019 continua aberto e define os contratos HTTP e cenários por módulo que valem como teste. Este plano só acrescenta o
+verificador e a matriz de acesso. Na expansão, marcar o que o 0019 já cobriu e não repetir cenários.
+
 ## Estado medido (commit `49e686c6`)
 
 - 317 operações no `backend/out/openapi.json` local, que pode estar desatualizado: gerar de novo antes de começar.
