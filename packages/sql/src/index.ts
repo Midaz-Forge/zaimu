@@ -5,6 +5,7 @@ import type { ResultType } from "@prisma/orm-postgres/components/runtime";
 import postgres, { param } from "@prisma/orm-postgres/runtime";
 import { contractFromJson } from "@prisma/orm-postgres/static";
 import { getQueryMetrics, startOperation, startQuery } from "./query-metrics";
+import { serializeQueries } from "./serialize-queries";
 
 export { and, or } from "@prisma/orm-postgres/orm-client";
 export * from "./query-metrics";
@@ -122,6 +123,7 @@ pool.on("connect", client => {
 			throw error;
 		}
 	}) as typeof client.query;
+	serializeQueries(client);
 });
 export const getPoolMetrics = () => ({
 	idle: pool.idleCount,
