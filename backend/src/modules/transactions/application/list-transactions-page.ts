@@ -2,7 +2,10 @@ import { transactionPageDates } from "@zaimu/finance/transaction-page-dates";
 import { getAccountBalancesAtDates } from "~/modules/accounts/application/get-monetary-balances-at-dates";
 import { dailyBalanceSummary } from "~/modules/accounts/domain/daily-balance-summary";
 import { ownView, type ViewContext } from "~/modules/auth/view-context";
-import { getCreditPurchaseSyncStatus } from "~/modules/creditCards/domain/credit-purchase-sync-status";
+import {
+	getCreditPurchaseSyncStatus,
+	syncStatusPurchaseIds,
+} from "~/modules/creditCards/domain/credit-purchase-sync-status";
 import { ensureCurrencyRates } from "~/modules/currencies/infra/currency-exchange";
 import { getDebtSplitReturns } from "~/modules/debts/application/debt-splits";
 import {
@@ -549,7 +552,7 @@ export async function listTransactionsPage(
 			statementDate: Date;
 		}>(
 			`SELECT p."id",p."parentId",p."hasImportedAmount",p."installments",s."statementDate" FROM "CreditEntry" p JOIN "CreditCardStatement" s ON s."id"=p."statementId" WHERE p."purchaseId"=ANY($1)`,
-			[purchaseIds],
+			[syncStatusPurchaseIds(page.filter(row => row.sourceRank === 1))],
 		),
 		getDebtSplitReturns(
 			"transactionId",

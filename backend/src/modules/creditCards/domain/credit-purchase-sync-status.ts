@@ -12,6 +12,11 @@ export interface CreditPurchaseSyncStatus {
 	isSynced: boolean;
 }
 
+/** Purchases whose entries tell the status of the listed rows: a refund is an entry of the purchase it refunds. */
+export const syncStatusPurchaseIds = (rows: readonly { id: string; refundOfPurchaseId: null | string }[]) => [
+	...new Set(rows.map(row => row.refundOfPurchaseId ?? row.id)),
+];
+
 export function getCreditPurchaseSyncStatus(
 	purchases: CreditPurchaseSyncRow[],
 	today = businessNow(),

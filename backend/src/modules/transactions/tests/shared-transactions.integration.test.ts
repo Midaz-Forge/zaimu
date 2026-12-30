@@ -225,6 +225,44 @@ describe("shared transactions list", () => {
 		});
 	});
 
+	test("an imported refund is synced even when its purchase is not on the page", async () => {
+		await queryRaw(
+			`INSERT INTO "FinancialAccount" ("id","userId","name","type") VALUES ('stx-refund-account',$1,'Cartão','CREDIT_CARD')`,
+			[owner],
+		);
+		await queryRaw(
+			`INSERT INTO "CreditCard" ("id","financialAccountId","creditLimit","statementDay","dueDay") VALUES ('stx-refund-card','stx-refund-account',1000,20,27)`,
+		);
+		await queryRaw(
+			`INSERT INTO "CreditCardStatement" ("id","creditCardId","statementDate","dueDate") VALUES ('stx-refund-statement','stx-refund-card','2025-11-20','2025-11-27')`,
+		);
+		await queryRaw(
+			`INSERT INTO "CreditPurchaseRecord" ("id","userId","creditCardId","description","purchaseDate","totalAmount") VALUES ('stx-refunded',$1,'stx-refund-card','Compra','2025-10-25',100)`,
+			[owner],
+		);
+		await queryRaw(
+			`INSERT INTO "CreditInstallmentPlan" ("purchaseId","number","amount") VALUES ('stx-refunded',1,100)`,
+		);
+		await queryRaw(
+			`INSERT INTO "CreditRefundRecord" ("id","purchaseId","statementId","policy","amount","creditDate","externalId") VALUES
+			 ('stx-refund-imported','stx-refunded','stx-refund-statement','KEEP_INSTALLMENTS',60,'2025-11-05','stx-refund-external'),
+			 ('stx-refund-manual','stx-refunded','stx-refund-statement','KEEP_INSTALLMENTS',40,'2025-11-05',NULL)`,
+		);
+		const page = await listTransactionsPage(
+			owner,
+			{ endDate: "2025-11-30", startDate: "2025-11-01" },
+			ownView(owner),
+		);
+		const synced = page.days
+			.flatMap(day => day.transactions)
+			.map(item => item as unknown as { id: string; isSynced?: boolean })
+			.map(item => [item.id, item.isSynced] as const);
+		expect(Object.fromEntries(synced)).toEqual({
+			"stx-refund-imported": true,
+			"stx-refund-manual": false,
+		});
+	});
+
 	test("revoked share is excluded", async () => {
 		await queryRaw(`UPDATE "DataShare" SET "status"='REVOKED' WHERE "id"='stx-share'`);
 		expect((await ids(shared)).map(item => item.id)).toEqual(["stx-t-mine"]);

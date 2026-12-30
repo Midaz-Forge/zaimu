@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { getCreditPurchaseSyncStatus } from "./credit-purchase-sync-status";
+import { getCreditPurchaseSyncStatus, syncStatusPurchaseIds } from "./credit-purchase-sync-status";
 
 test("marks each imported installment and its root when every current or past installment is imported", () => {
 	const statuses = getCreditPurchaseSyncStatus(
@@ -30,4 +30,14 @@ test("marks each imported installment and its root when every current or past in
 	);
 	expect(statuses.get("root")).toEqual({ isFullySynced: true, isSynced: false });
 	expect(statuses.get("second")).toEqual({ isFullySynced: false, isSynced: true });
+});
+
+test("looks a refund up by the purchase it refunds, once per purchase", () => {
+	expect(
+		syncStatusPurchaseIds([
+			{ id: "refund", refundOfPurchaseId: "refunded" },
+			{ id: "refunded", refundOfPurchaseId: null },
+			{ id: "other-refund", refundOfPurchaseId: "off-page" },
+		]),
+	).toEqual(["refunded", "off-page"]);
 });
