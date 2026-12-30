@@ -264,7 +264,10 @@ export function RefundImportReviewDialog({
 		future;
 	const canChoosePolicy =
 		needsPolicy || (firstRefund && future && !cancellation && pendingAnticipations.length > 0);
-	const chosenPolicy = policy ?? (needsPolicy ? (institutionDefault ?? undefined) : undefined);
+	const institutionLocked = needsPolicy && institutionDefault !== null;
+	const chosenPolicy = institutionLocked
+		? institutionDefault
+		: (policy ?? (needsPolicy ? (institutionDefault ?? undefined) : undefined));
 	const selectedAnticipationId = pendingAnticipations.some(a => a.id === anticipationItemId)
 		? anticipationItemId
 		: "";
@@ -432,8 +435,10 @@ export function RefundImportReviewDialog({
 								<div className="space-y-3">
 									<div className="space-y-1">
 										<CustomSelect
+											disabled={institutionLocked}
 											label="Parcelas futuras"
 											onValueChange={value => {
+												if (institutionLocked) return;
 												const next = value as typeof policy;
 												setPolicy(next);
 												if (
@@ -449,9 +454,9 @@ export function RefundImportReviewDialog({
 											required={needsPolicy}
 											value={chosenPolicy}
 										/>
-										{!policy && needsPolicy && institutionDefault ? (
+										{institutionLocked && institutionDefault ? (
 											<p className="text-muted-foreground text-xs">
-												Padrão da instituição para reembolso{" "}
+												Regra da instituição para reembolso{" "}
 												{creditCycle! <= purchaseCycle!
 													? "na mesma fatura da compra"
 													: "em outra fatura"}

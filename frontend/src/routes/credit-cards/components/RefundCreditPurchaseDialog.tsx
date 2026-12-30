@@ -178,8 +178,8 @@ export function RefundCreditPurchaseDialog({
 				: null;
 		return { anticipable: anticipable.length, creditCycle, mode: DEFAULT_MODES[policy ?? "NONE"] };
 	})();
-	const effectiveMode =
-		mode ?? (initialSelection.length ? "cancellation" : (institution?.mode ?? "credit"));
+	const institutionLocked = Boolean(institution?.mode);
+	const effectiveMode = institution?.mode ?? mode ?? (initialSelection.length ? "cancellation" : "credit");
 	const claimed = new Set(
 		effects
 			.filter(
@@ -204,7 +204,7 @@ export function RefundCreditPurchaseDialog({
 		) ?? [];
 	// The institution's "cancel future installments" keeps those up to the refund's own invoice.
 	const cancellable =
-		!mode && !initialSelection.length && institution?.mode === "cancellation"
+		institution?.mode === "cancellation"
 			? available.filter(
 					item =>
 						plan!.statements.find(statement => statement.id === item.statementId)!.statementDate >
@@ -313,8 +313,12 @@ export function RefundCreditPurchaseDialog({
 									/>
 									<div className="space-y-1">
 										<CustomSelect
+											disabled={institutionLocked}
 											label="Forma do reembolso"
-											onValueChange={value => setMode(value as RefundMode)}
+											onValueChange={value => {
+												if (institutionLocked) return;
+												setMode(value as RefundMode);
+											}}
 											options={[
 												{ label: "Crédito na fatura", value: "credit" },
 												{ label: "Cancelar parcelas", value: "cancellation" },
@@ -331,9 +335,9 @@ export function RefundCreditPurchaseDialog({
 											value={effectiveMode}
 											variant="glass"
 										/>
-										{!mode && institution?.mode && effectiveMode === institution.mode ? (
+										{institution?.mode ? (
 											<p className="text-muted-foreground text-xs">
-												Padrão da instituição para este reembolso.
+												Regra da instituição para este reembolso.
 											</p>
 										) : null}
 									</div>

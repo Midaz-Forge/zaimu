@@ -44,7 +44,8 @@ export function InvoiceSection({
 			/>
 			<p className="text-muted-foreground text-sm">
 				Configure o reembolso integral de compras parceladas somente quando a instituição segue uma
-				regra conhecida e sem ambiguidade. Cada reembolso ainda pode escolher outra opção.
+				regra conhecida e sem ambiguidade. Quando definida, a regra vale para todo reembolso e não
+				pode ser alterada.
 			</p>
 			<CustomSelect
 				disabled={disabled}

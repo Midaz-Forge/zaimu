@@ -190,7 +190,13 @@ export async function syncCreditBook(userId: string, input: CreditBook) {
 					const created = addBookRefund(
 						book,
 						r.purchaseId,
-						{ amount: r.amountCents / 100, creditDate: r.creditDate, id: r.id, policy: r.policy },
+						{
+							amount: r.amountCents / 100,
+							creditDate: r.creditDate,
+							id: r.id,
+							policy: r.policy,
+							preservePolicy: true,
+						},
 						r.createdAt,
 					);
 					// Migrated history may only narrow cancellation eligibility.

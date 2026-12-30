@@ -710,7 +710,7 @@ describe("normalized credit book", () => {
 		updateBookRefund(book, p.id, r.id, { amount: 300 });
 		expect(book.refunds[0]?.cancellationEligible).toBe(false);
 	});
-	test("institution default applies by invoice when the refund does not choose", () => {
+	test("institution rule applies by invoice and always wins over explicit choices", () => {
 		const book = emptyBook();
 		book.card.sameStatementRefundPolicy = "ANTICIPATE_INSTALLMENTS";
 		book.card.laterStatementRefundPolicy = "CANCEL_FUTURE_INSTALLMENTS";
@@ -724,18 +724,63 @@ describe("normalized credit book", () => {
 		const same = purchase();
 		expect(bookRefundPolicyContext(book, same.id, { creditDate: "2025-01-10" })).toEqual({
 			institutionPolicy: "ANTICIPATE_INSTALLMENTS",
+			institutionRuleApplies: true,
 			needsDecision: true,
 		});
 		// Anticipation is applied by the caller; the book alone cannot book it.
 		expect(() => addBookRefund(book, same.id, { creditDate: "2025-01-10" })).toThrow();
 		const later = purchase();
-		const refund = addBookRefund(book, later.id, { creditDate: "2025-01-25" });
+		const refund = addBookRefund(book, later.id, {
+			creditDate: "2025-01-25",
+			policy: "KEEP_INSTALLMENTS",
+		});
 		expect(refund.policy).toBe("CANCEL_FUTURE_INSTALLMENTS");
+		expect(refund.canceledInstallmentNumbers).toBeUndefined();
 		expect(
-			addBookRefund(book, purchase().id, { creditDate: "2025-01-25", policy: "KEEP_INSTALLMENTS" })
-				.policy,
-		).toBe("KEEP_INSTALLMENTS");
+			creditBookEntries(book)
+				.filter(row => row.purchaseId === later.id && row.isReimbursed)
+				.map(row => row.currentInstallment),
+		).toEqual([3]);
+		const selected = addBookRefund(book, purchase().id, {
+			canceledInstallmentNumbers: [2],
+			creditDate: "2025-01-25",
+		});
+		expect(selected.policy).toBe("CANCEL_FUTURE_INSTALLMENTS");
+		expect(selected.canceledInstallmentNumbers).toBeUndefined();
 		expect(book.card.laterStatementRefundPolicy).toBe("CANCEL_FUTURE_INSTALLMENTS");
+
+		const keptBook = emptyBook();
+		keptBook.card.laterStatementRefundPolicy = "KEEP_INSTALLMENTS";
+		const keptPurchase = newBookPurchase(keptBook, {
+			description: "Compra",
+			installments: 3,
+			purchaseDate: "2025-01-01",
+			totalAmount: 300,
+		});
+		const kept = addBookRefund(keptBook, keptPurchase.id, {
+			canceledInstallmentNumbers: [2, 3],
+			creditDate: "2025-01-25",
+			policy: "CANCEL_FUTURE_INSTALLMENTS",
+		});
+		expect(kept.policy).toBe("KEEP_INSTALLMENTS");
+		expect(kept.canceledInstallmentNumbers).toBeUndefined();
+		expect(creditBookEntries(keptBook).filter(row => row.isReimbursed)).toEqual([]);
+
+		const replayBook = emptyBook();
+		replayBook.card.laterStatementRefundPolicy = "ANTICIPATE_INSTALLMENTS";
+		const replayPurchase = newBookPurchase(replayBook, {
+			description: "Compra",
+			installments: 3,
+			purchaseDate: "2025-01-01",
+			totalAmount: 300,
+		});
+		expect(
+			addBookRefund(replayBook, replayPurchase.id, {
+				creditDate: "2025-01-25",
+				policy: "KEEP_INSTALLMENTS",
+				preservePolicy: true,
+			}).policy,
+		).toBe("KEEP_INSTALLMENTS");
 	});
 	test("anticipated refund moves open installments to the refund invoice and credits it all", () => {
 		const book = emptyBook();

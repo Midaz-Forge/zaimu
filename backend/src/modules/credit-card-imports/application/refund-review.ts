@@ -205,13 +205,18 @@ function applyReview(
 	}
 	const amount = Math.abs(Number(item.installmentAmount));
 	const discount = isImportedAnticipationDiscount(withoutImportedAnticipation(item.description));
-	const context =
-		data.anticipate || data.policy || discount
-			? undefined
-			: bookRefundPolicyContext(book, p.id, { amount, creditDate });
-	// An explicit review choice wins; otherwise the institution default for this invoice applies.
-	const fallback = context?.needsDecision ? context.institutionPolicy : null;
-	if (data.anticipate || fallback === "ANTICIPATE_INSTALLMENTS") {
+	const context = discount ? undefined : bookRefundPolicyContext(book, p.id, { amount, creditDate });
+	// A rule set on the institution is its confirmed behavior and always wins over the review choice.
+	const institutionPolicy = context?.needsDecision ? context.institutionPolicy : null;
+	const fixedPolicy =
+		institutionPolicy === "KEEP_INSTALLMENTS" || institutionPolicy === "CANCEL_FUTURE_INSTALLMENTS"
+			? institutionPolicy
+			: null;
+	if (fixedPolicy && data.anticipationItemId)
+		throw new HttpException("A regra da instituição não permite antecipar parcelas", 400);
+	const anticipate =
+		institutionPolicy === "ANTICIPATE_INSTALLMENTS" || (!institutionPolicy && Boolean(data.anticipate));
+	if (anticipate) {
 		const installmentNumbers = anticipableInstallmentNumbers(book, p.id, creditDate);
 		if (!installmentNumbers.length)
 			throw new HttpException("A compra não possui parcelas futuras para antecipar", 400);
@@ -230,7 +235,7 @@ function applyReview(
 		amount,
 		creditDate,
 		externalId: item.externalId,
-		policy: discount ? "KEEP_INSTALLMENTS" : (data.policy ?? fallback ?? undefined),
+		policy: discount ? "KEEP_INSTALLMENTS" : (fixedPolicy ?? data.policy),
 	});
 	refund.time = item.time ?? refund.time;
 }

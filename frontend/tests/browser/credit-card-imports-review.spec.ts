@@ -250,3 +250,166 @@ for (const width of [1280, 390]) {
 		await page.screenshot({ path: `/tmp/zaimu-refund-confirmed-${width}.png` });
 	});
 }
+
+for (const width of [1280, 390]) {
+	test(`an institution refund rule stays fixed in the imported refund review at ${width}px`, async ({
+		baseURL,
+		page,
+	}) => {
+		await page.setViewportSize({ height: 900, width });
+		const item = {
+			createdAt: "2026-01-01",
+			currentInstallment: 1,
+			description: "Loja",
+			duplicates: [],
+			id: "refund",
+			installmentAmount: -300,
+			installments: 1,
+			isSelected: true,
+			purchaseDate: "2026-01-01",
+			refundReview: null,
+			storeName: "Loja",
+			syncPendencies: ["REFUND"],
+			tags: [],
+			taxes: [],
+			totalAmount: -300,
+			updatedAt: "2026-01-01",
+		};
+		const sources = [
+			{
+				description: "Loja",
+				id: "purchase",
+				installmentAmountsCents: [10000, 10000, 10000],
+				installments: 3,
+				purchaseDate: "2025-12-01",
+				refundableAmount: 300,
+				storeItemIds: ["refund"],
+				storeName: "Loja",
+				totalAmount: 300,
+			},
+		];
+		const book = {
+			card: {
+				currency: "BRL",
+				dueDay: 20,
+				id: "card",
+				ignoreStatementsBefore: null,
+				installmentRemainderOnFirst: false,
+				institutionId: "bank",
+				laterStatementRefundPolicy: "KEEP_INSTALLMENTS",
+				sameStatementRefundPolicy: null,
+				statementDay: 10,
+				userId: "user",
+			},
+			charges: [],
+			installments: [
+				{
+					amountCents: 10000,
+					hasImportedAmount: false,
+					id: "installment-1",
+					number: 1,
+					occurrenceDate: "2025-12-01",
+					purchaseId: "purchase",
+					settledByPurchaseId: null,
+					statementId: "december",
+				},
+				{
+					amountCents: 10000,
+					hasImportedAmount: false,
+					id: "installment-2",
+					number: 2,
+					occurrenceDate: "2026-01-01",
+					purchaseId: "purchase",
+					settledByPurchaseId: null,
+					statementId: "january",
+				},
+				{
+					amountCents: 10000,
+					hasImportedAmount: false,
+					id: "installment-3",
+					number: 3,
+					occurrenceDate: "2026-02-01",
+					purchaseId: "purchase",
+					settledByPurchaseId: null,
+					statementId: "february",
+				},
+			],
+			payments: [],
+			purchases: [
+				{
+					bookingCurrency: "BRL",
+					creditCardId: "card",
+					description: "Loja",
+					id: "purchase",
+					installmentAmountsCents: [10000, 10000, 10000],
+					purchaseDate: "2025-12-01",
+					totalAmountCents: 30000,
+				},
+			],
+			refunds: [],
+			statements: [
+				{
+					creditCardId: "card",
+					dueDate: "2025-12-20",
+					id: "december",
+					isFullySynced: false,
+					isPaid: false,
+					paidAmount: 0,
+					statementDate: "2025-12-10",
+					totalAmount: 100,
+				},
+				{
+					creditCardId: "card",
+					dueDate: "2026-01-20",
+					id: "january",
+					isFullySynced: false,
+					isPaid: false,
+					paidAmount: 0,
+					statementDate: "2026-01-10",
+					totalAmount: 100,
+				},
+				{
+					creditCardId: "card",
+					dueDate: "2026-02-20",
+					id: "february",
+					isFullySynced: false,
+					isPaid: false,
+					paidAmount: 0,
+					statementDate: "2026-02-10",
+					totalAmount: 100,
+				},
+			],
+		};
+		await page.route("**/*", route => {
+			const url = new URL(route.request().url());
+			if (url.origin === baseURL) return route.continue();
+			if (url.pathname.endsWith("/credit-card-imports/june/refund-sources"))
+				return route.fulfill({ json: sources });
+			if (url.pathname.endsWith("/credit-cards/card/book")) return route.fulfill({ json: book });
+			if (url.pathname.endsWith("/credit-card-imports/june"))
+				return route.fulfill({
+					json: {
+						...summaries[0],
+						hasMore: false,
+						items: [item],
+						nextCursor: null,
+						pendingItemCount: 1,
+					},
+				});
+			return route.fulfill({
+				json: url.pathname.includes("/credit-card-imports") ? [summaries[0]] : [],
+			});
+		});
+		await page.goto("/tests/browser/fixtures/credit-card-imports-review.html", {
+			waitUntil: "domcontentloaded",
+		});
+		await page.getByRole("button", { exact: true, name: "Revisar reembolso" }).click();
+		const dialog = page.getByRole("dialog", { name: "Revisar reembolso importado" });
+		const policy = dialog.getByRole("combobox", { exact: true, name: "Parcelas futuras" });
+		await expect(policy).toHaveText("Manter parcelas futuras");
+		await expect(policy).toBeDisabled();
+		await expect(dialog.getByText("Regra da instituição para reembolso em outra fatura.")).toBeVisible();
+		await page.waitForTimeout(400);
+		await page.screenshot({ path: `/tmp/zaimu-refund-institution-rule-${width}.png` });
+	});
+}

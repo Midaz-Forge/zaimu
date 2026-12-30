@@ -77,18 +77,25 @@ export function institutionRefundPolicy(
 }
 
 /**
- * Partial refunds never prompt or cancel. An explicit choice always wins over the institution
- * default; anticipation is applied by the caller before the refund is booked.
+ * Partial refunds never prompt or cancel. A rule set on the institution is its confirmed
+ * behavior and always wins; without one, the explicit choice applies. Anticipation stays with
+ * the caller before the refund is booked. Sync replay restores the stored snapshot instead.
  */
 export function resolveRefundPolicy(input: {
 	institutionPolicy: InstitutionRefundPolicy | null;
 	requestedPolicy?: RefundPolicy;
 	needsCancellationDecision: boolean;
+	/** Replaying a stored refund restores its policy snapshot instead of current institution rules. */
+	restoreStoredPolicy?: boolean;
 }): RefundPolicy {
+	if (input.restoreStoredPolicy && input.requestedPolicy) return input.requestedPolicy;
 	if (!input.needsCancellationDecision) return "KEEP_INSTALLMENTS";
-	if (input.requestedPolicy) return input.requestedPolicy;
-	if (input.institutionPolicy && input.institutionPolicy !== "ANTICIPATE_INSTALLMENTS")
+	if (input.institutionPolicy) {
+		if (input.institutionPolicy === "ANTICIPATE_INSTALLMENTS")
+			throw new RangeError("Antecipação deve ser aplicada antes do lançamento do reembolso");
 		return input.institutionPolicy;
+	}
+	if (input.requestedPolicy) return input.requestedPolicy;
 	throw new RangeError("Informe a política de reembolso");
 }
 

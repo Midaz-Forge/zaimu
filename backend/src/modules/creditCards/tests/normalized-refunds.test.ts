@@ -121,6 +121,104 @@ describe("normalized refund transactions", () => {
 		await expect(syncCreditBook(context.userId, stale)).rejects.toThrow("excluído");
 	});
 
+	test("institution refund rule blocks overriding policy, selection and anticipation", async () => {
+		const { mutateCreditBook, newBookPurchase, readCreditBook } =
+			await import("../application/normalized-credit-book");
+		const { creditBookEntries } = await import("@zaimu/finance/credit-book");
+		const suffix = crypto.randomUUID().slice(0, 8);
+		const institutionId = `institution-rule-bank-${suffix}`;
+		const accountId = `institution-rule-account-${suffix}`;
+		const cardId = `institution-rule-card-${suffix}`;
+		const purchaseIds = [1, 2, 3].map(number => `institution-rule-${number}-${suffix}`);
+		await client.query(
+			`INSERT INTO "FinancialInstitution" ("id","userId","name","normalizedName","creditRefundLaterStatementPolicy") VALUES ($1,$2,'Banco da regra',$1,'CANCEL_FUTURE_INSTALLMENTS')`,
+			[institutionId, context.userId],
+		);
+		await client.query(
+			`WITH inserted_accounts AS (INSERT INTO "FinancialAccount" ("id","userId","name","type","institutionId") VALUES ($1,$2,'Cartão','CREDIT_CARD',$3) RETURNING "id") INSERT INTO "FinancialAccountAsset" ("financialAccountId","assetCode","balance") VALUES ($1,'BRL',0)`,
+			[accountId, context.userId, institutionId],
+		);
+		await client.query(
+			`INSERT INTO "CreditCard" ("id","financialAccountId","creditLimit","statementDay","dueDay") VALUES ($1,$2,5000,31,5)`,
+			[cardId, accountId],
+		);
+		for (const [index, id] of purchaseIds.entries()) {
+			await mutateCreditBook(context.userId, cardId, book => {
+				newBookPurchase(book, {
+					description: `Regra ${index + 1}`,
+					id,
+					installments: 3,
+					purchaseDate: "2024-08-10",
+					totalAmount: 300,
+				});
+			});
+		}
+		const reimbursed = async (purchaseId: string) =>
+			creditBookEntries(await readCreditBook(context.userId, cardId))
+				.filter(row => row.purchaseId === purchaseId && row.isReimbursed)
+				.map(row => row.currentInstallment);
+		try {
+			const overridden = await refunds.createNormalizedRefund(
+				{ cardId, purchaseId: purchaseIds[0]!, userId: context.userId },
+				{
+					canceledInstallmentNumbers: [2],
+					creditDate: "2024-09-20",
+					policy: "KEEP_INSTALLMENTS",
+				},
+			);
+			expect(overridden.policy).toBe("CANCEL_FUTURE_INSTALLMENTS");
+			expect(overridden.canceledInstallmentNumbers).toBeUndefined();
+			expect(await reimbursed(purchaseIds[0]!)).toEqual([3]);
+
+			const anticipatedAttempt = await refunds.createNormalizedRefund(
+				{ cardId, purchaseId: purchaseIds[1]!, userId: context.userId },
+				{
+					amount: 300,
+					anticipate: true,
+					creditDate: "2024-09-20",
+					policy: "KEEP_INSTALLMENTS",
+				},
+			);
+			expect(anticipatedAttempt.policy).toBe("CANCEL_FUTURE_INSTALLMENTS");
+			expect(await reimbursed(purchaseIds[1]!)).toEqual([3]);
+
+			await client.query(
+				`UPDATE "FinancialInstitution" SET "creditRefundLaterStatementPolicy"='KEEP_INSTALLMENTS' WHERE "id"=$1`,
+				[institutionId],
+			);
+			const kept = await refunds.createNormalizedRefund(
+				{ cardId, purchaseId: purchaseIds[2]!, userId: context.userId },
+				{
+					amount: 300,
+					anticipate: true,
+					canceledInstallmentNumbers: [2, 3],
+					creditDate: "2024-09-20",
+					policy: "CANCEL_FUTURE_INSTALLMENTS",
+				},
+			);
+			expect(kept.policy).toBe("KEEP_INSTALLMENTS");
+			expect(kept.canceledInstallmentNumbers).toBeUndefined();
+			expect(await reimbursed(purchaseIds[2]!)).toEqual([]);
+		} finally {
+			await client.query(
+				`DELETE FROM "CreditEntryReference" WHERE "purchaseId"=ANY($1) OR "refundId" IN (SELECT "id" FROM "CreditRefundRecord" WHERE "purchaseId"=ANY($1))`,
+				[purchaseIds],
+			);
+			await client.query(`DELETE FROM "CreditRefundRecord" WHERE "purchaseId"=ANY($1)`, [purchaseIds]);
+			await client.query(`DELETE FROM "CreditInstallmentRecord" WHERE "purchaseId"=ANY($1)`, [
+				purchaseIds,
+			]);
+			await client.query(`DELETE FROM "CreditInstallmentPlan" WHERE "purchaseId"=ANY($1)`, [
+				purchaseIds,
+			]);
+			await client.query(`DELETE FROM "CreditPurchaseRecord" WHERE "id"=ANY($1)`, [purchaseIds]);
+			await client.query(`DELETE FROM "CreditCardStatement" WHERE "creditCardId"=$1`, [cardId]);
+			await client.query(`DELETE FROM "CreditCard" WHERE "id"=$1`, [cardId]);
+			await client.query(`DELETE FROM "FinancialAccount" WHERE "id"=$1`, [accountId]);
+			await client.query(`DELETE FROM "FinancialInstitution" WHERE "id"=$1`, [institutionId]);
+		}
+	});
+
 	test("concurrent refunds preserve both credits above the purchase total", async () => {
 		const results = await Promise.allSettled([
 			refunds.createNormalizedRefund(secondContext, { amount: 70, creditDate: "2024-08-20" }),
@@ -1337,6 +1435,42 @@ describe("normalized refund transactions", () => {
 					throw new Error("rollback policy test");
 				}),
 			).rejects.toThrow("rollback policy test");
+		});
+
+		test("institution refund rule wins over the review choice", async () => {
+			const { queryRaw, withRawTransaction } = await import("~/shared/infra/sql");
+			const { saveRefundReview } = await import("../../credit-card-imports/application/refund-review");
+			const { approveItems } = await import("../../credit-card-imports/application/import-service");
+			await expect(
+				withRawTransaction(async () => {
+					const f = await fixture(queryRaw);
+					const institutionId = `review-bank-${crypto.randomUUID().slice(0, 8)}`;
+					await queryRaw(
+						`INSERT INTO "FinancialInstitution" ("id","userId","name","normalizedName","creditRefundLaterStatementPolicy") VALUES ($1,$2,'Banco','banco','CANCEL_FUTURE_INSTALLMENTS')`,
+						[institutionId, context.userId],
+					);
+					await queryRaw(`UPDATE "FinancialAccount" SET "institutionId"=$1 WHERE "id"=$2`, [
+						institutionId,
+						f.accountId,
+					]);
+					await queryRaw(
+						`UPDATE "CreditCardImportItem" SET "installmentAmount"=-300, "totalAmount"=-300 WHERE "id"=$1`,
+						[f.itemId],
+					);
+					await saveRefundReview(context.userId, f.importId, f.itemId, {
+						policy: "KEEP_INSTALLMENTS",
+						purchaseId: f.purchaseId,
+					});
+					await approveItems(context.userId, f.importId, f.itemId);
+					expect(
+						await queryRaw<{ policy: string }>(
+							`SELECT "policy" FROM "CreditRefundRecord" WHERE "purchaseId"=$1`,
+							[f.purchaseId],
+						),
+					).toEqual([{ policy: "CANCEL_FUTURE_INSTALLMENTS" }]);
+					throw new Error("rollback institution review");
+				}),
+			).rejects.toThrow("rollback institution review");
 		});
 
 		test("concurrent approvals create only one refund", async () => {

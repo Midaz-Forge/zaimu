@@ -103,18 +103,26 @@ describe("purchase refunds", () => {
 		);
 	});
 
-	test("explicit choice wins over the institution default; anticipation stays with the caller", () => {
+	test("institution rule always wins over an explicit choice; anticipation stays with the caller", () => {
 		expect(
 			resolveRefundPolicy({
 				institutionPolicy: "KEEP_INSTALLMENTS",
 				needsCancellationDecision: true,
 				requestedPolicy: "CANCEL_FUTURE_INSTALLMENTS",
 			}),
-		).toBe("CANCEL_FUTURE_INSTALLMENTS");
+		).toBe("KEEP_INSTALLMENTS");
 		expect(
 			resolveRefundPolicy({
 				institutionPolicy: "CANCEL_FUTURE_INSTALLMENTS",
 				needsCancellationDecision: true,
+				requestedPolicy: "KEEP_INSTALLMENTS",
+			}),
+		).toBe("CANCEL_FUTURE_INSTALLMENTS");
+		expect(
+			resolveRefundPolicy({
+				institutionPolicy: null,
+				needsCancellationDecision: true,
+				requestedPolicy: "CANCEL_FUTURE_INSTALLMENTS",
 			}),
 		).toBe("CANCEL_FUTURE_INSTALLMENTS");
 		expect(() =>
@@ -126,9 +134,34 @@ describe("purchase refunds", () => {
 				needsCancellationDecision: true,
 			}),
 		).toThrow();
+		expect(() =>
+			resolveRefundPolicy({
+				institutionPolicy: "ANTICIPATE_INSTALLMENTS",
+				needsCancellationDecision: true,
+				requestedPolicy: "KEEP_INSTALLMENTS",
+			}),
+		).toThrow();
 		expect(resolveRefundPolicy({ institutionPolicy: null, needsCancellationDecision: false })).toBe(
 			"KEEP_INSTALLMENTS",
 		);
+	});
+	test("sync replay restores the stored refund policy snapshot", () => {
+		expect(
+			resolveRefundPolicy({
+				institutionPolicy: "ANTICIPATE_INSTALLMENTS",
+				needsCancellationDecision: true,
+				requestedPolicy: "KEEP_INSTALLMENTS",
+				restoreStoredPolicy: true,
+			}),
+		).toBe("KEEP_INSTALLMENTS");
+		expect(
+			resolveRefundPolicy({
+				institutionPolicy: "KEEP_INSTALLMENTS",
+				needsCancellationDecision: true,
+				requestedPolicy: "CANCEL_FUTURE_INSTALLMENTS",
+				restoreStoredPolicy: true,
+			}),
+		).toBe("CANCEL_FUTURE_INSTALLMENTS");
 	});
 
 	test("institution default depends on whether the refund lands on the purchase's invoice", () => {

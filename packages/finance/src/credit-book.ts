@@ -987,6 +987,7 @@ export function bookRefundPolicyContext(
 			(first && statementDates.get(first.statementId)) ?? statement.statementDate,
 			statement.statementDate,
 		),
+		institutionRuleApplies: firstFull && future,
 		needsDecision: input.canceledInstallmentNumbers === undefined && firstFull && future,
 	};
 }
@@ -1001,6 +1002,8 @@ export function addBookRefund(
 		id?: string;
 		canceledInstallmentNumbers?: number[];
 		debtSplitRule?: PurchaseDebtRule | null;
+		/** Restores a stored refund snapshot during sync replay without reapplying institution rules. */
+		preservePolicy?: boolean;
 	},
 	now = new Date().toISOString(),
 ) {
@@ -1012,20 +1015,26 @@ export function addBookRefund(
 	const amountCents =
 		input.amount === undefined ? undefined : moneyCents(input.amount, 1, book.card.currency);
 	const context = bookRefundPolicyContext(book, purchase.id, input);
+	const institutionRuleApplies =
+		!input.preservePolicy && context.institutionRuleApplies && Boolean(context.institutionPolicy);
+	const selection = institutionRuleApplies ? undefined : input.canceledInstallmentNumbers;
 	const policy = resolveRefundPolicy({
 		institutionPolicy: context.institutionPolicy,
-		needsCancellationDecision: context.needsDecision,
-		requestedPolicy: input.policy,
+		needsCancellationDecision: context.needsDecision || institutionRuleApplies,
+		requestedPolicy:
+			input.policy ??
+			(input.canceledInstallmentNumbers?.length ? "CANCEL_FUTURE_INSTALLMENTS" : undefined),
+		restoreStoredPolicy: input.preservePolicy,
 	});
 	const refund: BookRefund = {
 		...createCreditRefund(purchase, previous, {
 			amountCents,
-			canceledInstallmentNumbers: input.canceledInstallmentNumbers,
+			canceledInstallmentNumbers: selection,
 			creditDate,
 			creditStatementId: statement.id,
 			hasPreviousRefundHistory: history.length > 0,
 			id: input.id ?? crypto.randomUUID(),
-			policy: input.canceledInstallmentNumbers?.length ? "CANCEL_FUTURE_INSTALLMENTS" : policy,
+			policy: selection?.length ? "CANCEL_FUTURE_INSTALLMENTS" : policy,
 		}),
 		createdAt: now,
 		debtSplitRule: input.debtSplitRule ?? null,

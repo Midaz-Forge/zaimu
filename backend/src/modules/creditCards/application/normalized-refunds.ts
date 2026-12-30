@@ -2,6 +2,7 @@ import {
 	addAnticipatedBookRefund,
 	addBookChargeRefund,
 	addBookRefund,
+	bookRefundPolicyContext,
 	removeBookCharge,
 	removeBookRefund,
 	updateBookChargeRefund,
@@ -56,8 +57,19 @@ export async function createNormalizedRefund(
 	return mutateCreditBook(context.userId, context.cardId, book => {
 		const purchaseId = resolveBookPurchase(book, context.purchaseId).id;
 		const { anticipate, debtSplitRule, ...refund } = input;
-		const created = anticipate
-			? addAnticipatedBookRefund(book, purchaseId, refund)
+		const policyContext = bookRefundPolicyContext(book, purchaseId, {
+			amount: refund.amount,
+			creditDate: refund.creditDate,
+		});
+		const institutionPolicy = policyContext.needsDecision ? policyContext.institutionPolicy : null;
+		const shouldAnticipate = institutionPolicy
+			? institutionPolicy === "ANTICIPATE_INSTALLMENTS"
+			: Boolean(anticipate);
+		const created = shouldAnticipate
+			? addAnticipatedBookRefund(book, purchaseId, {
+					amount: refund.amount,
+					creditDate: refund.creditDate,
+				})
 			: addBookRefund(book, purchaseId, refund);
 		assertRefundDebtRule(debtSplitRule, created.amountCents, book.card.currency);
 		created.debtSplitRule = debtSplitRule ?? null;
