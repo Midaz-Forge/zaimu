@@ -1568,6 +1568,7 @@ export const dataService = {
 				installments: number;
 				storeName?: string | null;
 				storeItemIds?: string[];
+				registeredItemIds?: string[];
 			}>
 		> {
 			if (isGuestMode()) throw new Error("Conecte sua conta para revisar reembolsos.");

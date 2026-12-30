@@ -300,3 +300,16 @@ test("lists the purchases from the most recent to the oldest, regardless of tota
 		"oldest-exact",
 	]);
 });
+
+test("the server's store answer also restricts refunds the review left without a store", () => {
+	const refund = { ...item, description: "ZP *OLX", id: "refund", storeName: null };
+	const own = { ...source, id: "own", storeItemIds: ["refund"] };
+	const other = { ...source, id: "other", storeItemIds: [] };
+	expect(eligibleRefundSources(refund, [own, other])).toEqual([own]);
+});
+
+test("suggests the purchase that already has the refund registered", () => {
+	const refund = { ...item, description: "ZP *OLX", id: "refund", storeName: null };
+	const registered = { ...source, id: "registered", registeredItemIds: ["refund"] };
+	expect(matchingRefundSource(refund, [{ ...source, id: "other" }, registered])?.id).toBe("registered");
+});

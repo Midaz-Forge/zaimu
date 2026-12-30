@@ -150,6 +150,8 @@ export function RefundImportReviewDialog({
 		: suggested?.id || "";
 	const selected = eligibleSources.find(source => source.id === sourceId);
 	const amount = Math.abs(item.installmentAmount);
+	const isRegistered = (source?: { registeredItemIds?: string[] }) =>
+		Boolean(source?.registeredItemIds?.includes(item.id));
 	const reconstructedTotal = Number(totalAmount);
 	const count = Number.parseInt(installments, 10);
 	const currencyCode = book.data?.card.currency ?? "BRL";
@@ -357,7 +359,7 @@ export function RefundImportReviewDialog({
 										label="Compra original"
 										onValueChange={setSourceId}
 										options={sortRefundSourcesByDate(eligibleSources).map(source => ({
-											label: `${source.description.trim() || source.storeName?.trim() || "Compra sem nome"} - ${formatLocalDate(source.purchaseDate)} - ${source.installments}x - ${currency.format(source.totalAmount)}`,
+											label: `${source.description.trim() || source.storeName?.trim() || "Compra sem nome"} - ${formatLocalDate(source.purchaseDate)} - ${source.installments}x - ${currency.format(source.totalAmount)}${isRegistered(source) ? " - reembolso já lançado" : ""}`,
 											value: source.id,
 										}))}
 										placeholder="Busque a compra original"
@@ -366,6 +368,12 @@ export function RefundImportReviewDialog({
 										sortOptions={false}
 										value={sourceId}
 									/>
+									{isRegistered(selected) ? (
+										<p className="text-muted-foreground text-sm">
+											Este reembolso já está lançado na compra. A aprovação apenas o
+											vincula à importação, sem lançar outro crédito.
+										</p>
+									) : null}
 									{selected && selected.refundableAmount < amount ? (
 										<p className="text-destructive text-sm">
 											Reembolso excede saldo disponível da compra.

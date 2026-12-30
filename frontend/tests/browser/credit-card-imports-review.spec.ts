@@ -180,7 +180,7 @@ for (const width of [1280, 390]) {
 				installments: 1,
 				purchaseDate: "2026-04-10",
 				refundableAmount: 100,
-				storeItemIds: [],
+				storeItemIds: ["refund"],
 				storeName: "Amazon",
 				totalAmount: 100,
 			},
@@ -190,7 +190,7 @@ for (const width of [1280, 390]) {
 				installments: 1,
 				purchaseDate: "2026-11-10",
 				refundableAmount: 50,
-				storeItemIds: [],
+				storeItemIds: ["refund"],
 				storeName: "Amazon",
 				totalAmount: 50,
 			},
@@ -411,5 +411,87 @@ for (const width of [1280, 390]) {
 		await expect(dialog.getByText("Regra da instituição para reembolso em outra fatura.")).toBeVisible();
 		await page.waitForTimeout(400);
 		await page.screenshot({ path: `/tmp/zaimu-refund-institution-rule-${width}.png` });
+	});
+}
+
+for (const width of [1280, 390]) {
+	test(`a refund already on the card is offered as registered and only linked at ${width}px`, async ({
+		baseURL,
+		page,
+	}) => {
+		await page.setViewportSize({ height: 900, width });
+		const item = {
+			createdAt: "2026-06-05",
+			currentInstallment: 1,
+			description: "ZP *OLX VENDEDOR",
+			duplicates: [],
+			id: "refund",
+			installmentAmount: -2375.77,
+			installments: 1,
+			isSelected: true,
+			purchaseDate: "2026-06-05",
+			refundReview: null,
+			storeName: null,
+			syncPendencies: ["REFUND"],
+			tags: [],
+			taxes: [],
+			totalAmount: -2375.77,
+			updatedAt: "2026-06-05",
+		};
+		const source = {
+			installments: 10,
+			purchaseDate: "2026-05-29",
+			refundableAmount: 2375.77,
+			registeredItemIds: [] as string[],
+			storeItemIds: [] as string[],
+			totalAmount: 2375.77,
+		};
+		const sources = [
+			{
+				...source,
+				description: "Celular",
+				id: "phone",
+				registeredItemIds: ["refund"],
+				storeItemIds: ["refund"],
+				storeName: "OLX",
+			},
+			{ ...source, description: "Compra de outra loja", id: "other", storeName: "Amazon" },
+		];
+		await page.route("**/*", route => {
+			const url = new URL(route.request().url());
+			if (url.origin === baseURL) return route.continue();
+			if (url.pathname.endsWith("/credit-card-imports/june/refund-sources"))
+				return route.fulfill({ json: sources });
+			if (url.pathname.endsWith("/credit-card-imports/june"))
+				return route.fulfill({
+					json: { ...summaries[0], hasMore: false, items: [item], nextCursor: null },
+				});
+			if (url.pathname.endsWith("/credit-cards/card/book"))
+				return route.fulfill({
+					json: {
+						card: { currency: "BRL", dueDay: 20, id: "card", statementDay: 10 },
+						charges: [],
+						installments: [],
+						purchases: [],
+						refunds: [],
+						statements: [],
+					},
+				});
+			return route.fulfill({
+				json: url.pathname.includes("/credit-card-imports") ? [summaries[0]] : [],
+			});
+		});
+		await page.goto("/tests/browser/fixtures/credit-card-imports-review.html", {
+			waitUntil: "domcontentloaded",
+		});
+		await page.getByRole("button", { exact: true, name: "Revisar reembolso" }).click();
+		const dialog = page.getByRole("dialog", { name: "Revisar reembolso importado" });
+		await expect(dialog.getByText(/Este reembolso já está lançado na compra/)).toBeVisible();
+		await expect(dialog.getByRole("button", { name: "Salvar" })).toBeEnabled();
+		await page.waitForTimeout(400);
+		await page.screenshot({ path: `/tmp/zaimu-refund-registered-${width}.png` });
+		await dialog.getByRole("combobox").filter({ hasText: "Celular" }).click();
+		await expect(page.getByRole("option", { name: /Celular.*reembolso já lançado/ })).toBeVisible();
+		await expect(page.getByRole("option", { name: /outra loja/ })).toHaveCount(0);
 	});
 }

@@ -20,8 +20,10 @@ interface RefundSource {
 	installments?: number;
 	installmentAmountsCents?: readonly number[];
 	storeName?: string | null;
-	/** Imported refunds the server recognizes as from this purchase's store (CNPJ or a known name). */
+	/** Imported refunds the server allows for this purchase: of its store (CNPJ or a known name) or of no known store. */
 	storeItemIds?: readonly string[];
+	/** Imported refunds already registered on this purchase, so approving them only links the import. */
+	registeredItemIds?: readonly string[];
 	totalAmount: number;
 }
 
@@ -77,6 +79,8 @@ function matchRefundSource(
 	eligible: RefundSource[],
 	window: "automatic" | "confirmation",
 ) {
+	const registered = eligible.filter(source => source.registeredItemIds?.includes(item.id ?? ""));
+	if (registered.length === 1) return registered[0];
 	const cancellation = importedAnticipation(item.description);
 	const cents = Math.round(Math.abs(item.installmentAmount) * 100);
 	if (cancellation) {
@@ -119,8 +123,9 @@ function matchRefundSource(
 
 /** A refund naming its store (bank sync) takes only that store's purchases; statement files name none. */
 function isFromRefundStore(item: RefundItem, source: RefundSource) {
-	if (!item.storeName?.trim() || source.id === item.reconciledCreditPurchaseId) return true;
-	if (source.storeItemIds) return source.storeItemIds.includes(item.id ?? "");
+	if (source.id === item.reconciledCreditPurchaseId) return true;
+	if (source.storeItemIds && item.id) return source.storeItemIds.includes(item.id);
+	if (!item.storeName?.trim()) return true;
 	return merchant(source.storeName ?? "") === merchant(item.storeName);
 }
 
