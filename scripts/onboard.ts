@@ -35,6 +35,8 @@ type Env = Record<string, string | undefined>;
 interface Step {
 	/** What is missing, or undefined when there is nothing to do. */
 	check: (role: Role) => string | undefined;
+	/** What the step covers, shown after its title. */
+	detail?: (role: Role) => string;
 	ownerOnly?: boolean;
 	run: (role: Role) => Promise<void> | void;
 	title: string;
@@ -611,8 +613,9 @@ async function bootstrap() {
 
 // --- steps ---------------------------------------------------------------------------------------------------------------------
 
-const missingTools = (role: Role) =>
-	Object.keys(TOOLS).filter(name => (role === "owner" || !TOOLS[name]?.owner) && !Bun.which(name));
+const neededTools = (role: Role) =>
+	Object.keys(TOOLS).filter(name => role === "owner" || !TOOLS[name]?.owner);
+const missingTools = (role: Role) => neededTools(role).filter(name => !Bun.which(name));
 
 /** The order matters (a key before the access, the values before the bootstrap) and the linter sorts the keys of `STEPS`. */
 export const STEP_ORDER = ["tools", "key", "access", "env", "github", "aws", "secrets", "bootstrap"];
@@ -675,7 +678,11 @@ export const STEPS: Record<string, Step> = {
 		title: "Values of the encrypted files",
 	},
 	tools: {
-		check: role => missingTools(role).join(", ") || undefined,
+		check: role => {
+			const missing = missingTools(role);
+			return missing.length ? `${missing.join(", ")} not installed` : undefined;
+		},
+		detail: role => neededTools(role).join(", "),
 		run: role => {
 			for (const name of missingTools(role)) console.log(`Install ${name}: ${TOOLS[name]?.url}`);
 		},
@@ -719,10 +726,9 @@ async function main() {
 		const step = STEPS[name] as Step;
 		if (explicit ? !names.includes(name) : step.ownerOnly && role !== "owner") continue;
 		let problem = step.check(role);
+		const title = step.detail ? `${step.title} (${step.detail(role)})` : step.title;
 		// The report is one list; in a run, each step is followed by its own questions.
-		console.log(
-			`${reportOnly ? "" : "\n"}${mark(!problem)} ${step.title}${problem ? `: ${problem}` : ""}`,
-		);
+		console.log(`${reportOnly ? "" : "\n"}${mark(!problem)} ${title}${problem ? `: ${problem}` : ""}`);
 		if (!reportOnly && (problem || explicit)) {
 			try {
 				await step.run(role);
