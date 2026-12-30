@@ -1,5 +1,6 @@
 import { AdminPageLayout } from "../../components/AdminPageLayout";
 import { StoreCatalog } from "./StoreCatalog";
+import { StorePatternList } from "./StorePatternList";
 import { StoreReviewQueue } from "./StoreReviewQueue";
 
 export function StoresPage() {
@@ -9,6 +10,7 @@ export function StoresPage() {
 			title="Lojas"
 		>
 			<StoreReviewQueue />
+			<StorePatternList />
 			<StoreCatalog />
 		</AdminPageLayout>
 	);

@@ -86,7 +86,7 @@ async function runFlow(page: Page, baseURL: string, viewport: "desktop" | "mobil
 					prefix: body.pattern === true || body.description === "Menor Preco",
 				},
 			];
-			data = { id: "rule", purchases };
+			data = { id: "rule", purchases, suggested: body.pattern === true };
 		} else if (path.startsWith("/bank-sync/stores/rules/")) {
 			rules = rules.filter(rule => !path.endsWith(rule.id));
 			data = { success: true };
@@ -112,8 +112,8 @@ async function runFlow(page: Page, baseURL: string, viewport: "desktop" | "mobil
 	await shoot("list");
 
 	// One rule for a beginning the user noticed, already suggested to everybody.
-	const form = page.locator("section").filter({ hasText: "Criar regra por padrão" });
-	await form.getByRole("button", { name: "Expandir" }).click();
+	await page.getByRole("button", { name: "Criar regra" }).click();
+	const form = page.getByRole("dialog", { name: "Criar regra por padrão" });
 	const create = form.getByRole("button", { name: "Criar regra" });
 	await form.getByLabel("Descrição começa com").fill("Pag*");
 	await expect(form).toContainText("Amplo demais");
@@ -125,10 +125,8 @@ async function runFlow(page: Page, baseURL: string, viewport: "desktop" | "mobil
 	await shoot("pattern");
 	await create.click();
 	await expect(row("Ifd*Marben")).toHaveCount(0);
-	expect(saved.splice(0)).toEqual([
-		{ description: "Ifd*", pattern: true, share: true, storeName: "iFood" },
-	]);
-	await form.getByRole("button", { name: "Minimizar" }).click();
+	expect(saved.splice(0)).toEqual([{ description: "Ifd*", pattern: true, storeName: "iFood" }]);
+	await expect(form).toBeHidden();
 
 	await page.getByRole("button", { name: "Sugerir com IA" }).click();
 	await expect(row("Stm Games Br")).toContainText("Steam");
@@ -179,3 +177,88 @@ test.describe("missing stores on mobile", () => {
 		await runFlow(page, baseURL!, "mobile");
 	});
 });
+
+for (const [viewport, size] of [
+	["desktop", { height: 900, width: 1280 }],
+	["mobile", { height: 844, width: 390 }],
+] as const)
+	test(`the admin lists the shared rules, approves a pattern and removes it on ${viewport}`, async ({
+		baseURL,
+		page,
+	}) => {
+		await page.setViewportSize(size);
+		await page.routeWebSocket("**", socket => socket.close());
+		let proposals: object[] = [
+			{
+				authorId: "someone",
+				authorName: "Pessoa",
+				baseVersion: 1,
+				createdAt: "2026-12-30",
+				currentTags: [],
+				id: "proposal",
+				kind: "PATTERN",
+				name: "Rappi",
+				payload: { pattern: "rpp*" },
+				reason: null,
+				reviewedAt: null,
+				status: "PENDING",
+				storeId: "rappi",
+				targetName: null,
+				version: 1,
+			},
+		];
+		let patterns = [{ pattern: "ifd*", storeName: "iFood", system: true }];
+		const removed: (string | null)[] = [];
+		await page.route("**/*", async route => {
+			const request = route.request();
+			const url = new URL(request.url());
+			const path = url.pathname.replace(/^\/api(?=\/)/, "").replace(/\/$/, "");
+			if (url.origin === baseURL!) return route.continue();
+			if (!["fetch", "xhr"].includes(request.resourceType())) return route.abort();
+			let data: unknown = [];
+			if (path.includes("/auth/get-session"))
+				data = { ...session, user: { ...session.user, role: "ADMIN" } };
+			else if (path.endsWith("/admin/access")) data = { role: "ADMIN" };
+			else if (path === "/country-preferences") data = { preferredCountry: "BR" };
+			else if (path === "/bank-sync")
+				data = { connections: [], country: "BR", lastQueriedAt: null, providers: [] };
+			else if (path === "/bank-sync/countries") data = { countries: ["BR"] };
+			else if (path === "/yield-calendar") data = { countries: [], coverage: [] };
+			else if (path === "/stores") data = { hasMore: false, items: [], nextCursor: null };
+			else if (path === "/stores/review/proposals") data = proposals;
+			else if (path === "/stores/review/proposals/proposal") {
+				proposals = [];
+				patterns = [...patterns, { pattern: "rpp*", storeName: "Rappi", system: false }];
+				data = { id: "proposal", status: "APPROVED" };
+			} else if (path === "/stores/patterns" && request.method() === "DELETE") {
+				removed.push(url.searchParams.get("pattern"));
+				patterns = patterns.filter(item => item.system);
+				data = { success: true };
+			} else if (path === "/stores/patterns") data = patterns;
+			return route.fulfill({
+				contentType: "application/json",
+				headers: {
+					"access-control-allow-credentials": "true",
+					"access-control-allow-origin": baseURL!,
+				},
+				json: data,
+			});
+		});
+		await page.goto("/admin/stores");
+		await page.getByText("1 sugestão pendente").click();
+		await expect(page.getByText("Compras que começam com “rpp*” são Rappi")).toBeVisible();
+		await page.getByText("1 regra", { exact: true }).click();
+		await expect(page.getByRole("article").filter({ hasText: "ifd*" })).toContainText("Do sistema");
+		await page.getByRole("button", { name: "Aprovar" }).click();
+		const approved = page.getByRole("article").filter({ hasText: "Começa com “rpp*”" });
+		await expect(approved).toBeVisible();
+		if (process.env.SCREENSHOT_DIR)
+			await page.screenshot({
+				fullPage: true,
+				path: `${process.env.SCREENSHOT_DIR}/admin-${viewport}.png`,
+			});
+		await approved.getByRole("button", { name: "Excluir regra rpp*" }).click();
+		await page.getByRole("button", { name: /^Excluir esta regra/ }).click();
+		await expect(approved).toHaveCount(0);
+		expect(removed).toEqual(["rpp*"]);
+	});

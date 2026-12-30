@@ -1,4 +1,5 @@
-import { LuSparkles, LuStore } from "react-icons/lu";
+import { useState } from "react";
+import { LuPlus, LuSparkles, LuStore } from "react-icons/lu";
 import { ActionGroup } from "@/components/ui/ActionGroup";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -6,7 +7,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { useMissingStores } from "@/hooks/use-bank-sync";
 import { BankSyncLayout } from "@/routes/settings/bank-sync/components";
 import { MissingStoreRow } from "./MissingStoreRow";
-import { StorePatternForm } from "./StorePatternForm";
+import { StorePatternDialog } from "./StorePatternDialog";
 import { StoreRulesSection } from "./StoreRulesSection";
 import { useAiStoreSuggestions } from "./use-ai-store-suggestions";
 
@@ -19,6 +20,7 @@ const layout = {
 
 export function MissingStoresPage() {
 	const query = useMissingStores();
+	const [creating, setCreating] = useState(false);
 	const ai = useAiStoreSuggestions(query.data?.groups ?? []);
 	if (query.isPending)
 		return (
@@ -44,9 +46,8 @@ export function MissingStoresPage() {
 	const { groups, rules } = query.data;
 	return (
 		<BankSyncLayout {...layout}>
-			<StorePatternForm groups={groups} />
-			{ai.canAsk && (
-				<ActionGroup>
+			<ActionGroup>
+				{ai.canAsk && (
 					<Button
 						className="cursor-pointer"
 						disabled={ai.isPending}
@@ -56,8 +57,13 @@ export function MissingStoresPage() {
 						<LuSparkles />
 						{ai.isPending ? "Consultando a IA…" : "Sugerir com IA"}
 					</Button>
-				</ActionGroup>
-			)}
+				)}
+				<Button className="cursor-pointer" onClick={() => setCreating(true)} variant="outline">
+					<LuPlus />
+					Criar regra
+				</Button>
+			</ActionGroup>
+			<StorePatternDialog groups={groups} onOpenChange={setCreating} open={creating} />
 			{groups.length ? (
 				<ul aria-label="Lojas não identificadas" className="grid gap-3">
 					{groups.map(group => (
