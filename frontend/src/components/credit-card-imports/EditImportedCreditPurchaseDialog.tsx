@@ -368,7 +368,6 @@ export function EditImportedCreditPurchaseDialog({
 								) : null
 							}
 							taxes={
-								!isStatementCharge &&
 								item.installments === 1 &&
 								item.installmentAmount > 0 &&
 								!item.taxes?.length && (
@@ -451,15 +450,15 @@ export function EditImportedCreditPurchaseDialog({
 							onSubmit({
 								currency: purchaseCurrency,
 								originalAmount: submittedOriginal > 0 ? submittedOriginal : null,
-								taxes: isStatementCharge ? [] : submittedTaxes,
-								...(taxPurchaseItemId && !isStatementCharge ? { taxPurchaseItemId } : {}),
+								taxes: taxPurchaseItemId || isStatementCharge ? [] : submittedTaxes,
+								...(taxPurchaseItemId ? { taxPurchaseItemId } : {}),
 								debtSplit: isDebt && !isStatementCharge ? debtSplit : null,
 								// A value still equal to the recurrence's default is not an edit: omit it so the item keeps following the recurrence.
 								...(description.trim() === recurrenceName
 									? {}
 									: { description: description.trim() }),
 								installments: installmentCount,
-								isStatementCharge,
+								isStatementCharge: taxPurchaseItemId ? false : isStatementCharge,
 								purchaseDate,
 								...((storeName.trim() || "") === recurrenceStore
 									? {}

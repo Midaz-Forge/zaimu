@@ -494,3 +494,112 @@ for (const width of [1280, 390]) {
 		await expect(page.getByRole("option", { name: /outra loja/ })).toHaveCount(0);
 	});
 }
+
+for (const width of [1280, 390]) {
+	test(`a statement charge can be associated as a fee of a pending purchase at ${width}px`, async ({
+		baseURL,
+		page,
+	}, testInfo) => {
+		await page.setViewportSize({ height: 900, width });
+		const base = {
+			createdAt: "2026-03-31",
+			currentInstallment: 1,
+			duplicates: [],
+			installments: 1,
+			isSelected: true,
+			metadataMissing: [],
+			reconciledCreditPurchaseId: null,
+			storeName: null,
+			taxes: [],
+			updatedAt: "2026-03-31",
+		};
+		const fee = {
+			...base,
+			description: "IOF de compra internacional",
+			id: "fee",
+			installmentAmount: 1.34,
+			isStatementCharge: true,
+			purchaseDate: "2026-03-31",
+			tags: ["Tarifas"],
+			time: "03:19:00",
+			totalAmount: 1.34,
+		};
+		const purchase = {
+			...base,
+			createdAt: "2026-03-30",
+			description: "Stary Pte. Ltd.",
+			id: "purchase",
+			installmentAmount: 38.39,
+			isStatementCharge: false,
+			purchaseDate: "2026-03-30",
+			tags: ["Lazer"],
+			time: "17:36:00",
+			totalAmount: 38.39,
+			updatedAt: "2026-03-30",
+		};
+		let saved: Record<string, unknown> | undefined;
+		await page.route("**/*", async route => {
+			const request = route.request();
+			const url = new URL(request.url());
+			if (url.origin === baseURL) return route.continue();
+			if (
+				url.pathname.endsWith("/credit-card-imports/june/items/fee") &&
+				request.method() === "PATCH"
+			) {
+				saved = request.postDataJSON() as Record<string, unknown>;
+				return route.fulfill({
+					json: {
+						dueDate: "2026-05-04",
+						finished: false,
+						items: [
+							{
+								...purchase,
+								installmentAmount: 39.73,
+								taxes: [{ amount: 1.34, name: "IOF de compra internacional" }],
+								totalAmount: 39.73,
+							},
+						],
+						pendingItemCount: 1,
+						removedItemIds: ["fee"],
+						statementDate: "2026-04-10",
+					},
+				});
+			}
+			if (url.pathname.endsWith("/credit-card-imports/june/tax-sources"))
+				return route.fulfill({ json: [] });
+			if (url.pathname.endsWith("/credit-card-imports/june"))
+				return route.fulfill({
+					json: {
+						...summaries[0],
+						hasMore: false,
+						items: [fee, purchase],
+						nextCursor: null,
+						pendingItemCount: 2,
+					},
+				});
+			return route.fulfill({
+				json: url.pathname.includes("/credit-card-imports") ? [summaries[0]] : [],
+			});
+		});
+		await page.goto("/tests/browser/fixtures/credit-card-imports-review.html", {
+			waitUntil: "domcontentloaded",
+		});
+		await page.getByRole("button", { exact: true, name: "Editar" }).first().click();
+		const dialog = page.getByRole("dialog", { name: "Editar compra importada" });
+		const charge = dialog.getByRole("checkbox", { name: /Encargos da fatura/ });
+		await expect(charge).toBeChecked();
+		const select = dialog.getByRole("combobox", { name: "Associar imposto a uma compra" });
+		await expect(select).toBeVisible();
+		await page.waitForTimeout(400);
+		await page.screenshot({ path: testInfo.outputPath(`statement-charge-edit-${width}.png`) });
+		await select.click();
+		await page.getByRole("option", { name: /Stary Pte\. Ltd\./ }).click();
+		await expect(charge).not.toBeChecked();
+		await page.waitForTimeout(400);
+		await page.screenshot({ path: testInfo.outputPath(`statement-charge-associated-${width}.png`) });
+		await dialog.getByRole("button", { name: "Salvar" }).click();
+		await expect(dialog).toHaveCount(0);
+		await expect(page.getByText("IOF de compra internacional: R$ 1,34")).toBeVisible();
+		expect(saved).toMatchObject({ isStatementCharge: false, taxPurchaseItemId: "purchase" });
+	});
+}
