@@ -160,7 +160,7 @@ test("filled local variables are kept and reused, and only the missing ones are 
 	);
 	write("frontend/.env", "VITE_API_URL='plain'\n");
 	expect(onboard("status").text).toContain(
-		"backend (PORT, REDIS_URL); frontend (VITE_APP_URL); packages/sql (DATABASE_URL)",
+		"Your local variables: 2 missing in backend, 1 missing in frontend, 1 missing in packages/sql\n",
 	);
 	const { code, text } = run([process.execPath, join(root, "scripts/onboard.ts"), "env"], {
 		REDIS_URL: "machine",
@@ -280,4 +280,66 @@ test("interrupting a question erases what was typed", async () => {
 	expect(exitCode).toBe(130);
 	expect(frames.at(-2)?.endsWith("\x1b[1A\r")).toBe(true);
 	expect(frames.at(-1)?.trim()).toBe("VALUE:");
+});
+
+/** Runs a step in a wide terminal, sending each answer once its question is on screen. */
+async function converse(step: string, answers: [question: string, answer: string][]) {
+	let screen = "";
+	const pending = [...answers];
+	const child = Bun.spawn([process.execPath, join(root, "scripts/onboard.ts"), step], {
+		cwd: root,
+		env: {
+			HOME: home,
+			PATH: process.env.PATH,
+			SOPS_AGE_KEY_FILE: join(root, "other.txt"),
+			TERM: "xterm",
+		},
+		terminal: {
+			cols: 300,
+			data(terminal, chunk) {
+				screen += new TextDecoder().decode(chunk);
+				if (!pending[0] || !screen.includes(pending[0][0])) return;
+				terminal.write(`${pending.shift()?.[1]}\r`);
+			},
+			rows: 50,
+		},
+	});
+	await child.exited;
+	await Bun.sleep(50);
+	child.terminal?.close();
+	return { screen, unasked: pending.map(([question]) => question) };
+}
+
+test("every question says where its value is stored", async () => {
+	if (!available) return;
+	project({
+		".github/secrets/prod.enc.yaml": 'GRAFANA_TOKEN: ""\n',
+		".github/secrets/staging.enc.yaml": 'GRAFANA_TOKEN: ""\n',
+		"backend/dev.enc.env": "RESEND_API_KEY=\n",
+		"infra/cloud/bootstrap.enc.env":
+			"CLOUDFLARE_API_TOKEN=x\nGITHUB_TOKEN=\nTF_SECRET=x\nTF_VAR_base_domain=x\nTF_VAR_cloudflare_account_id=x\nTF_VAR_prod_reviewer_ids=x\n",
+	});
+	const secrets = await converse("secrets", [
+		["[bootstrap] GITHUB_TOKEN", "one"],
+		["backend/dev.enc.env (development", "y"],
+		["[backend, dev] RESEND_API_KEY", "two"],
+		[".github/secrets/staging.enc.yaml (staging", "y"],
+		["[.github secret, staging] GRAFANA_TOKEN", "three"],
+		[".github/secrets/prod.enc.yaml (prod", "y"],
+		["[.github secret, prod] GRAFANA_TOKEN", "four"],
+	]);
+	expect(secrets.unasked).toEqual([]);
+	expect(secrets.screen).toContain(".github/vars/staging.env");
+	const decrypt = (file: string) =>
+		run(["sops", "decrypt", file], { SOPS_AGE_KEY_FILE: join(root, "other.txt") }).out;
+	expect(decrypt("infra/cloud/bootstrap.enc.env")).toContain("GITHUB_TOKEN=one\n");
+	expect(decrypt("backend/dev.enc.env")).toBe("RESEND_API_KEY=two\n");
+	expect(decrypt(".github/secrets/staging.enc.yaml")).toBe("GRAFANA_TOKEN: three\n");
+	expect(decrypt(".github/secrets/prod.enc.yaml")).toBe("GRAFANA_TOKEN: four\n");
+
+	write("backend/.env.example", "DATABASE_URL=example\n");
+	write("packages/sql/.env.example", "DATABASE_URL=example\n");
+	const env = await converse("env", [["[local: backend, packages/sql] DATABASE_URL (example)", "mine"]]);
+	expect(env.unasked).toEqual([]);
+	expect(decrypt("packages/sql/local.enc.env")).toBe("DATABASE_URL=mine\n");
 });

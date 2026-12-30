@@ -47,6 +47,26 @@ const DEV_FILES = ["backend/dev.enc.env", "frontend/dev.enc.env"];
 const CI_FILES = [".github/secrets/staging.enc.yaml", ".github/secrets/prod.enc.yaml"];
 const COMPOSE = "infra/compose/production.enc.env";
 const KUBERNETES_FILES = ["staging", "prod"].map(name => `infra/kubernetes/overlays/${name}/secret.enc.yaml`);
+/** Where a value ends up: `tag` goes before each question, `use` says who reads the file. */
+const DESTINATIONS: Record<string, { tag: string; use: string }> = {
+	[BOOTSTRAP]: { tag: "bootstrap", use: "bootstrap credentials, for OpenTofu on the owner's machine" },
+	[COMPOSE]: { tag: "Compose, prod", use: "production secrets of the Compose deploy" },
+	...Object.fromEntries(
+		DEV_FILES.map(file => [
+			file,
+			{ tag: `${dirname(file)}, dev`, use: "development secrets shared by the team" },
+		]),
+	),
+	...Object.fromEntries(
+		["staging", "prod"].map((name, index) => [
+			CI_FILES[index],
+			{
+				tag: `.github secret, ${name}`,
+				use: `${name} secrets of the GitHub workflows: app signing, stores, Grafana`,
+			},
+		]),
+	),
+};
 const PACKAGES = ["backend", "frontend", "packages/sql"];
 const PERSONAL_URLS = ["DATABASE_URL", "REDIS_URL", "RABBITMQ_URL"];
 const REQUIRED = [
@@ -78,6 +98,9 @@ const TOOLS: Record<string, { owner?: boolean; url: string }> = {
 	sops: { url: "https://github.com/getsops/sops/releases" },
 	tofu: { owner: true, url: "https://opentofu.org/docs/intro/install/" },
 };
+
+/** Names while they fit in a line, otherwise only how many there are. */
+const summary = (names: string[]) => (names.length > 3 ? `${names.length}` : names.join(", "));
 
 const has = (path: string) => existsSync(join(root, path));
 const read = (path: string) => readFileSync(join(root, path), "utf8");
@@ -363,22 +386,24 @@ async function setUpEnv() {
 	// Opened first, so nobody types values that cannot be stored.
 	const decrypted = new Map(PACKAGES.map(name => [name, decryptLocal(`${name}/local.enc.env`)] as const));
 	const answers: Record<string, string> = {};
-	const questions: [name: string, example: string][] = [];
+	const questions: { example: string; name: string; packages: string[] }[] = [];
 	for (const name of PERSONAL_URLS) {
-		const example = packages.map(({ missing }) => missing[name]).find(Boolean);
+		const targets = packages.filter(({ missing }) => missing[name]);
+		const example = targets[0]?.missing[name];
 		if (!example) continue;
 		const known = knownAddress(name, decrypted);
 		if (known) {
 			answers[name] = known;
 			console.log(`${name}: already filled, reusing it.`);
-		} else questions.push([name, example]);
+		} else questions.push({ example, name, packages: targets.map(target => target.name) });
 	}
 	if (questions.length)
 		console.log(
-			"Addresses of your own local services. Enter keeps the example's value; what you type is erased afterwards.",
+			"Addresses of your own local services, stored in the local.enc.env of each package shown (encrypted, only on this machine).\nEnter keeps the example's value; what you type is erased afterwards.",
 		);
-	for (const [name, example] of questions)
-		answers[name] = (await ask(`${name} (${example}):`, { erase: true })) || example;
+	for (const { example, name, packages: targets } of questions)
+		answers[name] =
+			(await ask(`[local: ${targets.join(", ")}] ${name} (${example}):`, { erase: true })) || example;
 	for (const { missing, name } of packages) {
 		const file = `${name}/local.enc.env`;
 		const existed = has(file);
@@ -403,7 +428,7 @@ async function setUpEnv() {
 		writeFileSync(join(root, file), result.out, { mode: 0o600 });
 		console.log(
 			existed
-				? `Added to ${file}: ${Object.keys(entries).sort().join(", ")}.`
+				? `Added to ${file}: ${summary(Object.keys(entries).sort())}.`
 				: `Created ${file} (encrypted, ignored by Git).`,
 		);
 	}
@@ -503,10 +528,13 @@ async function fillFile(file: string, names: string[]) {
 		throw new Error(`your key does not open ${file}: run \`bun run onboard access --owner\``);
 	const suggestions = new Map(names.map(name => [name, suggestion(name)]));
 	const entries: Record<string, string> = {};
+	const tag = DESTINATIONS[file]?.tag ?? file;
 	for (const name of names) {
 		const suggested = suggestions.get(name);
 		const help = HELP[name] ? ` - ${HELP[name]}` : "";
-		const answer = await ask(`${name}${help} (Enter: ${suggested?.label ?? "skip"}):`, { erase: true });
+		const answer = await ask(`[${tag}] ${name}${help} (Enter: ${suggested?.label ?? "skip"}):`, {
+			erase: true,
+		});
 		const value = answer.startsWith("@") ? fileValue(name, answer.slice(1)) : answer || suggested?.value;
 		if (value) entries[name] = value;
 	}
@@ -534,24 +562,25 @@ async function fillFile(file: string, names: string[]) {
 async function fillSecrets() {
 	if (!process.stdin.isTTY) throw new Error("needs a terminal");
 	console.log("What you type is erased afterwards. Enter skips a value, and @path reads it from a file.");
-	if (has(BOOTSTRAP)) await fillFile(BOOTSTRAP, missingRequired());
-	const optional = [
-		{ files: DEV_FILES, label: "development secrets shared by the team" },
-		{ files: CI_FILES, label: "CI secrets (app signing, stores, Grafana)" },
-		{ files: [COMPOSE], label: "production secrets of the Compose deploy" },
-	];
-	for (const { files, label } of optional)
-		for (const file of files.filter(has)) {
-			const names = emptyKeys(read(file));
-			if (names.length && (await confirm(`\n${file}: ${names.length} empty ${label}. Fill some now?`)))
-				await fillFile(file, names);
-		}
+	const required = missingRequired();
+	if (required.length) {
+		console.log(`\n${BOOTSTRAP} (${DESTINATIONS[BOOTSTRAP]?.use}): ${required.length} required.`);
+		await fillFile(BOOTSTRAP, required);
+	}
+	for (const file of [...DEV_FILES, ...CI_FILES, COMPOSE].filter(has)) {
+		const names = emptyKeys(read(file));
+		if (
+			names.length &&
+			(await confirm(`\n${file} (${DESTINATIONS[file]?.use}): ${names.length} empty. Fill some now?`))
+		)
+			await fillFile(file, names);
+	}
 	// Nested documents: the editor sops opens is clearer than a list of questions.
 	for (const file of KUBERNETES_FILES.filter(has))
 		if (await confirm(`\n${file}: Kubernetes secrets. Open it in your editor?`))
 			await interactive(["sops", file]);
 	console.log(
-		"\nCommit the *.enc.* files you changed. Settings that are not secret go in .github/vars/<environment>.env.",
+		"\nCommit the *.enc.* files you changed. GitHub variables (not secret, such as the public URLs) are not asked here: edit .github/vars/staging.env and .github/vars/prod.env.",
 	);
 }
 
@@ -587,7 +616,9 @@ export const STEPS: Record<string, Step> = {
 	access: {
 		check: role => {
 			const locked = lockedFiles(role);
-			return locked.length ? `your key does not open ${locked.join(", ")}` : undefined;
+			return locked.length
+				? `your key does not open ${summary(locked)}${locked.length > 3 ? " files" : ""}`
+				: undefined;
 		},
 		run: getAccess,
 		title: "Access to the project's secrets (SOPS)",
@@ -607,8 +638,8 @@ export const STEPS: Record<string, Step> = {
 	env: {
 		check: () =>
 			missingLocal()
-				.map(({ missing, name }) => `${name} (${Object.keys(missing).sort().join(", ")})`)
-				.join("; ") || undefined,
+				.map(({ missing, name }) => `${Object.keys(missing).length} missing in ${name}`)
+				.join(", ") || undefined,
 		run: setUpEnv,
 		title: "Your local variables",
 	},
@@ -630,7 +661,10 @@ export const STEPS: Record<string, Step> = {
 		title: "Your encryption key (age)",
 	},
 	secrets: {
-		check: () => (missingRequired().length ? `empty: ${missingRequired().join(", ")}` : undefined),
+		check: () => {
+			const missing = missingRequired();
+			return missing.length ? `${summary(missing)} empty in ${BOOTSTRAP}` : undefined;
+		},
 		ownerOnly: true,
 		run: fillSecrets,
 		title: "Values of the encrypted files",

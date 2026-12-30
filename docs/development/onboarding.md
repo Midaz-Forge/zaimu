@@ -24,6 +24,18 @@ they look done: `bun run onboard aws secrets`. Outside the full walk, pass `--ow
 `env` goes variable by variable: it only adds the ones missing from a package's `local.enc.env` and `.env`, and never changes a
 filled one. An address already filled in another package or in the machine environment is reused without asking.
 
+Each question starts with where its value is stored:
+
+| Tag                                                   | File                                                                     |
+| ----------------------------------------------------- | ------------------------------------------------------------------------ |
+| `[local: <packages>]`                                 | `local.enc.env` of those packages, only on your machine                  |
+| `[backend, dev]`, `[frontend, dev]`                   | `dev.enc.env` of the package, shared by the team                         |
+| `[.github secret, staging]`, `[.github secret, prod]` | `.github/secrets/<environment>.enc.yaml`, read by the GitHub workflows   |
+| `[bootstrap]`                                         | `infra/cloud/bootstrap.enc.env`, read by OpenTofu on the owner's machine |
+| `[Compose, prod]`                                     | `infra/compose/production.enc.env`                                       |
+
+GitHub variables (`.github/vars/<environment>.env`) are not secret and are edited by hand.
+
 ## Joining a project
 
 You cannot grant yourself access: `access` prints `bun run sops:add <your public key> --to dev` for a teammate to run, commit and
