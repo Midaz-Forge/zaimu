@@ -4,6 +4,10 @@ import {
 	listInstitutionCatalog,
 } from "~/modules/accounts/application/consolidate-legacy-institution";
 import { getFinancialInstitutionYieldPolicies } from "~/modules/accounts/application/get-financial-institution-yield-policies";
+import {
+	mergeInstitutionCatalog,
+	previewInstitutionMerge,
+} from "~/modules/accounts/application/merge-institution";
 import { listReservedInstitutions } from "~/modules/accounts/application/reserved-institutions";
 import {
 	proposeInstitution,
@@ -25,6 +29,11 @@ import { ProfilePeriodsBody } from "../dto/account-profile";
 import { InstitutionCardRulesDTO, InstitutionProfileRulesDTO } from "../dto/institution-card-rules";
 import { InstitutionCatalogResult, ReservedInstitutionResult } from "../dto/institution-catalog";
 import { InstitutionCountriesBody } from "../dto/institution-countries";
+import {
+	InstitutionMergeBody,
+	InstitutionMergePreviewResult,
+	InstitutionMergeResult,
+} from "../dto/institution-merge";
 import { InstitutionNameBody } from "../dto/institution-name";
 import { InstitutionPolicyBody } from "../dto/institution-policy";
 import { InstitutionRefundPoliciesBody } from "../dto/institution-refund-policies";
@@ -173,6 +182,30 @@ export const InstitutionsController = new Elysia({ prefix: "/financial-instituti
 			detail: { operationId: "postFinancialInstitutionsReviewCatalogByIdProposal" },
 			params: t.Object({ id: Id }),
 			response: MutationReturn,
+		},
+	)
+	.get(
+		"/review/catalog/:id/merge-preview",
+		async ({ request, params, query }) => {
+			await requireAdmin(request);
+			return previewInstitutionMerge(params.id, query.targetId);
+		},
+		{
+			detail: { operationId: "getFinancialInstitutionsReviewCatalogByIdMergePreview" },
+			params: t.Object({ id: Id }),
+			query: t.Object({ targetId: Id }),
+			response: InstitutionMergePreviewResult,
+		},
+	)
+	.post(
+		"/review/catalog/:id/merge",
+		async ({ request, params, body }) =>
+			mergeInstitutionCatalog(await requireAdmin(request), params.id, body),
+		{
+			body: InstitutionMergeBody,
+			detail: { operationId: "postFinancialInstitutionsReviewCatalogByIdMerge" },
+			params: t.Object({ id: Id }),
+			response: InstitutionMergeResult,
 		},
 	)
 	.post(

@@ -23,6 +23,7 @@ export function InstitutionCatalog() {
 	const catalog = query.data?.filter(
 		item => item.status === "APPROVED" || item.status === "LEGACY_PRIVATE",
 	);
+	const approvedInstitutions = query.data?.filter(item => item.status === "APPROVED") ?? [];
 	const institutions = catalog?.filter(item =>
 		item.name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()),
 	);
@@ -75,7 +76,11 @@ export function InstitutionCatalog() {
 							key={institution.id}
 						/>
 					) : (
-						<InstitutionCatalogRow institution={institution} key={institution.id} />
+						<InstitutionCatalogRow
+							approvedInstitutions={approvedInstitutions}
+							institution={institution}
+							key={institution.id}
+						/>
 					),
 				)
 			) : (
