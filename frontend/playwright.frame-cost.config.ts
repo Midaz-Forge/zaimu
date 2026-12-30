@@ -2,7 +2,7 @@ import { defineConfig } from "@playwright/test";
 
 // Paint and composite cost per screen on a real GPU (headed). Serves with the Vite dev server so the guest data can be
 // seeded through the app's own `dataService`; the figures are comparative, not absolute.
-const port = 5175;
+const port = Number(process.env.BROWSER_PORT ?? 5175);
 const baseURL = `http://127.0.0.1:${port}`;
 export default defineConfig({
 	outputDir: "/tmp/zaimu-frame-cost",

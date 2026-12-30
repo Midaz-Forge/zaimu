@@ -2,7 +2,7 @@ import { defineConfig } from "@playwright/test";
 
 // Headless and without timing assertions, so it runs in CI. It needs the development React build (fiber data) and the
 // dev server's source modules to seed the guest data.
-const port = 5176;
+const port = Number(process.env.BROWSER_PORT ?? 5176);
 const baseURL = `http://127.0.0.1:${port}`;
 export default defineConfig({
 	forbidOnly: Boolean(process.env.CI),

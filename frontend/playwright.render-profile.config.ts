@@ -2,7 +2,7 @@ import { defineConfig } from "@playwright/test";
 
 // React commit profiling needs a development React build (fiber timings), so this
 // config serves the app with the Vite dev server instead of `vite preview`.
-const port = 5174;
+const port = Number(process.env.BROWSER_PORT ?? 5174);
 const baseURL = `http://127.0.0.1:${port}`;
 export default defineConfig({
 	outputDir: "/tmp/zaimu-render-profile",

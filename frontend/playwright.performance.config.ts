@@ -1,6 +1,7 @@
 import { defineConfig } from "@playwright/test";
 
-const baseURL = "http://127.0.0.1:5173";
+const port = Number(process.env.BROWSER_PORT ?? 5173);
+const baseURL = `http://127.0.0.1:${port}`;
 export default defineConfig({
 	outputDir: "/tmp/zaimu-browser-performance",
 	reporter: [["list"], ["json", { outputFile: "/tmp/zaimu-browser-performance/result.json" }]],
@@ -15,7 +16,7 @@ export default defineConfig({
 		trace: "retain-on-failure",
 	},
 	webServer: {
-		command: "bun x --no-install vite preview --host 127.0.0.1 --port 5173 --strictPort",
+		command: `bun x --no-install vite preview --host 127.0.0.1 --port ${port} --strictPort`,
 		reuseExistingServer: false,
 		timeout: 60000,
 		url: baseURL,

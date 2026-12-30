@@ -2,7 +2,8 @@ import { expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { launchesNoBrowser, leewayAvailable } from "../browser-budget";
+import { launchesNoBrowser } from "../browser-budget";
+import { leewayAvailable } from "../machine-budget";
 
 const root = resolve(import.meta.dir, "../..");
 const script = join(root, "scripts/browser-budget.ts");
@@ -138,3 +139,60 @@ test("a free machine lets a leeway run start beside a busy slot and denies it wh
 		second.cleanup();
 	}
 }, 20_000);
+
+const LEEWAY_OPEN = {
+	BROWSER_BUDGET_LEEWAY_MAX_LOAD_PER_CPU: "99999",
+	BROWSER_BUDGET_LEEWAY_MIN_MEMORY_MB: "0",
+	BROWSER_BUDGET_LEEWAY_SLOTS: "1",
+};
+
+test("simultaneous runs get different ports for their servers", async () => {
+	const { cleanup, env } = scratch();
+	try {
+		const runs = [1, 2].map(() =>
+			Bun.spawn(["bun", script, "sh", "-c", "echo $BROWSER_PORT; sleep 1.5"], {
+				env: { ...env, ...LEEWAY_OPEN },
+				stderr: "ignore",
+				stdout: "pipe",
+			}),
+		);
+		const ports = await Promise.all(runs.map(run => new Response(run.stdout).text()));
+		expect(ports.map(port => port.trim()).sort()).toEqual(["5189", "5190"]);
+	} finally {
+		cleanup();
+	}
+}, 20_000);
+
+test("runs start in order of arrival, and one killed while waiting loses its place", async () => {
+	const { cleanup, directory, env } = scratch();
+	const log = join(directory, "order.log");
+	const start = (name: string, seconds: number) =>
+		Bun.spawn(["bun", script, "sh", "-c", `echo ${name} >> ${log}; sleep ${seconds}`], {
+			env: { ...env, BROWSER_BUDGET_WAIT_MS: "20000" },
+			stderr: "ignore",
+		});
+	try {
+		const runs = [];
+		for (const name of ["first", "second", "killed", "third", "fourth"]) {
+			runs.push(start(name, name === "first" ? 3 : 0));
+			await Bun.sleep(400);
+		}
+		runs[2]!.kill("SIGKILL");
+		await Promise.all(runs.map(run => run.exited));
+		expect(readFileSync(log, "utf8").trim().split("\n")).toEqual(["first", "second", "third", "fourth"]);
+	} finally {
+		cleanup();
+	}
+}, 30_000);
+
+test("a command that answers like a busy slot runs only once", () => {
+	const { cleanup, directory, env } = scratch();
+	const log = join(directory, "once.log");
+	try {
+		const result = Bun.spawnSync(["bun", script, "sh", "-c", `echo ran >> ${log}; exit 86`], { env });
+		expect(result.exitCode).toBe(86);
+		expect(readFileSync(log, "utf8")).toBe("ran\n");
+	} finally {
+		cleanup();
+	}
+});
