@@ -19,7 +19,7 @@
 		"tauri:android": "tauri android dev",
 		"tauri:android:build": "bun --env-file=../.github/vars/prod.env run tauri android build --apk --split-per-abi",
 		"tauri:ios": "tauri ios dev",
-		"test:browser": "bun ../scripts/browser-budget.ts bunx --no-install playwright test --config playwright.browser.config.ts",
+		"test:browser": "bun scripts/test-browser.ts",
 		"test:performance": "bun ../scripts/browser-budget.ts bunx --no-install playwright test --config playwright.performance-budgets.config.ts",
 		"check-types": "bun check -b",
 		"performance:frames": "bun ../scripts/browser-budget.ts bunx --no-install playwright test --config playwright.frame-cost.config.ts",
