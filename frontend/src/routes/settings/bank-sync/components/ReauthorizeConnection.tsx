@@ -74,8 +74,8 @@ export function ReauthorizeConnection({
 		>
 			<p className="text-muted-foreground text-sm">
 				Gera uma nova autorização para este banco, mantendo vínculos e histórico. {personal.label}
-				{businessField ? ` e ${businessField.label}` : ""} são usados apenas para criá-la e não ficam
-				salvos.
+				{businessField ? ` e ${businessField.label}` : ""} são usados apenas para criá-la; só os
+				dígitos finais ficam salvos, para identificar a conexão.
 			</p>
 			<FormField
 				autoComplete="off"

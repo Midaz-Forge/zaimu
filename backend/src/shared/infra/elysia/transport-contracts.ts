@@ -59,6 +59,8 @@ export const BankSyncConnectionReturn = t.Object({
 	bankUpdatedAt: t.Union([t.Null(), t.String()]),
 	bindings: t.Array(BankSyncBindingReturn),
 	externalId: t.String(),
+	/** Document that authorized the connection, only its masked ending; null when it predates this record. */
+	holder: t.Nullable(t.Object({ ending: t.String(), label: t.String() })),
 	id: t.String(),
 	institutionId: t.Union([t.Null(), t.String()]),
 	logoUrl: t.Union([t.Null(), t.String()]),

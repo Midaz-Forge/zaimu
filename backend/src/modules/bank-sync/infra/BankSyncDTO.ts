@@ -34,6 +34,8 @@ export const ConnectionReturn = t.Object({
 		}),
 	),
 	externalId: t.String(),
+	/** Document that authorized the connection, only its masked ending; null when it predates this record. */
+	holder: t.Nullable(t.Object({ ending: t.String(), label: t.String() })),
 	id: t.String(),
 	institutionId: nullableString,
 	logoUrl: nullableString,

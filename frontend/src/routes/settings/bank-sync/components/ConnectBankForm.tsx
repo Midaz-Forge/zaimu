@@ -134,8 +134,8 @@ export function ConnectBankForm({
 				Você será levado ao seu banco para autorizar. O link de autorização expira em cerca de 1
 				minuto: abra-o assim que for gerado. A autorização inclui todos os produtos do banco (contas,
 				cartões e, quando disponíveis no Zaimu, investimentos). {personal?.label}
-				{businessField ? ` e ${businessField.label}` : ""} são usados apenas para criar a autorização
-				e não ficam salvos.
+				{businessField ? ` e ${businessField.label}` : ""} são usados apenas para criar a autorização;
+				só os dígitos finais ficam salvos, para identificar a conexão.
 			</p>
 			{error && (
 				<p className="text-destructive" role="alert">

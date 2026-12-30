@@ -1494,6 +1494,7 @@ describe("bank sync local integration", () => {
 			expect(created.connection).toMatchObject({
 				bankName: "Banco Teste",
 				externalId: "consent-new",
+				holder: { ending: "789-01", label: "CPF" },
 				provider: "POLP",
 				status: "AWAITING_AUTHORIZATION",
 			});
@@ -1502,8 +1503,17 @@ describe("bank sync local integration", () => {
 			expect(active).toMatchObject({ authorizeUrl: null, availableAt: "2026-12-01T00:00:00Z" });
 			expect(active.connection.id).toBe(created.connection.id);
 			mode = "authorised";
+			// A connection authorized before the holder was recorded learns it when connected again.
+			await sql.executeRaw(
+				`INSERT INTO "BankSyncConnection" ("id","userId","provider","externalId","bankName","status","remoteAccounts") VALUES ('connection-old','owner','POLP','consent-adopted','Bank','AUTHORISED','[]')`,
+			);
 			const adopted = await createConnection("owner", input);
-			expect(adopted.connection).toMatchObject({ externalId: "consent-adopted", status: "AUTHORISED" });
+			expect(adopted.connection).toMatchObject({
+				externalId: "consent-adopted",
+				holder: { ending: "789-01", label: "CPF" },
+				id: "connection-old",
+				status: "AUTHORISED",
+			});
 			expect(adopted.connection.remoteAccounts.map(a => a.kind)).toEqual(["BANK"]);
 			mode = "other";
 			await expect(createConnection("owner", input)).rejects.toThrow("outro usuário");
@@ -1565,7 +1575,11 @@ describe("bank sync local integration", () => {
 		try {
 			const replaced = await reauthorizeConnection("owner", "pending", { taxId: "12345678901" });
 			expect(replaced.authorizeUrl).toBe("https://bank.example/again");
-			expect(replaced.connection).toMatchObject({ externalId: "consent-replacement", id: "pending" });
+			expect(replaced.connection).toMatchObject({
+				externalId: "consent-replacement",
+				holder: { ending: "789-01", label: "CPF" },
+				id: "pending",
+			});
 			expect(calls).toEqual(["create", "revoke /consents/consent-lost", "create"]);
 			// A consent another connection points at is never revoked.
 			calls.length = 0;

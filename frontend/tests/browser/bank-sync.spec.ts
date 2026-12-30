@@ -121,6 +121,7 @@ test("Bank sync connection flow, bindings, review, return triggers and disconnec
 					bankUpdatedAt: null,
 					bindings: [],
 					externalId: "consent",
+					holder: { ending: "789-09", label: "CPF" },
 					id: "connection",
 					institutionId: "inst-ok",
 					logoUrl: null,
@@ -304,6 +305,8 @@ test("Bank sync connection flow, bindings, review, return triggers and disconnec
 	await expect(page.getByText("Nenhuma conta recebida ainda", { exact: false })).toBeVisible();
 	accountsReady = true;
 	await page.getByRole("button", { name: "Atualizar contas" }).click();
+	await expect(page.getByText("CPF •••• 789-09", { exact: true })).toBeVisible();
+	await expect(page.getByText("1 conta", { exact: true })).toBeVisible();
 	await page.getByRole("button", { name: "Salvar vínculo" }).click();
 	await expect(page.getByRole("button", { exact: true, name: "Pausar" })).toBeVisible();
 	await page.getByRole("button", { exact: true, name: "Pausar" }).click();

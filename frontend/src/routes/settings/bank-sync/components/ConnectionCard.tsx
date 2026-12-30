@@ -13,26 +13,11 @@ import { cn } from "@/lib/utils";
 import { showToast } from "@/stores";
 import { AccountBindingRow } from "./AccountBindingRow";
 import { BankLoansSection } from "./BankLoansSection";
+import { connectionHolderLabel, connectionSummary } from "./connection-identity";
 import { PendingAuthorizationNotice } from "./PendingAuthorizationNotice";
 import { ReauthorizeConnection } from "./ReauthorizeConnection";
 import { RefreshConnectionButton } from "./RefreshConnectionButton";
 import type { BankSyncConnectionSummary, PendingAuthorization } from "./types";
-
-/** Short digits that distinguish two connections to the same bank (e.g. PF vs PJ). */
-export function connectionIdentifier(connection: BankSyncConnectionSummary): string | null {
-	const bankAccount = connection.remoteAccounts.find(a => a.kind === "BANK" && a.accountNumber);
-	if (bankAccount?.accountNumber) {
-		return bankAccount.branchCode
-			? `Ag ${bankAccount.branchCode} · Cc ${bankAccount.accountNumber}`
-			: `Conta ${bankAccount.accountNumber}`;
-	}
-	const card = connection.remoteAccounts.find(a => a.lastFourDigits);
-	if (card?.lastFourDigits) return `Cartão •••• ${card.lastFourDigits}`;
-	const anyAccount = connection.remoteAccounts.find(a => a.accountNumber);
-	if (anyAccount?.accountNumber) return `Conta ${anyAccount.accountNumber}`;
-	if (connection.externalId) return `Autorização •••• ${connection.externalId.slice(-6)}`;
-	return null;
-}
 
 function statusTone(status: string): "danger" | "positive" | "warning" {
 	if (isAuthorized(status)) return "positive";
@@ -64,7 +49,6 @@ export function ConnectionCard({
 	const [expanded, setExpanded] = useState(false);
 	const [removing, setRemoving] = useState(false);
 	const contentId = useId();
-	const identifier = connectionIdentifier(connection);
 	const lastUpdated = connection.bankUpdatedAt
 		? new Date(connection.bankUpdatedAt).toLocaleString("pt-BR")
 		: "Ainda não informada";
@@ -99,11 +83,12 @@ export function ConnectionCard({
 				<div className="min-w-0 flex-1 space-y-1.5">
 					<div className="min-w-0">
 						<h3 className="truncate text-sm font-semibold">{connection.bankName}</h3>
-						{identifier && (
-							<p className="text-muted-foreground truncate text-xs tabular-nums">
-								{identifier}
-							</p>
-						)}
+						<p className="text-muted-foreground truncate text-xs tabular-nums">
+							{connectionHolderLabel(connection)}
+						</p>
+						<p className="text-muted-foreground truncate text-xs">
+							{connectionSummary(connection)}
+						</p>
 					</div>
 					<div className="flex flex-wrap items-center gap-1.5">
 						<Chip tone={statusTone(connection.status)}>

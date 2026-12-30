@@ -4,6 +4,7 @@ import { ensureAccountCoverage } from "~/modules/yield-calendar/ensure-coverage"
 import { HttpException } from "~/shared/errors";
 import { executeRaw, queryRaw, withRawTransaction } from "~/shared/infra/sql";
 import { ConnectionConflict } from "../domain/errors";
+import { type ConnectionHolder, connectionHolder } from "../domain/holder";
 import type { BankSyncProvider } from "../domain/provider";
 import type { ConnectInput, RemoteAccount, RemoteConnection } from "../domain/remote";
 import { findProvider, getProvider, listProviders } from "../infra/providers";
@@ -19,6 +20,8 @@ export interface ConnectionRow extends Record<string, unknown> {
 	bankName: string;
 	status: string;
 	bankUpdatedAt: Date | null;
+	holderTaxIdEnding: string | null;
+	holderTaxIdLabel: string | null;
 	remoteAccounts: RemoteAccount[];
 }
 const FALLBACK_BANK_NAME = "Banco conectado";
@@ -42,6 +45,10 @@ function connectionView(c: ConnectionRow, bindings: Binding[]) {
 				remoteAccountId: b.remoteAccountId,
 			})),
 		externalId: c.externalId,
+		holder:
+			c.holderTaxIdLabel && c.holderTaxIdEnding
+				? { ending: c.holderTaxIdEnding, label: c.holderTaxIdLabel }
+				: null,
 		id: c.id,
 		institutionId: c.institutionId,
 		logoUrl: c.logoUrl,
@@ -91,7 +98,7 @@ export async function getConfiguration(userId: string) {
 			[userId],
 		),
 		queryRaw<ConnectionRow>(
-			`SELECT c."id", c."provider", c."externalId", c."institutionId", c."bankName", c."status", c."bankUpdatedAt", c."remoteAccounts", COALESCE(l."logoUrl", i."logoUrl") AS "logoUrl" FROM "BankSyncConnection" c LEFT JOIN "FinancialInstitutionProviderLink" l ON l."provider"=c."provider" AND l."externalId"=c."institutionId" LEFT JOIN "FinancialInstitution" i ON i."id"=l."institutionId" WHERE c."userId"=$1 ORDER BY c."createdAt", c."id"`,
+			`SELECT c."id", c."provider", c."externalId", c."institutionId", c."bankName", c."status", c."bankUpdatedAt", c."holderTaxIdLabel", c."holderTaxIdEnding", c."remoteAccounts", COALESCE(l."logoUrl", i."logoUrl") AS "logoUrl" FROM "BankSyncConnection" c LEFT JOIN "FinancialInstitutionProviderLink" l ON l."provider"=c."provider" AND l."externalId"=c."institutionId" LEFT JOIN "FinancialInstitution" i ON i."id"=l."institutionId" WHERE c."userId"=$1 ORDER BY c."createdAt", c."id"`,
 			[userId],
 		),
 		userCountry(userId),
@@ -166,12 +173,13 @@ async function persistConnection(
 		accounts: RemoteAccount[] | null;
 	},
 	fallbackName: string | null,
+	holder: ConnectionHolder,
 ) {
 	return withRawTransaction(async () => {
 		await lockConfiguration(userId);
 		const [row] = await queryRaw<{ id: string }>(
-			`INSERT INTO "BankSyncConnection" ("id", "userId", "provider", "externalId", "institutionId", "bankName", "status", "bankUpdatedAt", "remoteAccounts") VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb)
-  ON CONFLICT ("provider", "externalId") DO UPDATE SET "institutionId"=COALESCE(EXCLUDED."institutionId", "BankSyncConnection"."institutionId"), "bankName"=EXCLUDED."bankName", "status"=EXCLUDED."status", "bankUpdatedAt"=COALESCE(EXCLUDED."bankUpdatedAt", "BankSyncConnection"."bankUpdatedAt"), "remoteAccounts"=CASE WHEN $10 THEN EXCLUDED."remoteAccounts"::jsonb ELSE "BankSyncConnection"."remoteAccounts"::jsonb END
+			`INSERT INTO "BankSyncConnection" ("id", "userId", "provider", "externalId", "institutionId", "bankName", "status", "bankUpdatedAt", "remoteAccounts", "holderTaxIdLabel", "holderTaxIdEnding") VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$11,$12)
+  ON CONFLICT ("provider", "externalId") DO UPDATE SET "institutionId"=COALESCE(EXCLUDED."institutionId", "BankSyncConnection"."institutionId"), "bankName"=EXCLUDED."bankName", "status"=EXCLUDED."status", "bankUpdatedAt"=COALESCE(EXCLUDED."bankUpdatedAt", "BankSyncConnection"."bankUpdatedAt"), "remoteAccounts"=CASE WHEN $10 THEN EXCLUDED."remoteAccounts"::jsonb ELSE "BankSyncConnection"."remoteAccounts"::jsonb END, "holderTaxIdLabel"=EXCLUDED."holderTaxIdLabel", "holderTaxIdEnding"=EXCLUDED."holderTaxIdEnding"
   WHERE "BankSyncConnection"."userId"=EXCLUDED."userId" RETURNING "id"`,
 			[
 				crypto.randomUUID(),
@@ -184,6 +192,8 @@ async function persistConnection(
 				remote.updatedAt,
 				JSON.stringify(remote.accounts ?? []),
 				remote.accounts !== null,
+				holder.label,
+				holder.ending,
 			],
 		);
 		return row?.id ?? null;
@@ -217,7 +227,7 @@ async function startConsent(
 	status: string;
 }> {
 	try {
-		// CPF/CNPJ travel only in this request; they are neither stored nor logged.
+		// CPF/CNPJ travel only in this request; only their masked ending is stored (see `connectionHolder`).
 		const { authorizeUrl, availableAt, externalId, status } = await provider.connect(input);
 		return { authorizeUrl, availableAt, externalId, status };
 	} catch (error) {
@@ -247,7 +257,8 @@ async function startConsent(
 export async function createConnection(userId: string, input: ConnectInput & { provider: string }) {
 	const country = await userCountry(userId);
 	const provider = providerForCountry(input.provider, country);
-	assertTaxIds(input, provider.credentials[country as string]!);
+	const credentials = provider.credentials[country as string]!;
+	assertTaxIds(input, credentials);
 	const institution = (await provider.institutions()).find(i => i.id === input.institutionId);
 	if (!institution) throw new HttpException("Instituição não encontrada", 422);
 	assertInstitutionTaxIds(input, institution.type);
@@ -273,6 +284,7 @@ export async function createConnection(userId: string, input: ConnectInput & { p
 			institutionId: remote.institutionId ?? institution.id,
 		},
 		institution.name,
+		connectionHolder(input, credentials),
 	);
 	if (!connectionId) throw ownedElsewhere();
 	return { authorizeUrl, availableAt, connection: await connectionById(userId, connectionId) };
@@ -297,7 +309,8 @@ export async function reauthorizeConnection(
 	if (!connection.institutionId) throw new HttpException("Instituição da conexão desconhecida", 422);
 	const country = await userCountry(userId);
 	const provider = providerForCountry(connection.provider, country);
-	assertTaxIds(input, provider.credentials[country as string]!);
+	const credentials = provider.credentials[country as string]!;
+	assertTaxIds(input, credentials);
 	const institution = (await provider.institutions()).find(i => i.id === connection.institutionId);
 	if (!institution) throw new HttpException("Instituição não encontrada", 422);
 	assertInstitutionTaxIds(input, institution.type);
@@ -313,6 +326,7 @@ export async function reauthorizeConnection(
 					status: consent.status,
 					updatedAt: null,
 				};
+	const holder = connectionHolder(input, credentials);
 	await withRawTransaction(async () => {
 		await lockConfiguration(userId);
 		const [taken] = await queryRaw<{ id: string }>(
@@ -321,7 +335,7 @@ export async function reauthorizeConnection(
 		);
 		if (taken) throw ownedElsewhere();
 		await executeRaw(
-			`UPDATE "BankSyncConnection" SET "externalId"=$3, "status"=$4, "bankUpdatedAt"=COALESCE($5, "bankUpdatedAt"), "remoteAccounts"=CASE WHEN $6 THEN $7::jsonb ELSE "remoteAccounts"::jsonb END WHERE "id"=$1 AND "userId"=$2`,
+			`UPDATE "BankSyncConnection" SET "externalId"=$3, "holderTaxIdLabel"=$8, "holderTaxIdEnding"=$9, "status"=$4, "bankUpdatedAt"=COALESCE($5, "bankUpdatedAt"), "remoteAccounts"=CASE WHEN $6 THEN $7::jsonb ELSE "remoteAccounts"::jsonb END WHERE "id"=$1 AND "userId"=$2`,
 			[
 				connectionId,
 				userId,
@@ -330,6 +344,8 @@ export async function reauthorizeConnection(
 				remote.updatedAt,
 				remote.status === "AUTHORISED",
 				JSON.stringify(remote.accounts ?? []),
+				holder.label,
+				holder.ending,
 			],
 		);
 	});

@@ -131,6 +131,7 @@ test("Pending bank contracts are imported, ported and paid from the bank sync sc
 						bankUpdatedAt: null,
 						bindings: [],
 						externalId: "consent",
+						holder: null,
 						id: "connection",
 						institutionId: "inst",
 						logoUrl: null,
