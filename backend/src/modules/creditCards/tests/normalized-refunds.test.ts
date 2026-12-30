@@ -204,13 +204,7 @@ describe("normalized refund transactions", () => {
 				`DELETE FROM "CreditEntryReference" WHERE "purchaseId"=ANY($1) OR "refundId" IN (SELECT "id" FROM "CreditRefundRecord" WHERE "purchaseId"=ANY($1))`,
 				[purchaseIds],
 			);
-			await client.query(`DELETE FROM "CreditRefundRecord" WHERE "purchaseId"=ANY($1)`, [purchaseIds]);
-			await client.query(`DELETE FROM "CreditInstallmentRecord" WHERE "purchaseId"=ANY($1)`, [
-				purchaseIds,
-			]);
-			await client.query(`DELETE FROM "CreditInstallmentPlan" WHERE "purchaseId"=ANY($1)`, [
-				purchaseIds,
-			]);
+			// Installments, plan and refunds go with the purchase: alone, they would break its integrity check.
 			await client.query(`DELETE FROM "CreditPurchaseRecord" WHERE "id"=ANY($1)`, [purchaseIds]);
 			await client.query(`DELETE FROM "CreditCardStatement" WHERE "creditCardId"=$1`, [cardId]);
 			await client.query(`DELETE FROM "CreditCard" WHERE "id"=$1`, [cardId]);
@@ -1446,7 +1440,7 @@ describe("normalized refund transactions", () => {
 					const f = await fixture(queryRaw);
 					const institutionId = `review-bank-${crypto.randomUUID().slice(0, 8)}`;
 					await queryRaw(
-						`INSERT INTO "FinancialInstitution" ("id","userId","name","normalizedName","creditRefundLaterStatementPolicy") VALUES ($1,$2,'Banco','banco','CANCEL_FUTURE_INSTALLMENTS')`,
+						`INSERT INTO "FinancialInstitution" ("id","userId","name","normalizedName","creditRefundLaterStatementPolicy") VALUES ($1,$2,'Banco',$1,'CANCEL_FUTURE_INSTALLMENTS')`,
 						[institutionId, context.userId],
 					);
 					await queryRaw(`UPDATE "FinancialAccount" SET "institutionId"=$1 WHERE "id"=$2`, [
