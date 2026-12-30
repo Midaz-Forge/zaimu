@@ -19,6 +19,7 @@ const marketplaces = [
 	{ name: "Mercado Livre", pattern: "mercado ?livre([^a-z]|$)" },
 	{ name: "Shopee", pattern: "shopee([^a-z]|$)" },
 	{ name: "99 Food", pattern: "99 ?food([^a-z]|$)" },
+	{ name: "Amazon", pattern: "amazon ?(mktplc|marketplace)([^a-z]|$)" },
 ] as const;
 /** Matches a lower-cased description; valid both in JavaScript and in PostgreSQL. */
 export const MARKETPLACE_PATTERN = `^(${marketplaces.map(({ pattern }) => pattern).join("|")})`;

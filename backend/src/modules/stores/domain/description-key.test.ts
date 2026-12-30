@@ -17,6 +17,11 @@ test("a marketplace is the store, not its seller or restaurant", () => {
 	expect(marketplaceName(descriptionKey("IFOOD *RESTAURANTE"))).toBe("iFood");
 	expect(marketplaceName(descriptionKey("MERCADOLIVRE*ZYCO"))).toBe("Mercado Livre");
 	expect(marketplaceName(descriptionKey("99Food *27.823.136 LUC"))).toBe("99 Food");
+	expect(marketplaceName(descriptionKey("Amazonmktplc*Kmsantosc 1/5"))).toBe("Amazon");
+	expect(marketplaceName(descriptionKey("AMAZON MARKETPLACE  CC"))).toBe("Amazon");
+	// AWS is another store, and Amazon's own sales are named by the bank.
+	expect(marketplaceName(descriptionKey("Amazon Aws Servicos Br"))).toBeNull();
+	expect(marketplaceName(descriptionKey("Amazon Br *Amazon"))).toBeNull();
 	expect(marketplaceName("shopeepay")).toBeNull();
 	expect(marketplaceName("mercado bom")).toBeNull();
 	expect(new RegExp(MARKETPLACE_PATTERN).test("ifd *restaurante")).toBe(true);
