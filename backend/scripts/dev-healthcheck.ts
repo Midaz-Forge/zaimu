@@ -1,10 +1,24 @@
-import amqp from "amqplib";
+import amqp, { type ChannelModel } from "amqplib";
 import { RedisClient } from "bun";
 import pg from "pg";
+import { queueNames } from "../src/shared/infra/broker/topology";
+import { brokerQueue } from "../src/shared/infra/service-namespace";
 
 // Run from backend so it resolves backend dependencies; the variables come from the service's own environment.
 // Optional arguments select the checks to run (default: all), so each development service probes only what it uses.
 const timeoutMs = 5000;
+
+async function withBroker(use: (connection: ChannelModel) => Promise<unknown>) {
+	const connection = await amqp.connect(process.env.RABBITMQ_URL ?? "amqp://localhost:5672", {
+		timeout: timeoutMs,
+	});
+	connection.on("error", () => {});
+	try {
+		await use(connection);
+	} finally {
+		await connection.close();
+	}
+}
 
 async function http(url: string) {
 	const response = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(timeoutMs) });
@@ -14,6 +28,16 @@ async function http(url: string) {
 
 const checks: Record<string, () => Promise<unknown>> = {
 	api: () => http(`http://127.0.0.1:${process.env.PORT || 3333}/health`),
+	// The worker has no port to probe: a process that failed to reload stays up without consuming anything.
+	consumers: () =>
+		withBroker(async connection => {
+			const channel = await connection.createChannel();
+			channel.on("error", () => {});
+			for (const name of queueNames) {
+				const { consumerCount } = await channel.checkQueue(brokerQueue(name));
+				if (consumerCount === 0) throw new Error("Queue without consumers");
+			}
+		}),
 	postgres: async () => {
 		if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL is required");
 		const client = new pg.Client({
@@ -29,13 +53,7 @@ const checks: Record<string, () => Promise<unknown>> = {
 			await client.end();
 		}
 	},
-	rabbitmq: async () => {
-		const connection = await amqp.connect(process.env.RABBITMQ_URL ?? "amqp://localhost:5672", {
-			timeout: timeoutMs,
-		});
-		connection.on("error", () => {});
-		await connection.close();
-	},
+	rabbitmq: () => withBroker(async () => {}),
 	redis: async () => {
 		if (!process.env.REDIS_URL) throw new Error("REDIS_URL is required");
 		const client = new RedisClient(process.env.REDIS_URL, {

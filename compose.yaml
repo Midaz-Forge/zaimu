@@ -170,7 +170,7 @@ services:
         exec bun --preload ./scripts/otel-preload.ts --watch src/worker.ts
     healthcheck:
       <<: *healthcheck
-      test: ["CMD", "sh", "/app/scripts/dev-healthcheck.sh", "postgres", "rabbitmq", "redis"]
+      test: ["CMD", "sh", "/app/scripts/dev-healthcheck.sh", "consumers", "postgres", "rabbitmq", "redis"]
 
   # The only service reachable from the internet: it holds no backend secrets and no backend source.
   frontend:

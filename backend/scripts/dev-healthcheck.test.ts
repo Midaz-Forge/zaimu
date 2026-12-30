@@ -23,7 +23,7 @@ const redis = createServer(socket => {
 });
 await new Promise(resolve => redis.listen(0, "127.0.0.1", resolve));
 process.env.REDIS_URL = "redis://127.0.0.1:" + redis.address().port;
-mock.module(${JSON.stringify(import.meta.resolve("amqplib"))}, () => ({ default: { async connect() { return { on() {}, async close() {} }; } } }));
+mock.module(${JSON.stringify(import.meta.resolve("amqplib"))}, () => ({ default: { async connect() { return { on() {}, async close() {}, async createChannel() { return { on() {}, async checkQueue(queue) { return { consumerCount: ${JSON.stringify(mode)} === "dead-worker" && queue.endsWith("bank-sync-sync") ? 0 : 1 }; } }; } }; } } }));
 globalThis.fetch = async () => ${mode === "timeout" ? "new Promise(() => {})" : 'new Response("ok")'};
 `,
 	);
@@ -50,6 +50,7 @@ test("healthy only when every service passes", async () => {
 	const result = await probe("ok");
 	expect(result.results).toEqual({
 		api: "ok",
+		consumers: "ok",
 		postgres: "ok",
 		rabbitmq: "ok",
 		redis: "ok",
@@ -68,6 +69,12 @@ test("only the requested checks run, and an unknown name is rejected", async () 
 	});
 	expect(await rejected.exited).toBe(2);
 	expect(await new Response(rejected.stderr).text()).toContain("Unknown checks: frontend");
+}, 20000);
+
+test("a worker that stopped consuming its queues is unhealthy", async () => {
+	const result = await probe("dead-worker", "consumers", "rabbitmq");
+	expect(result.results).toEqual({ consumers: "failed", rabbitmq: "ok" });
+	expect(result.code).toBe(1);
 }, 20000);
 
 test("dependency failure marks unhealthy without exposing driver credentials", async () => {

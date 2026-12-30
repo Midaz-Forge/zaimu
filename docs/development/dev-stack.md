@@ -16,7 +16,10 @@ the new contract through their own watchers.
 
 `backend` and `worker` restart on source changes (`bun --watch`). Bun does not watch files that a plugin's `onLoad` delivers,
 so the instrumentation plugin watches `src`, `shared`, `packages/*/src` and the exported JSON in `packages/*/out` (the
-database contract) itself (`packages/observability/src/plugin.ts`).
+database contract) itself (`packages/observability/src/plugin.ts`). A reload that fails to load recovers on the next change.
+
+The `worker` has no port, so its healthcheck requires a consumer on every queue (`consumers`): one that is up but not consuming
+is restarted after three failed checks, like any other unhealthy service.
 
 ## What `bun run dev:up` does
 
