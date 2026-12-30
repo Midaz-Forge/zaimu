@@ -68,7 +68,8 @@ export function CardTaxRulesAdmin() {
 								{rule.countryCode} / {rule.currency} · {rule.name}
 							</p>
 							<p className="text-muted-foreground text-sm">
-								{rule.code} · {rule.ratePercent}% ·{" "}
+								{rule.code} · {rule.ratePercent}% · Taxa:{" "}
+								{rule.feeName ?? "descrição do banco"} ·{" "}
 								{rule.isActive ? "Disponível" : "Desativada"}
 							</p>
 						</div>

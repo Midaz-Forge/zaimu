@@ -35,6 +35,7 @@ export function CardTaxRuleEditor({ rule, onClose }: { rule: CardTaxRule | null;
 	const [ratePercent, setRatePercent] = useState(rule ? String(rule.ratePercent).replace(".", ",") : "3,5");
 	const [descriptionPattern, setDescriptionPattern] = useState(rule?.descriptionPattern ?? "\\biof\\b");
 	const [exclusionPattern, setExclusionPattern] = useState(rule?.exclusionPattern ?? "");
+	const [feeName, setFeeName] = useState(rule ? (rule.feeName ?? "") : "IOF");
 	const [error, setError] = useState("");
 	const save = useMutation({
 		meta: mutationCacheMeta("tax"),
@@ -45,6 +46,7 @@ export function CardTaxRuleEditor({ rule, onClose }: { rule: CardTaxRule | null;
 				currency: currency.trim(),
 				descriptionPattern,
 				exclusionPattern: exclusionPattern.trim() || null,
+				feeName: feeName.trim() || null,
 				isActive: rule?.isActive ?? true,
 				name: name.trim(),
 				ratePercent: Number(ratePercent.replace(",", ".")),
@@ -156,6 +158,21 @@ export function CardTaxRuleEditor({ rule, onClose }: { rule: CardTaxRule | null;
 									required
 									value={name}
 								/>
+							</label>
+							<label className="grid gap-2" htmlFor="card-tax-fee-name">
+								<span>Nome da taxa na compra</span>
+								<Input
+									id="card-tax-fee-name"
+									maxLength={100}
+									name="card-tax-fee-name"
+									onChange={event => setFeeName(event.currentTarget.value)}
+									placeholder="IOF"
+									value={feeName}
+								/>
+								<span className="text-muted-foreground text-xs">
+									Nome que a taxa recebe ao ser conciliada automaticamente. Deve casar com o
+									padrão da descrição. Vazio mantém a descrição do banco.
+								</span>
 							</label>
 							<label className="grid gap-2" htmlFor="card-tax-description">
 								<span>
