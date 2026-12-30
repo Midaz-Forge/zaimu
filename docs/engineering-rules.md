@@ -402,7 +402,7 @@ The crypto cutover is a migration pair: the first adds the `CRYPTO` enum value a
 
 ## Cashback rewards
 
-`modules/rewards` owns cashback beyond the card's own snapshot. Rules live in `creditCardRules.cashbackRules` (matching in `@zaimu/finance/cashback-rules`); each purchase's reward is a `CashbackReward` row and what it books is a normal `Transaction`, so balances need no special case. PENDING means `creditTransactionId IS NULL`.
+`modules/rewards` owns cashback beyond the card's own snapshot. Rules live in `creditCardRules.cashbackRules` (matching in `@zaimu/finance/cashback-rules`, by store, purchase tags and payment scope, into an account possibly restricted to a store); each purchase's reward is a `CashbackReward` row and what it books is a normal `Transaction`, so balances need no special case. PENDING means `creditTransactionId IS NULL`. A `FinancialAccount.restrictedStoreId` only spends at its store (`applyAccountRestriction` in `modules/stores/application/restricted-store.ts`); merges repoint it with `CreditCard.restrictedStoreId`.
 
 - Card purchases and refunds are settled by `saveCreditBook`. Any new path that writes a `Transaction` of type EXPENSE must call `refreshCashback` in the same transaction; `rematch: true` when the store, date or payment changed.
 - `refreshCashback` is set-based: purchases that neither have nor earn a reward cost a fixed number of queries. Keep it that way for bulk imports.

@@ -25,7 +25,11 @@ export const CashbackRuleDTO = t.Object({
 		t.Literal("INSTITUTION_CARD"),
 	]),
 	rate: t.Number({ exclusiveMinimum: 0, maximum: 100 }),
+	/** Store the destination account is restricted to; absent keeps it unrestricted. */
+	restrictedStore: t.Optional(t.Nullable(t.String({ maxLength: 200, minLength: 1 }))),
 	stores: t.Array(t.String({ maxLength: 200, minLength: 1 }), { maxItems: 50 }),
+	/** Tags the purchase must have; empty covers every tag. */
+	tags: t.Optional(t.Array(t.String({ maxLength: 50, minLength: 1 }), { maxItems: 20 })),
 });
 export const InstitutionCardRulesDTO = t.Object({
 	cardNetwork: t.Optional(CardNetworkDTO),

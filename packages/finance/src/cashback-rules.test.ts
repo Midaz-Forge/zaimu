@@ -18,12 +18,14 @@ const rule = (patch: Partial<CashbackRule>): CashbackRule => ({
 	paymentScope: "ANY",
 	rate: 1,
 	stores: [],
+	tags: [],
 	...patch,
 });
 const purchase = (patch: Partial<CashbackPurchase> = {}): CashbackPurchase => ({
 	institutionId: "mp",
 	paidWith: "CARD",
 	store: "ml",
+	tags: [],
 	...patch,
 });
 const ids = (rules: CashbackRule[], input: CashbackPurchase) =>
@@ -46,6 +48,19 @@ describe("matching", () => {
 	test("each payment scope can carry its own rate", () => {
 		expect(ids(rules, purchase({ paidWith: "ACCOUNT" }))).toEqual(["store-account"]);
 		expect(ids(rules, purchase({ institutionId: "nubank" }))).toEqual(["store"]);
+	});
+
+	test("a tag rule applies only to purchases carrying one of its tags, below a store rule", () => {
+		const tagged = [
+			rule({ id: "fallback", rate: 1 }),
+			rule({ id: "tagged", rate: 4, tags: ["Alimentação", "Mercado"] }),
+			rule({ id: "store-tag", rate: 6, stores: ["ml"], tags: ["Mercado"] }),
+			rule({ id: "store", rate: 3, stores: ["ml"] }),
+		];
+		expect(ids(tagged, purchase({ tags: ["Mercado"] }))).toEqual(["store-tag"]);
+		expect(ids(tagged, purchase({ store: null, tags: ["alimentação"] }))).toEqual(["tagged"]);
+		expect(ids(tagged, purchase({ store: null, tags: ["Viagem"] }))).toEqual(["fallback"]);
+		expect(ids(tagged, purchase({ store: null }))).toEqual(["fallback"]);
 	});
 
 	test("only a competing rule of the card's own institution replaces its cashback", () => {
@@ -77,6 +92,9 @@ describe("validation", () => {
 		expect(problem({ estimatedDays: 0 })).not.toBeNull();
 		expect(problem({ estimatedDays: 1.5 })).not.toBeNull();
 		expect(problem({ name: " " })).not.toBeNull();
+		expect(problem({ tags: [" "] })).toContain("Tag");
+		expect(problem({ restrictedStore: " " })).toContain("restrição");
+		expect(problem({ restrictedStore: "Amazon" })).toBeNull();
 		expect(cashbackRulesProblem({ cashbackRules: [rule({}), rule({})] }, isCrypto)).toContain(
 			"duplicadas",
 		);

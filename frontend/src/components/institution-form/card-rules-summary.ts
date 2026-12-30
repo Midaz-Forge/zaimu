@@ -90,8 +90,11 @@ export function describeCardRules(rules: InstitutionCardRules | null | undefined
 			value: [
 				`${percent(rule.rate)}${rule.cumulative ? " acumulativo" : ""}`,
 				rule.stores.length ? rule.stores.join(", ") : "todas as lojas",
+				...(rule.tags?.length ? [`tags: ${rule.tags.join(", ")}`] : []),
 				cashbackScopeLabels[rule.paymentScope],
-				`${cashbackDestinationLabels[rule.destinationType]} em ${rule.assetCode ?? "moeda da compra"}`,
+				`${cashbackDestinationLabels[rule.destinationType]} em ${rule.assetCode ?? "moeda da compra"}${
+					rule.restrictedStore ? ` (restrita a ${rule.restrictedStore})` : ""
+				}`,
 				rule.estimatedDays === null ? "na hora" : `em ${rule.estimatedDays} dias, após confirmação`,
 			].join(" - "),
 		});

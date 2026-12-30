@@ -36,3 +36,70 @@ export async function resolveRestrictedStoreName(
 	}
 	return restriction.name;
 }
+
+export interface RestrictedStore extends Record<string, unknown> {
+	id: string;
+	name: string;
+}
+
+/** The store a name leads to, following renames and merges; null when the catalog has none. */
+export async function storeIdentity(name: string): Promise<RestrictedStore | null> {
+	const [store] = await queryRaw<RestrictedStore>(
+		`SELECT kept."id", kept."name" FROM "Store" named
+		 JOIN "Store" kept ON kept."id"=COALESCE(named."mergedIntoId", named."id")
+		 WHERE named."normalizedName"=$1`,
+		[normalizeStoreName(name).normalizedName],
+	);
+	return store ?? null;
+}
+
+async function accountRestrictedStore(accountId: string): Promise<RestrictedStore | null> {
+	const [store] = await queryRaw<RestrictedStore>(
+		`SELECT kept."id", kept."name" FROM "FinancialAccount" a
+		 JOIN "Store" restricted ON restricted."id"=a."restrictedStoreId"
+		 JOIN "Store" kept ON kept."id"=COALESCE(restricted."mergedIntoId", restricted."id")
+		 WHERE a."id"=$1`,
+		[accountId],
+	);
+	return store ?? null;
+}
+
+async function cardRestrictedStore(cardId: string): Promise<RestrictedStore | null> {
+	const [store] = await queryRaw<RestrictedStore>(
+		`SELECT kept."id", kept."name" FROM "CreditCard" c
+		 JOIN "Store" restricted ON restricted."id"=c."restrictedStoreId"
+		 JOIN "Store" kept ON kept."id"=COALESCE(restricted."mergedIntoId", restricted."id")
+		 WHERE c."id"=$1`,
+		[cardId],
+	);
+	return store ?? null;
+}
+
+/**
+ * A restricted account can only spend at its store: an expense uses the store as its establishment and refuses
+ * another one, a transfer is refused, and paying an invoice needs a card restricted to the same store.
+ */
+export async function applyAccountRestriction(
+	accountId: string | null | undefined,
+	input: {
+		paymentCreditCardId?: string | null;
+		storeName?: string | null;
+		type: string;
+	},
+): Promise<string | null> {
+	const storeName = input.storeName ?? null;
+	if (!accountId || input.type === "INCOME") return storeName;
+	const restriction = await accountRestrictedStore(accountId);
+	if (!restriction) return storeName;
+	const message = `Esta conta só aceita gastos em ${restriction.name}`;
+	if (input.type === "TRANSFER") throw new HttpException(message, 400);
+	if (input.paymentCreditCardId) {
+		const cardRestriction = await cardRestrictedStore(input.paymentCreditCardId);
+		if (cardRestriction?.id !== restriction.id) throw new HttpException(message, 400);
+		return storeName;
+	}
+	if (!storeName) return restriction.name;
+	const store = await storeIdentity(storeName);
+	if (store?.id !== restriction.id) throw new HttpException(message, 400);
+	return storeName;
+}

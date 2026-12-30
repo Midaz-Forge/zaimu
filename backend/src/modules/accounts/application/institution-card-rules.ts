@@ -132,7 +132,7 @@ export async function rewardAccountForRules(accountId: string, rules: Institutio
 			`card-rewards:${source.userId}:${source.institutionId}:${assetCode}:${reward.kind}`,
 		]);
 		const [existing] = await query<{ id: string }>(
-			`SELECT a.id FROM "FinancialAccount" a JOIN "RewardsAccount" r ON r."financialAccountId"=a.id WHERE a."userId"=$1 AND a."institutionId" IS NOT DISTINCT FROM $2 AND r."assetCode"=$3 AND a.name IS NULL AND r.kind=$4 AND r."conversionCurrency"=$7 AND r."conversionPoints" IS NOT DISTINCT FROM $5::numeric AND r."conversionAmount" IS NOT DISTINCT FROM $6::numeric ORDER BY a.id LIMIT 1`,
+			`SELECT a.id FROM "FinancialAccount" a JOIN "RewardsAccount" r ON r."financialAccountId"=a.id WHERE a."userId"=$1 AND a."institutionId" IS NOT DISTINCT FROM $2 AND r."assetCode"=$3 AND a.name IS NULL AND a."restrictedStoreId" IS NULL AND r.kind=$4 AND r."conversionCurrency"=$7 AND r."conversionPoints" IS NOT DISTINCT FROM $5::numeric AND r."conversionAmount" IS NOT DISTINCT FROM $6::numeric ORDER BY a.id LIMIT 1`,
 			[
 				source.userId,
 				source.institutionId,

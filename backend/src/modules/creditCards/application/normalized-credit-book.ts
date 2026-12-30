@@ -926,7 +926,13 @@ async function refreshBookCashback(
 		if (purchases.has(refund.purchaseId)) changed.set(refund.purchaseId, false);
 	for (const p of delta.purchases) {
 		const old = before.get(p.id);
-		changed.set(p.id, !old || old.storeName !== p.storeName || old.purchaseDate !== p.purchaseDate);
+		changed.set(
+			p.id,
+			!old ||
+				old.storeName !== p.storeName ||
+				old.purchaseDate !== p.purchaseDate ||
+				!equalBookValue(old.tags, p.tags),
+		);
 	}
 	await refreshCashback(
 		query,

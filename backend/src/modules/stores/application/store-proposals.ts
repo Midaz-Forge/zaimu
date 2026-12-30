@@ -109,6 +109,10 @@ async function mergeStore(query: Query, source: StoreRow, targetId: string | und
 		source.id,
 		target.id,
 	]);
+	await query(`UPDATE "FinancialAccount" SET "restrictedStoreId"=$2 WHERE "restrictedStoreId"=$1`, [
+		source.id,
+		target.id,
+	]);
 	await query(
 		`INSERT INTO "StoreTaxId" ("storeId","taxId","source") SELECT $2,"taxId","source" FROM "StoreTaxId" WHERE "storeId"=$1
 		 ON CONFLICT ("storeId","taxId") DO UPDATE SET "source"='USER',"updatedAt"=NOW() WHERE excluded."source"='USER'`,

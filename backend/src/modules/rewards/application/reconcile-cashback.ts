@@ -37,6 +37,7 @@ export interface CashbackSourceRow extends Record<string, unknown> {
 	id: string;
 	institutionId: string | null;
 	storeName: string | null;
+	tags: string[];
 	total: string;
 	userId: string;
 }
@@ -52,10 +53,10 @@ const sourceKey = (source: CashbackSource) =>
 		: { column: "transactionId" as const, id: source.transactionId };
 
 const sourceSql = {
-	creditPurchaseId: `SELECT p."id",p."userId",p."creditCardId" AS "cardId",p."bookingCurrency" AS "currency",to_char(p."purchaseDate",'YYYY-MM-DD') AS "date",a."institutionId",p."storeName",p."totalAmount"::text AS "total",
+	creditPurchaseId: `SELECT p."id",p."userId",p."creditCardId" AS "cardId",p."bookingCurrency" AS "currency",to_char(p."purchaseDate",'YYYY-MM-DD') AS "date",a."institutionId",p."storeName",p."totalAmount"::text AS "total",COALESCE((SELECT array_agg(ta."tag" ORDER BY ta."tag") FROM "TagAssignment" ta WHERE ta."entityType"='CREDIT_PURCHASE' AND ta."entityId"=p."id"),'{}'::text[]) AS "tags",
 		 (p."refinancingFeeAmount" IS NULL AND NOT EXISTS(SELECT 1 FROM "CreditInstallmentRecord" i WHERE i."settledByPurchaseId"=p."id") AND NOT EXISTS(SELECT 1 FROM "CreditStatementCharge" c WHERE c."settledByPurchaseId"=p."id")) AS "eligible"
 		 FROM "CreditPurchaseRecord" p JOIN "CreditCard" c ON c."id"=p."creditCardId" JOIN "FinancialAccount" a ON a."id"=c."financialAccountId" WHERE p."id"=ANY($1::varchar[])`,
-	transactionId: `SELECT t."id",t."userId",NULL::text AS "cardId",t."bookingCurrency" AS "currency",to_char(t."date",'YYYY-MM-DD') AS "date",a."institutionId",t."storeName",t."amount"::text AS "total",
+	transactionId: `SELECT t."id",t."userId",NULL::text AS "cardId",t."bookingCurrency" AS "currency",to_char(t."date",'YYYY-MM-DD') AS "date",a."institutionId",t."storeName",t."amount"::text AS "total",COALESCE((SELECT array_agg(ta."tag" ORDER BY ta."tag") FROM "TagAssignment" ta WHERE ta."entityType"='TRANSACTION' AND ta."entityId"=t."id"),'{}'::text[]) AS "tags",
 		 (t."type"='EXPENSE' AND t."paymentCreditCardId" IS NULL AND COALESCE(btrim(t."storeName"),'')<>'' AND asset."kind"='FIAT'
 		 AND NOT EXISTS(SELECT 1 FROM "LoanPayment" l WHERE l."transactionId"=t."id")) AS "eligible"
 		 FROM "Transaction" t LEFT JOIN "FinancialAccount" a ON a."id"=t."originFinancialAccountId" LEFT JOIN "Asset" asset ON asset."code"=t."bookingCurrency" WHERE t."id"=ANY($1::varchar[])`,
@@ -154,6 +155,7 @@ async function matchPurchases(query: RawQuery, userId: string, purchases: Cashba
 			institutionId: row.institutionId,
 			paidWith: row.cardId ? "CARD" : "ACCOUNT",
 			store: row.storeName?.trim() ? storeIdentity(row.storeName) : null,
+			tags: row.tags ?? [],
 		};
 		const rules = (offers.get(row.date) ?? []).flatMap(offer =>
 			matchCashbackRules(
@@ -290,6 +292,7 @@ async function reconcilePurchase(
 					institutionId,
 					networkId: rule.networkId ?? null,
 					purchaseCurrency: row.currency,
+					restrictedStore: rule.restrictedStore ?? null,
 					type: rule.destinationType,
 					userId: row.userId,
 				});

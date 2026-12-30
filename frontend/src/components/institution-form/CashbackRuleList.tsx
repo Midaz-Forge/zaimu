@@ -13,7 +13,9 @@ const newRule = (): CashbackRule => ({
 	networkId: null,
 	paymentScope: "ANY",
 	rate: 0,
+	restrictedStore: null,
 	stores: [],
+	tags: [],
 });
 
 /** Editable cashback rules, for the institution or one of its profiles. */
@@ -27,8 +29,8 @@ export function CashbackRuleList({
 	return (
 		<>
 			<p className="text-muted-foreground m-0 text-sm">
-				Entre as regras que servem à compra vale a mais específica: loja, depois forma de pagamento.
-				Ela substitui o cashback do cartão desta instituição, a menos que seja acumulativa.
+				Entre as regras que servem à compra vale a mais específica: loja, depois tags, depois forma de
+				pagamento. Ela substitui o cashback do cartão desta instituição, a menos que seja acumulativa.
 			</p>
 			{list.map((rule, index) => (
 				<CashbackRuleFields

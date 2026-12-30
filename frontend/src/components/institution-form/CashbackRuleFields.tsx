@@ -7,6 +7,7 @@ import { LuTrash2, LuX } from "react-icons/lu";
 import { CurrencySelect } from "@/components/currency";
 import { NetworkPicker } from "@/components/network-suggestions";
 import { StoreSelect } from "@/components/stores/StoreSelect";
+import { TagPicker } from "@/components/tags";
 import { Button } from "@/components/ui/Button";
 import { CheckboxField } from "@/components/ui/CheckboxField";
 import { Chip } from "@/components/ui/Chip";
@@ -34,6 +35,7 @@ export function CashbackRuleFields({
 	const addStore = (name: string) => {
 		if (name && !rule.stores.includes(name)) patch({ stores: [...rule.stores, name] });
 	};
+	const restrictedStore = rule.restrictedStore ?? null;
 	return (
 		<div className="grid min-w-0 gap-4 rounded-xl border p-3">
 			<FormFieldRow className="sm:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
@@ -82,6 +84,51 @@ export function CashbackRuleFields({
 				) : (
 					<p className="text-muted-foreground m-0 text-xs">
 						Sem lojas escolhidas, vale para todas.
+					</p>
+				)}
+			</div>
+			<TagPicker
+				label="Tags da compra"
+				onValueChange={tags => patch({ tags })}
+				value={rule.tags ?? []}
+			/>
+			{rule.tags?.length ? null : (
+				<p className="text-muted-foreground m-0 text-xs">
+					Sem tags escolhidas, vale para qualquer compra.
+				</p>
+			)}
+			<div className="grid min-w-0 gap-2">
+				<StoreSelect
+					label="Conta restrita a uma loja"
+					onValueChange={name => {
+						if (name) patch({ restrictedStore: name });
+					}}
+					value=""
+				/>
+				{restrictedStore ? (
+					<ul
+						aria-label="Restrição de gasto da conta"
+						className="m-0 flex list-none flex-wrap gap-1.5 p-0"
+					>
+						<li>
+							<Chip>
+								{restrictedStore}
+								<Button
+									aria-label={`Remover restrição de ${restrictedStore}`}
+									className="-mr-1.5 size-5"
+									onClick={() => patch({ restrictedStore: null })}
+									size="icon-sm"
+									type="button"
+									variant="ghost"
+								>
+									<LuX />
+								</Button>
+							</Chip>
+						</li>
+					</ul>
+				) : (
+					<p className="text-muted-foreground m-0 text-xs">
+						Sem loja escolhida, o destino fica livre para gastos.
 					</p>
 				)}
 			</div>

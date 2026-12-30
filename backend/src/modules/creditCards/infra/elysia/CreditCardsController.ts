@@ -93,7 +93,10 @@ import {
 	scopeValues,
 	viewCacheParameters,
 } from "~/modules/sharing/application/shared-scope";
-import { resolveRestrictedStoreName } from "~/modules/stores/application/restricted-store";
+import {
+	applyAccountRestriction,
+	resolveRestrictedStoreName,
+} from "~/modules/stores/application/restricted-store";
 import { withStoreTags } from "~/modules/stores/application/store-tags";
 import { TagList } from "~/modules/tags/infra/elysia/TagsDTO";
 import { userFinancialTime } from "~/shared/application/financial-date";
@@ -1328,6 +1331,10 @@ p."id", p."bookingCurrency", p."totalAmount", p."purchaseDate", p."time", p."ext
 			await assertBalanceAccountOwnership(body.financialAccountId, actorId);
 			if ((await resolveCreateOwner(actorId, { accountIds: [body.financialAccountId] })) !== userId)
 				throw new HttpException("A conta de pagamento deve pertencer ao dono do cartão", 400);
+			await applyAccountRestriction(body.financialAccountId, {
+				paymentCreditCardId: params.id,
+				type: "EXPENSE",
+			});
 			const source = await resolveAccountAsset(body.financialAccountId, body.currency, {
 				create: true,
 				fiatOnly: true,

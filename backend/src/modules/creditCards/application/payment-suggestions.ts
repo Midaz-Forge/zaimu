@@ -8,6 +8,7 @@ import { ownView, type ViewContext } from "~/modules/auth/view-context";
 import { resolveFinancialMoney } from "~/modules/currencies/application/financial-money";
 import { enqueueAccountYieldRecalculation } from "~/modules/reference-rates/application/reference-rate-jobs";
 import { accountIdScopeSql, scopeValues } from "~/modules/sharing/application/shared-scope";
+import { applyAccountRestriction } from "~/modules/stores/application/restricted-store";
 import { userFinancialTime } from "~/shared/application/financial-date";
 import { HttpException } from "~/shared/errors";
 import { queryRaw, withRawTransaction, withTransaction } from "~/shared/infra/sql";
@@ -23,9 +24,9 @@ export async function getPaymentSuggestions(userId: string, view: ViewContext = 
 SELECT c."id", a."userId" AS "ownerId", COALESCE(c."paymentAccountId",s."id",p."id") AS "paymentAccountId", COALESCE(a."name",a."institutionAlias",i."name",'Cartão de crédito') AS "cardName"
 FROM "CreditCard" c JOIN "FinancialAccount" a ON a."id"=c."financialAccountId"
 LEFT JOIN "FinancialInstitution" i ON i."id"=a."institutionId"
-LEFT JOIN "FinancialAccount" s ON s."userId"=a."userId" AND s."isDefaultForStatements" AND NOT s."isHidden" AND s."type" IN ('CHECKING','CASH','SAVINGS','INVESTMENT')
-LEFT JOIN "FinancialAccount" p ON p."userId"=a."userId" AND p."isPrimary" AND NOT p."isHidden" AND p."type" IN ('CHECKING','CASH')
-JOIN "FinancialAccount" payer ON payer."id"=COALESCE(c."paymentAccountId",s."id",p."id") AND payer."userId"=a."userId" AND NOT payer."isHidden"
+LEFT JOIN "FinancialAccount" s ON s."userId"=a."userId" AND s."isDefaultForStatements" AND NOT s."isHidden" AND s."type" IN ('CHECKING','CASH','SAVINGS','INVESTMENT') AND (s."restrictedStoreId" IS NULL OR s."restrictedStoreId"=c."restrictedStoreId")
+LEFT JOIN "FinancialAccount" p ON p."userId"=a."userId" AND p."isPrimary" AND NOT p."isHidden" AND p."type" IN ('CHECKING','CASH') AND (p."restrictedStoreId" IS NULL OR p."restrictedStoreId"=c."restrictedStoreId")
+JOIN "FinancialAccount" payer ON payer."id"=COALESCE(c."paymentAccountId",s."id",p."id") AND payer."userId"=a."userId" AND NOT payer."isHidden" AND (payer."restrictedStoreId" IS NULL OR payer."restrictedStoreId"=c."restrictedStoreId")
 WHERE ${accountIdScopeSql(view, 'c."financialAccountId"', { actor: "$1", owners: "$2" })} AND NOT a."isHidden" AND c."paymentSuggestionsEnabled"
 AND (a."userId"=$1 OR public.zaimu_shared_access($1,'CreditCard',to_jsonb(c)))`,
 		[...scopeValues(view)],
@@ -81,6 +82,7 @@ export async function confirmSuggestedPayment(userId: string, cardId: string, in
 			[input.financialAccountId, userId],
 		);
 		if (!account) throw new HttpException("Conta pagadora indisponível", 400);
+		await applyAccountRestriction(account.id, { paymentCreditCardId: cardId, type: "EXPENSE" });
 		const accountCurrency = (await resolveAccountAsset(account.id, undefined, { fiatOnly: true, userId }))
 			.assetCode;
 		const suggestion = pendingStatementPayments(book).find(row => row.statementId === input.statementId);

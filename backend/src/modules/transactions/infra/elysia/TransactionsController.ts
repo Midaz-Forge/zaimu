@@ -45,6 +45,7 @@ import {
 	viewCacheParameters,
 } from "~/modules/sharing/application/shared-scope";
 import { resolveStore } from "~/modules/stores/application/resolve-store";
+import { applyAccountRestriction } from "~/modules/stores/application/restricted-store";
 import {
 	getTagsByEntity,
 	normalizeTags,
@@ -858,10 +859,15 @@ export const TransactionsController = new Elysia({
 			if (!originFinancialAccountId && !body.destinationFinancialAccountId && !body.recurrenceId) {
 				throw new HttpException("Informe uma conta financeira ou recorrência", 400);
 			}
-			const storeName = body.storeName ?? inheritedStoreName;
+			let storeName = body.storeName ?? inheritedStoreName;
 			if (storeName && (body.type ?? "EXPENSE") !== "EXPENSE") {
 				throw new HttpException("Loja só pode ser informada em transações de saída", 400);
 			}
+			storeName = await applyAccountRestriction(originFinancialAccountId, {
+				paymentCreditCardId: body.paymentCreditCardId,
+				storeName,
+				type: body.type ?? "EXPENSE",
+			});
 			if (storeName) await resolveStore(userId, storeName);
 			const recurrenceOccurrenceDate = body.recurrenceId
 				? (body.recurrenceOccurrenceDate ?? body.date)
@@ -1271,6 +1277,16 @@ export const TransactionsController = new Elysia({
 				throw new HttpException("Loja só pode ser informada em transações de saída", 400);
 			}
 			if (body.storeName) await resolveStore(userId, body.storeName);
+			const previousStoreName = body.storeName !== undefined ? body.storeName : existing.storeName;
+			const restrictedStoreName = await applyAccountRestriction(originFinancialAccountId, {
+				paymentCreditCardId:
+					body.paymentCreditCardId !== undefined
+						? body.paymentCreditCardId
+						: existing.paymentCreditCardId,
+				storeName: previousStoreName,
+				type: transactionType,
+			});
+			if (restrictedStoreName !== previousStoreName) body.storeName = restrictedStoreName;
 
 			// Clearing an account clears its network unless the caller says otherwise.
 			const originNetworkId =
@@ -1650,7 +1666,8 @@ export const TransactionsController = new Elysia({
 							existing.type !== transaction.type ||
 							existing.paymentCreditCardId !== transaction.paymentCreditCardId ||
 							existing.originFinancialAccountId !== transaction.originFinancialAccountId ||
-							String(existing.date) !== String(transaction.date),
+							String(existing.date) !== String(transaction.date) ||
+							inputTags !== undefined,
 						source: { transactionId: transaction.id },
 					},
 				]),

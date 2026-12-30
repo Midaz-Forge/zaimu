@@ -5,6 +5,7 @@ import {
 	resolveAccountAsset,
 } from "~/modules/accounts/application/account-assets";
 import { visibleNetwork } from "~/modules/networks/application/visible-network";
+import { normalizeStoreName } from "~/modules/stores/domain/normalize-store-name";
 import { HttpException } from "~/shared/errors";
 import type { RawQuery } from "./cashback-types";
 
@@ -22,6 +23,7 @@ export async function ruleDestination(
 		institutionId: string;
 		networkId: string | null;
 		purchaseCurrency: string;
+		restrictedStore?: string | null;
 		type: CashbackDestinationType;
 		userId: string;
 	},
@@ -32,23 +34,41 @@ export async function ruleDestination(
 		if (!networkId) throw new HttpException("Selecione a rede do ativo", 400);
 		await visibleNetwork(userId, networkId);
 	}
+	let restrictedStoreId: string | null = null;
+	if (input.restrictedStore?.trim()) {
+		const { normalizedName } = normalizeStoreName(input.restrictedStore);
+		const [store] = await query<{ id: string }>(
+			`SELECT COALESCE("mergedIntoId","id") AS "id" FROM "Store" WHERE "normalizedName"=$1`,
+			[normalizedName],
+		);
+		if (!store) throw new HttpException("Loja da restrição do cashback não encontrada", 400);
+		restrictedStoreId = store.id;
+	}
 	await query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))", [
-		`cashback-destination:${userId}:${institutionId}:${type}:${assetCode}`,
+		`cashback-destination:${userId}:${institutionId}:${type}:${assetCode}:${restrictedStoreId ?? ""}`,
 	]);
 	const [existing] = await query<{ id: string }>(
 		`SELECT a."id" FROM "FinancialAccount" a LEFT JOIN "RewardsAccount" r ON r."financialAccountId"=a."id"
 		 WHERE a."userId"=$1 AND a."institutionId"=$2 AND a."type"=$3::"FinancialAccountType"
 		 AND ($3<>'REWARDS' OR (r."kind"='CASHBACK' AND r."assetCode"=$4))
+		 AND a."restrictedStoreId" IS NOT DISTINCT FROM $6::varchar
 		 ORDER BY EXISTS(SELECT 1 FROM "CryptoAccountHolding" c WHERE c."financialAccountId"=a."id" AND c."assetCode"=$4 AND c."networkId"=$5) DESC,
 		 EXISTS(SELECT 1 FROM "FinancialAccountAsset" f WHERE f."financialAccountId"=a."id" AND f."assetCode"=$4) DESC,
 		 a."createdAt",a."id" LIMIT 1`,
-		[userId, institutionId, type, assetCode, networkId],
+		[userId, institutionId, type, assetCode, networkId, restrictedStoreId],
 	);
 	const accountId = existing?.id ?? crypto.randomUUID();
 	if (!existing) {
 		await query(
-			`INSERT INTO "FinancialAccount" ("id","userId","institutionId","name","type","yieldCurrency","updatedAt") VALUES ($1,$2,$3,NULL,$4::"FinancialAccountType",$5,NOW())`,
-			[accountId, userId, institutionId, type, isCryptoAsset(assetCode) ? null : assetCode],
+			`INSERT INTO "FinancialAccount" ("id","userId","institutionId","name","type","yieldCurrency","restrictedStoreId","updatedAt") VALUES ($1,$2,$3,NULL,$4::"FinancialAccountType",$5,$6,NOW())`,
+			[
+				accountId,
+				userId,
+				institutionId,
+				type,
+				isCryptoAsset(assetCode) ? null : assetCode,
+				restrictedStoreId,
+			],
 		);
 	}
 	if (type === "CRYPTO")

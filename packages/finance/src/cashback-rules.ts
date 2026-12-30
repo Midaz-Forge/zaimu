@@ -20,8 +20,12 @@ export interface CashbackRule {
 	paymentScope: CashbackPaymentScope;
 	/** Percentage of the purchase total. */
 	rate: number;
+	/** Store the destination account is restricted to; null keeps it unrestricted. */
+	restrictedStore?: string | null;
 	/** Names of the stores the rule covers; empty covers every store. */
 	stores: string[];
+	/** Tags the purchase must have; empty covers every tag. */
+	tags?: string[];
 }
 
 export interface CashbackPurchase {
@@ -29,10 +33,18 @@ export interface CashbackPurchase {
 	institutionId: string | null;
 	paidWith: "ACCOUNT" | "CARD";
 	store: string | null;
+	tags: string[];
 }
+
+const tagKey = (tag: string) => tag.trim().toLocaleLowerCase("pt-BR");
 
 const covers = (rule: CashbackRule, institutionId: string, purchase: CashbackPurchase) => {
 	if (rule.stores.length && !(purchase.store && rule.stores.includes(purchase.store))) return false;
+	const tags = rule.tags ?? [];
+	if (tags.length) {
+		const purchaseTags = new Set(purchase.tags.map(tagKey));
+		if (!tags.some(tag => purchaseTags.has(tagKey(tag)))) return false;
+	}
 	if (rule.paymentScope === "ANY") return true;
 	if (purchase.institutionId !== institutionId) return false;
 	if (rule.paymentScope === "INSTITUTION") return true;
@@ -45,11 +57,12 @@ const scopeWeight: Record<CashbackPaymentScope, number> = {
 	INSTITUTION_ACCOUNT: 2,
 	INSTITUTION_CARD: 2,
 };
-const weight = (rule: CashbackRule) => (rule.stores.length ? 10 : 0) + scopeWeight[rule.paymentScope];
+const weight = (rule: CashbackRule) =>
+	(rule.stores.length ? 10 : 0) + (rule.tags?.length ? 5 : 0) + scopeWeight[rule.paymentScope];
 
 /**
  * Rules of one institution that reward a purchase: every cumulative one plus the most specific of the others
- * (a store beats any store, then the narrower payment scope, then the higher rate).
+ * (a store beats a tag and any store, then the narrower payment scope, then the higher rate).
  */
 export function matchCashbackRules(
 	rules: readonly CashbackRule[],
@@ -70,6 +83,11 @@ export const replacesCardCashback = (rule: CashbackRule, institutionId: string, 
 /** Reason a rule cannot be saved, or null. */
 export function cashbackRuleProblem(rule: CashbackRule, isCrypto: (assetCode: string) => boolean) {
 	if (!rule.name.trim()) return "Informe o nome da regra de cashback";
+	const tags = rule.tags ?? [];
+	if (tags.length > 20 || tags.some(tag => !tag.trim() || tag.trim().length > 50))
+		return "Tag inválida na regra de cashback";
+	if (rule.restrictedStore !== undefined && rule.restrictedStore !== null && !rule.restrictedStore.trim())
+		return "Informe a loja da restrição";
 	if (!Number.isFinite(rule.rate) || rule.rate <= 0 || rule.rate > 100)
 		return "O cashback deve ser maior que zero e até 100%";
 	if (
