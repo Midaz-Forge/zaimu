@@ -209,11 +209,27 @@ test("status changes nothing and unknown options are refused", () => {
 	if (!available) return;
 	const { code, out } = onboard("status");
 	expect(code).toBe(1);
-	expect(out).toStartWith("✓ Programs (age-keygen, git, sops)\n");
+	expect(out).toStartWith("✓ Programs\n  ✓ age-keygen\n  ✓ git\n  ✓ sops\n✗ Your");
 	expect(out).toContain("✗ Your encryption key (age): no age key on this machine\n✓ Access to");
 	expect(existsSync(dirname(keys()))).toBe(false);
 	expect(onboard("--dry-run").code).toBe(2);
 	expect(onboard("nope").code).toBe(2);
+});
+
+test("each program is checked on its own line, with how to install it below", () => {
+	for (const name of ["age-keygen", "git"]) {
+		write(`bin/${name}`, "#!/bin/sh\n");
+		run(["chmod", "+x", join(root, "bin", name)]);
+	}
+	for (const step of ["status", "tools"]) {
+		const { code, out } = run([process.execPath, join(root, "scripts/onboard.ts"), step], {
+			PATH: join(root, "bin"),
+		});
+		expect(code).toBe(1);
+		expect(out.trimStart()).toStartWith(
+			"✗ Programs\n  ✓ age-keygen\n  ✓ git\n  ✗ sops: not installed\n      Install it: https://github.com/getsops/sops/releases\n\nStill pending: tools.",
+		);
+	}
 });
 
 test("status never waits for an MFA code, which only the aws step asks for", async () => {

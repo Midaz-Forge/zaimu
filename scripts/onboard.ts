@@ -35,10 +35,10 @@ type Env = Record<string, string | undefined>;
 interface Step {
 	/** What is missing, or undefined when there is nothing to do. */
 	check: (role: Role) => string | undefined;
-	/** What the step covers, shown after its title. */
-	detail?: (role: Role) => string;
+	/** What the step checks one by one: a sub-list under the title, each with its own log below it. */
+	items?: (role: Role) => { log?: string; name: string; problem?: string }[];
 	ownerOnly?: boolean;
-	run: (role: Role) => Promise<void> | void;
+	run?: (role: Role) => Promise<void> | void;
 	title: string;
 }
 
@@ -682,9 +682,13 @@ export const STEPS: Record<string, Step> = {
 			const missing = missingTools(role);
 			return missing.length ? `${missing.join(", ")} not installed` : undefined;
 		},
-		detail: role => neededTools(role).join(", "),
-		run: role => {
-			for (const name of missingTools(role)) console.log(`Install ${name}: ${TOOLS[name]?.url}`);
+		items: role => {
+			const missing = missingTools(role);
+			return neededTools(role).map(name =>
+				missing.includes(name)
+					? { log: `Install it: ${TOOLS[name]?.url}`, name, problem: "not installed" }
+					: { name },
+			);
 		},
 		title: "Programs",
 	},
@@ -726,12 +730,18 @@ async function main() {
 		const step = STEPS[name] as Step;
 		if (explicit ? !names.includes(name) : step.ownerOnly && role !== "owner") continue;
 		let problem = step.check(role);
-		const title = step.detail ? `${step.title} (${step.detail(role)})` : step.title;
+		const items = step.items?.(role);
+		// The sub-list already says what is wrong with each one.
+		const summarized = problem && !items ? `: ${problem}` : "";
 		// The report is one list; in a run, each step is followed by its own questions.
-		console.log(`${reportOnly ? "" : "\n"}${mark(!problem)} ${title}${problem ? `: ${problem}` : ""}`);
+		console.log(`${reportOnly ? "" : "\n"}${mark(!problem)} ${step.title}${summarized}`);
+		for (const item of items ?? []) {
+			console.log(`  ${mark(!item.problem)} ${item.name}${item.problem ? `: ${item.problem}` : ""}`);
+			if (item.log) console.log(`      ${item.log}`);
+		}
 		if (!reportOnly && (problem || explicit)) {
 			try {
-				await step.run(role);
+				await step.run?.(role);
 			} catch (error) {
 				console.error(`onboard: ${(error as Error).message}`);
 			}
