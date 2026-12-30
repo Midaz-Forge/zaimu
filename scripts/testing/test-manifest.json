@@ -335,5 +335,5 @@
 		"packages/sql/tests/crypto-accounts.integration.test.ts",
 		"packages/sql/tests/crypto-network-catalog.integration.test.ts"
 	],
-	"sql:unit": ["packages/sql/src/query-metrics.test.ts"]
+	"sql:unit": ["packages/sql/src/query-metrics.test.ts", "packages/sql/src/serialize-queries.test.ts"]
 }
