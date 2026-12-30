@@ -2,7 +2,7 @@
 
 Integração e E2E rodam somente no CI, nunca na máquina local; localmente, use apenas os testes unitários. Os comandos abaixo são os que o CI executa.
 
-`bun run test` na raiz executa unitários, integrações e E2E dos pacotes backend e SQL. Cada pacote também aceita `bun run test`, `bun run test:unit`, `bun run test:integration` e `bun run test:e2e`. Unitários aceitam `--coverage` e não iniciam serviços. `bun run test:runner` verifica limites, classificação, relatórios, falhas de preparação e limpeza.
+`bun run test` na raiz executa somente os testes unitários (backend, frontend e SQL). Cada pacote também aceita `bun run test`, `bun run test:unit`, `bun run test:integration` e `bun run test:e2e`; frontend usa `bun -F frontend test:unit` (`bun test src scripts --isolate --preload ./tests/preload.ts`) e aceita filtros de caminho. Integrações, E2E e performance se recusam a rodar fora do CI. Unitários aceitam `--coverage` e não iniciam serviços. `bun run test:runner` verifica limites, classificação, relatórios, falhas de preparação e limpeza. Escolha o teste mais leve que falha quando a regra quebra: unitário, depois markup estático com `renderToStaticMarkup`, depois cenário de navegador para interação, layout, navegação e foco.
 
 ```sh
 bun run test
@@ -25,7 +25,7 @@ Um arquivo de teste nunca é dividido entre shards, então ele limita o tempo m�
 
 Execução direta de testes que exigem serviços falha sem fixture validada do runner. Use o comando do pacote em vez de configurar URLs de bancos ou brokers compartilhados. Nunca aplique fixtures em ambientes de desenvolvimento ou produção.
 
-O pre-commit executa os unitários backend afetados e os testes dos pacotes `finance`, `observability` e `polp-api` alterados, além das verificações de tipos e formatação. Alterações no runner também verificam `scripts/tsconfig.json`. CI executa unitários, integrações e E2E dos pacotes afetados em pull requests e em cada push na `main`; o release stable não repete testes, pois só aceita commits cuja execução nightly passou na CI. CI roda as categorias sem secrets de banco ou restrição por branch. Jobs CI preparam imagens locais antes de chamar o mesmo runner; migrações são verificadas pela suíte SQL descartável.
+O pre-commit executa os unitários backend e frontend afetados pelos arquivos alterados e os testes dos pacotes `finance`, `observability` e `polp-api` alterados, além das verificações de tipos e formatação. Alterações no runner também verificam `scripts/tsconfig.json`. CI executa unitários, integrações e E2E dos pacotes afetados em pull requests e em cada push na `main`; o release stable não repete testes, pois só aceita commits cuja execução nightly passou na CI. CI roda as categorias sem secrets de banco ou restrição por branch. Jobs CI preparam imagens locais antes de chamar o mesmo runner; migrações são verificadas pela suíte SQL descartável.
 
 ## Verificação local - 08/10/2026
 
@@ -35,7 +35,7 @@ Uma execução completa e uma execução backend de integração passaram simult
 
 ## Navegador
 
-`bun run test:browser` gera antes o cliente da API e o contrato SQL (dependência no Turbo) e executa os cenários funcionais de `frontend/tests/browser` em Chromium headless, com um único servidor Vite e requisições externas interceptadas; `test:browser toasts.spec.ts` roda um arquivo e `--headed` abre a janela. O CI roda a suíte quando o frontend é afetado. Exige `bunx playwright install chromium` (ou `BROWSER_CHROMIUM_PATH`).
+`bun run test:browser` gera antes o cliente da API e o contrato SQL (dependência no Turbo) e executa os cenários funcionais de `frontend/tests/browser` em Chromium headless, com um único servidor Vite e requisições externas interceptadas. Nomeie os arquivos localmente (`bun run test:browser toasts.spec.ts`, ou `bun -F frontend test:browser toasts.spec.ts`); sem nome o script se recusa fora do CI, e `--all` roda a suíte inteira. `--headed` abre a janela. O CI roda a suíte inteira quando o frontend é afetado. O servidor de cada configuração Playwright lê a porta de `BROWSER_PORT` (com o valor atual como padrão), para execuções simultâneas não colidirem. Exige `bunx playwright install chromium` (ou `BROWSER_CHROMIUM_PATH`).
 
 ## Performance do frontend
 

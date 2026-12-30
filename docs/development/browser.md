@@ -17,11 +17,16 @@ bun run browser -- bunx --no-install playwright test
 # Playwright specs, screenshots or any ad-hoc browser script, from frontend/
 bun ../scripts/browser-budget.ts bunx --no-install playwright test --config playwright.browser.config.ts
 
+# waits and durations of the last runs
+bun run browser --stats
+
 # custom script
 bun run browser -- bun /tmp/capture.ts
 ```
 
-The workspace scripts already use it: `bun -F frontend test:browser` and
+A hook of both agents (`scripts/agent-hooks/block-unbudgeted-browser.ts`) refuses direct calls.
+
+The workspace scripts already use the wrapper: `bun -F frontend test:browser <spec name>` and
 `bun -F frontend test:performance` run inside the budget.
 
 ## What the wrapper enforces
@@ -33,6 +38,9 @@ The workspace scripts already use it: `bun -F frontend test:browser` and
   memory and idle CPU (`BROWSER_BUDGET_LEEWAY_MIN_MEMORY_MB`, default 4096, and
   `BROWSER_BUDGET_LEEWAY_MAX_LOAD_PER_CPU`, default 1). Under memory or CPU pressure the leeway
   is denied and the run keeps waiting, so contention degrades the queue instead of the gateway.
+- **Order of arrival**: waiting runs start in the order they came; one that is killed loses its place.
+- **One port per run**: `BROWSER_PORT` (5189 plus the slot) is for the server a Playwright config starts, so simultaneous
+  runs, also of different projects, never ask for the same one. Configs must read it instead of fixing a port.
 - **CPU ceiling**: the process tree is pinned to `BROWSER_BUDGET_CPUS` allowed CPUs (default 2),
   a different slice per slot so concurrent leeway runs do not share the same cores, at idle IO
   priority and nice 19.
@@ -49,6 +57,19 @@ The workspace scripts already use it: `bun -F frontend test:browser` and
 Locks live in `${BROWSER_BUDGET_DIR:-${XDG_RUNTIME_DIR:-/tmp}/agent-browser-budget}`, so they are
 shared by every project and agent session on the machine.
 
+## Heavy work without a browser
+
+Builds use `bun scripts/machine-budget.ts <command>`, a separate pool on the same machine. One command always runs, and
+more start while there is free memory and idle CPU, up to one for every two CPUs. CI runs the command directly.
+
+| Variable                        | Default      | Purpose                                                       |
+| ------------------------------- | ------------ | ------------------------------------------------------------- |
+| `HEAVY_BUDGET_LEEWAY_SLOTS`     | CPUs / 2 - 1 | Most commands beyond the first, while the machine has room.   |
+| `HEAVY_BUDGET_MIN_MEMORY_MB`    | `4096`       | Free memory required to start one more.                       |
+| `HEAVY_BUDGET_MAX_LOAD_PER_CPU` | `1`          | Maximum 1-minute load per CPU to start one more.              |
+| `HEAVY_BUDGET_SETTLE_MS`        | `15000`      | Pause between two extra ones, for the load to become visible. |
+| `HEAVY_BUDGET_WAIT_MS`          | `1800000`    | Maximum time to wait in the queue.                            |
+
 ## Lighter alternatives
 
 Use Playwright for what actually needs a browser: interaction, layout, focus and keyboard
@@ -56,8 +77,7 @@ behavior, navigation, screenshots and real browser APIs. Run everything else thr
 project's plain test runner, outside this budget:
 
 - pure functions, formatters, validators and state reducers as unit tests;
-- component markup and small presentational helpers with `bun test` and
-  `renderToStaticMarkup` when the project has a frontend test setup;
+- component markup and small presentational helpers with `renderToStaticMarkup`, in `bun -F frontend test:unit`;
 - contract, schema and data-mapping checks as backend/package unit tests;
 - builds, SDK generation, linting and type checks as their own commands.
 
@@ -83,5 +103,5 @@ other agents, leave the defaults.
 ## CI
 
 CI runners are dedicated, so the wrapper is harmless there; keep `bun -F frontend test:browser` as
-the entrypoint. If a CI job needs more Playwright workers, set `BROWSER_BUDGET_WORKERS` and
+the entrypoint (it runs every scenario in CI; locally, name the specs or pass `--all`). If a CI job needs more Playwright workers, set `BROWSER_BUDGET_WORKERS` and
 `BROWSER_BUDGET_SLOTS` in that job's environment instead of bypassing the wrapper.
