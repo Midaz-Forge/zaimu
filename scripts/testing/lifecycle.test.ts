@@ -34,6 +34,8 @@ exit 0
 				cwd: root,
 				env: {
 					...process.env,
+					// The runner only runs outside CI when a test starts it on purpose.
+					CI: "1",
 					// Existing servers would replace the containers these scenarios are about.
 					DATABASE_DEV_URL: "",
 					FAKE_DOCKER_LOG: log,

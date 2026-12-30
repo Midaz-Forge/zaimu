@@ -39,7 +39,7 @@ const turbo = (task: string, name: string) => ["bunx", "turbo", "run", task, `--
 export function commandsOf(job: string, step: string): string[][] {
 	if (step === "Generate sources")
 		return [["bunx", "turbo", "run", "export", "generate", "--filter=frontend..."]];
-	if (step === "Run the browser scenarios") return [["bun", "run", "test:browser"]];
+	if (step === "Run the browser scenarios") return [["bun", "run", "test:browser", "--", "--all"]];
 	if (step === "Run the performance budgets") return [["bun", "run", "test:performance"]];
 	const name = job.split(" / ").at(-1)!;
 	const [, target, detail] = /^(\S+) \((.+)\)$/.exec(name) ?? [];

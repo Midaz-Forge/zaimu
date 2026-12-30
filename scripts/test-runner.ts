@@ -2,6 +2,7 @@ import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { RedisClient, SQL } from "bun";
+import { requireCi } from "./testing/ci-only";
 import { currentDurations, type Durations } from "./testing/durations";
 import { migrateSchema, needsMigratedSchema } from "./testing/prepare-schema";
 import { parseShard, splitIntoShards } from "./testing/shards";
@@ -32,6 +33,7 @@ if (
 	throw new Error(
 		"Usage: bun scripts/test-runner.ts <backend|sql> <all|unit|integration|e2e|performance> [--changed] [--coverage] [--file=<repository path>]... [--shard=<number>/<count>, integration and e2e only]",
 	);
+if (category !== "unit") requireCi("Integration, end-to-end and performance tests");
 const shard = shardArg === undefined ? undefined : parseShard(shardArg.slice("--shard=".length));
 const temp = await mkdtemp(join(tmpdir(), "zaimu-tests-"));
 const namespace = `zaimu_test_${crypto.randomUUID().replaceAll("-", "")}`;

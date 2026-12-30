@@ -39,7 +39,7 @@ test("each check has the command that repeats it, and setup failures have none",
 		turbo("build", "frontend"),
 	);
 	expect(commandsOf("CI / Browser / frontend (browser scenarios)", "Run the browser scenarios")).toEqual([
-		["bun", "run", "test:browser"],
+		["bun", "run", "test:browser", "--", "--all"],
 	]);
 	expect(commandsOf("CI / Native tests / site-update (Rust tests)", "Run tests")[0]?.[0]).toBe("cargo");
 	expect(commandsOf("CI / Tests / backend (e2e tests)", "Set up Bun and install dependencies")).toEqual([]);

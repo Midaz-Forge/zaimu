@@ -85,6 +85,14 @@ if (shared || paths.some(path => path.startsWith("backend/src/"))) {
 	if (test.exitCode !== 0) process.exit(test.exitCode);
 }
 
+if (frontend) {
+	const test = Bun.spawnSync(
+		["bun", "test", "src", "scripts", "--isolate", "--preload", "./tests/preload.ts", "--changed"],
+		{ cwd: "frontend", stderr: "inherit", stdout: "inherit" },
+	);
+	if (test.exitCode !== 0) process.exit(test.exitCode);
+}
+
 for (const [staged, directory] of [
 	[observability, "packages/observability/src"],
 	[polpApi, "packages/polp-api/src"],
