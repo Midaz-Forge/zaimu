@@ -587,6 +587,21 @@ export function projectedStatementDates(
 	);
 }
 
+const storedStatementOf = (book: CreditBook, date: string, statementDate: string) =>
+	book.statements
+		.toSorted((a, b) => a.statementDate.localeCompare(b.statementDate))
+		.find(
+			statement =>
+				statementIncludesDate(book.card, statement.statementDate, date) &&
+				statement.statementDate.slice(0, 7) === statementDate.slice(0, 7),
+		);
+
+/** The statement already on the card that a movement of this date belongs to; never creates one. */
+export function findBookStatement(book: CreditBook, date: string) {
+	assertDateKey(date);
+	return storedStatementOf(book, date, purchaseBookStatementDates(book, date).statementDate);
+}
+
 export function ensureBookStatement(
 	book: CreditBook,
 	date: string,
@@ -596,13 +611,7 @@ export function ensureBookStatement(
 	const dates = registered ?? purchaseBookStatementDates(book, date);
 	const existing = registered
 		? registeredBookStatement(book, book.statements, registered)
-		: book.statements
-				.toSorted((a, b) => a.statementDate.localeCompare(b.statementDate))
-				.find(
-					statement =>
-						statementIncludesDate(book.card, statement.statementDate, date) &&
-						statement.statementDate.slice(0, 7) === dates.statementDate.slice(0, 7),
-				);
+		: storedStatementOf(book, date, dates.statementDate);
 	if (existing) return existing;
 	const statement: BookStatement = {
 		...dates,

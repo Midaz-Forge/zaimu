@@ -1,4 +1,5 @@
 import type { BookPurchase, BookRefund } from "@zaimu/finance/credit-book";
+import { acceptsRefundIdentity } from "./existing-imported-refund";
 import { uniquePurchaseMatches } from "./unique-purchase-matches";
 
 export interface RefundMatchItem extends Record<string, unknown> {
@@ -11,11 +12,19 @@ export interface RefundMatchItem extends Record<string, unknown> {
 	refundReview: unknown;
 }
 
+export interface RefundMatchEvidence {
+	/** Refunds other bank records hold, which another bank record can never be. */
+	held?: (item: RefundMatchItem) => ReadonlySet<string>;
+	/** Same invoice and store, for sources that date one credit on different days. */
+	isSameCredit?: (item: RefundMatchItem, refund: BookRefund) => boolean;
+}
+
 /** Match existing financial facts only when both sides have a single claim. */
 export function existingRefundMatches(
 	items: RefundMatchItem[],
 	refunds: readonly BookRefund[],
 	purchases: readonly Pick<BookPurchase, "id" | "installmentAmountsCents" | "purchaseDate">[] = [],
+	{ held, isSameCredit }: RefundMatchEvidence = {},
 ) {
 	const plans = new Map(purchases.map(purchase => [purchase.id, purchase]));
 	return uniquePurchaseMatches(
@@ -26,7 +35,8 @@ export function existingRefundMatches(
 				const compatible = (identified.length ? identified : refunds).filter(
 					refund =>
 						!refund.deletedAt &&
-						(!refund.externalId || refund.externalId === item.externalId) &&
+						acceptsRefundIdentity(refund.externalId, item.externalId) &&
+						(refund.externalId === item.externalId || !held?.(item).has(refund.id)) &&
 						refund.amountCents === Math.round(Math.abs(Number(item.installmentAmount)) * 100) &&
 						(!item.reconciledCreditPurchaseId ||
 							item.reconciledCreditPurchaseId === refund.purchaseId),
@@ -43,7 +53,9 @@ export function existingRefundMatches(
 							purchase.installmentAmountsCents.length === item.installments)
 					);
 				});
-				return [item.id, sameDay.length ? sameDay : ofOriginal];
+				if (sameDay.length || ofOriginal.length)
+					return [item.id, sameDay.length ? sameDay : ofOriginal];
+				return [item.id, compatible.filter(refund => isSameCredit?.(item, refund))];
 			}),
 		),
 	).filter(([id]) => !items.find(item => item.id === id)?.refundReview);

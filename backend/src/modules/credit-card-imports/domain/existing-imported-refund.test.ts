@@ -47,7 +47,7 @@ test("explicit import review reuses manual refund, cancels exact tail and preser
 		creditDate: "2026-09-04",
 		externalId: "bank-refund",
 	};
-	expect(existingImportedRefund(book.refunds, purchase.id, { ...input, amount: 248.99 })).toBeUndefined();
+	expect(existingImportedRefund(book, purchase.id, { ...input, amount: 248.99 })).toBeUndefined();
 	const approved = approveImportedRefund(book, purchase.id, input);
 	expect(approved.id).toBe(manual.id);
 	expect(book.refunds).toHaveLength(1);
@@ -57,7 +57,7 @@ test("explicit import review reuses manual refund, cancels exact tail and preser
 	expect(creditBookEntries(book).filter(row => row.isReimbursed)).toHaveLength(7);
 	expect(approveImportedRefund(book, purchase.id, input).id).toBe(manual.id);
 	expect(
-		existingImportedRefund(book.refunds, purchase.id, { ...input, externalId: "different-bank-credit" }),
+		existingImportedRefund(book, purchase.id, { ...input, externalId: "different-bank-credit" }),
 	).toBeUndefined();
 });
 
@@ -97,7 +97,7 @@ test("conflicting active bank identities cannot create another partial refund", 
 			"já está vinculado",
 		);
 	}
-	expect(existingImportedRefund(book.refunds, other.id, input)).toBeUndefined();
+	expect(existingImportedRefund(book, other.id, input)).toBeUndefined();
 	expect(() => approveImportedRefund(book, other.id, input)).toThrow("já está vinculado");
 
 	expect(book.refunds).toHaveLength(1);
@@ -197,4 +197,34 @@ test("a refund booked after the purchase date is reused when the statement dates
 	expect(book.refunds).toHaveLength(1);
 	expect(approved.externalId).toBe("bank-refund");
 	expect(approved.canceledInstallmentNumbers).toEqual([2, 3, 4, 5]);
+});
+
+test("the bank and a statement file dating one credit days apart share the refund, within the invoice", () => {
+	const book = newBook();
+	const purchase = newBookPurchase(book, {
+		description: "Phone",
+		installments: 10,
+		purchaseDate: "2026-05-29",
+		totalAmount: 2375.77,
+	});
+	const file = addBookRefund(book, purchase.id, {
+		amount: 2375.77,
+		creditDate: "2026-06-04",
+		policy: "KEEP_INSTALLMENTS",
+	});
+	file.externalId = "credit-card:v1:file";
+	const bank = { amount: 2375.77, creditDate: "2026-06-05", externalId: "banksync:credit" };
+	expect(existingImportedRefund(book, purchase.id, bank)?.id).toBe(file.id);
+	for (const changes of [
+		{ creditDate: "2026-06-20" },
+		{ externalId: "credit-card:v1:another" },
+		{ heldRefundIds: new Set([file.id]) },
+	])
+		expect(existingImportedRefund(book, purchase.id, { ...bank, ...changes })).toBeUndefined();
+	expect(approveImportedRefund(book, purchase.id, bank).externalId).toBe("credit-card:v1:file");
+	expect(book.refunds).toHaveLength(1);
+	// The other way around, the file identity replaces the bank's: the bank record links by the refund id.
+	file.externalId = "banksync:credit";
+	approveImportedRefund(book, purchase.id, { ...bank, externalId: "credit-card:v1:file" });
+	expect(file.externalId).toBe("credit-card:v1:file");
 });

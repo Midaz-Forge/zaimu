@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { type MatchableRefund, matchRefundPurchases, type RefundablePurchase } from "./refund-purchase-match";
+import {
+	type MatchableRefund,
+	matchRefundPurchases,
+	type RefundablePurchase,
+	refundStoreIdentity,
+} from "./refund-purchase-match";
 
 const refund = (changes: Partial<MatchableRefund> = {}): MatchableRefund => ({
 	amountCents: 10000,
@@ -63,5 +68,21 @@ describe("matchRefundPurchases", () => {
 		).toEqual([]);
 		expect(matchRefundPurchases([refund()], [purchase({ pending: true })])).toEqual([]);
 		expect(matchRefundPurchases([refund(), refund({ id: "twin" })], [purchase()])).toEqual([]);
+	});
+
+	test("a CNPJ several stores share does not reach the ones the bank did not name", () => {
+		const taxId = "11222333000181";
+		const stores = [
+			{ name: "olx", storeId: "olx", taxId },
+			{ name: "olx brasil", storeId: "olx", taxId },
+			{ name: "amazon", storeId: "amazon", taxId },
+		];
+		const named = refund(refundStoreIdentity("Olx", taxId, stores));
+		expect(matchRefundPurchases([named], [purchase({ storeName: "OLX Brasil" })])).toEqual(match);
+		expect(matchRefundPurchases([named], [purchase()])).toEqual(match);
+		expect(matchRefundPurchases([named], [purchase({ storeName: "Amazon" })])).toEqual([]);
+		// Without a name to choose by, every store of the CNPJ stays possible.
+		const unnamed = refund(refundStoreIdentity(null, taxId, stores));
+		expect(matchRefundPurchases([unnamed], [purchase({ storeName: "Amazon" })])).toEqual(match);
 	});
 });

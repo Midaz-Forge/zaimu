@@ -11,7 +11,7 @@ import { getCardTaxRuleForCard, IOF_INTERNATIONAL_CODE } from "~/modules/taxes/c
 import { HttpException } from "~/shared/errors";
 import { executeRaw, queryRaw } from "~/shared/infra/sql";
 import { matchCardTaxRefunds, matchesCardTaxDescription } from "../domain/card-tax-match";
-import { matchRefundPurchases, refundStoreNames } from "../domain/refund-purchase-match";
+import { matchRefundPurchases, refundStoreIdentity } from "../domain/refund-purchase-match";
 import { autoAssociateCardTaxFees } from "./reconcile-card-taxes";
 
 interface CardDraft extends Record<string, unknown> {
@@ -139,8 +139,7 @@ export async function settleCardReviews(userId: string, creditCardId: string) {
 					amountCents: cents(draft.amount),
 					date: draft.date,
 					id: draft.id,
-					storeNames: refundStoreNames(draft.storeName, draft.taxId, stores),
-					taxId: draft.taxId,
+					...refundStoreIdentity(draft.storeName, draft.taxId, stores),
 				})),
 				[
 					...book.purchases.map(purchase => {

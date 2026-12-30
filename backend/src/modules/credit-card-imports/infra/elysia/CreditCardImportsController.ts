@@ -2,7 +2,7 @@ import { chargeRefunds, creditBookEntries } from "@zaimu/finance/credit-book";
 import { importedAnticipation, withImportedAnticipation } from "@zaimu/finance/imported-anticipation";
 import Elysia, { t } from "elysia";
 import { assertCreditCardOwnership, requireEditableOwner, requireUserId } from "~/modules/auth";
-import { refundItemsByStore } from "~/modules/bank-sync/application/refund-stores";
+import { bankHeldRefunds, matchRefundStores } from "~/modules/bank-sync/application/refund-stores";
 import { readCreditBook } from "~/modules/creditCards/application/normalized-credit-book";
 import { getDebtSplitInput, replaceDebtSplit } from "~/modules/debts/application/debt-splits";
 import { ApproveImportItemBody } from "~/modules/recurring/infra/elysia/RecurrenceDTO";
@@ -45,7 +45,7 @@ import {
 	createUploadedCreditCardImport,
 } from "../../application/upload";
 import { getEditedInstallmentAmount } from "../../domain/edited-installment-amount";
-import { existingImportedRefund } from "../../domain/existing-imported-refund";
+import { existingImportedRefund, isBankSyncIdentity } from "../../domain/existing-imported-refund";
 import {
 	getFinancingSource,
 	getFinancingTarget,
@@ -714,9 +714,27 @@ export const CreditCardImportsController = new Elysia({ prefix: "/credit-card-im
 				purchaseDate: Date;
 				externalId: string;
 				description: string;
+				editedFields: unknown;
 			}>(
 				`SELECT * FROM "CreditCardImportItem" WHERE "creditCardImportId"=$1 AND "installmentAmount"<0`,
 				[params.id],
+			);
+			const heldRefundIds = await bankHeldRefunds(userId);
+			const existingRefunds = new Map(
+				book.purchases.map(p => [
+					p.id,
+					refundItems.flatMap(item => {
+						if (item.reconciledCreditPurchaseId && item.reconciledCreditPurchaseId !== p.id)
+							return [];
+						const refund = existingImportedRefund(book, p.id, {
+							amount: Math.abs(Number(item.installmentAmount)),
+							creditDate: dateKey(item.purchaseDate),
+							externalId: item.externalId,
+							heldRefundIds: isBankSyncIdentity(item.externalId) ? heldRefundIds : undefined,
+						});
+						return refund ? [{ amountCents: refund.amountCents, itemId: item.id }] : [];
+					}),
+				]),
 			);
 			const sources = pending
 				.filter(p => !importedAnticipation(p.description) && !getFinancingSource(p.description))
@@ -753,23 +771,7 @@ export const CreditCardImportsController = new Elysia({ prefix: "/credit-card-im
 					purchaseDate: p.purchaseDate,
 					refundableAmount:
 						(p.totalAmountCents +
-							Math.max(
-								0,
-								...refundItems
-									.filter(
-										item =>
-											!item.reconciledCreditPurchaseId ||
-											item.reconciledCreditPurchaseId === p.id,
-									)
-									.map(
-										item =>
-											existingImportedRefund(book.refunds, p.id, {
-												amount: Math.abs(Number(item.installmentAmount)),
-												creditDate: dateKey(item.purchaseDate),
-												externalId: item.externalId,
-											})?.amountCents ?? 0,
-									),
-							) -
+							Math.max(0, ...existingRefunds.get(p.id)!.map(refund => refund.amountCents)) -
 							book.refunds
 								.filter(r => r.purchaseId === p.id && !r.deletedAt)
 								.reduce((sum, r) => sum + r.amountCents, 0)) /
@@ -778,7 +780,7 @@ export const CreditCardImportsController = new Elysia({ prefix: "/credit-card-im
 					totalAmount: p.totalAmountCents / 100,
 				})),
 			];
-			const storeItems = await refundItemsByStore(
+			const { itemsBySource } = await matchRefundStores(
 				userId,
 				refundItems,
 				rows.map(row => ({
@@ -787,7 +789,12 @@ export const CreditCardImportsController = new Elysia({ prefix: "/credit-card-im
 					storeName: row.storeName,
 				})),
 			);
-			return rows.map(row => ({ ...row, storeItemIds: storeItems.get(row.id) ?? [] }));
+			return rows.map(row => ({
+				...row,
+				/** Pending refunds this purchase already has: approving them only links the bank record. */
+				registeredItemIds: existingRefunds.get(row.id)?.map(refund => refund.itemId) ?? [],
+				storeItemIds: itemsBySource.get(row.id) ?? [],
+			}));
 		},
 		{ detail: { operationId: "getCreditCardImportsByIdRefundSources" } },
 	)

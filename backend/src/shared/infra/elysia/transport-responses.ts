@@ -59,6 +59,8 @@ export const transportResponses = {
 			installments: t.Number(),
 			purchaseDate: t.String(),
 			refundableAmount: t.Number(),
+			registeredItemIds: t.Array(t.String()),
+			storeItemIds: t.Array(t.String()),
 			storeName: t.Union([t.Null(), t.String()]),
 			totalAmount: t.Number(),
 		}),

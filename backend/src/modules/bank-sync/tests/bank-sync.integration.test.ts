@@ -2255,7 +2255,7 @@ describe("bank sync local integration", () => {
 		expect((await state("twin-back")).state).toBe("REVIEW");
 		expect((await state("other-back")).state).toBe("REVIEW");
 		// The review offers each refund only the purchases of its store, by CNPJ or known name.
-		const { refundItemsByStore } = await import("../application/refund-stores");
+		const { matchRefundStores } = await import("../application/refund-stores");
 		const [review] = await sql.queryRaw<{ id: string; storeName: string }>(
 			`SELECT "id","storeName" FROM "CreditCardImportItem" WHERE "description"='ESTORNO partial'`,
 		);
@@ -2265,10 +2265,21 @@ describe("bank sync local integration", () => {
 		const bought = purchases.find(row => row.description === "AZUL*buy")!;
 		const elsewhere = { id: "elsewhere", storeName: "Outra" };
 		const renamed = { ...bought, storeName: "Nome do usuario" };
-		const offered = await refundItemsByStore("owner", [review], [renamed, elsewhere]);
+		const { itemsBySource: offered } = await matchRefundStores("owner", [review], [renamed, elsewhere]);
 		expect(offered.get(bought.id)).toEqual([review.id]);
 		expect(offered.get("elsewhere")).toEqual([]);
-		expect((await refundItemsByStore("owner", [{ ...review, storeName: null }], [bought])).size).toBe(0);
+		// An item left without a store still follows the one its bank record tells, unless the user cleared it.
+		const blank = { ...review, storeName: null };
+		const byRecord = await matchRefundStores("owner", [blank], [bought, elsewhere]);
+		expect(byRecord.itemsBySource.get(bought.id)).toEqual([review.id]);
+		expect(byRecord.itemsBySource.get("elsewhere")).toEqual([]);
+		const cleared = await matchRefundStores(
+			"owner",
+			[{ ...blank, editedFields: ["storeName"] }],
+			[bought, elsewhere],
+		);
+		expect(cleared.named.size).toBe(0);
+		expect(cleared.itemsBySource.get("elsewhere")).toEqual([review.id]);
 	});
 	test("a refund covering a plan the bank anticipated settles it as one operation", async () => {
 		await sql.executeRaw(`WITH inserted_accounts AS (INSERT INTO "FinancialAccount" ("id","userId","type") VALUES ('early-account','owner','CREDIT_CARD') RETURNING "id") INSERT INTO "FinancialAccountAsset" ("financialAccountId","assetCode","balance") VALUES ('early-account','BRL',0);
@@ -2416,6 +2427,145 @@ describe("bank sync local integration", () => {
 			`SELECT i."description" FROM "CreditCardImportItem" i JOIN "CreditCardImport" b ON b."id"=i."creditCardImportId" WHERE b."creditCardId"=$1 AND b."status"='PENDING'`,
 			[card],
 		);
+
+	/** A 4x R$ 50,00 purchase already on the card, with the anticipation and the refund the test registers on it. */
+	async function registeredCard(
+		name: string,
+		registered: { anticipation?: boolean; refund?: { date: string; externalId?: string } },
+	) {
+		const card = await ruleCard(name);
+		const { mutateCreditBook } = await import("~/modules/creditCards/application/normalized-credit-book");
+		const finance = await import("@zaimu/finance/credit-book");
+		await sql.withRawTransaction(() =>
+			mutateCreditBook("owner", name, book => {
+				const purchase = finance.newBookPurchase(book, {
+					description: "ZP *OLX VENDEDOR",
+					installments: 4,
+					purchaseDate: "2026-04-04",
+					storeName: "OLX",
+					totalAmount: 200,
+				});
+				if (registered.anticipation)
+					finance.anticipateBookInstallments(book, purchase.id, {
+						anticipationDate: "2026-04-04",
+						installmentNumbers: [2, 3, 4],
+					});
+				if (registered.refund)
+					finance.addBookRefund(book, purchase.id, {
+						amount: 200,
+						creditDate: registered.refund.date,
+						policy: "KEEP_INSTALLMENTS",
+					}).externalId = registered.refund.externalId ?? null;
+			}),
+		);
+		const store = { counterpartyName: "OLX", counterpartyTaxId: "12345678000195" };
+		return {
+			...card,
+			credit: (id: string, date: string) =>
+				processRemote(
+					card.line(id, -200, "ZP *OLX VENDEDOR", { date, purchaseDate: date, ...store }),
+					card.target,
+				),
+			parts: async () => {
+				for (const number of [1, 2, 3, 4])
+					await processRemote(
+						card.line(`part-${number}`, 50, "ZP *OLX VENDEDOR", {
+							installmentNumber: number,
+							totalInstallments: 4,
+							...store,
+						}),
+						card.target,
+					);
+			},
+			refunds: () =>
+				sql.queryRaw<{ date: string; externalId: string | null; id: string }>(
+					`SELECT f."id", f."creditDate"::text AS "date", f."externalId" FROM "CreditRefundRecord" f JOIN "CreditPurchaseRecord" p ON p."id"=f."purchaseId" WHERE p."creditCardId"=$1 ORDER BY f."creditDate"`,
+					[name],
+				),
+			unsettled: () =>
+				sql.queryRaw(
+					`SELECT "identity" FROM "BankSyncRecord" WHERE "remoteAccountId"=$1 AND "state"<>'APPLIED'`,
+					[card.target.remoteAccountId],
+				),
+		};
+	}
+	const moved = Array.from({ length: 4 }, () => ({ statementDate: "2026-04-15" }));
+
+	test("a refund the invoice file registered on another day is linked, even when its CNPJ is shared", async () => {
+		const { resolveStore } = await import("~/modules/stores/application/resolve-store");
+		const card = await registeredCard("file-refund-card", {
+			anticipation: true,
+			refund: { date: "2026-04-07", externalId: "credit-card:v1:file-refund" },
+		});
+		const taxId = "12345678000195";
+		for (const name of ["OLX", "Amazon", "Mercado Livre"]) {
+			const store = await resolveStore("owner", name);
+			await sql.executeRaw(
+				`INSERT INTO "StoreTaxId" ("storeId","taxId","source") VALUES ($1,$2,'USER') ON CONFLICT DO NOTHING`,
+				[store!.id, taxId],
+			);
+		}
+		expect(await card.credit("back", "2026-04-08")).toBe("pending");
+		const [draft] = await sql.queryRaw<{ id: string; storeName: string | null }>(
+			`SELECT i."id", i."storeName" FROM "CreditCardImportItem" i JOIN "CreditCardImport" b ON b."id"=i."creditCardImportId" WHERE b."creditCardId"='file-refund-card'`,
+		);
+		expect(draft!.storeName).toBeNull();
+		const { matchRefundStores } = await import("../application/refund-stores");
+		const { itemsBySource } = await matchRefundStores(
+			"owner",
+			[draft!],
+			["OLX", "Amazon", "Mercado Livre"].map(storeName => ({ id: storeName, storeName })),
+		);
+		expect([...itemsBySource].filter(([, ids]) => ids.length).map(([id]) => id)).toEqual(["OLX"]);
+		expect(await card.settle()).toBe(1);
+		const [refund, ...others] = await card.refunds();
+		expect(others).toEqual([]);
+		// The file identity stays, so importing the invoice again recognizes it.
+		expect(refund).toMatchObject({ date: "2026-04-07", externalId: "credit-card:v1:file-refund" });
+		expect(
+			await sql.queryRaw(
+				`SELECT "localKind","localId","state" FROM "BankSyncRecord" WHERE "identity"='polp:file-refund-card-back'`,
+			),
+		).toEqual([{ localId: refund!.id, localKind: "REFUND", state: "APPLIED" }]);
+		expect(await card.credit("back", "2026-04-08")).toBe("unchanged");
+		// Another bank record of the same value is another credit, never the one already linked.
+		expect(await card.credit("twin", "2026-04-09")).toBe("pending");
+		expect(await card.settle()).toBe(0);
+		expect(await card.refunds()).toHaveLength(1);
+	});
+	test("a refund arriving after a registered anticipation is booked once and moves nothing", async () => {
+		const card = await registeredCard("ahead-only-card", { anticipation: true });
+		expect(await card.credit("back", "2026-04-08")).toBe("pending");
+		expect(await card.settle()).toBe(1);
+		expect(await card.refunds()).toHaveLength(1);
+		expect(await installments("ahead-only-card")).toEqual(moved);
+	});
+	test("anticipated installments the bank lists after a registered anticipation belong to it", async () => {
+		const card = await registeredCard("ahead-parts-card", { anticipation: true });
+		await card.parts();
+		await card.settle();
+		expect(await card.unsettled()).toEqual([]);
+		expect(await pendingItems("ahead-parts-card")).toEqual([]);
+		expect(await installments("ahead-parts-card")).toEqual(moved);
+		expect(await card.refunds()).toEqual([]);
+	});
+	for (const [name, registered] of [
+		["pair-anticipation", { anticipation: true }],
+		["pair-refund", { refund: { date: "2026-04-07" } }],
+		["pair-both", { anticipation: true, refund: { date: "2026-04-07" } }],
+		["pair-none", {}],
+	] as const)
+		test(`an anticipation and its refund from the bank complete what the card already has: ${name}`, async () => {
+			const card = await registeredCard(name, registered);
+			await card.parts();
+			await card.credit("back", "2026-04-08");
+			await card.settle();
+			expect(await card.unsettled()).toEqual([]);
+			expect(await pendingItems(name)).toEqual([]);
+			expect(await card.refunds()).toHaveLength(1);
+			expect(await installments(name)).toEqual(moved);
+			expect(await card.settle()).toBe(0);
+		});
 
 	test("installments the bank anticipated, without a refund, move to the statement as one anticipation", async () => {
 		const { line, settle, target } = await ruleCard("ahead-card");

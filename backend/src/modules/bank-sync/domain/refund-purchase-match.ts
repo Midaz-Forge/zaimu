@@ -8,6 +8,8 @@ export interface MatchableRefund {
 	id: string;
 	/** Normalized names the refund's store goes by: the bank's and those of the stores holding its CNPJ. */
 	storeNames: ReadonlySet<string>;
+	/** Several stores share the CNPJ (a payment processor's), so it does not tell them apart. */
+	sharedTaxId?: boolean;
 	taxId: string | null;
 }
 export interface RefundablePurchase {
@@ -23,24 +25,39 @@ export interface RefundablePurchase {
 	principalCents?: number;
 }
 
-/** Names a refund's store goes by: the one on the record and those of the stores holding its CNPJ. */
-export const refundStoreNames = (
+/**
+ * Who a refund's store is: the name on the record and those of the stores holding its CNPJ. When several stores
+ * share the CNPJ and the record names one of them, only that one is the refund's.
+ */
+export function refundStoreIdentity(
 	storeName: string | null,
 	taxId: string | null,
-	stores: readonly { name: string; taxId: string }[],
-) =>
-	new Set([
-		...(storeName ? [normalizeStoreName(storeName).normalizedName] : []),
-		...stores.filter(store => store.taxId === taxId).map(store => store.name),
-	]);
+	stores: readonly { name: string; storeId: string; taxId: string }[],
+): Pick<MatchableRefund, "sharedTaxId" | "storeNames" | "taxId"> {
+	const named = storeName ? normalizeStoreName(storeName).normalizedName : null;
+	const holders = stores.filter(store => store.taxId === taxId);
+	const own = holders.find(store => store.name === named)?.storeId;
+	const sharedTaxId = Boolean(own) && holders.some(store => store.storeId !== own);
+	return {
+		sharedTaxId,
+		storeNames: new Set([
+			...(named ? [named] : []),
+			...holders.filter(store => !sharedTaxId || store.storeId === own).map(store => store.name),
+		]),
+		taxId,
+	};
+}
 
 /** The same company by CNPJ (branches included) or a purchase store the refund's store goes by. */
 export const isRefundStore = (
-	refund: Pick<MatchableRefund, "storeNames" | "taxId">,
+	refund: Pick<MatchableRefund, "sharedTaxId" | "storeNames" | "taxId">,
 	purchase: Pick<RefundablePurchase, "storeName" | "taxId">,
 ) =>
 	Boolean(
-		(refund.taxId && purchase.taxId && cnpjRoot(refund.taxId) === cnpjRoot(purchase.taxId)) ||
+		(!(refund.sharedTaxId && purchase.storeName) &&
+			refund.taxId &&
+			purchase.taxId &&
+			cnpjRoot(refund.taxId) === cnpjRoot(purchase.taxId)) ||
 		(purchase.storeName && refund.storeNames.has(normalizeStoreName(purchase.storeName).normalizedName)),
 	);
 

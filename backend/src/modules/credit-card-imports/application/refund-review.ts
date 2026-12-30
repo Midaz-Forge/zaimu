@@ -3,6 +3,7 @@ import {
 	anticipableInstallmentNumbers,
 	anticipateBookInstallments,
 	bookRefundPolicyContext,
+	type CreditBook,
 } from "@zaimu/finance/credit-book";
 import { distributePurchaseCents } from "@zaimu/finance/credit-purchase";
 import { isImportedAnticipationDiscount } from "@zaimu/finance/credit-refund";
@@ -12,7 +13,12 @@ import {
 	withImportedAnticipation,
 	withoutImportedAnticipation,
 } from "@zaimu/finance/imported-anticipation";
-import { bindReviewedInstallments } from "~/modules/bank-sync/application/review-tracking";
+import { bankHeldRefunds } from "~/modules/bank-sync/application/refund-stores";
+import {
+	bindReviewedInstallments,
+	refreshAppliedSnapshots,
+	settleExternalReview,
+} from "~/modules/bank-sync/application/review-tracking";
 import {
 	mutateCreditBook,
 	newBookPurchase,
@@ -22,7 +28,11 @@ import { isStatementCharge } from "~/modules/creditCards/application/normalized-
 import { normalizeTags } from "~/modules/tags/application/tag-assignments";
 import { HttpException } from "~/shared/errors";
 import { db, executeStatement, queryRaw, queryRows, withRawTransaction } from "~/shared/infra/sql";
-import { approveImportedRefund } from "../domain/existing-imported-refund";
+import {
+	approveImportedRefund,
+	existingImportedRefund,
+	isBankSyncIdentity,
+} from "../domain/existing-imported-refund";
 import { getFinancingSource } from "../domain/financing-source-reference";
 import type { RefundImportReviewDTO } from "../infra/elysia/CreditCardImportsDTO";
 import { absorbedAnticipations } from "./absorbed-anticipations";
@@ -132,10 +142,26 @@ async function lockRefund(userId: string, importId: string, itemId: string) {
 	return { imported, item };
 }
 
+/** Refunds this item can never be, because another bank record already is them. */
+const heldRefunds = async (userId: string, item: RefundItem) =>
+	isBankSyncIdentity(item.externalId) ? bankHeldRefunds(userId) : new Set<string>();
+
+/** Bills on the credit's invoice the installments the bank anticipated and the card still has ahead. */
+function anticipateRemaining(book: CreditBook, purchaseId: string, creditDate: string, count?: number) {
+	const total = book.purchases.find(p => p.id === purchaseId)!.installmentAmountsCents.length;
+	const installmentNumbers = anticipableInstallmentNumbers(book, purchaseId, creditDate).filter(
+		number => count === undefined || number > total - count,
+	);
+	if (installmentNumbers.length)
+		anticipateBookInstallments(book, purchaseId, { anticipationDate: creditDate, installmentNumbers });
+}
+
+/** Applies the review to the book and returns the purchase refund it became, new or already registered. */
 function applyReview(
-	book: Awaited<ReturnType<typeof readCreditBook>>,
+	book: CreditBook,
 	item: RefundItem,
 	data: StoredReview,
+	heldRefundIds: ReadonlySet<string>,
 	source?: PendingSource,
 	anticipation?: PendingSource,
 ) {
@@ -148,7 +174,7 @@ function applyReview(
 			externalId: item.externalId,
 			time: item.time,
 		});
-		return;
+		return undefined;
 	}
 	const purchase = source
 		? {
@@ -204,6 +230,17 @@ function applyReview(
 		}
 	}
 	const amount = Math.abs(Number(item.installmentAmount));
+	const credit = { amount, creditDate, externalId: item.externalId, heldRefundIds };
+	const existing = existingImportedRefund(book, p.id, credit);
+	if (existing) {
+		// The credit is already on the card: only what the bank anticipated and is still ahead moves.
+		const parts = importedAnticipation(effectiveDescription);
+		if ((parts || data.anticipate) && existing.policy === "KEEP_INSTALLMENTS")
+			anticipateRemaining(book, p.id, existing.creditDate, parts?.length);
+		const refund = approveImportedRefund(book, p.id, credit);
+		refund.time ??= item.time;
+		return refund.id;
+	}
 	const discount = isImportedAnticipationDiscount(withoutImportedAnticipation(item.description));
 	const context = discount ? undefined : bookRefundPolicyContext(book, p.id, { amount, creditDate });
 	// A rule set on the institution is its confirmed behavior and always wins over the review choice.
@@ -216,10 +253,9 @@ function applyReview(
 		throw new HttpException("A regra da instituição não permite antecipar parcelas", 400);
 	const anticipate =
 		institutionPolicy === "ANTICIPATE_INSTALLMENTS" || (!institutionPolicy && Boolean(data.anticipate));
-	if (anticipate) {
-		const installmentNumbers = anticipableInstallmentNumbers(book, p.id, creditDate);
-		if (!installmentNumbers.length)
-			throw new HttpException("A compra não possui parcelas futuras para antecipar", 400);
+	// Without installments ahead the anticipation is already on the card, and only its credit is missing.
+	const installmentNumbers = anticipate ? anticipableInstallmentNumbers(book, p.id, creditDate) : [];
+	if (installmentNumbers.length) {
 		const { refund } = anticipateBookInstallments(book, p.id, {
 			allowCreditAboveAnticipated: true,
 			anticipationDate: creditDate,
@@ -229,15 +265,14 @@ function applyReview(
 		if (!refund) throw new HttpException("Informe o crédito da antecipação", 400);
 		refund.externalId = item.externalId;
 		refund.time = item.time ?? refund.time;
-		return;
+		return refund.id;
 	}
 	const refund = approveImportedRefund(book, p.id, {
-		amount,
-		creditDate,
-		externalId: item.externalId,
-		policy: discount ? "KEEP_INSTALLMENTS" : (fixedPolicy ?? data.policy),
+		...credit,
+		policy: discount || anticipate ? "KEEP_INSTALLMENTS" : (fixedPolicy ?? data.policy),
 	});
 	refund.time = item.time ?? refund.time;
+	return refund.id;
 }
 
 /** Saving previews a detached book; no financial changes or institution policy are persisted. */
@@ -261,6 +296,7 @@ export async function saveRefundReview(
 				structuredClone(await readCreditBook(userId, imported.creditCardId)),
 				item,
 				data,
+				await heldRefunds(userId, item),
 				source,
 				anticipation,
 			);
@@ -318,9 +354,11 @@ export async function approveReviewedRefund(
 			if (!root) throw new HttpException("Compra original não encontrada", 409);
 			purchaseId = root.id;
 		}
-		await mutateCreditBook(userId, imported.creditCardId, book =>
-			applyReview(book, item, { ...data, purchaseId }, undefined, anticipation),
-		);
+		const held = await heldRefunds(userId, item);
+		let refundId: string | undefined;
+		await mutateCreditBook(userId, imported.creditCardId, book => {
+			refundId = applyReview(book, item, { ...data, purchaseId }, held, undefined, anticipation);
+		});
 		// A reconstructed original is identified by the refund it just received.
 		const refundedId =
 			purchaseId ??
@@ -331,6 +369,11 @@ export async function approveReviewedRefund(
 		if (refundedId && !(await isStatementCharge(refundedId))) {
 			await bindReviewedInstallments(item.id, refundedId);
 			if (anticipation) await bindReviewedInstallments(anticipation.id, refundedId);
+		}
+		// The refund may keep the identity of the file that registered it first, so it is linked by its own id.
+		if (refundId) {
+			await settleExternalReview(item.id, "REFUND", refundId);
+			await refreshAppliedSnapshots(userId, refundId);
 		}
 		const itemsToDelete = anticipation ? [item.id, anticipation.id] : [item.id];
 		if (anticipation) removedItemIds.push(anticipation.id);
