@@ -1,0 +1,221 @@
+[
+  {
+    "id": "table.StorePattern",
+    "label": "Create table \"StorePattern\"",
+    "summary": "Creates table \"StorePattern\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "StorePattern"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"StorePattern\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"StorePattern\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"StorePattern\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"StorePattern\"",
+        "sql": "CREATE TABLE \"public\".\"StorePattern\" (\n  \"createdAt\" timestamp(3) DEFAULT (now()) NOT NULL,\n  \"pattern\" character varying(200) NOT NULL,\n  \"storeId\" character varying(36) NOT NULL,\n  CONSTRAINT \"StorePattern_pkey\" PRIMARY KEY (\"pattern\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"StorePattern\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"StorePattern\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"StorePattern\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "column.public.StoreRule.prefix",
+    "label": "Add column \"prefix\" to \"StoreRule\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "prefix",
+        "table": "StoreRule"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"prefix\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "StoreRule",
+          "prefix"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"prefix\" on \"StoreRule\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"prefix\"",
+        "sql": "ALTER TABLE \"public\".\"StoreRule\" ADD COLUMN \"prefix\" bool DEFAULT false NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"prefix\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "StoreRule",
+          "prefix"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"prefix\" on \"StoreRule\""
+        }
+      },
+      {
+        "description": "verify column \"prefix\" has type \"boolean\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "StoreRule",
+          "prefix",
+          "boolean"
+        ]
+      },
+      {
+        "description": "verify column \"prefix\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "StoreRule",
+          "prefix",
+          "NO"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.StorePattern.StorePattern_storeId_idx",
+    "label": "Create index \"StorePattern_storeId_idx\" on \"StorePattern\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "StorePattern_storeId_idx",
+        "table": "StorePattern"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"StorePattern_storeId_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"StorePattern_storeId_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"StorePattern_storeId_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"StorePattern_storeId_idx\"",
+        "sql": "CREATE INDEX \"StorePattern_storeId_idx\" ON \"public\".\"StorePattern\" (\"storeId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"StorePattern_storeId_idx\" exists on \"StorePattern\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"StorePattern_storeId_idx\"",
+          "i",
+          "I",
+          "\"public\".\"StorePattern\"",
+          "btree",
+          "[\"storeId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.StorePattern.StorePattern_storeId_fkey",
+    "label": "Add foreign key \"StorePattern_storeId_fkey\" on \"StorePattern\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "StorePattern_storeId_fkey",
+        "table": "StorePattern"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"StorePattern_storeId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "StorePattern_storeId_fkey",
+          "public",
+          "\"public\".\"StorePattern\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"StorePattern_storeId_fkey\" on \"StorePattern\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"StorePattern_storeId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"StorePattern\"\nADD CONSTRAINT \"StorePattern_storeId_fkey\"\nFOREIGN KEY (\"storeId\")\nREFERENCES \"public\".\"Store\" (\"id\")\nON DELETE CASCADE\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"StorePattern_storeId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "StorePattern_storeId_fkey",
+          "public",
+          "\"public\".\"StorePattern\"",
+          "f",
+          "[\"storeId\"]",
+          "\"public\".\"Store\"",
+          "[\"id\"]",
+          "c",
+          "c"
+        ]
+      }
+    ]
+  }
+]
