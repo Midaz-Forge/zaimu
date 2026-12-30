@@ -1,0 +1,122 @@
+[
+  {
+    "id": "column.public.BankSyncConnection.holderTaxIdEnding",
+    "label": "Add column \"holderTaxIdEnding\" to \"BankSyncConnection\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "holderTaxIdEnding",
+        "table": "BankSyncConnection"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"holderTaxIdEnding\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "BankSyncConnection",
+          "holderTaxIdEnding"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"holderTaxIdEnding\" on \"BankSyncConnection\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"holderTaxIdEnding\"",
+        "sql": "ALTER TABLE \"public\".\"BankSyncConnection\" ADD COLUMN \"holderTaxIdEnding\" character varying(16)"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"holderTaxIdEnding\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "BankSyncConnection",
+          "holderTaxIdEnding"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"holderTaxIdEnding\" on \"BankSyncConnection\""
+        }
+      },
+      {
+        "description": "verify column \"holderTaxIdEnding\" has type \"character varying(16)\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "BankSyncConnection",
+          "holderTaxIdEnding",
+          "character varying(16)"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.BankSyncConnection.holderTaxIdLabel",
+    "label": "Add column \"holderTaxIdLabel\" to \"BankSyncConnection\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "holderTaxIdLabel",
+        "table": "BankSyncConnection"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"holderTaxIdLabel\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "BankSyncConnection",
+          "holderTaxIdLabel"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"holderTaxIdLabel\" on \"BankSyncConnection\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"holderTaxIdLabel\"",
+        "sql": "ALTER TABLE \"public\".\"BankSyncConnection\" ADD COLUMN \"holderTaxIdLabel\" character varying(32)"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"holderTaxIdLabel\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "BankSyncConnection",
+          "holderTaxIdLabel"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"holderTaxIdLabel\" on \"BankSyncConnection\""
+        }
+      },
+      {
+        "description": "verify column \"holderTaxIdLabel\" has type \"character varying(32)\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "BankSyncConnection",
+          "holderTaxIdLabel",
+          "character varying(32)"
+        ]
+      }
+    ]
+  }
+]
