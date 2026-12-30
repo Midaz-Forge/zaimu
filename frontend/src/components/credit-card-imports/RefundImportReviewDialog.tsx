@@ -443,26 +443,6 @@ export function RefundImportReviewDialog({
 							{canChoosePolicy ? (
 								<div className="space-y-3">
 									<div className="space-y-1">
-										<CustomSelect
-											disabled={institutionLocked}
-											label="Parcelas futuras"
-											onValueChange={value => {
-												if (institutionLocked) return;
-												const next = value as typeof policy;
-												setPolicy(next);
-												if (
-													next === "ANTICIPATE_INSTALLMENTS" &&
-													!anticipationItemId &&
-													pendingAnticipations.length === 1
-												) {
-													setAnticipationItemId(pendingAnticipations[0]!.id);
-												}
-											}}
-											options={REFUND_POLICY_OPTIONS}
-											placeholder="Selecione quando necessário"
-											required={needsPolicy}
-											value={chosenPolicy}
-										/>
 										{institutionLocked && institutionDefault ? (
 											<p className="text-muted-foreground text-xs">
 												Regra da instituição para reembolso{" "}
@@ -471,7 +451,26 @@ export function RefundImportReviewDialog({
 													: "em outra fatura"}
 												.
 											</p>
-										) : null}
+										) : (
+											<CustomSelect
+												label="Parcelas futuras"
+												onValueChange={value => {
+													const next = value as typeof policy;
+													setPolicy(next);
+													if (
+														next === "ANTICIPATE_INSTALLMENTS" &&
+														!anticipationItemId &&
+														pendingAnticipations.length === 1
+													) {
+														setAnticipationItemId(pendingAnticipations[0]!.id);
+													}
+												}}
+												options={REFUND_POLICY_OPTIONS}
+												placeholder="Selecione quando necessário"
+												required={needsPolicy}
+												value={chosenPolicy}
+											/>
+										)}
 									</div>
 									{chosenPolicy === "ANTICIPATE_INSTALLMENTS" &&
 									!cancellation &&

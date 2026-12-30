@@ -312,29 +312,27 @@ export function RefundCreditPurchaseDialog({
 										value={displayedAmount}
 									/>
 									<div className="space-y-1">
-										<CustomSelect
-											disabled={institutionLocked}
-											label="Forma do reembolso"
-											onValueChange={value => {
-												if (institutionLocked) return;
-												setMode(value as RefundMode);
-											}}
-											options={[
-												{ label: "Crédito na fatura", value: "credit" },
-												{ label: "Cancelar parcelas", value: "cancellation" },
-												...(isEditing
-													? []
-													: [
-															{
-																label: "Antecipar parcelas e creditar",
-																value: "anticipation",
-															},
-														]),
-											]}
-											placeholder="Selecione a forma"
-											value={effectiveMode}
-											variant="glass"
-										/>
+										{institutionLocked ? null : (
+											<CustomSelect
+												label="Forma do reembolso"
+												onValueChange={value => setMode(value as RefundMode)}
+												options={[
+													{ label: "Crédito na fatura", value: "credit" },
+													{ label: "Cancelar parcelas", value: "cancellation" },
+													...(isEditing
+														? []
+														: [
+																{
+																	label: "Antecipar parcelas e creditar",
+																	value: "anticipation",
+																},
+															]),
+												]}
+												placeholder="Selecione a forma"
+												value={effectiveMode}
+												variant="glass"
+											/>
+										)}
 										{institution?.mode ? (
 											<p className="text-muted-foreground text-xs">
 												Regra da instituição para este reembolso.

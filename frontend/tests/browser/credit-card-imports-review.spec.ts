@@ -406,8 +406,7 @@ for (const width of [1280, 390]) {
 		await page.getByRole("button", { exact: true, name: "Revisar reembolso" }).click();
 		const dialog = page.getByRole("dialog", { name: "Revisar reembolso importado" });
 		const policy = dialog.getByRole("combobox", { exact: true, name: "Parcelas futuras" });
-		await expect(policy).toHaveText("Manter parcelas futuras");
-		await expect(policy).toBeDisabled();
+		await expect(policy).toHaveCount(0);
 		await expect(dialog.getByText("Regra da instituição para reembolso em outra fatura.")).toBeVisible();
 		await page.waitForTimeout(400);
 		await page.screenshot({ path: `/tmp/zaimu-refund-institution-rule-${width}.png` });
