@@ -9,6 +9,15 @@
 					}
 				],
 				"matcher": "Edit|Write|MultiEdit|NotebookEdit"
+			},
+			{
+				"hooks": [
+					{
+						"command": "bun \"$CLAUDE_PROJECT_DIR/scripts/agent-hooks/block-unbudgeted-browser.ts\"",
+						"type": "command"
+					}
+				],
+				"matcher": "Bash"
 			}
 		]
 	}

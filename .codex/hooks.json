@@ -9,6 +9,15 @@
 					}
 				],
 				"matcher": "apply_patch|Edit|Write"
+			},
+			{
+				"hooks": [
+					{
+						"command": "bun \"$(git rev-parse --show-toplevel)/scripts/agent-hooks/block-unbudgeted-browser.ts\"",
+						"type": "command"
+					}
+				],
+				"matcher": "Bash|shell"
 			}
 		]
 	}

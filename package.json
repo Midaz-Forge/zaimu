@@ -11,7 +11,7 @@
 	],
 	"scripts": {
 		"browser": "bun scripts/browser-budget.ts",
-		"build": "turbo build",
+		"build": "bun scripts/machine-budget.ts turbo build",
 		"check-types": "turbo check-types",
 		"ci:caches": "bun scripts/prune-caches.ts",
 		"commit": "git add . && bun committier ai",
