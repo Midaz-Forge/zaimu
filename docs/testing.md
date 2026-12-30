@@ -1,5 +1,7 @@
 # Testes backend e SQL
 
+Integração e E2E rodam somente no CI, nunca na máquina local; localmente, use apenas os testes unitários. Os comandos abaixo são os que o CI executa.
+
 `bun run test` na raiz executa unitários, integrações e E2E dos pacotes backend e SQL. Cada pacote também aceita `bun run test`, `bun run test:unit`, `bun run test:integration` e `bun run test:e2e`. Unitários aceitam `--coverage` e não iniciam serviços. `bun run test:runner` verifica limites, classificação, relatórios, falhas de preparação e limpeza.
 
 ```sh

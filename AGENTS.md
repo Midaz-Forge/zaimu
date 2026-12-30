@@ -143,7 +143,8 @@ Run type-check and build for affected packages before a PR or merge. Local valid
 - Backend runs on Bun: `bun:test` and `bun test`.
 - Pre-commit runs backend unit tests with `--changed` (only tests affected by the modified files); the full suite runs in CI.
 - Ephemeral test services: the runner uses `DATABASE_DEV_URL` (or `POSTGRES_DEV_URL`), `REDIS_DEV_URL` and `RABBITMQ_DEV_URL` (set globally or in `.env`) when present, and starts a Docker container for each one that is missing. On an existing server it only creates and removes its own resources and never touches existing ones: Postgres gets a random uniquely named database (any database name in the URL is ignored), Redis keys and RabbitMQ queues/exchanges are namespaced per run and deleted afterwards.
-- **Every fix for a bug or a newly found case ships with an automated test that reproduces it**, without being asked: check that it fails without the fix and passes with it, and commit it with the fix. Follow the project's test layout.
+- **Integration tests run only remotely, in CI, never on the user's machine.** This covers every suite that needs disposable services or the in-process/HTTP backend (integration, backend and SQL E2E, coverage runs built on them), including a single file and the check of a fix. Write or update them with the change and commit; locally run only the unit tests of what changed. The push that starts CI stays with the user (Local boundary): report which integration tests have not run yet, and never describe them as passing. Browser specs follow their own section.
+- **Every fix for a bug or a newly found case ships with an automated test that reproduces it**, without being asked: check that it fails without the fix and passes with it (an integration test is only checked by CI), and commit it with the fix. Follow the project's test layout.
 
 ## Browser automation
 
