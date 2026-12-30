@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { launchesNoBrowser, leewayAvailable } from "../browser-budget";
 
 const root = resolve(import.meta.dir, "../..");
 const script = join(root, "scripts/browser-budget.ts");
@@ -14,6 +15,7 @@ const scratch = () => {
 		env: {
 			...process.env,
 			BROWSER_BUDGET_DIR: join(directory, "locks"),
+			BROWSER_BUDGET_LEEWAY_SLOTS: "0",
 			BROWSER_BUDGET_SLOTS: "1",
 			BROWSER_BUDGET_WAIT_MS: "10000",
 		},
@@ -76,3 +78,63 @@ test("serializes runs across slots and releases the slot when the command fails"
 		cleanup();
 	}
 }, 15_000);
+
+test("leeway is granted only with enough free memory and CPU headroom", () => {
+	const limits = { maxLoadPerCpu: 1, minMemoryMb: 4096 };
+	expect(leewayAvailable({ loadPerCpu: 0.5, memoryMb: 8192 }, limits)).toBe(true);
+	expect(leewayAvailable({ loadPerCpu: 1, memoryMb: 4096 }, limits)).toBe(true);
+	expect(leewayAvailable({ loadPerCpu: 1.1, memoryMb: 8192 }, limits)).toBe(false);
+	expect(leewayAvailable({ loadPerCpu: 0.2, memoryMb: 2048 }, limits)).toBe(false);
+	expect(launchesNoBrowser(["bunx", "playwright", "test", "--list"])).toBe(true);
+	expect(launchesNoBrowser(["bunx", "playwright", "--version"])).toBe(true);
+	expect(launchesNoBrowser(["bunx", "playwright", "test", "home.spec.ts"])).toBe(false);
+});
+
+test("a free machine lets a leeway run start beside a busy slot and denies it when memory is short", async () => {
+	const first = scratch();
+	const second = scratch();
+	try {
+		const allowedLog = join(first.directory, "allowed.log");
+		const allowedEnv = {
+			...first.env,
+			BROWSER_BUDGET_LEEWAY_MAX_LOAD_PER_CPU: "99999",
+			BROWSER_BUDGET_LEEWAY_MIN_MEMORY_MB: "0",
+			BROWSER_BUDGET_LEEWAY_SLOTS: "1",
+		};
+		const running = Bun.spawn(
+			["bun", script, "sh", "-c", `echo start >> ${allowedLog}; sleep 1; echo end >> ${allowedLog}`],
+			{ env: allowedEnv, stderr: "ignore" },
+		);
+		await Bun.sleep(250);
+		const beside = Bun.spawn(["bun", script, "sh", "-c", `echo second >> ${allowedLog}`], {
+			env: allowedEnv,
+			stderr: "ignore",
+		});
+		expect(await beside.exited).toBe(0);
+		expect(await running.exited).toBe(0);
+		expect(readFileSync(allowedLog, "utf8").trim().split("\n")).toEqual(["start", "second", "end"]);
+
+		const deniedLog = join(second.directory, "denied.log");
+		const deniedEnv = {
+			...second.env,
+			BROWSER_BUDGET_LEEWAY_MAX_LOAD_PER_CPU: "99999",
+			BROWSER_BUDGET_LEEWAY_MIN_MEMORY_MB: "999999999",
+			BROWSER_BUDGET_LEEWAY_SLOTS: "1",
+		};
+		const busy = Bun.spawn(
+			["bun", script, "sh", "-c", `echo start >> ${deniedLog}; sleep 1; echo end >> ${deniedLog}`],
+			{ env: deniedEnv, stderr: "ignore" },
+		);
+		await Bun.sleep(250);
+		const waiting = Bun.spawn(["bun", script, "sh", "-c", `echo second >> ${deniedLog}`], {
+			env: deniedEnv,
+			stderr: "ignore",
+		});
+		expect(await busy.exited).toBe(0);
+		expect(await waiting.exited).toBe(0);
+		expect(readFileSync(deniedLog, "utf8").trim().split("\n")).toEqual(["start", "end", "second"]);
+	} finally {
+		first.cleanup();
+		second.cleanup();
+	}
+}, 20_000);
