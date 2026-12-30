@@ -4,7 +4,7 @@ import { AdminUsers } from "./AdminUsers";
 export function UsersPage() {
 	return (
 		<AdminPageLayout
-			description="Busque usuários por e-mail e gerencie o acesso administrativo."
+			description="Consulte usuários, filtre por papel e gerencie o acesso administrativo."
 			title="Usuários"
 		>
 			<AdminUsers />

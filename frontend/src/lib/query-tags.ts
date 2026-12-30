@@ -56,7 +56,7 @@ export const auxiliaryQueryTags = {
 	"admin-institution-card-profiles": getFinancialInstitutionsQueryKey()[0],
 	"admin-institution-catalog": getFinancialInstitutionsQueryKey()[0],
 	"admin-network-catalog": getCryptoNetworksQueryKey()[0],
-	"admin-users": getAdminUsersQueryKey({ query: { email: "" } })[0],
+	"admin-users": getAdminUsersQueryKey()[0],
 	"bank-sync": getBankSyncQueryKey()[0],
 	"chain-sync": getChainSyncQueryKey()[0],
 	"data-shares": getSharesQueryKey()[0],

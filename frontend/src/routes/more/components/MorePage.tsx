@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { PageContainer } from "@/components/ui/PageContainer";
 import { useBankSyncCountryAvailable } from "@/hooks/use-bank-sync";
 import { getAdminAccess } from "@/lib/api";
+import { isAdminRole } from "@/lib/roles";
 import { useAuthStore } from "@/stores/auth";
 import { getMoreMenu } from "./more-menu";
 import { MoreCards } from "./MoreCards";
@@ -16,7 +17,7 @@ export function MorePage() {
 		queryKey: ["admin-access", userId],
 		retry: false,
 	});
-	const isAdmin = access.data?.role === "ADMIN";
+	const isAdmin = isAdminRole(access.data?.role);
 	const bankSyncAvailable = useBankSyncCountryAvailable().available;
 	const options = { bankSyncAvailable, isAdmin };
 	return (

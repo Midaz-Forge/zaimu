@@ -50,7 +50,7 @@ const sections = [
 		to: "/admin/taxes",
 	},
 	{
-		description: "Busque usuários e gerencie permissões administrativas.",
+		description: "Liste usuários e gerencie permissões administrativas.",
 		icon: LuUsers,
 		title: "Usuários",
 		to: "/admin/users",

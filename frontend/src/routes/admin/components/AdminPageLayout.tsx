@@ -8,6 +8,7 @@ import { PageContainer } from "@/components/ui/PageContainer";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { getAdminAccess } from "@/lib/api";
+import { isAdminRole } from "@/lib/roles";
 import { useAuthStore } from "@/stores/auth";
 
 export function AdminPageLayout({
@@ -32,8 +33,9 @@ export function AdminPageLayout({
 	const header = { backTo: root ? "/more" : "/admin", description, title } satisfies ComponentProps<
 		typeof PageHeader
 	>;
-	const canAccess = authenticated && !access.isPending && !access.isError && access.data?.role === "ADMIN";
-	const restricted = authenticated && !access.isPending && !access.isError && access.data?.role !== "ADMIN";
+	const canAccess = authenticated && !access.isPending && !access.isError && isAdminRole(access.data?.role);
+	const restricted =
+		authenticated && !access.isPending && !access.isError && !isAdminRole(access.data?.role);
 
 	return (
 		<PageContainer className="max-w-5xl space-y-6">
@@ -63,7 +65,7 @@ export function AdminPageLayout({
 						</Button>
 					</ActionGroup>
 				</div>
-			) : access.data.role !== "ADMIN" ? (
+			) : !isAdminRole(access.data.role) ? (
 				<EmptyState
 					description="Uma conta administrativa é necessária para acessar esta seção."
 					icon={<LuShieldCheck className="size-6" />}
