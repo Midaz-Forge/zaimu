@@ -1,4 +1,5 @@
 import {
+	type BookAnticipation,
 	type BookPurchase,
 	bookPurchase,
 	bookRefinancingLinks,
@@ -10,6 +11,7 @@ import {
 	moneyCents,
 	moveBookPurchase,
 	newBookPurchase,
+	pruneBookAnticipations,
 	removeRedundantStatementAmounts,
 	replayCreditBook,
 	resolveBookInstallment,
@@ -77,38 +79,51 @@ export async function loadCreditBook(
 		[cardId, userId],
 	);
 	if (!card) throw new HttpException("Cartão não encontrado", 404);
-	const [purchases, plans, installments, refunds, charges, statements, payments, tombstones] =
-		await Promise.all([
-			query<Row>(
-				`SELECT p.*, p."cashbackAmount"::text AS "cashbackAmount" FROM "CreditPurchaseRecord" p WHERE p."creditCardId" = $1 AND p."userId" = $2${scope(3)} ORDER BY p."id"`,
-				only ? [cardId, userId, only] : [cardId, userId],
-			),
-			query<Row>(
-				`SELECT plan.* FROM "CreditInstallmentPlan" plan JOIN "CreditPurchaseRecord" p ON p."id" = plan."purchaseId" WHERE p."creditCardId" = $1${scope(2)} ORDER BY plan."number"`,
-				only ? [cardId, only] : [cardId],
-			),
-			query<Row>(
-				`SELECT i.* FROM "CreditInstallmentRecord" i JOIN "CreditPurchaseRecord" p ON p."id" = i."purchaseId" WHERE p."creditCardId" = $1${scope(2)}`,
-				only ? [cardId, only] : [cardId],
-			),
-			query<Row>(
-				`SELECT r.* FROM "CreditRefundRecord" r JOIN "CreditPurchaseRecord" p ON p."id" = r."purchaseId" WHERE p."creditCardId" = $1${scope(2)} ORDER BY r."createdAt", r."id"`,
-				only ? [cardId, only] : [cardId],
-			),
-			query<Row>(
-				`SELECT ch.* FROM "CreditStatementCharge" ch JOIN "CreditCardStatement" s ON s."id" = ch."statementId" WHERE s."creditCardId" = $1`,
-				[cardId],
-			),
-			query<Row>(`SELECT * FROM "CreditCardStatement" WHERE "creditCardId" = $1`, [cardId]),
-			query<Row>(
-				`SELECT "id", "amount", "paymentAmount", "bookingCurrency", "conversionSource", "paymentCurrency", "date" FROM "Transaction" WHERE "paymentCreditCardId" = $1 AND "userId" = $2`,
-				[cardId, userId],
-			),
-			query<{ id: string; entryKind: string }>(
-				`SELECT "id","entryKind" FROM "CreditBookTombstone" WHERE "creditCardId"=$1 AND "userId"=$2`,
-				[cardId, userId],
-			),
-		]);
+	const [
+		purchases,
+		plans,
+		installments,
+		refunds,
+		charges,
+		statements,
+		payments,
+		tombstones,
+		anticipations,
+	] = await Promise.all([
+		query<Row>(
+			`SELECT p.*, p."cashbackAmount"::text AS "cashbackAmount" FROM "CreditPurchaseRecord" p WHERE p."creditCardId" = $1 AND p."userId" = $2${scope(3)} ORDER BY p."id"`,
+			only ? [cardId, userId, only] : [cardId, userId],
+		),
+		query<Row>(
+			`SELECT plan.* FROM "CreditInstallmentPlan" plan JOIN "CreditPurchaseRecord" p ON p."id" = plan."purchaseId" WHERE p."creditCardId" = $1${scope(2)} ORDER BY plan."number"`,
+			only ? [cardId, only] : [cardId],
+		),
+		query<Row>(
+			`SELECT i.* FROM "CreditInstallmentRecord" i JOIN "CreditPurchaseRecord" p ON p."id" = i."purchaseId" WHERE p."creditCardId" = $1${scope(2)}`,
+			only ? [cardId, only] : [cardId],
+		),
+		query<Row>(
+			`SELECT r.* FROM "CreditRefundRecord" r JOIN "CreditPurchaseRecord" p ON p."id" = r."purchaseId" WHERE p."creditCardId" = $1${scope(2)} ORDER BY r."createdAt", r."id"`,
+			only ? [cardId, only] : [cardId],
+		),
+		query<Row>(
+			`SELECT ch.* FROM "CreditStatementCharge" ch JOIN "CreditCardStatement" s ON s."id" = ch."statementId" WHERE s."creditCardId" = $1`,
+			[cardId],
+		),
+		query<Row>(`SELECT * FROM "CreditCardStatement" WHERE "creditCardId" = $1`, [cardId]),
+		query<Row>(
+			`SELECT "id", "amount", "paymentAmount", "bookingCurrency", "conversionSource", "paymentCurrency", "date" FROM "Transaction" WHERE "paymentCreditCardId" = $1 AND "userId" = $2`,
+			[cardId, userId],
+		),
+		query<{ id: string; entryKind: string }>(
+			`SELECT "id","entryKind" FROM "CreditBookTombstone" WHERE "creditCardId"=$1 AND "userId"=$2`,
+			[cardId, userId],
+		),
+		query<Row>(
+			`SELECT a.* FROM "CreditAnticipationRecord" a JOIN "CreditPurchaseRecord" p ON p."id" = a."purchaseId" WHERE p."creditCardId" = $1${scope(2)} ORDER BY a."createdAt", a."id"`,
+			only ? [cardId, only] : [cardId],
+		),
+	]);
 	const purchaseIds = purchases.map(p => String(p.id));
 	const [splits, tags] = metadata
 		? await Promise.all([
@@ -122,6 +137,17 @@ export async function loadCreditBook(
 		: [new Map<string, NonNullable<BookPurchase["debtSplitRule"]>>(), new Map<string, string[]>()];
 	const plansByPurchase = Map.groupBy(plans, plan => String(plan.purchaseId));
 	return {
+		anticipations: anticipations.map(row => ({
+			anticipationDate: date(row.anticipationDate),
+			createdAt: timestamp(row.createdAt),
+			externalId: row.externalId as string | null,
+			id: String(row.id),
+			installments: row.installments as BookAnticipation["installments"],
+			purchaseId: String(row.purchaseId),
+			refundId: row.refundId as string | null,
+			statementId: String(row.statementId),
+			updatedAt: timestamp(row.updatedAt),
+		})),
 		card,
 		charges: charges.map(row => ({
 			amountCents: chargeCents(Number(row.amount), card.currency),
@@ -285,10 +311,12 @@ async function upsert(
  */
 export function normalizeBookStatements(book: CreditBook) {
 	removeRedundantStatementAmounts(book);
+	pruneBookAnticipations(book);
 	// Empty statements are projections: they are derived from the card calendar, never stored.
 	const occupied = new Set([
 		...book.installments.map(item => item.statementId),
 		...book.refunds.map(item => item.creditStatementId),
+		...(book.anticipations ?? []).map(item => item.statementId),
 		...book.charges.map(item => item.statementId),
 	]);
 	book.statements = book.statements.filter(
@@ -429,6 +457,11 @@ export async function saveCreditBook(
 		[
 			"CreditRefundRecord",
 			book.refunds.map(r => r.id),
+			`(SELECT "creditCardId" FROM "CreditPurchaseRecord" WHERE "id"=target."purchaseId")`,
+		],
+		[
+			"CreditAnticipationRecord",
+			(book.anticipations ?? []).map(a => a.id),
 			`(SELECT "creditCardId" FROM "CreditPurchaseRecord" WHERE "id"=target."purchaseId")`,
 		],
 		[
@@ -730,6 +763,38 @@ export async function saveCreditBook(
 				userId: book.debtUserId ?? book.card.userId,
 			});
 	}
+	const anticipationIds = new Set((book.anticipations ?? []).map(a => a.id));
+	const removedAnticipationIds = (previous.anticipations ?? []).flatMap(a =>
+		anticipationIds.has(a.id) ? [] : [a.id],
+	);
+	if (removedAnticipationIds.length)
+		await query(`DELETE FROM "CreditAnticipationRecord" WHERE "id"=ANY($1)`, [removedAnticipationIds]);
+	await upsertMany(
+		query,
+		"CreditAnticipationRecord",
+		[
+			"id",
+			"purchaseId",
+			"statementId",
+			"anticipationDate",
+			"installments",
+			"externalId",
+			"refundId",
+			"createdAt",
+			"updatedAt",
+		],
+		delta.anticipations.map(a => [
+			a.id,
+			a.purchaseId,
+			a.statementId,
+			a.anticipationDate,
+			JSON.stringify(a.installments),
+			a.externalId,
+			a.refundId,
+			a.createdAt,
+			a.updatedAt,
+		]),
+	);
 	for (const ch of delta.charges.toSorted(
 		(a, b) => Number(Boolean(a.refundedChargeId)) - Number(Boolean(b.refundedChargeId)),
 	)) {

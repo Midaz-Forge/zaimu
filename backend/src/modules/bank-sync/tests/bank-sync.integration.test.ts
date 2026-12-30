@@ -2461,6 +2461,14 @@ describe("bank sync local integration", () => {
 		const store = { counterpartyName: "OLX", counterpartyTaxId: "12345678000195" };
 		return {
 			...card,
+			anticipations: () =>
+				sql.queryRaw<{
+					installments: { number: number; statementDate: string }[];
+					refundId: string | null;
+				}>(
+					`SELECT a."installments", a."refundId" FROM "CreditAnticipationRecord" a JOIN "CreditPurchaseRecord" p ON p."id"=a."purchaseId" WHERE p."creditCardId"=$1`,
+					[name],
+				),
 			credit: (id: string, date: string) =>
 				processRemote(
 					card.line(id, -200, "ZP *OLX VENDEDOR", { date, purchaseDate: date, ...store }),
@@ -2539,6 +2547,9 @@ describe("bank sync local integration", () => {
 		expect(await card.settle()).toBe(1);
 		expect(await card.refunds()).toHaveLength(1);
 		expect(await installments("ahead-only-card")).toEqual(moved);
+		expect((await card.anticipations()).map(row => row.refundId)).toEqual([
+			(await card.refunds())[0]!.id,
+		]);
 	});
 	test("anticipated installments the bank lists after a registered anticipation belong to it", async () => {
 		const card = await registeredCard("ahead-parts-card", { anticipation: true });
@@ -2547,7 +2558,37 @@ describe("bank sync local integration", () => {
 		expect(await card.unsettled()).toEqual([]);
 		expect(await pendingItems("ahead-parts-card")).toEqual([]);
 		expect(await installments("ahead-parts-card")).toEqual(moved);
+		expect((await card.anticipations()).map(row => row.refundId)).toEqual([null]);
 		expect(await card.refunds()).toEqual([]);
+	});
+	test("a file anticipation goes to the purchase that recorded it, not to an identical one", async () => {
+		await registeredCard("twin-card", { anticipation: true });
+		const { mutateCreditBook, readCreditBook } =
+			await import("~/modules/creditCards/application/normalized-credit-book");
+		const { newBookPurchase } = await import("@zaimu/finance/credit-book");
+		await sql.withRawTransaction(() =>
+			mutateCreditBook("owner", "twin-card", book => {
+				newBookPurchase(book, {
+					description: "ZP *OLX VENDEDOR",
+					installments: 4,
+					purchaseDate: "2026-04-04",
+					storeName: "OLX",
+					totalAmount: 200,
+				});
+			}),
+		);
+		await sql.executeRaw(`WITH b AS (INSERT INTO "CreditCardImport" ("id","userId","creditCardId","provider","fileName","statementDate","dueDate") VALUES ('twin-file','owner','twin-card','INTER','fatura.pdf','2026-04-15','2026-04-22') RETURNING "id")
+   INSERT INTO "CreditCardImportItem" ("id","creditCardImportId","externalId","purchaseDate","description","totalAmount","installmentAmount","installments","currentInstallment") SELECT 'twin-item',"id",'twin-item','2026-04-04','ZP *OLX VENDEDOR [[anticipated:2:5000;3:5000;4:5000]]',200,50,4,2 FROM b`);
+		const { normalizePendingCardImport } =
+			await import("~/modules/credit-card-imports/application/import-service");
+		await sql.withRawTransaction(() => normalizePendingCardImport("owner", "twin-file", "twin-card"));
+		const [item] = await sql.queryRaw<{ purchaseId: string | null }>(
+			`SELECT "reconciledCreditPurchaseId" AS "purchaseId" FROM "CreditCardImportItem" WHERE "id"='twin-item'`,
+		);
+		const { anticipations } = await readCreditBook("owner", "twin-card");
+		expect(anticipations).toHaveLength(1);
+		expect(item!.purchaseId).toBe(anticipations![0]!.purchaseId);
+		await sql.executeRaw(`DELETE FROM "CreditCardImport" WHERE "id"='twin-file'`);
 	});
 	for (const [name, registered] of [
 		["pair-anticipation", { anticipation: true }],
@@ -2564,6 +2605,16 @@ describe("bank sync local integration", () => {
 			expect(await pendingItems(name)).toEqual([]);
 			expect(await card.refunds()).toHaveLength(1);
 			expect(await installments(name)).toEqual(moved);
+			// One anticipation, whoever brought it, with the statements it came from and the credit it goes with.
+			const [refund] = await card.refunds();
+			const [anticipation, ...repeated] = await card.anticipations();
+			expect(repeated).toEqual([]);
+			expect(anticipation!.refundId).toBe(refund!.id);
+			expect(anticipation!.installments.map(row => [row.number, row.statementDate])).toEqual([
+				[2, "2026-05-15"],
+				[3, "2026-06-15"],
+				[4, "2026-07-15"],
+			]);
 			expect(await card.settle()).toBe(0);
 		});
 
@@ -2581,6 +2632,11 @@ describe("bank sync local integration", () => {
 		expect(await pendingItems("ahead-card")).toEqual([]);
 		const rows = await installments("ahead-card");
 		expect([rows[2]!.statementDate, rows[3]!.statementDate]).toEqual(["2026-04-15", "2026-04-15"]);
+		expect(
+			await sql.queryRaw(
+				`SELECT ARRAY(SELECT (moved->>'number')::int FROM json_array_elements(a."installments") moved) AS "numbers", a."externalId" IS NOT NULL AS "identified" FROM "CreditAnticipationRecord" a JOIN "CreditPurchaseRecord" p ON p."id"=a."purchaseId" WHERE p."creditCardId"='ahead-card'`,
+			),
+		).toEqual([{ identified: true, numbers: [3, 4] }]);
 		expect(rows[1]!.statementDate).not.toBe("2026-04-15");
 		for (const number of [3, 4]) expect(await processRemote(part(number), target)).toBe("unchanged");
 		expect(

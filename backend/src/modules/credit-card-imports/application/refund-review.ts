@@ -4,6 +4,7 @@ import {
 	anticipateBookInstallments,
 	bookRefundPolicyContext,
 	type CreditBook,
+	linkBookAnticipation,
 } from "@zaimu/finance/credit-book";
 import { distributePurchaseCents } from "@zaimu/finance/credit-purchase";
 import { isImportedAnticipationDiscount } from "@zaimu/finance/credit-refund";
@@ -142,6 +143,9 @@ async function lockRefund(userId: string, importId: string, itemId: string) {
 	return { imported, item };
 }
 
+const isDiscount = (item: RefundItem) =>
+	isImportedAnticipationDiscount(withoutImportedAnticipation(item.description));
+
 /** Refunds this item can never be, because another bank record already is them. */
 const heldRefunds = async (userId: string, item: RefundItem) =>
 	isBankSyncIdentity(item.externalId) ? bankHeldRefunds(userId) : new Set<string>();
@@ -239,9 +243,11 @@ function applyReview(
 			anticipateRemaining(book, p.id, existing.creditDate, parts?.length);
 		const refund = approveImportedRefund(book, p.id, credit);
 		refund.time ??= item.time;
+		if (parts || data.anticipate || refund.amountCents === p.totalAmountCents || isDiscount(item))
+			linkBookAnticipation(book, refund);
 		return refund.id;
 	}
-	const discount = isImportedAnticipationDiscount(withoutImportedAnticipation(item.description));
+	const discount = isDiscount(item);
 	const context = discount ? undefined : bookRefundPolicyContext(book, p.id, { amount, creditDate });
 	// A rule set on the institution is its confirmed behavior and always wins over the review choice.
 	const institutionPolicy = context?.needsDecision ? context.institutionPolicy : null;
@@ -272,6 +278,7 @@ function applyReview(
 		policy: discount || anticipate ? "KEEP_INSTALLMENTS" : (fixedPolicy ?? data.policy),
 	});
 	refund.time = item.time ?? refund.time;
+	if (discount || anticipate) linkBookAnticipation(book, refund);
 	return refund.id;
 }
 
@@ -358,6 +365,8 @@ export async function approveReviewedRefund(
 		let refundId: string | undefined;
 		await mutateCreditBook(userId, imported.creditCardId, book => {
 			refundId = applyReview(book, item, { ...data, purchaseId }, held, undefined, anticipation);
+			const absorbed = book.anticipations?.find(row => row.refundId === refundId);
+			if (anticipation && absorbed) absorbed.externalId ??= anticipation.externalId;
 		});
 		// A reconstructed original is identified by the refund it just received.
 		const refundedId =

@@ -1,4 +1,4 @@
-import { synchronizeImportedStatementDates } from "@zaimu/finance/credit-book";
+import { matchingBookAnticipations, synchronizeImportedStatementDates } from "@zaimu/finance/credit-book";
 import { hasMatchingInstallmentSum } from "@zaimu/finance/credit-refund";
 import {
 	importedAnticipation,
@@ -288,6 +288,28 @@ function timeMinutes(time: string | null | undefined) {
 	return match ? Number(match[1]) * 60 + Number(match[2]) : null;
 }
 
+/** The purchase whose recorded anticipation is the one each pending item brings, when only one is. */
+async function recordedAnticipations(
+	userId: string,
+	importId: string,
+	creditCardId: string,
+	items: readonly { description: string; id: string }[],
+) {
+	const pending = items.flatMap(({ description, id }) => {
+		const parts = importedAnticipation(description);
+		return parts ? [{ id, parts }] : [];
+	});
+	if (!pending.length) return new Map<string, string>();
+	const { statementDate } = await getImport(userId, importId);
+	const book = await readCreditBook(userId, creditCardId);
+	return new Map(
+		pending.flatMap(({ id, parts }): [string, string][] => {
+			const recorded = matchingBookAnticipations(book, dateKey(statementDate), parts);
+			return recorded.length === 1 ? [[id, recorded[0]!.purchaseId]] : [];
+		}),
+	);
+}
+
 async function reconcileUniquePurchases(userId: string, importId: string, creditCardId: string) {
 	await withRawTransaction(async () => {
 		await queryRaw(`SELECT "id" FROM "CreditCard" WHERE "id"=$1 FOR UPDATE`, [creditCardId]);
@@ -321,11 +343,18 @@ async function reconcileUniquePurchases(userId: string, importId: string, credit
 					).map(row => row.claim)
 				: [],
 		);
+		// An anticipation already recorded on this statement tells its purchase apart from similar ones.
+		const anticipatedPurchase = await recordedAnticipations(userId, importId, creditCardId, items);
 		// An exact candidate wins over the merely compatible ones.
 		const contenders = new Map(
 			items.flatMap(item => {
 				const candidates = duplicates.get(item.id);
 				if (!candidates) return [];
+				const recorded = candidates.find(
+					candidate => candidate.id === anticipatedPurchase.get(item.id),
+				);
+				if (recorded)
+					return [[item.id, [{ ...recorded, isStrongMatch: true }] as typeof candidates] as const];
 				const exact = findExactPurchaseMatch(item, candidates);
 				return [[item.id, exact ? [exact] : candidates] as const];
 			}),

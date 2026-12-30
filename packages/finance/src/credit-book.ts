@@ -97,6 +97,23 @@ export interface BookRefund extends CreditRefund {
 	updatedAt: string;
 }
 
+/** Installments billed ahead of their schedule. Their dates hold the effect; this keeps the fact behind it. */
+export interface BookAnticipation {
+	id: string;
+	purchaseId: string;
+	/** Statement the installments moved to. */
+	statementId: string;
+	anticipationDate: string;
+	/** The moved installments, with the statement each one was on. */
+	installments: { number: number; statementDate: string; dueDate: string }[];
+	/** Identity of the import that brought the anticipation. */
+	externalId: string | null;
+	/** The credit it came with: a discount or the refund of the purchase. */
+	refundId: string | null;
+	createdAt: string;
+	updatedAt: string;
+}
+
 export interface BookCharge {
 	id: string;
 	statementId: string;
@@ -148,6 +165,8 @@ export interface CreditBook {
 		laterStatementRefundPolicy?: InstitutionRefundPolicy | null;
 	};
 	purchases: BookPurchase[];
+	/** Absent in books stored before anticipations were recorded. */
+	anticipations?: BookAnticipation[];
 	installments: CreditInstallment[];
 	refunds: BookRefund[];
 	charges: BookCharge[];
@@ -1052,8 +1071,122 @@ export function addBookRefund(
 	};
 	if (book.refunds.some(item => item.id === refund.id)) throw new RangeError("Reembolso duplicado");
 	book.refunds.push(refund);
+	// Without its own anticipation, only the refund of the whole purchase tells it belongs to one.
+	if (refund.amountCents === purchase.totalAmountCents) linkBookAnticipation(book, refund);
 	replayCreditBook(book);
 	return refund;
+}
+
+/** Links a credit to the only anticipation of its purchase on that statement still waiting for one. */
+export function linkBookAnticipation(
+	book: CreditBook,
+	refund: Pick<BookRefund, "creditStatementId" | "id" | "purchaseId">,
+) {
+	const anticipations = book.anticipations ?? [];
+	if (anticipations.some(item => item.refundId === refund.id)) return;
+	const waiting = anticipations.filter(
+		item =>
+			item.purchaseId === refund.purchaseId &&
+			item.statementId === refund.creditStatementId &&
+			!item.refundId,
+	);
+	if (waiting.length !== 1) return;
+	waiting[0]!.refundId = refund.id;
+	waiting[0]!.updatedAt = new Date().toISOString();
+}
+
+/** Statement dates of every installment of a purchase, billed or forecast. */
+export const bookInstallmentDates = (book: CreditBook, purchase: BookPurchase) =>
+	purchase.installmentAmountsCents.map((_, index) => installmentBookDates(book, purchase, index));
+
+/**
+ * Records installments moved to an earlier statement. `original` holds the dates from before the move; the ones
+ * already on the statement did not move. Repeating a known anticipation only completes its identity and credit.
+ */
+export function recordBookAnticipation(
+	book: CreditBook,
+	input: Pick<BookAnticipation, "anticipationDate" | "purchaseId" | "statementId"> & {
+		externalId?: string | null;
+		numbers: readonly number[];
+		original: readonly { statementDate: string; dueDate: string }[];
+		refundId?: string | null;
+	},
+) {
+	const target = book.statements.find(item => item.id === input.statementId);
+	if (!target) throw new RangeError("Fatura não encontrada");
+	const now = new Date().toISOString();
+	const known = (book.anticipations ?? []).find(
+		item =>
+			item.purchaseId === input.purchaseId &&
+			item.statementId === input.statementId &&
+			input.numbers.every(number => item.installments.some(moved => moved.number === number)),
+	);
+	if (known) {
+		if ((input.externalId && !known.externalId) || (input.refundId && !known.refundId)) {
+			known.externalId ??= input.externalId ?? null;
+			known.refundId ??= input.refundId ?? null;
+			known.updatedAt = now;
+		}
+		return known;
+	}
+	const installments = input.numbers.flatMap(number => {
+		const dates = input.original[number - 1];
+		return dates && dates.statementDate > target.statementDate
+			? [{ dueDate: dates.dueDate, number, statementDate: dates.statementDate }]
+			: [];
+	});
+	if (!installments.length) return undefined;
+	const anticipation: BookAnticipation = {
+		anticipationDate: input.anticipationDate,
+		createdAt: now,
+		externalId: input.externalId ?? null,
+		id: crypto.randomUUID(),
+		installments,
+		purchaseId: input.purchaseId,
+		refundId: input.refundId ?? null,
+		statementId: input.statementId,
+		updatedAt: now,
+	};
+	book.anticipations = [...(book.anticipations ?? []), anticipation];
+	return anticipation;
+}
+
+/** Recorded anticipations on a statement with this many installments adding up to this value. */
+export function matchingBookAnticipations(
+	book: CreditBook,
+	statementDate: string,
+	parts: readonly { amountCents: number }[],
+) {
+	const total = sumCents(parts.map(part => part.amountCents));
+	const purchases = new Map(book.purchases.map(purchase => [purchase.id, purchase]));
+	const statement = book.statements.find(item => item.statementDate === statementDate);
+	return (book.anticipations ?? []).filter(
+		item =>
+			item.statementId === statement?.id &&
+			item.installments.length === parts.length &&
+			sumCents(
+				item.installments.map(
+					moved => purchases.get(item.purchaseId)?.installmentAmountsCents[moved.number - 1] ?? 0,
+				),
+			) === total,
+	);
+}
+
+/** Drops anticipations whose purchase, installments or statement are gone, and links to removed refunds. */
+export function pruneBookAnticipations(book: CreditBook) {
+	if (!book.anticipations?.length) return;
+	const purchases = new Map(book.purchases.map(purchase => [purchase.id, purchase]));
+	const statements = new Set(book.statements.map(statement => statement.id));
+	const refunds = new Set(book.refunds.filter(refund => !refund.deletedAt).map(refund => refund.id));
+	book.anticipations = book.anticipations.filter(item => {
+		const count = purchases.get(item.purchaseId)?.installmentAmountsCents.length ?? 0;
+		return statements.has(item.statementId) && item.installments.every(moved => moved.number <= count);
+	});
+	for (const item of book.anticipations)
+		if (item.refundId && !refunds.has(item.refundId)) {
+			item.refundId = null;
+			item.updatedAt = new Date().toISOString();
+		}
 }
 
 export function updateBookRefund(
@@ -1169,9 +1302,14 @@ export function anticipateBookInstallments(
 	if (!input.allowCreditAboveAnticipated && discountCents >= anticipatedCents)
 		throw new RangeError("O desconto deve ser menor que o valor antecipado");
 	// Later forecasts are anchored on explicit dates, so freeze the others before moving.
-	const dates = purchase.installmentAmountsCents.map((_, index) =>
-		installmentBookDates(book, purchase, index),
-	);
+	const dates = bookInstallmentDates(book, purchase);
+	const anticipation = recordBookAnticipation(book, {
+		anticipationDate: input.anticipationDate,
+		numbers,
+		original: dates,
+		purchaseId: purchase.id,
+		statementId: target.id,
+	});
 	purchase.installmentStatementDates = dates.map((item, index) =>
 		numbers.includes(index + 1) ? { dueDate: target.dueDate, statementDate: target.statementDate } : item,
 	);
@@ -1192,6 +1330,7 @@ export function anticipateBookInstallments(
 		creditDate: input.anticipationDate,
 		policy: "KEEP_INSTALLMENTS",
 	});
+	if (anticipation) anticipation.refundId = refund.id;
 	return { anticipatedCents, refund };
 }
 
@@ -1637,6 +1776,9 @@ export function updateBookStatementDates(
 	for (const purchase of book.purchases)
 		for (const saved of purchase.installmentStatementDates ?? [])
 			if (saved?.statementDate === previousClosing) Object.assign(saved, dates);
+	for (const anticipation of book.anticipations ?? [])
+		for (const moved of anticipation.installments)
+			if (moved.statementDate === previousClosing) Object.assign(moved, dates);
 	Object.assign(statement, dates);
 	if (sameCycle) {
 		// A due-day correction does not change purchase cutoffs or imported assignments.
@@ -1826,6 +1968,8 @@ export function moveBookPurchase(source: CreditBook, destination: CreditBook, pu
 	source.purchases = source.purchases.filter(item => item.id !== rootId);
 	source.installments = source.installments.filter(item => item.purchaseId !== rootId);
 	source.refunds = source.refunds.filter(item => item.purchaseId !== rootId);
+	// The destination calendar places every installment again, so nothing stays anticipated.
+	source.anticipations = source.anticipations?.filter(item => item.purchaseId !== rootId);
 	purchase.creditCardId = destination.card.id;
 	purchase.installmentStatementDates = purchase.installmentAmountsCents.map(() => null);
 	destination.purchases.push(purchase);

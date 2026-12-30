@@ -14,9 +14,11 @@ import {
 	ensureBookStatement,
 	findRefinancingOriginals,
 	linkBookRefinancing,
+	matchingBookAnticipations,
 	materializeBookInstallments,
 	moveBookPurchase,
 	newBookPurchase,
+	pruneBookAnticipations,
 	refinanceBookPurchase,
 	refundDebtAmounts,
 	removeBookCharge,
@@ -176,6 +178,61 @@ describe("normalized credit book", () => {
 				installmentNumbers: [3],
 			}),
 		).toThrow("desconto deve ser menor");
+	});
+	test("an anticipation keeps where each installment was and links the credit, which leaves without undoing it", () => {
+		const book = emptyBook();
+		const purchase = newBookPurchase(book, {
+			description: "Compra",
+			installments: 4,
+			purchaseDate: "2099-01-01",
+			totalAmount: 400,
+		});
+		anticipateBookInstallments(book, purchase.id, {
+			anticipationDate: "2099-01-10",
+			installmentNumbers: [3, 4],
+		});
+		const [anticipation] = book.anticipations!;
+		expect(anticipation).toMatchObject({ anticipationDate: "2099-01-10", refundId: null });
+		expect(anticipation!.installments.map(row => [row.number, row.statementDate])).toEqual([
+			[3, "2099-03-20"],
+			[4, "2099-04-20"],
+		]);
+		const target = book.statements.find(item => item.id === anticipation!.statementId)!;
+		const parts = [{ amountCents: 10000 }, { amountCents: 10000 }];
+		expect(matchingBookAnticipations(book, target.statementDate, parts)).toEqual([anticipation!]);
+		expect(matchingBookAnticipations(book, target.statementDate, parts.slice(1))).toEqual([]);
+		// A partial credit says nothing about the anticipation; the refund of the whole purchase does.
+		const partial = addBookRefund(book, purchase.id, { amount: 10, creditDate: "2099-01-11" });
+		expect(anticipation!.refundId).toBeNull();
+		removeBookRefund(book, purchase.id, partial.id);
+		const refund = addBookRefund(book, purchase.id, {
+			amount: 400,
+			creditDate: "2099-01-12",
+			policy: "KEEP_INSTALLMENTS",
+		});
+		expect(anticipation!.refundId).toBe(refund.id);
+		removeBookRefund(book, purchase.id, refund.id);
+		pruneBookAnticipations(book);
+		expect(book.anticipations).toHaveLength(1);
+		expect(book.anticipations![0]!.refundId).toBeNull();
+		removeBookPurchase(book, purchase.id);
+		pruneBookAnticipations(book);
+		expect(book.anticipations).toEqual([]);
+	});
+	test("the discount of an anticipation is its credit", () => {
+		const book = emptyBook();
+		const purchase = newBookPurchase(book, {
+			description: "Compra",
+			installments: 3,
+			purchaseDate: "2099-01-01",
+			totalAmount: 300,
+		});
+		const { refund } = anticipateBookInstallments(book, purchase.id, {
+			anticipationDate: "2099-01-10",
+			discount: 5,
+			installmentNumbers: [2, 3],
+		});
+		expect(book.anticipations!.map(item => item.refundId)).toEqual([refund!.id]);
 	});
 	test("uses institution policy for new purchases without rewriting existing plans", () => {
 		const book = emptyBook();

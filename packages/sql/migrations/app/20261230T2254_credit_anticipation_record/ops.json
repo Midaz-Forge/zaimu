@@ -1,0 +1,420 @@
+[
+  {
+    "id": "table.CreditAnticipationRecord",
+    "label": "Create table \"CreditAnticipationRecord\"",
+    "summary": "Creates table \"CreditAnticipationRecord\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "CreditAnticipationRecord"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"CreditAnticipationRecord\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"CreditAnticipationRecord\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"CreditAnticipationRecord\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"CreditAnticipationRecord\"",
+        "sql": "CREATE TABLE \"public\".\"CreditAnticipationRecord\" (\n  \"anticipationDate\" date NOT NULL,\n  \"createdAt\" timestamp(3) DEFAULT (now()) NOT NULL,\n  \"externalId\" character varying(200),\n  \"id\" character varying(36) NOT NULL,\n  \"installments\" json NOT NULL,\n  \"purchaseId\" character varying(36) NOT NULL,\n  \"refundId\" character varying(36),\n  \"statementId\" character varying(36) NOT NULL,\n  \"updatedAt\" timestamp(3) DEFAULT (now()) NOT NULL,\n  CONSTRAINT \"CreditAnticipationRecord_pkey\" PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"CreditAnticipationRecord\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"CreditAnticipationRecord\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"CreditAnticipationRecord\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "unique.CreditAnticipationRecord.CreditAnticipationRecord_externalId_key",
+    "label": "Add unique constraint on \"CreditAnticipationRecord\" (externalId)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "CreditAnticipationRecord_externalId_key",
+        "table": "CreditAnticipationRecord"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"CreditAnticipationRecord_externalId_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "CreditAnticipationRecord_externalId_key",
+          "public",
+          "\"public\".\"CreditAnticipationRecord\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"CreditAnticipationRecord_externalId_key\" on \"CreditAnticipationRecord\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"CreditAnticipationRecord_externalId_key\"",
+        "sql": "ALTER TABLE \"public\".\"CreditAnticipationRecord\" ADD CONSTRAINT \"CreditAnticipationRecord_externalId_key\" UNIQUE (\"externalId\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"CreditAnticipationRecord_externalId_key\" exists on (externalId)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "CreditAnticipationRecord_externalId_key",
+          "public",
+          "\"public\".\"CreditAnticipationRecord\"",
+          "u",
+          "[\"externalId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.CreditAnticipationRecord.CreditAnticipationRecord_purchaseId_idx",
+    "label": "Create index \"CreditAnticipationRecord_purchaseId_idx\" on \"CreditAnticipationRecord\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "CreditAnticipationRecord_purchaseId_idx",
+        "table": "CreditAnticipationRecord"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"CreditAnticipationRecord_purchaseId_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"CreditAnticipationRecord_purchaseId_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"CreditAnticipationRecord_purchaseId_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"CreditAnticipationRecord_purchaseId_idx\"",
+        "sql": "CREATE INDEX \"CreditAnticipationRecord_purchaseId_idx\" ON \"public\".\"CreditAnticipationRecord\" (\"purchaseId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"CreditAnticipationRecord_purchaseId_idx\" exists on \"CreditAnticipationRecord\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"CreditAnticipationRecord_purchaseId_idx\"",
+          "i",
+          "I",
+          "\"public\".\"CreditAnticipationRecord\"",
+          "btree",
+          "[\"purchaseId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.CreditAnticipationRecord.CreditAnticipationRecord_refundId_idx",
+    "label": "Create index \"CreditAnticipationRecord_refundId_idx\" on \"CreditAnticipationRecord\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "CreditAnticipationRecord_refundId_idx",
+        "table": "CreditAnticipationRecord"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"CreditAnticipationRecord_refundId_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"CreditAnticipationRecord_refundId_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"CreditAnticipationRecord_refundId_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"CreditAnticipationRecord_refundId_idx\"",
+        "sql": "CREATE INDEX \"CreditAnticipationRecord_refundId_idx\" ON \"public\".\"CreditAnticipationRecord\" (\"refundId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"CreditAnticipationRecord_refundId_idx\" exists on \"CreditAnticipationRecord\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"CreditAnticipationRecord_refundId_idx\"",
+          "i",
+          "I",
+          "\"public\".\"CreditAnticipationRecord\"",
+          "btree",
+          "[\"refundId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.CreditAnticipationRecord.CreditAnticipationRecord_statementId_idx",
+    "label": "Create index \"CreditAnticipationRecord_statementId_idx\" on \"CreditAnticipationRecord\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "CreditAnticipationRecord_statementId_idx",
+        "table": "CreditAnticipationRecord"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"CreditAnticipationRecord_statementId_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"CreditAnticipationRecord_statementId_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"CreditAnticipationRecord_statementId_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"CreditAnticipationRecord_statementId_idx\"",
+        "sql": "CREATE INDEX \"CreditAnticipationRecord_statementId_idx\" ON \"public\".\"CreditAnticipationRecord\" (\"statementId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"CreditAnticipationRecord_statementId_idx\" exists on \"CreditAnticipationRecord\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"CreditAnticipationRecord_statementId_idx\"",
+          "i",
+          "I",
+          "\"public\".\"CreditAnticipationRecord\"",
+          "btree",
+          "[\"statementId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.CreditAnticipationRecord.CreditAnticipationRecord_purchaseId_fkey",
+    "label": "Add foreign key \"CreditAnticipationRecord_purchaseId_fkey\" on \"CreditAnticipationRecord\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "CreditAnticipationRecord_purchaseId_fkey",
+        "table": "CreditAnticipationRecord"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"CreditAnticipationRecord_purchaseId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "CreditAnticipationRecord_purchaseId_fkey",
+          "public",
+          "\"public\".\"CreditAnticipationRecord\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"CreditAnticipationRecord_purchaseId_fkey\" on \"CreditAnticipationRecord\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"CreditAnticipationRecord_purchaseId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"CreditAnticipationRecord\"\nADD CONSTRAINT \"CreditAnticipationRecord_purchaseId_fkey\"\nFOREIGN KEY (\"purchaseId\")\nREFERENCES \"public\".\"CreditPurchaseRecord\" (\"id\")\nON DELETE CASCADE\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"CreditAnticipationRecord_purchaseId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "CreditAnticipationRecord_purchaseId_fkey",
+          "public",
+          "\"public\".\"CreditAnticipationRecord\"",
+          "f",
+          "[\"purchaseId\"]",
+          "\"public\".\"CreditPurchaseRecord\"",
+          "[\"id\"]",
+          "c",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.CreditAnticipationRecord.CreditAnticipationRecord_refundId_fkey",
+    "label": "Add foreign key \"CreditAnticipationRecord_refundId_fkey\" on \"CreditAnticipationRecord\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "CreditAnticipationRecord_refundId_fkey",
+        "table": "CreditAnticipationRecord"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"CreditAnticipationRecord_refundId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "CreditAnticipationRecord_refundId_fkey",
+          "public",
+          "\"public\".\"CreditAnticipationRecord\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"CreditAnticipationRecord_refundId_fkey\" on \"CreditAnticipationRecord\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"CreditAnticipationRecord_refundId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"CreditAnticipationRecord\"\nADD CONSTRAINT \"CreditAnticipationRecord_refundId_fkey\"\nFOREIGN KEY (\"refundId\")\nREFERENCES \"public\".\"CreditRefundRecord\" (\"id\")\nON DELETE SET NULL\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"CreditAnticipationRecord_refundId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "CreditAnticipationRecord_refundId_fkey",
+          "public",
+          "\"public\".\"CreditAnticipationRecord\"",
+          "f",
+          "[\"refundId\"]",
+          "\"public\".\"CreditRefundRecord\"",
+          "[\"id\"]",
+          "n",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.CreditAnticipationRecord.CreditAnticipationRecord_statementId_fkey",
+    "label": "Add foreign key \"CreditAnticipationRecord_statementId_fkey\" on \"CreditAnticipationRecord\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "CreditAnticipationRecord_statementId_fkey",
+        "table": "CreditAnticipationRecord"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"CreditAnticipationRecord_statementId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "CreditAnticipationRecord_statementId_fkey",
+          "public",
+          "\"public\".\"CreditAnticipationRecord\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"CreditAnticipationRecord_statementId_fkey\" on \"CreditAnticipationRecord\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"CreditAnticipationRecord_statementId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"CreditAnticipationRecord\"\nADD CONSTRAINT \"CreditAnticipationRecord_statementId_fkey\"\nFOREIGN KEY (\"statementId\")\nREFERENCES \"public\".\"CreditCardStatement\" (\"id\")\nON DELETE CASCADE\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"CreditAnticipationRecord_statementId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "CreditAnticipationRecord_statementId_fkey",
+          "public",
+          "\"public\".\"CreditAnticipationRecord\"",
+          "f",
+          "[\"statementId\"]",
+          "\"public\".\"CreditCardStatement\"",
+          "[\"id\"]",
+          "c",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "creditAnticipation.ownershipGuard",
+    "label": "Guard anticipations by the owner of their purchase",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres"
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "Attach the ownership guard",
+        "sql": "CREATE TRIGGER zaimu_ownership_guard BEFORE INSERT OR UPDATE OR DELETE ON public.\"CreditAnticipationRecord\" FOR EACH ROW EXECUTE FUNCTION public.zaimu_ownership_guard()"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "The guard is attached",
+        "sql": "SELECT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'zaimu_ownership_guard' AND tgrelid = 'public.\"CreditAnticipationRecord\"'::regclass) AS result"
+      }
+    ]
+  }
+]

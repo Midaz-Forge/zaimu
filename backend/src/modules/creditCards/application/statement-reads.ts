@@ -38,7 +38,8 @@ const replacements: [fragment: string, sql: string][] = [
 export const readStatementBook = (userId: string, cardId: string) =>
 	loadCreditBook(
 		async (text, values) => {
-			if (text.includes('FROM "CreditBookTombstone"')) return [];
+			// Statement values come from the installment dates; the anticipation behind them is not shown.
+			if (/FROM "Credit(BookTombstone|AnticipationRecord)"/.test(text)) return [];
 			const replacement = replacements.find(([fragment]) => text.includes(fragment));
 			return (await queryRaw(replacement ? replacement[1] : text, values)) as never[];
 		},

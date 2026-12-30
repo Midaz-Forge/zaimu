@@ -27,6 +27,7 @@ export const transferTables = [
 	"CreditInstallmentPlan",
 	"CreditInstallmentRecord",
 	"CreditRefundRecord",
+	"CreditAnticipationRecord",
 	"CreditStatementCharge",
 	"CreditRefundReview",
 	"CreditEntryReference",

@@ -261,6 +261,50 @@ describe("normalized refund transactions", () => {
 		}
 	});
 
+	test("sync stores an anticipation made on the device and accepts books that have none", async () => {
+		const { mutateCreditBook, newBookPurchase, readCreditBook } =
+			await import("../application/normalized-credit-book");
+		const { anticipateBookInstallments, removeBookPurchase } = await import("@zaimu/finance/credit-book");
+		const { syncCreditBook } = await import("../application/sync-credit-book");
+		const purchaseId = "sync-anticipation";
+		await mutateCreditBook(context.userId, context.cardId, book => {
+			newBookPurchase(book, {
+				description: "Antecipada",
+				id: purchaseId,
+				installments: 3,
+				purchaseDate: "2024-08-10",
+				totalAmount: 300,
+			});
+		});
+		const stored = async () =>
+			(await readCreditBook(context.userId, context.cardId)).anticipations!.filter(
+				item => item.purchaseId === purchaseId,
+			);
+		const device = await readCreditBook(context.userId, context.cardId);
+		anticipateBookInstallments(device, purchaseId, {
+			anticipationDate: "2024-08-12",
+			installmentNumbers: [2, 3],
+		});
+		const [made] = device.anticipations!.filter(item => item.purchaseId === purchaseId);
+		made!.refundId = "refund-the-server-does-not-have";
+		await syncCreditBook(context.userId, device);
+		expect(await stored()).toEqual([{ ...made!, refundId: null }]);
+		// Applications from before the record send no anticipations: that never deletes them.
+		const { anticipations: _, ...older } = await readCreditBook(context.userId, context.cardId);
+		await syncCreditBook(context.userId, older);
+		expect(await stored()).toHaveLength(1);
+		await mutateCreditBook(context.userId, context.cardId, book => {
+			removeBookPurchase(book, purchaseId);
+		});
+		expect(
+			(
+				await client.query(`SELECT 1 FROM "CreditAnticipationRecord" WHERE "purchaseId"=$1`, [
+					purchaseId,
+				])
+			).rows,
+		).toHaveLength(0);
+	});
+
 	test("sync tombstone removes a deleted purchase without resurrecting it", async () => {
 		const { readCreditBook } = await import("../application/normalized-credit-book");
 		const { syncCreditBook } = await import("../application/sync-credit-book");

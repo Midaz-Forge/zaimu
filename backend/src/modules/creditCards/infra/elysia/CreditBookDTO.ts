@@ -67,7 +67,26 @@ export const BookRefundDTO = t.Object({
 	time: t.Optional(t.Nullable(t.String())),
 	updatedAt: t.String(),
 });
+export const BookAnticipationDTO = t.Object({
+	anticipationDate: DateKey,
+	createdAt: t.String(),
+	externalId: t.Nullable(t.String({ maxLength: 200 })),
+	id: Id,
+	installments: t.Array(
+		t.Object({
+			dueDate: DateKey,
+			number: t.Integer({ maximum: 48, minimum: 1 }),
+			statementDate: DateKey,
+		}),
+		{ maxItems: 48, minItems: 1 },
+	),
+	purchaseId: Id,
+	refundId: NullableId,
+	statementId: Id,
+	updatedAt: t.String(),
+});
 export const CreditBookDTO = t.Object({
+	anticipations: t.Optional(t.Array(BookAnticipationDTO)),
 	card: t.Object({
 		calendarHistory: t.Optional(t.Nullable(t.Array(CardCalendarPeriodDTO))),
 		currency: t.Optional(t.String({ pattern: "^[A-Z]{3}$" })),

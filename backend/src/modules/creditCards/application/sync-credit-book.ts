@@ -206,6 +206,20 @@ export async function syncCreditBook(userId: string, input: CreditBook) {
 					created.time = r.time ?? null;
 				}
 			}
+			for (const a of input.anticipations ?? []) {
+				if (!book.purchases.some(p => p.id === a.purchaseId) || !statements.has(a.statementId))
+					throw new HttpException("Vínculo da antecipação inválido", 400);
+				const existing = book.anticipations?.find(old => old.id === a.id);
+				if (existing && existing.purchaseId !== a.purchaseId)
+					throw new HttpException("Identidade da antecipação imutável", 409);
+				if (existing && existing.updatedAt > a.updatedAt) continue;
+				// A credit the server no longer has only leaves the anticipation without its link.
+				const refundId = book.refunds.some(r => r.id === a.refundId && !r.deletedAt)
+					? a.refundId
+					: null;
+				if (existing) Object.assign(existing, a, { refundId });
+				else book.anticipations = [...(book.anticipations ?? []), { ...a, refundId }];
+			}
 			for (const ch of input.charges) {
 				if (!statements.has(ch.statementId))
 					throw new HttpException("Fatura do encargo inválida", 400);

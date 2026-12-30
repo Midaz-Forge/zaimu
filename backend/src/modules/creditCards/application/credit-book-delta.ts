@@ -13,6 +13,7 @@ export function creditBookDelta(book: CreditBook, previous: CreditBook) {
 	const installments = changed(book.installments, previous.installments);
 	const refunds = changed(book.refunds, previous.refunds);
 	const charges = changed(book.charges, previous.charges);
+	const anticipations = changed(book.anticipations ?? [], previous.anticipations ?? []);
 	const statements = changed(book.statements, previous.statements);
 	// A newly materialized occurrence may activate a purchase's debt even if principal is unchanged.
 	const debtPurchaseIds = new Set([
@@ -20,5 +21,5 @@ export function creditBookDelta(book: CreditBook, previous: CreditBook) {
 		...installments.map(row => row.purchaseId),
 		...refunds.map(row => row.purchaseId),
 	]);
-	return { charges, debtPurchaseIds, installments, purchases, refunds, statements };
+	return { anticipations, charges, debtPurchaseIds, installments, purchases, refunds, statements };
 }

@@ -6,6 +6,7 @@ import {
 	materializeBookInstallments,
 	moneyCents,
 	moveBookPurchase,
+	pruneBookAnticipations,
 	removeRedundantStatementAmounts,
 	replayCreditBook,
 	synchronizeBookRefinancing,
@@ -1113,6 +1114,7 @@ export async function mutateLocalCreditBook<T>(
 		}
 
 		synchronizeBookRefinancing(book, previousBook);
+		pruneBookAnticipations(book);
 		for (const p of book.purchases) {
 			if (p.userId !== book.card.userId || p.creditCardId !== cardId)
 				throw new Error("Titularidade da compra inválida");

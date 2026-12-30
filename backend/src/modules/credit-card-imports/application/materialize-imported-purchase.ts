@@ -1,13 +1,16 @@
 import {
 	addBookRefund,
+	bookInstallmentDates,
 	type BookPurchase,
 	bookRefinancingLinks,
 	type CreditBook,
 	ensureBookStatement,
+	findBookStatement,
 	findRefinancingOriginals,
 	linkBookRefinancing,
 	moneyCents,
 	projectedStatementDates,
+	recordBookAnticipation,
 	refinanceBookPurchase,
 	resizePurchaseCashback,
 	synchronizeImportedStatementDates,
@@ -419,6 +422,7 @@ async function materializePurchaseInBook(
 		? book.purchases.find(row => row.id === relation.refinancingOriginalPurchaseId)
 		: undefined;
 	const previousTotal = p.totalAmountCents;
+	const originalDates = anticipated ? bookInstallmentDates(book, p) : [];
 	Object.assign(
 		p,
 		anticipated
@@ -527,6 +531,24 @@ async function materializePurchaseInBook(
 				p.installmentStatementDates[i.number - 1]!,
 			).id;
 		}
+	}
+	if (anticipated) {
+		const { statementId } = book.installments.find(
+			i => i.purchaseId === p.id && i.number === anticipated[0]!.number,
+		)!;
+		// Statements date an anticipation by its purchase, which says nothing about the day it was made.
+		const day = input.purchaseDate.toISOString().slice(0, 10);
+		recordBookAnticipation(book, {
+			anticipationDate:
+				findBookStatement(book, day)?.id === statementId
+					? day
+					: input.statementDate.toISOString().slice(0, 10),
+			externalId: input.externalId,
+			numbers: anticipated.map(i => i.number),
+			original: originalDates,
+			purchaseId: p.id,
+			statementId,
+		});
 	}
 	return p.id;
 }

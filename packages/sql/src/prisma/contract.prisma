@@ -1511,6 +1511,7 @@ namespace public {
     updatedAt       TimestampJsDate(3)     @default(now())
     normalizedInstallments CreditInstallmentRecord[]
     normalizedRefunds CreditRefundRecord[]
+    anticipations CreditAnticipationRecord[]
     statementCharges CreditStatementCharge[]
     creditCard      CreditCard       @relation(fields: [creditCardId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "CreditCardStatement_creditCardId_fkey", index: false)
 
@@ -1567,6 +1568,7 @@ namespace public {
     installmentPlan      CreditInstallmentPlan[]
     installments         CreditInstallmentRecord[] @relation("PurchaseInstallments")
     refunds              CreditRefundRecord[]
+    anticipations        CreditAnticipationRecord[]
     entryReferences      CreditEntryReference[]
     settledInstallments  CreditInstallmentRecord[] @relation("SettledInstallments")
     settledCharges       CreditStatementCharge[] @relation("SettledCharges")
@@ -1647,6 +1649,7 @@ namespace public {
     time                 Time(precision: 3)?
     externalId           Varchar(200)? @unique(map: "CreditRefundRecord_externalId_key")
     entryReference       CreditEntryReference? @relation("EntryRefund")
+    anticipations        CreditAnticipationRecord[]
     cancellationEligible Boolean @default(false)
     canceledInstallmentNumbers Json?
     deletedAt            TimestampJsDate(3)?
@@ -1659,6 +1662,27 @@ namespace public {
     @@index([purchaseId, creditDate], map: "CreditRefundRecord_purchase_date_idx")
     @@index([statementId, creditDate], map: "CreditRefundRecord_statement_date_idx")
     @@map("CreditRefundRecord")
+  }
+
+  // Installments billed ahead of schedule; `installments` keeps the statement each one was on.
+  model CreditAnticipationRecord {
+    id               Varchar(36) @id(map: "CreditAnticipationRecord_pkey")
+    purchaseId       Varchar(36)
+    statementId      Varchar(36)
+    anticipationDate Date
+    installments     Json
+    externalId       Varchar(200)? @unique(map: "CreditAnticipationRecord_externalId_key")
+    refundId         Varchar(36)?
+    createdAt        TimestampJsDate(3) @default(now())
+    updatedAt        TimestampJsDate(3) @default(now())
+    purchase         CreditPurchaseRecord @relation(fields: [purchaseId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "CreditAnticipationRecord_purchaseId_fkey", index: false)
+    statement        CreditCardStatement @relation(fields: [statementId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "CreditAnticipationRecord_statementId_fkey", index: false)
+    refund           CreditRefundRecord? @relation(fields: [refundId], references: [id], onDelete: SetNull, onUpdate: Cascade, map: "CreditAnticipationRecord_refundId_fkey", index: false)
+
+    @@index([purchaseId], map: "CreditAnticipationRecord_purchaseId_idx")
+    @@index([statementId], map: "CreditAnticipationRecord_statementId_idx")
+    @@index([refundId], map: "CreditAnticipationRecord_refundId_idx")
+    @@map("CreditAnticipationRecord")
   }
 
   model CreditStatementCharge {
