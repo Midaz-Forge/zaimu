@@ -1,6 +1,7 @@
 import { activeLoanVersion, outstandingLoanSchedule } from "@zaimu/finance/loan-contract";
 import { loanPlannerHorizon, type PlannerInput } from "@zaimu/finance/loan-planner";
 import { FormSection } from "@/components/ui/FormSection";
+import { formatLocalDate } from "@/lib/date";
 import { formatCurrency } from "./loan-format";
 export function LoanPlannerHorizonNotice({
 	input,
@@ -21,7 +22,7 @@ export function LoanPlannerHorizonNotice({
 		.toSorted((a, b) => a.date.localeCompare(b.date));
 	return (
 		<FormSection
-			summary={`${loans.length} contratos e ${later.length} movimentos conhecidos após ${through}`}
+			summary={`${loans.length} contratos e ${later.length} movimentos conhecidos após ${formatLocalDate(through)}`}
 			title="Compromissos após horizonte"
 		>
 			<p className="text-muted-foreground text-xs">
@@ -31,7 +32,7 @@ export function LoanPlannerHorizonNotice({
 			{loans.map(({ loan, rows }) => (
 				<p key={loan.book.loanId}>
 					{names[loan.book.loanId] ?? "Empréstimo"}: {rows.length} parcelas até{" "}
-					{rows.at(-1)!.dueDate}, principal{" "}
+					{formatLocalDate(rows.at(-1)!.dueDate)}, principal{" "}
 					{formatCurrency(
 						rows.reduce((sum, row) => sum + row.principal, 0),
 						activeLoanVersion(loan.book).terms.currency,
@@ -41,7 +42,7 @@ export function LoanPlannerHorizonNotice({
 			))}
 			{later.slice(0, 8).map((row, index) => (
 				<p key={`${row.date}:${index}`}>
-					{row.date}:{" "}
+					{formatLocalDate(row.date)}:{" "}
 					{row.type === "INCOME" ? "Entrada" : row.type === "TRANSFER" ? "Transferência" : "Saída"}{" "}
 					de {formatCurrency(row.amount, row.currency ?? input.currency)}.
 				</p>

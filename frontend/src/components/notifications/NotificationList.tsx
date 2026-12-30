@@ -4,6 +4,7 @@ import { ActionGroup } from "@/components/ui/ActionGroup";
 import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useMarkNotificationRead, useNotifications } from "@/hooks/use-notifications";
+import { formatLocalDate } from "@/lib/date";
 import { toast } from "@/lib/toast";
 import { type NotificationPayload, notificationText } from "./notification-text";
 
@@ -52,7 +53,7 @@ export function NotificationList({
 						</p>
 						{payload.reason && <p className="text-muted-foreground text-sm">{payload.reason}</p>}
 						<p className="text-muted-foreground text-xs">
-							{item.createdAt.toString().slice(0, 10)}
+							{formatLocalDate(item.createdAt.toString())}
 							{payload.proposalId ? ` - ${payload.proposalId}` : ""}
 						</p>
 						{(review || !item.readAt) && (

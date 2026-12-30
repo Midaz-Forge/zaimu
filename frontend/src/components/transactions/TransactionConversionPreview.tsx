@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Skeleton";
 import type { FinancialFee } from "@/lib/api";
 import { convertLocalMoney, guestRate } from "@/lib/currency-conversion";
+import { formatLocalDate } from "@/lib/date";
 import { createCurrencyFormatter } from "@/lib/format-currency";
 import { useCacheIdentity } from "@/lib/query-cache";
 import { showToast } from "@/stores";
@@ -69,7 +70,8 @@ export function TransactionConversionPreview({
 	return (
 		<div className="space-y-2">
 			<p className="text-muted-foreground text-xs">
-				Conversão de {date}: {createCurrencyFormatter(targetCurrency).format(suggested)}
+				Conversão de {formatLocalDate(date)}:{" "}
+				{createCurrencyFormatter(targetCurrency).format(suggested)}
 			</p>
 			<ActionGroup>
 				<Button

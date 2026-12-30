@@ -6,6 +6,7 @@ import { CustomSelect } from "@/components/ui/CustomSelect";
 import { DateField } from "@/components/ui/DateField";
 import { FormFieldRow } from "@/components/ui/FormFieldRow";
 import { MoneyField } from "@/components/ui/MoneyField";
+import { formatLocalDate } from "@/lib/date";
 import { showToast } from "@/stores";
 export function LoanPlannerTransfers({
 	accounts,
@@ -36,7 +37,7 @@ export function LoanPlannerTransfers({
 					key={index}
 				>
 					<span>
-						{row.date}: {names[row.fromAccountId]} → {names[row.toAccountId]}
+						{formatLocalDate(row.date)}: {names[row.fromAccountId]} → {names[row.toAccountId]}
 					</span>
 					<Button
 						onClick={() => {

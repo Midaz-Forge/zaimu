@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/Button";
 import { FormSection } from "@/components/ui/FormSection";
 import { ScrollArea } from "@/components/ui/ScrollArea";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { formatLocalDate } from "@/lib/date";
 import { formatCurrency } from "./loan-format";
 import { LoanPlannerDailyBalances } from "./LoanPlannerDailyBalances";
 
@@ -101,12 +102,13 @@ export function LoanPlannerResults({
 				<p>Dívida restante: {formatCurrency(selected.remainingDebt, currency)}</p>
 				<p>Patrimônio líquido final: {formatCurrency(selected.terminalWealth, currency)}</p>
 				<p>
-					Menor saldo: {formatCurrency(selected.minimumBalance, currency)} em {selected.minimumDate}
+					Menor saldo: {formatCurrency(selected.minimumBalance, currency)} em{" "}
+					{formatLocalDate(selected.minimumDate)}
 				</p>
 			</div>
 			{selected.firstDeficit && (
 				<p className="text-destructive" role="alert">
-					Primeiro déficit: {selected.firstDeficit.date}, saldo{" "}
+					Primeiro déficit: {formatLocalDate(selected.firstDeficit.date)}, saldo{" "}
 					{formatCurrency(selected.firstDeficit.amount, currency)}
 					{selected.firstDeficit.accountId ? " na conta pagadora" : " na reserva consolidada"}.
 				</p>
@@ -118,7 +120,7 @@ export function LoanPlannerResults({
 			))}
 			<LoanPlannerDailyBalances accounts={accounts} key={selected.id} names={names} result={selected} />
 			<FormSection
-				summary={`${selected.days.length} dias até ${selected.through}`}
+				summary={`${selected.days.length} dias até ${formatLocalDate(selected.through)}`}
 				title="Evolução diária"
 			>
 				<ScrollArea className="h-80 rounded-xl border" horizontalScrollbar>
@@ -135,7 +137,7 @@ export function LoanPlannerResults({
 							<tbody>
 								{selected.days.slice(0, limit).map(row => (
 									<tr key={row.date}>
-										<td className="p-2">{row.date}</td>
+										<td className="p-2">{formatLocalDate(row.date)}</td>
 										<td className="p-2 text-right">
 											{formatCurrency(row.balance, currency)}
 										</td>

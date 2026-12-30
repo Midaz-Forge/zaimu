@@ -8,6 +8,7 @@ import { FormField } from "@/components/ui/FormField";
 import { useDebouncedInput } from "@/hooks/use-debounced-input";
 import type { PostFinancialInstitutionsReviewProposalsByIdBody, ReservedInstitution } from "@/lib/api";
 import { postFinancialInstitutionsReviewProposalsById } from "@/lib/api";
+import { formatLocalDate } from "@/lib/date";
 import { captureCacheMutation, invalidateMutationCache, mutationCacheMeta } from "@/lib/mutation-cache";
 import { showToast } from "@/stores";
 import { StaleProposalNotice } from "../../components";
@@ -81,7 +82,7 @@ export function InstitutionProposalRow({
 			<p className="text-muted-foreground text-sm">
 				{labels[proposal.status] ?? proposal.status} - Autor: {proposal.authorId} - Versão proposta:{" "}
 				{proposal.baseVersion ?? "Nova"} - Versão atual: {proposal.version ?? "Nova"}
-				{proposal.effectiveDate ? ` - Vigência: ${proposal.effectiveDate.slice(0, 10)}` : ""}
+				{proposal.effectiveDate ? ` - Vigência: ${formatLocalDate(proposal.effectiveDate)}` : ""}
 			</p>
 			<InstitutionProposalChanges current={current} proposal={proposal} />
 			{reserved && (

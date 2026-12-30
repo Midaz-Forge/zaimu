@@ -237,7 +237,7 @@ for (const width of [1280, 390]) {
 		await page.getByRole("button", { exact: true, name: "Revisar reembolso" }).click();
 		const dialog = page.getByRole("dialog", { name: "Revisar reembolso importado" });
 		await expect(
-			dialog.getByText("Compra de mais de seis meses atrás sugerida: Compra antiga (2026-04-10)."),
+			dialog.getByText("Compra de mais de seis meses atrás sugerida: Compra antiga (10/04/2026)."),
 		).toBeVisible();
 		await expect(dialog.getByRole("button", { name: "Salvar" })).toBeDisabled();
 		await page.waitForTimeout(400);

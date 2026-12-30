@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { CustomSelect } from "@/components/ui/CustomSelect";
 import { DateField } from "@/components/ui/DateField";
 import { getFinancialInstitutionsByIdProfiles } from "@/lib/api";
+import { formatLocalDate } from "@/lib/date";
 import { useCacheIdentity } from "@/lib/query-cache";
 import { showToast } from "@/stores";
 export interface ProfileResolution {
@@ -82,7 +83,7 @@ export function MergeProfileResolution({
 			</ActionGroup>
 			{value?.map(change => (
 				<p className="text-sm" key={change.effectiveDate}>
-					Final: {change.effectiveDate} -{" "}
+					Final: {formatLocalDate(change.effectiveDate)} -{" "}
 					{profiles.data?.find(item => item.id === change.profileId)?.name}
 				</p>
 			))}

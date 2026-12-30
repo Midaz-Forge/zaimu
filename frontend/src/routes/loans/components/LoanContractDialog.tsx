@@ -22,6 +22,7 @@ import {
 import { FloatingActionMenu } from "@/components/ui/FloatingActionMenu";
 import { FormSection } from "@/components/ui/FormSection";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { formatLocalDate } from "@/lib/date";
 import { loanContractService } from "@/lib/loan-contract-service";
 import { queryKeys, useCacheIdentity } from "@/lib/query-cache";
 import { showToast } from "@/stores";
@@ -131,7 +132,7 @@ export function LoanContractDialog({
 												key={row.id}
 											>
 												<span>
-													{row.date} -{" "}
+													{formatLocalDate(row.date)} -{" "}
 													{row.kind === "REVERSAL"
 														? "Estorno"
 														: row.kind === "REFINANCE"

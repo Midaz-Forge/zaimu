@@ -2,6 +2,7 @@ import type { PlannerInput, PlannerResult } from "@zaimu/finance/loan-planner";
 import { useState } from "react";
 import { DateField } from "@/components/ui/DateField";
 import { FormSection } from "@/components/ui/FormSection";
+import { formatLocalDate } from "@/lib/date";
 import { formatCurrency } from "./loan-format";
 export function LoanPlannerDailyBalances({
 	result,
@@ -15,7 +16,10 @@ export function LoanPlannerDailyBalances({
 	const [date, setDate] = useState(result.minimumDate);
 	const day = result.days.find(row => row.date === date);
 	return (
-		<FormSection summary={`Consulte qualquer dia até ${result.through}`} title="Saldo diário por conta">
+		<FormSection
+			summary={`Consulte qualquer dia até ${formatLocalDate(result.through)}`}
+			title="Saldo diário por conta"
+		>
 			<DateField
 				id="planner-balance-date"
 				label="Data para consultar saldos"

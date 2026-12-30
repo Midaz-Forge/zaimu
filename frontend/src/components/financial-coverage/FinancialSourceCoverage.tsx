@@ -9,6 +9,7 @@ import {
 	postAdminYieldCalendarCountriesByCodeCoverageByYear,
 	postAdminYieldCalendarCountriesByCodeCoverageByYearConfirm,
 } from "@/lib/api";
+import { formatLocalDate } from "@/lib/date";
 import { showToast } from "@/stores";
 import { useAuthStore } from "@/stores/auth";
 import { CoverageSourceGroup } from "./CoverageSourceGroup";
@@ -80,12 +81,14 @@ export function FinancialSourceCoverage({
 									</h3>
 									<p className="text-muted-foreground text-sm break-words">
 										{states[item.status] ?? item.status} - Fonte: {item.source} - Versão:{" "}
-										{item.version ?? "Não registrada"} - {item.startDate ?? "Sem início"}{" "}
-										a {item.endDate ?? "Sem término"}
+										{item.version ?? "Não registrada"} -{" "}
+										{item.startDate ? formatLocalDate(item.startDate) : "Sem início"} a{" "}
+										{item.endDate ? formatLocalDate(item.endDate) : "Sem término"}
 									</p>
 									{item.gaps.map(gap => (
 										<p className="text-sm" key={`${gap.startDate}:${gap.endDate}`}>
-											Lacuna: {gap.startDate} a {gap.endDate}
+											Lacuna: {formatLocalDate(gap.startDate)} a{" "}
+											{formatLocalDate(gap.endDate)}
 										</p>
 									))}
 									{admin &&

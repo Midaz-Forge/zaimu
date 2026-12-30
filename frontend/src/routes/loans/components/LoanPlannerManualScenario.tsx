@@ -9,6 +9,7 @@ import { DateField } from "@/components/ui/DateField";
 import { FormFieldRow } from "@/components/ui/FormFieldRow";
 import { FormSection } from "@/components/ui/FormSection";
 import { NumericField } from "@/components/ui/NumericField";
+import { formatLocalDate } from "@/lib/date";
 import { showToast } from "@/stores";
 import { InstallmentCountField } from "./InstallmentCountField";
 import { LoanPlannerTransfers } from "./LoanPlannerTransfers";
@@ -137,7 +138,7 @@ export function LoanPlannerManualScenario({
 			{operations.map((row, index) => (
 				<div className="flex flex-wrap justify-between gap-2 rounded-xl border p-3" key={index}>
 					<span>
-						{loanNames[row.loanId]} - {row.input.date} -{" "}
+						{loanNames[row.loanId]} - {formatLocalDate(row.input.date)} -{" "}
 						{row.input.mode === "PAYOFF"
 							? "Quitação"
 							: row.input.mode === "REDUCE_TERM"

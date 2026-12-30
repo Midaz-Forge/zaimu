@@ -32,6 +32,7 @@ import { CatSpinner } from "@/components/ui/ZaimuLoader";
 import { useDebouncedInput } from "@/hooks/use-debounced-input";
 import type { CreditCardImportItem } from "@/lib/api";
 import { dataService } from "@/lib/dataService";
+import { formatLocalDate } from "@/lib/date";
 import { createCurrencyFormatter } from "@/lib/format-currency";
 import { queryKeys, useCacheIdentity } from "@/lib/query-cache";
 import { REFUND_POLICY_OPTIONS } from "@/lib/refund-policies";
@@ -301,7 +302,7 @@ export function RefundImportReviewDialog({
 				<DialogHeader>
 					<DialogTitle>Revisar reembolso importado</DialogTitle>
 					<DialogDescription>
-						{currency.format(amount)} em {item.purchaseDate.slice(0, 10)}. Vincule a compra
+						{currency.format(amount)} em {formatLocalDate(item.purchaseDate)}. Vincule a compra
 						original ou revise os dados para reconstruí-la.
 					</DialogDescription>
 				</DialogHeader>
@@ -347,7 +348,7 @@ export function RefundImportReviewDialog({
 											{confirmable.description.trim() ||
 												confirmable.storeName?.trim() ||
 												"Compra sem nome"}{" "}
-											({confirmable.purchaseDate.slice(0, 10)}). Selecione-a para
+											({formatLocalDate(confirmable.purchaseDate)}). Selecione-a para
 											confirmar.
 										</p>
 									) : null}
@@ -356,7 +357,7 @@ export function RefundImportReviewDialog({
 										label="Compra original"
 										onValueChange={setSourceId}
 										options={sortRefundSourcesByDate(eligibleSources).map(source => ({
-											label: `${source.description.trim() || source.storeName?.trim() || "Compra sem nome"} - ${source.purchaseDate.slice(0, 10)} - ${source.installments}x - ${currency.format(source.totalAmount)}`,
+											label: `${source.description.trim() || source.storeName?.trim() || "Compra sem nome"} - ${formatLocalDate(source.purchaseDate)} - ${source.installments}x - ${currency.format(source.totalAmount)}`,
 											value: source.id,
 										}))}
 										placeholder="Busque a compra original"
