@@ -19,11 +19,11 @@ function restartOnSourceChange(root: string) {
 	import.meta.require(signal);
 	const scan = (pattern: string) =>
 		new Glob(pattern).scanSync({ absolute: true, cwd: repository, onlyFiles: false });
-	let pending: ReturnType<typeof setTimeout> | undefined;
-	// An export writes several files: restart once, after the last one.
+	// The wait lets a save of several files settle and must block: after a module fails to load, Bun still delivers
+	// file events but runs no timers, so a `setTimeout` here would leave the process dead until restarted by hand.
 	const restart = () => {
-		clearTimeout(pending);
-		pending = setTimeout(() => writeFileSync(signal, `// ${Date.now()}\n`), 100);
+		Bun.sleepSync(100);
+		writeFileSync(signal, `// ${Date.now()}\n`);
 	};
 	const watchFiles = (directories: string[], isSource: (file: string) => boolean) => {
 		for (const directory of directories)

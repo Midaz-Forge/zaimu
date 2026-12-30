@@ -30,18 +30,27 @@ test("a watched process restarts when a source the plugin loaded changes", async
 			"--watch",
 			join(root, "src", "main.ts"),
 		],
-		{ stdout: "pipe" },
+		{ stderr: "pipe", stdout: "pipe" },
 	);
 	try {
 		let output = "";
-		const reader = child.stdout.getReader();
-		const printed = async (text: string) => {
-			while (!output.includes(text)) {
-				const { done, value } = await reader.read();
-				if (done) throw new Error(`process ended before printing ${text}`);
-				output += new TextDecoder().decode(value);
-			}
+		const until = (stream: ReadableStream<Uint8Array>, onText: (text: string) => void) => {
+			const reader = stream.getReader();
+			let seen = "";
+			return async (text: string) => {
+				while (!seen.includes(text)) {
+					const { done, value } = await reader.read();
+					if (done) throw new Error(`process ended before printing ${text}`);
+					const chunk = new TextDecoder().decode(value);
+					seen += chunk;
+					onText(chunk);
+				}
+			};
 		};
+		const printed = until(child.stdout, text => {
+			output += text;
+		});
+		const failed = until(child.stderr, () => {});
 		await printed("version=1");
 		await printed("Worker terminated normally");
 		// Loading the worker is not a source change: the process must not restart.
@@ -56,6 +65,11 @@ test("a watched process restarts when a source the plugin loaded changes", async
 		// Exported JSON reloads too: it is not a source the plugin loads, nor one Bun picks up by itself.
 		writeFileSync(contract, '{"revision":2}');
 		await printed("revision=2");
+		// A commit writes its files one by one: an import may name a file that only arrives later.
+		writeFileSync(dependency, 'import { late } from "./late";\nexport const version = `4-${late}`;\n');
+		await failed("Cannot find module './late'");
+		writeFileSync(join(root, "src", "late.ts"), 'export const late = "recovered";\n');
+		await printed("version=4-recovered");
 	} finally {
 		child.kill();
 		rmSync(directory, { force: true, recursive: true });
