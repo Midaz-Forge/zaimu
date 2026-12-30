@@ -47,7 +47,9 @@ try {
 			throw new Error(
 				"Apply requires --backup=/absolute/path and --expected matching the reviewed dry-run count",
 			);
-		const [admin] = await query(`SELECT "id" FROM "user" WHERE "role"='ADMIN' ORDER BY "id"`);
+		const [admin] = await query(
+			`SELECT "id" FROM "user" WHERE "role" IN ('ADMIN','OWNER') ORDER BY "id"`,
+		);
 		if (!admin) throw new Error("Administrative reviewer required");
 		const tables = [
 			"FinancialInstitution",

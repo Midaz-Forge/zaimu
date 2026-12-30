@@ -37,9 +37,10 @@ describe("tax administration", () => {
 			await installContractFixture(client, contract);
 			await client.query("SET session_replication_role = replica");
 			await client.query(
-				`INSERT INTO "user" ("id","email","name","role") VALUES
-				 ('admin','Admin.Boss@test.invalid','Admin','ADMIN'),('plain','plain@test.invalid','Plain','USER'),
-				 ('u1','zed@test.invalid','Zed','USER'),('u2','alice@test.invalid','Alice','USER')`,
+				`INSERT INTO "user" ("id","email","name","role","emailVerified") VALUES
+				 ('admin','Admin.Boss@test.invalid','Admin','ADMIN',true),('owner','Owner.Root@test.invalid','Owner','OWNER',true),
+				 ('plain','plain@test.invalid','Plain','USER',false),('u1','zed@test.invalid','Zed','USER',false),
+				 ('u2','alice@test.invalid','Alice','USER',false),('owner2','Second.Owner@test.invalid','Segundo Dono','OWNER',true)`,
 			);
 			await client.query(
 				`INSERT INTO "FinancialAccount" ("id","userId","type") VALUES
@@ -164,23 +165,112 @@ describe("tax administration", () => {
 		expect((await call("GET", "/admin/card-tax-rules")).status).toBe(403);
 		currentUser = "admin";
 	});
-	test("user search is case-insensitive, ordered by email, minimum three characters and admin only", async () => {
+	test("user search is case-insensitive over email and name, ordered by email and admin only", async () => {
 		currentUser = "admin";
-		const names = async (email: string) =>
-			(
-				(await (await call("GET", `/admin/users?email=${encodeURIComponent(email)}`)).json()) as {
+		const list = async (query: string) =>
+			(await (await call("GET", `/admin/users?${query}`)).json()) as {
+				emailVerified: boolean;
+				hasMore: boolean;
+				items: {
+					createdAt: string;
 					email: string;
-				}[]
-			).map(row => row.email);
-		expect(await names("TEST.INVALID")).toEqual([
+					emailVerified: boolean;
+					id: string;
+					name: string;
+					role: string;
+				}[];
+				nextCursor: string | null;
+			};
+		const all = await list("");
+		expect(all.hasMore).toBe(false);
+		expect(all.items.map(row => row.email)).toEqual([
 			"Admin.Boss@test.invalid",
 			"alice@test.invalid",
+			"Owner.Root@test.invalid",
 			"plain@test.invalid",
+			"Second.Owner@test.invalid",
 			"zed@test.invalid",
 		]);
-		expect(await names("BOSS")).toEqual(["Admin.Boss@test.invalid"]);
-		expect(await names("ab")).toEqual([]);
+		expect(all.items.find(row => row.id === "owner")).toMatchObject({
+			email: "Owner.Root@test.invalid",
+			emailVerified: true,
+			name: "Owner",
+			role: "OWNER",
+		});
+		expect(all.items.find(row => row.id === "plain")).toMatchObject({
+			emailVerified: false,
+			role: "USER",
+		});
+		expect(typeof all.items[0]?.createdAt).toBe("string");
+		expect((await list("search=BOSS")).items.map(row => row.email)).toEqual(["Admin.Boss@test.invalid"]);
+		expect((await list(`search=${encodeURIComponent("segundo")}`)).items.map(row => row.email)).toEqual([
+			"Second.Owner@test.invalid",
+		]);
+		expect((await list("role=ADMIN")).items.map(row => row.email)).toEqual(["Admin.Boss@test.invalid"]);
+		expect((await list("role=OWNER")).items.map(row => row.email)).toEqual([
+			"Owner.Root@test.invalid",
+			"Second.Owner@test.invalid",
+		]);
+		expect((await list("role=USER&search=plain")).items.map(row => row.email)).toEqual([
+			"plain@test.invalid",
+		]);
+		currentUser = "owner";
+		expect((await list("search=alice")).items.map(row => row.email)).toEqual(["alice@test.invalid"]);
 		currentUser = "plain";
-		expect((await call("GET", "/admin/users?email=boss")).status).toBe(403);
+		expect((await call("GET", "/admin/users?search=boss")).status).toBe(403);
+	});
+
+	test("user listing paginates with a filter-bound cursor", async () => {
+		currentUser = "admin";
+		const first = (await (await call("GET", "/admin/users?limit=2")).json()) as {
+			hasMore: boolean;
+			items: { email: string }[];
+			nextCursor: string | null;
+		};
+		expect(first.hasMore).toBe(true);
+		expect(first.items.map(row => row.email)).toEqual(["Admin.Boss@test.invalid", "alice@test.invalid"]);
+		expect(first.nextCursor).toBeTruthy();
+		const second = (await (
+			await call("GET", `/admin/users?limit=2&cursor=${encodeURIComponent(first.nextCursor!)}`)
+		).json()) as { hasMore: boolean; items: { email: string }[]; nextCursor: string | null };
+		expect(second.items.map(row => row.email)).toEqual(["Owner.Root@test.invalid", "plain@test.invalid"]);
+		expect(second.hasMore).toBe(true);
+		expect(
+			(
+				await call(
+					"GET",
+					`/admin/users?limit=2&search=alice&cursor=${encodeURIComponent(first.nextCursor!)}`,
+				)
+			).status,
+		).toBe(400);
+	});
+
+	test("only the owner grants and removes admin, without changing owners", async () => {
+		currentUser = "admin";
+		expect((await call("POST", "/admin/users/u2/promote")).status).toBe(403);
+		expect((await call("POST", "/admin/users/u2/demote")).status).toBe(403);
+		currentUser = "plain";
+		expect((await call("POST", "/admin/users/u2/promote")).status).toBe(403);
+		currentUser = "owner";
+		expect((await call("POST", "/admin/users/u2/promote")).status).toBe(200);
+		expect(await queryRaw('SELECT "role" FROM "user" WHERE "id"=$1', ["u2"])).toEqual([
+			{ role: "ADMIN" },
+		]);
+		expect((await call("POST", "/admin/users/u2/demote")).status).toBe(200);
+		expect(await queryRaw('SELECT "role" FROM "user" WHERE "id"=$1', ["u2"])).toEqual([{ role: "USER" }]);
+		expect((await call("POST", "/admin/users/admin/demote")).status).toBe(200);
+		expect(await queryRaw('SELECT "role" FROM "user" WHERE "id"=$1', ["admin"])).toEqual([
+			{ role: "USER" },
+		]);
+		expect((await call("POST", "/admin/users/owner2/demote")).status).toBe(400);
+		expect((await call("POST", "/admin/users/owner2/promote")).status).toBe(400);
+		expect(await queryRaw('SELECT "role" FROM "user" WHERE "id"=$1', ["owner2"])).toEqual([
+			{ role: "OWNER" },
+		]);
+		expect((await call("POST", "/admin/users/missing/promote")).status).toBe(404);
+		expect((await call("POST", "/admin/users/missing/demote")).status).toBe(404);
+		// Restore the administrator used by the other suites.
+		await queryRaw(`UPDATE "user" SET "role"='ADMIN' WHERE "id"='admin'`);
+		currentUser = "admin";
 	});
 });

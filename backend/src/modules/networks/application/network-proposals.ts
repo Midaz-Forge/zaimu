@@ -1,5 +1,6 @@
 import { assertInstitutionReview } from "~/modules/accounts/domain/assert-institution-review";
 import { normalizeFinancialInstitutionName } from "~/modules/accounts/domain/normalize-financial-institution-name";
+import { isAdminRole } from "~/modules/auth/roles";
 import { createEventEnvelope } from "~/shared/application/events";
 import { HttpException } from "~/shared/errors";
 import { PostgresOutbox } from "~/shared/infra/outbox";
@@ -102,7 +103,7 @@ export async function proposeNetwork(
 			[id, networkId, userId, kind, version, JSON.stringify(proposalPayload)],
 		);
 		const [author] = await query<{ role: string }>(`SELECT "role" FROM "user" WHERE "id"=$1`, [userId]);
-		if (options.autoApprove ?? author?.role === "ADMIN")
+		if (options.autoApprove ?? isAdminRole(author?.role))
 			return {
 				...(await reviewNetworkProposal(
 					userId,
@@ -116,7 +117,7 @@ export async function proposeNetwork(
 				networkId: networkId!,
 			};
 		const admins = await query<{ id: string }>(
-			`SELECT "id" FROM "user" WHERE "role"='ADMIN' AND "id"<>$1`,
+			`SELECT "id" FROM "user" WHERE "role" IN ('ADMIN','OWNER') AND "id"<>$1`,
 			[userId],
 		);
 		for (const admin of admins)

@@ -195,7 +195,7 @@ export async function proposeStoreEdit(
 		);
 		await query(
 			`INSERT INTO "AppNotification" ("id","userId","type","payload")
-			 SELECT gen_random_uuid()::text,"id",'STORE_REVIEW',$2::json FROM "user" WHERE "role"='ADMIN' AND "id"<>$1`,
+			 SELECT gen_random_uuid()::text,"id",'STORE_REVIEW',$2::json FROM "user" WHERE "role" IN ('ADMIN','OWNER') AND "id"<>$1`,
 			[userId, JSON.stringify({ proposalId: id, storeId })],
 		);
 		return { id, status: "PENDING" };

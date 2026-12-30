@@ -67,6 +67,23 @@ test("an empty database is built by the native baseline and a rerun changes noth
 		"SELECT core_hash, invariants FROM prisma.signatures WHERE space='app'",
 	);
 	expect(marker[0].invariants).toContain("taxDefinitions.initialCatalog.v1");
+	expect(marker[0].invariants).toContain("auth.ownerRole.v1");
+	expect(
+		await query(
+			url,
+			`SELECT pg_get_constraintdef(oid) LIKE '%OWNER%' AS owner FROM pg_constraint WHERE conrelid='public."user"'::regclass AND conname='user_role_check'`,
+		),
+	).toEqual([{ owner: true }]);
+	await query(
+		url,
+		`INSERT INTO "user" ("id","name","email","role") VALUES ('owner-check','Owner','owner@example.test','OWNER')`,
+	);
+	await expect(
+		query(
+			url,
+			`INSERT INTO "user" ("id","name","email","role") VALUES ('bad-role','Bad','bad@example.test','SUPERADMIN')`,
+		),
+	).rejects.toThrow(/user_role_check/);
 	expect(await query(url, 'SELECT id FROM "taxDefinition"')).toHaveLength(2);
 	const second = await migrate(url);
 	expect(second.code).toBe(0);

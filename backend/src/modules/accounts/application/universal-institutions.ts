@@ -1,5 +1,6 @@
 import type { InstitutionCardRules, InstitutionProfileRules } from "@zaimu/finance/institution-card-rules";
 import { businessNow } from "@zaimu/finance/time-zone";
+import { isAdminRole } from "~/modules/auth/roles";
 import { assertSupportedCurrency } from "~/modules/currencies/application/currency-defaults";
 import { enqueueAccountYieldRecalculation } from "~/modules/reference-rates/application/reference-rate-jobs";
 import { assertTaxSelection } from "~/modules/taxes/catalog";
@@ -137,14 +138,15 @@ export async function proposeInstitution(
 		// Without an explicit choice, anything an admin creates is applied directly.
 		const autoApprove =
 			options.autoApprove ??
-			(await query<{ role: string }>(`SELECT "role" FROM "user" WHERE "id"=$1`, [userId]))[0]?.role ===
-				"ADMIN";
+			isAdminRole(
+				(await query<{ role: string }>(`SELECT "role" FROM "user" WHERE "id"=$1`, [userId]))[0]?.role,
+			);
 		if (autoApprove) {
 			const result = await reviewInstitutionProposal(userId, id, "APPROVE");
 			return { ...result, institutionId };
 		}
 		await query(
-			`INSERT INTO "AppNotification" ("id","userId","type","payload") SELECT gen_random_uuid()::text,"id",'INSTITUTION_REVIEW',$1::jsonb FROM "user" WHERE "role"='ADMIN'`,
+			`INSERT INTO "AppNotification" ("id","userId","type","payload") SELECT gen_random_uuid()::text,"id",'INSTITUTION_REVIEW',$1::jsonb FROM "user" WHERE "role" IN ('ADMIN','OWNER')`,
 			[JSON.stringify({ institutionId, proposalId: id })],
 		);
 		return { id, institutionId, status: "PENDING" };

@@ -812,6 +812,7 @@ namespace public {
 
     cryptoTokenDecisions CryptoTokenDecision[]
     @@index([email], map: "User_email_key", unique: true)
+    @@index([role], map: "User_role_idx")
     @@map("user")
   }
 

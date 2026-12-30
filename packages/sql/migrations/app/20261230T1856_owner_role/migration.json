@@ -1,0 +1,10 @@
+{
+  "formatVersion": 1,
+  "from": "e85252fe404db7075a9b88664bbb673606f28f8bcecb1d03e7cc8448b4c5b349",
+  "to": "33c30aba734ccba4e426530b57539db16302ef52b780ea18e7aa5be03f07895f",
+  "providedInvariants": [
+    "auth.ownerRole.v1"
+  ],
+  "createdAt": "2026-12-30T18:56:55.644Z",
+  "migrationHash": "27045cb1988df712223b441471e9c1f1e542482a93eddfa76927f66ae41f3b8d"
+}

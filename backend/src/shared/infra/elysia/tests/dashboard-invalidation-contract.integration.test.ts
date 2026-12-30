@@ -28,7 +28,7 @@ const exceptions: Exception[] = [
 		reason: "Tokens de push do dispositivo; o dashboard não os lê.",
 	},
 	{
-		pattern: /^\/admin\/users\/[^/]+\/promote$/,
+		pattern: /^\/admin\/users\/[^/]+\/(?:promote|demote)$/,
 		reason: "Altera o papel administrativo; nenhum cálculo do dashboard depende do papel.",
 	},
 	{

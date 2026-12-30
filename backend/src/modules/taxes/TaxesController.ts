@@ -3,10 +3,11 @@ import { validateTaxBrackets } from "@zaimu/finance/yield-tax";
 import Elysia, { t } from "elysia";
 import { tomorrow } from "~/modules/accounts/application/schedule-financial-account-yield-rate";
 import { requireUserId } from "~/modules/auth";
+import { listAdminUsers, setAdminUserRole } from "~/modules/auth/admin-users";
 import { enqueueAccountYieldRecalculation } from "~/modules/reference-rates/application/reference-rate-jobs";
 import { HttpException } from "~/shared/errors";
 import { db, executeStatement, queryFirst, queryRows, withRawTransaction } from "~/shared/infra/sql";
-import { requireAdmin } from "./admin-access";
+import { requireAdmin, requireOwner } from "./admin-access";
 import { listCardTaxRules, saveCardTaxRule, setCardTaxRuleActive } from "./card-tax-rules";
 import { loadTaxCatalog } from "./catalog";
 
@@ -176,40 +177,48 @@ export const TaxesController = new Elysia()
 		"/admin/users",
 		async ({ request, query }) => {
 			await requireAdmin(request);
-			const search = query.email.trim();
-			if (search.length < 3) return [];
-			return queryRows(
-				db.sql.public.user
-					.select("id", "email", "name", "role")
-					.where((fields, functions) =>
-						functions.raw`strpos(lower(${fields.email}), lower(${search})) > 0`.returns(
-							"pg/bool@1",
-						),
-					)
-					.orderBy("email", { direction: "asc" })
-					.limit(20)
-					.build(),
+			return listAdminUsers(
+				{ limit: query.limit, role: query.role, search: query.search },
+				query.cursor,
 			);
 		},
 		{
-			query: t.Object({ email: t.String({ maxLength: 320 }) }),
-			response: t.Array(
-				t.Object({ email: t.String(), id: t.String(), name: t.String(), role: t.String() }),
-			),
+			query: t.Object({
+				cursor: t.Optional(t.String({ maxLength: 500 })),
+				limit: t.Optional(t.Integer({ maximum: 100, minimum: 1 })),
+				role: t.Optional(t.Union([t.Literal("USER"), t.Literal("ADMIN"), t.Literal("OWNER")])),
+				search: t.Optional(t.String({ maxLength: 200 })),
+			}),
+			response: t.Object({
+				hasMore: t.Boolean(),
+				items: t.Array(
+					t.Object({
+						createdAt: t.String(),
+						email: t.String(),
+						emailVerified: t.Boolean(),
+						id: t.String(),
+						name: t.String(),
+						role: t.String(),
+					}),
+				),
+				nextCursor: t.Union([t.String(), t.Null()]),
+			}),
 		},
 	)
 	.post(
 		"/admin/users/:id/promote",
 		async ({ request, params }) => {
-			await requireAdmin(request);
-			const rows = await queryRows(
-				db.sql.public.user
-					.update({ role: "ADMIN", updatedAt: new Date() })
-					.where((fields, functions) => functions.eq(fields.id, params.id))
-					.returning("id")
-					.build(),
-			);
-			if (!rows.length) throw new HttpException("Usuário não encontrado", 404);
+			await requireOwner(request);
+			await setAdminUserRole(params.id, "ADMIN");
+			return { success: true };
+		},
+		{ response: t.Object({ success: t.Boolean() }) },
+	)
+	.post(
+		"/admin/users/:id/demote",
+		async ({ request, params }) => {
+			await requireOwner(request);
+			await setAdminUserRole(params.id, "USER");
 			return { success: true };
 		},
 		{ response: t.Object({ success: t.Boolean() }) },

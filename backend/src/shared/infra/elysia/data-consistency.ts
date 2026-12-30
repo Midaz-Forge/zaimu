@@ -1,5 +1,6 @@
 import Elysia from "elysia";
 import { requireUserId } from "~/modules/auth";
+import { isAdminRole } from "~/modules/auth/roles";
 import { shareAffectedUserIds } from "~/modules/sharing/application/data-shares";
 import {
 	globalCacheWriteFor,
@@ -54,7 +55,7 @@ async function isAdminUser(userId: string) {
 	const [user] = await queryRaw<{ role: string | null }>('SELECT "role" FROM "user" WHERE "id"=$1', [
 		userId,
 	]);
-	return user?.role === "ADMIN";
+	return isAdminRole(user?.role);
 }
 
 /** Prefixes whose writes can create or change a debt event that a connected counterpart also sees. */

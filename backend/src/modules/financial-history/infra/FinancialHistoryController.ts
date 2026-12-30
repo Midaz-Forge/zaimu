@@ -1,6 +1,7 @@
 import { businessNow } from "@zaimu/finance/time-zone";
 import Elysia, { t } from "elysia";
 import { requireUserId } from "~/modules/auth";
+import { isAdminRole } from "~/modules/auth/roles";
 import { supportedCurrencies } from "~/modules/currencies/application/currency-catalog";
 import { currencyRateDate } from "~/modules/currencies/application/currency-exchange";
 import { ensureCurrencyRates, getLatestCurrencyRate } from "~/modules/currencies/infra/currency-exchange";
@@ -69,7 +70,7 @@ export const FinancialHistoryController = new Elysia({ prefix: "/financial-histo
 			const [user] = await queryRaw<{ role: string }>(`SELECT "role" FROM "user" WHERE "id"=$1`, [
 				userId,
 			]);
-			return getFinancialCoverage(userId, user?.role === "ADMIN", query.startDate, query.endDate);
+			return getFinancialCoverage(userId, isAdminRole(user?.role), query.startDate, query.endDate);
 		},
 		{
 			detail: { operationId: "getFinancialHistoryCoverage" },
