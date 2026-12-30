@@ -207,7 +207,9 @@ test("a project that holds values never changes hands", () => {
 
 test("status changes nothing and unknown options are refused", () => {
 	if (!available) return;
-	expect(onboard("status").code).toBe(1);
+	const { code, out } = onboard("status");
+	expect(code).toBe(1);
+	expect(out).toContain("✗ Your encryption key (age): no age key on this machine\n✓ Access to");
 	expect(existsSync(dirname(keys()))).toBe(false);
 	expect(onboard("--dry-run").code).toBe(2);
 	expect(onboard("nope").code).toBe(2);

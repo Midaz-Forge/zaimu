@@ -678,6 +678,12 @@ export const STEPS: Record<string, Step> = {
 	},
 };
 
+/** Coloured only in a terminal, and never when NO_COLOR is set. */
+function mark(done: boolean) {
+	const symbol = done ? "✓" : "✗";
+	return process.stdout.isTTY && !process.env.NO_COLOR ? `\x1b[${done ? 32 : 33}m${symbol}\x1b[0m` : symbol;
+}
+
 async function main() {
 	const args = process.argv.slice(2);
 	const names = args.filter(arg => !arg.startsWith("-"));
@@ -708,7 +714,10 @@ async function main() {
 		const step = STEPS[name] as Step;
 		if (explicit ? !names.includes(name) : step.ownerOnly && role !== "owner") continue;
 		let problem = step.check(role);
-		console.log(`\n${problem ? "[ ]" : "[x]"} ${step.title}${problem ? `: ${problem}` : ""}`);
+		// The report is one list; in a run, each step is followed by its own questions.
+		console.log(
+			`${reportOnly ? "" : "\n"}${mark(!problem)} ${step.title}${problem ? `: ${problem}` : ""}`,
+		);
 		if (!reportOnly && (problem || explicit)) {
 			try {
 				await step.run(role);
