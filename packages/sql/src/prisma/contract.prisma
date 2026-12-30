@@ -959,6 +959,7 @@ namespace public {
     mergedInto     Store?       @relation("StoreMergedInto", fields: [mergedIntoId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "Store_mergedIntoId_fkey", index: false)
     mergedStores   Store[]      @relation("StoreMergedInto")
     restrictedCards CreditCard[]
+    restrictedAccounts FinancialAccount[]
     taxIds         StoreTaxId[]
     tags           StoreTag[]
     rules          StoreRule[]
@@ -1147,6 +1148,7 @@ namespace public {
     isDefaultCard           Boolean                      @default(false)
     institutionId           Varchar(36)?
     institutionAlias        Varchar(100)?
+    restrictedStoreId       Varchar(36)?
     branchCode              Varchar(20)?
     accountNumber           Varchar(34)?
     yieldReferenceType       pg.enum(ReferenceRateType)?
@@ -1176,6 +1178,7 @@ namespace public {
     recurrenceDestinations  Recurrence[] @relation("RecurrenceDestination")
     user                    User                          @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "Account_userId_fkey", index: false)
     institution             FinancialInstitution?          @relation(fields: [institutionId], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "FinancialAccount_institutionId_fkey", index: false)
+    restrictedStore         Store?                         @relation(fields: [restrictedStoreId], references: [id], onDelete: SetNull, onUpdate: Cascade, map: "FinancialAccount_restrictedStoreId_fkey", index: false)
     transactions            Transaction[]                 @relation(name: "Transaction_destinationId_fkey")
     transactionsTransaction Transaction[]                 @relation(name: "Transaction_originId_fkey")
     transactionImports     TransactionImport[]
@@ -1187,6 +1190,7 @@ namespace public {
 
     chainAddresses CryptoAccountAddress[]
     @@index([institutionId], map: "FinancialAccount_institutionId_idx")
+    @@index([restrictedStoreId], map: "FinancialAccount_restrictedStoreId_idx")
     @@index([userId, institutionId, name, type], map: "FinancialAccount_userId_institutionId_name_type_key", unique: true)
 
     @@map("FinancialAccount")

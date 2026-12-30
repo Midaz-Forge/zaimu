@@ -1,0 +1,162 @@
+[
+  {
+    "id": "column.public.FinancialAccount.restrictedStoreId",
+    "label": "Add column \"restrictedStoreId\" to \"FinancialAccount\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "restrictedStoreId",
+        "table": "FinancialAccount"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"restrictedStoreId\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "FinancialAccount",
+          "restrictedStoreId"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"restrictedStoreId\" on \"FinancialAccount\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"restrictedStoreId\"",
+        "sql": "ALTER TABLE \"public\".\"FinancialAccount\" ADD COLUMN \"restrictedStoreId\" character varying(36)"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"restrictedStoreId\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "FinancialAccount",
+          "restrictedStoreId"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"restrictedStoreId\" on \"FinancialAccount\""
+        }
+      },
+      {
+        "description": "verify column \"restrictedStoreId\" has type \"character varying(36)\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "FinancialAccount",
+          "restrictedStoreId",
+          "character varying(36)"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.FinancialAccount.FinancialAccount_restrictedStoreId_idx",
+    "label": "Create index \"FinancialAccount_restrictedStoreId_idx\" on \"FinancialAccount\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "FinancialAccount_restrictedStoreId_idx",
+        "table": "FinancialAccount"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"FinancialAccount_restrictedStoreId_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"FinancialAccount_restrictedStoreId_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"FinancialAccount_restrictedStoreId_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"FinancialAccount_restrictedStoreId_idx\"",
+        "sql": "CREATE INDEX \"FinancialAccount_restrictedStoreId_idx\" ON \"public\".\"FinancialAccount\" (\"restrictedStoreId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"FinancialAccount_restrictedStoreId_idx\" exists on \"FinancialAccount\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"FinancialAccount_restrictedStoreId_idx\"",
+          "i",
+          "I",
+          "\"public\".\"FinancialAccount\"",
+          "btree",
+          "[\"restrictedStoreId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.FinancialAccount.FinancialAccount_restrictedStoreId_fkey",
+    "label": "Add foreign key \"FinancialAccount_restrictedStoreId_fkey\" on \"FinancialAccount\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "FinancialAccount_restrictedStoreId_fkey",
+        "table": "FinancialAccount"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"FinancialAccount_restrictedStoreId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "FinancialAccount_restrictedStoreId_fkey",
+          "public",
+          "\"public\".\"FinancialAccount\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"FinancialAccount_restrictedStoreId_fkey\" on \"FinancialAccount\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"FinancialAccount_restrictedStoreId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"FinancialAccount\"\nADD CONSTRAINT \"FinancialAccount_restrictedStoreId_fkey\"\nFOREIGN KEY (\"restrictedStoreId\")\nREFERENCES \"public\".\"Store\" (\"id\")\nON DELETE SET NULL\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"FinancialAccount_restrictedStoreId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "FinancialAccount_restrictedStoreId_fkey",
+          "public",
+          "\"public\".\"FinancialAccount\"",
+          "f",
+          "[\"restrictedStoreId\"]",
+          "\"public\".\"Store\"",
+          "[\"id\"]",
+          "n",
+          "c"
+        ]
+      }
+    ]
+  }
+]
