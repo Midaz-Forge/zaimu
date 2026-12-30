@@ -134,6 +134,8 @@ Run type-check and build for affected packages before a PR or merge. Local valid
 
 **Verify name suggestions via web search first.** Whenever suggesting names for a product, SaaS, project, package or company, run a web search on each candidate first and filter out any name already used by an existing product, project or company.
 
+**Dates in the interface use `/`.** Every date shown to the user is formatted as `dd/MM/yyyy` (never raw ISO `yyyy-MM-dd` or `-` separators) through `formatLocalDate` from `@/lib/date`.
+
 ## Tests
 
 - Unit tests sit next to the file under test: `Foo.ts` → `Foo.test.ts`.
