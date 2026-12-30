@@ -406,8 +406,7 @@ async function setUpEnv() {
 			"Addresses of your own local services, stored in the local.enc.env of each package shown (encrypted, only on this machine).\nEnter keeps the example's value; what you type is erased afterwards.",
 		);
 	for (const { example, name, packages: targets } of questions)
-		answers[name] =
-			(await ask(`[local: ${targets.join(", ")}] ${name} (${example}):`, { erase: true })) || example;
+		answers[name] = (await ask(`[local: ${targets.join(", ")}] ${name}:`, { erase: true })) || example;
 	for (const { missing, name } of packages) {
 		const file = `${name}/local.enc.env`;
 		const existed = has(file);

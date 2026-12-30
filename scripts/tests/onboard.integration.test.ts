@@ -388,7 +388,7 @@ test("every question says where its value is stored", async () => {
 
 	write("backend/.env.example", "DATABASE_URL=example\n");
 	write("packages/sql/.env.example", "DATABASE_URL=example\n");
-	const env = await converse("env", [["[local: backend, packages/sql] DATABASE_URL (example)", "mine"]]);
+	const env = await converse("env", [["[local: backend, packages/sql] DATABASE_URL:", "mine"]]);
 	expect(env.unasked).toEqual([]);
 	expect(decrypt("packages/sql/local.enc.env")).toBe("DATABASE_URL=mine\n");
 });
