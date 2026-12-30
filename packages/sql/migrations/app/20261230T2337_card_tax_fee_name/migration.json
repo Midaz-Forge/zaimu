@@ -1,0 +1,10 @@
+{
+  "formatVersion": 1,
+  "from": "abc7370023d5d480415f89a0eec11758a48eee96be06e79beb9fa2fe48ef2a52",
+  "to": "d53381607d07f7cba4f27b55721ea3a81e393c28c3536236b018a69d2b8c1433",
+  "providedInvariants": [
+    "cardTaxRule.brazilIofFeeName.v1"
+  ],
+  "createdAt": "2026-12-30T23:37:32.464Z",
+  "migrationHash": "217d960ab4848c98cd1050f13e0b5d31eaeac0ada484ae13fd809d22ab7b1218"
+}

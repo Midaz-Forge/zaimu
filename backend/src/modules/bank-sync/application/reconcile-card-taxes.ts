@@ -66,14 +66,16 @@ export async function planCardTaxFees(userId: string, creditCardId: string) {
 }
 
 /**
- * Moves each unambiguous IOF line into the purchase that generated it, as a fixed fee. Runs only for cards whose
+ * Moves each unambiguous IOF line into the purchase that generated it, as a fixed fee named by the rule. Runs only for cards whose
  * country and currency have an active jurisdiction rule (Brazil today).
  */
 export async function autoAssociateCardTaxFees(userId: string, creditCardId: string) {
 	let linked = 0;
 	for (const match of await planCardTaxFees(userId, creditCardId)) {
 		try {
-			await associatePurchaseAsFee(userId, creditCardId, match.chargeId, match.purchaseId);
+			await associatePurchaseAsFee(userId, creditCardId, match.chargeId, match.purchaseId, {
+				name: match.feeName,
+			});
 			linked++;
 		} catch (error) {
 			if (!(error instanceof HttpException) || ![400, 404, 409, 422].includes(error.statusCode))

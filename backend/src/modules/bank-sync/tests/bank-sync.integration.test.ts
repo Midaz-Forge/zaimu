@@ -2993,9 +2993,8 @@ describe("bank sync local integration", () => {
 		}>(
 			`SELECT "fees","totalAmount"::text AS "totalAmount" FROM "CreditPurchaseRecord" WHERE "creditCardId"='iof-match-card'`,
 		);
-		expect(purchase?.fees).toEqual([
-			{ amount: 1.35, name: "IOF de compra internacional", type: "FIXED" },
-		]);
+		// The bank's description gives way to the name the seeded rule defines.
+		expect(purchase?.fees).toEqual([{ amount: 1.35, name: "IOF", type: "FIXED" }]);
 		expect(Number(purchase?.totalAmount)).toBe(39.87);
 		expect(
 			await sql.queryRaw(

@@ -1,0 +1,79 @@
+[
+  {
+    "id": "column.public.CardTaxRule.feeName",
+    "label": "Add column \"feeName\" to \"CardTaxRule\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "feeName",
+        "table": "CardTaxRule"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"feeName\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "CardTaxRule",
+          "feeName"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"feeName\" on \"CardTaxRule\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"feeName\"",
+        "sql": "ALTER TABLE \"public\".\"CardTaxRule\" ADD COLUMN \"feeName\" character varying(100)"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"feeName\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "CardTaxRule",
+          "feeName"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"feeName\" on \"CardTaxRule\""
+        }
+      },
+      {
+        "description": "verify column \"feeName\" has type \"character varying(100)\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "CardTaxRule",
+          "feeName",
+          "character varying(100)"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "cardTaxRule.brazilIofFeeName",
+    "invariantId": "cardTaxRule.brazilIofFeeName.v1",
+    "label": "Name the fee of the Brazilian IOF international purchase rule",
+    "operationClass": "data",
+    "target": {
+      "id": "postgres"
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "Set the standard fee name when absent",
+        "sql": "-- Banks title the same tax differently; the seeded rule gives it one name. A rule whose pattern was changed is left to the admin.\nUPDATE public.\"CardTaxRule\" SET \"feeName\"='IOF',\"updatedAt\"=now()\nWHERE \"countryCode\"='BR' AND \"currency\"='BRL' AND \"code\"='IOF_INTERNATIONAL' AND \"descriptionPattern\"='\\biof\\b' AND \"feeName\" IS NULL;\n"
+      }
+    ],
+    "postcheck": []
+  }
+]

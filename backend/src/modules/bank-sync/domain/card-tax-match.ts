@@ -7,6 +7,8 @@ export interface CardTaxRuleConfig {
 	currency: string;
 	descriptionPattern: string;
 	exclusionPattern?: string | null;
+	/** Name the fee receives on the purchase; without it the bank's description is kept. */
+	feeName?: string | null;
 	isActive: boolean;
 	ratePercent: number;
 }
@@ -51,12 +53,27 @@ function matchesPattern(pattern: string, value: string) {
 		return false;
 	}
 }
-/** A charge or refund line of this rule. Parcelamento, rotativo and other non-1:1 lines are excluded. */
-export function matchesCardTaxDescription(description: string, rule: CardTaxRuleConfig) {
-	if (!rule.isActive) return false;
-	const text = normalizeCardTaxText(description);
+function matchesCardTaxPatterns(
+	value: string,
+	rule: Pick<CardTaxRuleConfig, "descriptionPattern" | "exclusionPattern">,
+) {
+	const text = normalizeCardTaxText(value);
 	if (!matchesPattern(rule.descriptionPattern, text)) return false;
 	return !(rule.exclusionPattern && matchesPattern(rule.exclusionPattern, text));
+}
+/** A charge or refund line of this rule. Parcelamento, rotativo and other non-1:1 lines are excluded. */
+export function matchesCardTaxDescription(description: string, rule: CardTaxRuleConfig) {
+	return rule.isActive && matchesCardTaxPatterns(description, rule);
+}
+/**
+ * Refunds and repeated charges find the fee by its name, so a standard name must be recognised by the rule's own
+ * patterns, even while the rule is inactive.
+ */
+export function isRecognizedCardTaxFeeName(
+	feeName: string,
+	rule: Pick<CardTaxRuleConfig, "descriptionPattern" | "exclusionPattern">,
+) {
+	return matchesCardTaxPatterns(feeName, rule);
 }
 export function cardTaxAmountCents(baseCents: number, ratePercent: number) {
 	return Math.round((baseCents * ratePercent) / 100);
@@ -109,9 +126,14 @@ export function matchCardTaxCharges(
 	}
 	const claims = new Map<string, number>();
 	for (const ids of candidates.values()) for (const id of ids) claims.set(id, (claims.get(id) ?? 0) + 1);
-	const matches: { chargeId: string; purchaseId: string }[] = [];
+	const matches: { chargeId: string; feeName?: string; purchaseId: string }[] = [];
 	for (const [chargeId, ids] of candidates)
-		if (ids.length === 1 && claims.get(ids[0]!) === 1) matches.push({ chargeId, purchaseId: ids[0]! });
+		if (ids.length === 1 && claims.get(ids[0]!) === 1)
+			matches.push({
+				chargeId,
+				purchaseId: ids[0]!,
+				...(rule.feeName && { feeName: rule.feeName }),
+			});
 	return matches;
 }
 

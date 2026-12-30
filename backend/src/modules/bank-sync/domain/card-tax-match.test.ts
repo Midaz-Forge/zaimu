@@ -3,6 +3,7 @@ import {
 	cardTaxAmountCents,
 	type CardTaxPurchase,
 	type CardTaxRuleConfig,
+	isRecognizedCardTaxFeeName,
 	matchCardTaxCharges,
 	matchCardTaxRefunds,
 	withinCardTaxWindow,
@@ -44,6 +45,21 @@ test("matches a unique purchase in the same statement on the next business day",
 	expect(matchCardTaxCharges([charge()], [purchase()], rule)).toEqual([
 		{ chargeId: "charge", purchaseId: "purchase" },
 	]);
+});
+
+test("the fee takes the rule's name, and only the rule's", () => {
+	expect(matchCardTaxCharges([charge()], [purchase()], { ...rule, feeName: "IOF" })).toEqual([
+		{ chargeId: "charge", feeName: "IOF", purchaseId: "purchase" },
+	]);
+	expect(matchCardTaxCharges([charge()], [purchase()], { ...rule, feeName: null })).toEqual([
+		{ chargeId: "charge", purchaseId: "purchase" },
+	]);
+});
+
+test("a fee name must be recognised by the rule, so its refund can find it", () => {
+	expect(isRecognizedCardTaxFeeName("IOF", rule)).toBe(true);
+	expect(isRecognizedCardTaxFeeName("Imposto", rule)).toBe(false);
+	expect(isRecognizedCardTaxFeeName("IOF do parcelamento", rule)).toBe(false);
 });
 
 test("accepts the same day and up to the next business day, rejects earlier or later charges", () => {

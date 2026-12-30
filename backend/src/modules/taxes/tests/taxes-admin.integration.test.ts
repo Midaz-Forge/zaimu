@@ -122,6 +122,7 @@ describe("tax administration", () => {
 			currency: "usd",
 			descriptionPattern: "\\biof\\b",
 			exclusionPattern: "parcel",
+			feeName: " IOF ",
 			name: "IOF teste",
 			ratePercent: 2.5,
 		};
@@ -129,26 +130,35 @@ describe("tax administration", () => {
 		expect(created.status).toBe(200);
 		const { id } = (await created.json()) as { id: string };
 		expect(
-			await queryRaw<{ countryCode: string; currency: string; ratePercent: string }>(
-				'SELECT "countryCode","currency","ratePercent"::text AS "ratePercent" FROM "CardTaxRule" WHERE "id"=$1',
+			await queryRaw<{
+				countryCode: string;
+				currency: string;
+				feeName: string | null;
+				ratePercent: string;
+			}>(
+				'SELECT "countryCode","currency","feeName","ratePercent"::text AS "ratePercent" FROM "CardTaxRule" WHERE "id"=$1',
 				[id],
 			),
-		).toEqual([{ countryCode: "US", currency: "USD", ratePercent: "2.5000" }]);
+		).toEqual([{ countryCode: "US", currency: "USD", feeName: "IOF", ratePercent: "2.5000" }]);
 		expect((await call("POST", "/admin/card-tax-rules", body)).status).toBe(409);
 		expect(
 			(
 				await call("PUT", `/admin/card-tax-rules/${id}`, {
 					...body,
+					feeName: "",
 					ratePercent: 4,
 				})
 			).status,
 		).toBe(200);
 		expect(
-			await queryRaw<{ ratePercent: string }>(
-				'SELECT "ratePercent"::text AS "ratePercent" FROM "CardTaxRule" WHERE "id"=$1',
+			await queryRaw<{ feeName: string | null; ratePercent: string }>(
+				'SELECT "feeName","ratePercent"::text AS "ratePercent" FROM "CardTaxRule" WHERE "id"=$1',
 				[id],
 			),
-		).toEqual([{ ratePercent: "4.0000" }]);
+		).toEqual([{ feeName: null, ratePercent: "4.0000" }]);
+		expect((await call("POST", "/admin/card-tax-rules", { ...body, feeName: "Imposto" })).status).toBe(
+			400,
+		);
 		expect(
 			(await call("POST", "/admin/card-tax-rules", { ...body, descriptionPattern: "[" })).status,
 		).toBe(400);

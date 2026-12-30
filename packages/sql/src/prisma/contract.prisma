@@ -583,6 +583,7 @@ namespace public {
     ratePercent NumericString(9, 4)
     descriptionPattern Varchar(200)
     exclusionPattern Varchar(200)?
+    feeName Varchar(100)?
     isActive Boolean @default(true)
     createdAt TimestampJsDate(3) @default(now())
     updatedAt TimestampJsDate(3) @default(now())

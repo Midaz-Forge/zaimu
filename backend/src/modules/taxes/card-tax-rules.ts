@@ -1,14 +1,16 @@
 import {
 	type CardTaxRuleConfig,
 	IOF_INTERNATIONAL_CODE,
+	isRecognizedCardTaxFeeName,
 	matchesCardTaxDescription,
 } from "~/modules/bank-sync/domain/card-tax-match";
 import { HttpException } from "~/shared/errors";
 import { queryRaw, withRawTransaction } from "~/shared/infra/sql";
 
-export interface CardTaxRule extends Omit<CardTaxRuleConfig, "exclusionPattern"> {
+export interface CardTaxRule extends Omit<CardTaxRuleConfig, "exclusionPattern" | "feeName"> {
 	createdAt: string;
 	exclusionPattern: string | null;
+	feeName: string | null;
 	id: string;
 	name: string;
 	updatedAt: string;
@@ -20,6 +22,7 @@ interface CardTaxRuleRow extends Record<string, unknown> {
 	currency: string;
 	descriptionPattern: string;
 	exclusionPattern: string | null;
+	feeName: string | null;
 	id: string;
 	isActive: boolean;
 	name: string;
@@ -33,13 +36,14 @@ const toRule = (row: CardTaxRuleRow): CardTaxRule => ({
 	currency: row.currency,
 	descriptionPattern: row.descriptionPattern,
 	exclusionPattern: row.exclusionPattern,
+	feeName: row.feeName,
 	id: row.id,
 	isActive: row.isActive,
 	name: row.name,
 	ratePercent: Number(row.ratePercent),
 	updatedAt: row.updatedAt.toISOString(),
 });
-const ruleColumns = `"id","countryCode","currency","code","name","ratePercent"::text AS "ratePercent","descriptionPattern","exclusionPattern","isActive","createdAt","updatedAt"`;
+const ruleColumns = `"id","countryCode","currency","code","name","ratePercent"::text AS "ratePercent","descriptionPattern","exclusionPattern","feeName","isActive","createdAt","updatedAt"`;
 
 export async function getActiveCardTaxRule(input: {
 	code?: string;
@@ -78,6 +82,7 @@ function validateRule(input: {
 	currency: string;
 	descriptionPattern: string;
 	exclusionPattern?: string | null;
+	feeName?: string | null;
 	isActive?: boolean;
 	name: string;
 	ratePercent: number;
@@ -88,6 +93,7 @@ function validateRule(input: {
 	const name = input.name.trim();
 	const descriptionPattern = input.descriptionPattern.trim();
 	const exclusionPattern = input.exclusionPattern?.trim() || null;
+	const feeName = input.feeName?.trim() || null;
 	if (!/^[A-Z]{2}$/.test(countryCode)) throw new HttpException("Informe o país com duas letras", 400);
 	if (!/^[A-Z]{3}$/.test(currency)) throw new HttpException("Informe a moeda com três letras", 400);
 	if (!/^[A-Z][A-Z0-9_]{1,39}$/.test(code)) throw new HttpException("Informe o código da regra", 400);
@@ -101,7 +107,14 @@ function validateRule(input: {
 	} catch {
 		throw new HttpException("Padrão de descrição inválido", 400);
 	}
-	return { code, countryCode, currency, descriptionPattern, exclusionPattern, name };
+	if (feeName && feeName.length > 100)
+		throw new HttpException("O nome da taxa deve ter até 100 caracteres", 400);
+	if (feeName && !isRecognizedCardTaxFeeName(feeName, { descriptionPattern, exclusionPattern }))
+		throw new HttpException(
+			"O nome da taxa deve casar com o padrão da descrição e não com o de exclusão",
+			400,
+		);
+	return { code, countryCode, currency, descriptionPattern, exclusionPattern, feeName, name };
 }
 
 export async function saveCardTaxRule(
@@ -111,6 +124,7 @@ export async function saveCardTaxRule(
 		currency: string;
 		descriptionPattern: string;
 		exclusionPattern?: string | null;
+		feeName?: string | null;
 		isActive?: boolean;
 		name: string;
 		ratePercent: number;
@@ -129,7 +143,7 @@ export async function saveCardTaxRule(
 		const ruleId = id ?? crypto.randomUUID();
 		if (id) {
 			const [updated] = await query<{ id: string }>(
-				`UPDATE "CardTaxRule" SET "countryCode"=$2,"currency"=$3,"code"=$4,"name"=$5,"ratePercent"=$6,"descriptionPattern"=$7,"exclusionPattern"=$8,"isActive"=$9,"updatedAt"=now() WHERE "id"=$1 RETURNING "id"`,
+				`UPDATE "CardTaxRule" SET "countryCode"=$2,"currency"=$3,"code"=$4,"name"=$5,"ratePercent"=$6,"descriptionPattern"=$7,"exclusionPattern"=$8,"isActive"=$9,"feeName"=$10,"updatedAt"=now() WHERE "id"=$1 RETURNING "id"`,
 				[
 					id,
 					values.countryCode,
@@ -140,12 +154,13 @@ export async function saveCardTaxRule(
 					values.descriptionPattern,
 					values.exclusionPattern,
 					input.isActive ?? true,
+					values.feeName,
 				],
 			);
 			if (!updated) throw new HttpException("Regra não encontrada", 404);
 		} else
 			await query(
-				`INSERT INTO "CardTaxRule" ("id","countryCode","currency","code","name","ratePercent","descriptionPattern","exclusionPattern","isActive") VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+				`INSERT INTO "CardTaxRule" ("id","countryCode","currency","code","name","ratePercent","descriptionPattern","exclusionPattern","isActive","feeName") VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
 				[
 					ruleId,
 					values.countryCode,
@@ -156,6 +171,7 @@ export async function saveCardTaxRule(
 					values.descriptionPattern,
 					values.exclusionPattern,
 					input.isActive ?? true,
+					values.feeName,
 				],
 			);
 		return { id: ruleId };
