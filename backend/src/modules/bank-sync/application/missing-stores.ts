@@ -13,14 +13,19 @@ import {
 	catalogMatcher,
 	descriptionKey,
 	isUsablePattern,
+	matchesStorePattern,
 	mayNamePerson,
-	startsWithStoreName,
 } from "~/modules/stores/domain/description-key";
 import { normalizeStoreName } from "~/modules/stores/domain/normalize-store-name";
 import { HttpException } from "~/shared/errors";
 import type { CacheNamespace } from "~/shared/infra/cache";
 import { withWorkerCacheWrite } from "~/shared/infra/cache/worker-cache-write";
 import { queryRaw } from "~/shared/infra/sql";
+import {
+	DEFAULT_PATTERN_POSITION,
+	isPatternPosition,
+	type PatternPosition,
+} from "../../../../../shared/pattern-position";
 import type { MissingStoresReturn, StoreRuleDTO } from "../infra/BankSyncDTO";
 import { lockConfiguration } from "./configuration";
 import { localSnapshot } from "./local-snapshot";
@@ -102,30 +107,34 @@ export async function listMissingStores(userId: string): Promise<MissingStoresRe
 					b.purchases - a.purchases ||
 					a.key.localeCompare(b.key),
 			),
-		rules: rules.map(({ description, id, prefix, storeName }) => ({
+		rules: rules.map(({ description, id, position, storeName }) => ({
 			description,
 			id,
-			prefix,
+			position,
 			storeName,
 		})),
 	};
 }
 
 /**
- * Remembers the user's answer for a description: when it starts with the store's name, for everything that does (one
- * rule per establishment, whatever branch or city follows); otherwise only for that description. A `pattern` is a beginning the user noticed. Then gives the store to its purchases that have none. Stores already
- * chosen are never replaced, and tags do not change. Without a store, the description is only no longer suggested.
+ * Remembers the user's answer for a description: it matches the chosen position (by default anywhere, not only the
+ * whole description); a `pattern` is a fragment the user noticed and also suggested to administrators. When no
+ * position is chosen and the store's own name starts the description, the rule covers everything starting with the
+ * store's name; ignoring a description matches only that exact description. Then gives the store to its purchases
+ * that have none. Stores already chosen are never replaced, and tags do not change.
  */
 export async function applyStoreRule(
 	userId: string,
-	{ description, pattern = false, storeName }: StoreRuleDTO,
+	{ description, pattern = false, position, storeName }: StoreRuleDTO,
 ) {
 	const key = descriptionKey(description);
 	if (!key || (storeName !== null && !normalizeStoreName(storeName).name))
 		throw new HttpException("Informe a descrição e a loja", 400);
+	if (position !== undefined && !isPatternPosition(position))
+		throw new HttpException("Posição inválida", 400);
 	if (pattern && storeName === null) throw new HttpException("Informe a loja do padrão", 400);
 	if (pattern && !isUsablePattern(description))
-		throw new HttpException("Padrão amplo demais: use o começo que identifica a loja", 400);
+		throw new HttpException("Padrão amplo demais: use o trecho que identifica a loja", 400);
 	const cards = await queryRaw<{ id: string }>(
 		`SELECT c."id" FROM "CreditCard" c JOIN "FinancialAccount" a ON a."id"=c."financialAccountId" WHERE a."userId"=$1`,
 		[userId],
@@ -139,17 +148,22 @@ export async function applyStoreRule(
 		// The same lock a bank sync run takes for each record it writes.
 		await lockConfiguration(userId);
 		const store = storeName === null ? null : await resolveStore(userId, storeName);
-		const named = !pattern && store !== null && startsWithStoreName(key, store.name);
-		const prefix = pattern || named;
+		const named =
+			!pattern &&
+			position === undefined &&
+			store !== null &&
+			matchesStorePattern(key, store.name, "STARTS");
+		const matchPosition: PatternPosition =
+			position ?? (store === null ? "EXACT" : named ? "STARTS" : DEFAULT_PATTERN_POSITION);
 		const id = await saveStoreRule(
 			userId,
 			named ? descriptionKey(store.name) : key,
 			store?.id ?? null,
-			prefix,
+			matchPosition,
 		);
 		if (!store) return { id, purchases: 0, suggested: false };
 		// The user's purchases do not wait for the review that extends the pattern to everybody.
-		const suggested = pattern && (await suggestStorePattern(userId, store, key));
+		const suggested = pattern && (await suggestStorePattern(userId, store, key, matchPosition));
 		const byCard = new Map<string, Set<string>>();
 		const rules = await listStoreRules(userId);
 		for (const purchase of await syncedPurchases(userId)) {

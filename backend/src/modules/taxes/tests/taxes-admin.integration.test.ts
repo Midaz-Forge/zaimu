@@ -121,7 +121,9 @@ describe("tax administration", () => {
 			countryCode: "us",
 			currency: "usd",
 			descriptionPattern: "\\biof\\b",
+			descriptionPosition: "STARTS",
 			exclusionPattern: "parcel",
+			exclusionPosition: "ENDS",
 			feeName: " IOF ",
 			name: "IOF teste",
 			ratePercent: 2.5,
@@ -133,18 +135,31 @@ describe("tax administration", () => {
 			await queryRaw<{
 				countryCode: string;
 				currency: string;
+				descriptionPosition: string;
+				exclusionPosition: string;
 				feeName: string | null;
 				ratePercent: string;
 			}>(
-				'SELECT "countryCode","currency","feeName","ratePercent"::text AS "ratePercent" FROM "CardTaxRule" WHERE "id"=$1',
+				'SELECT "countryCode","currency","descriptionPosition","exclusionPosition","feeName","ratePercent"::text AS "ratePercent" FROM "CardTaxRule" WHERE "id"=$1',
 				[id],
 			),
-		).toEqual([{ countryCode: "US", currency: "USD", feeName: "IOF", ratePercent: "2.5000" }]);
+		).toEqual([
+			{
+				countryCode: "US",
+				currency: "USD",
+				descriptionPosition: "STARTS",
+				exclusionPosition: "ENDS",
+				feeName: "IOF",
+				ratePercent: "2.5000",
+			},
+		]);
 		expect((await call("POST", "/admin/card-tax-rules", body)).status).toBe(409);
 		expect(
 			(
 				await call("PUT", `/admin/card-tax-rules/${id}`, {
 					...body,
+					descriptionPosition: "CONTAINS",
+					exclusionPosition: "CONTAINS",
 					feeName: "",
 					ratePercent: 4,
 				})
@@ -159,6 +174,9 @@ describe("tax administration", () => {
 		expect((await call("POST", "/admin/card-tax-rules", { ...body, feeName: "Imposto" })).status).toBe(
 			400,
 		);
+		expect(
+			(await call("POST", "/admin/card-tax-rules", { ...body, descriptionPosition: "MIDDLE" })).status,
+		).toBe(422);
 		expect(
 			(await call("POST", "/admin/card-tax-rules", { ...body, descriptionPattern: "[" })).status,
 		).toBe(400);

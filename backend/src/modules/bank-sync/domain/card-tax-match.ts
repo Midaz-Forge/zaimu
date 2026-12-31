@@ -1,4 +1,5 @@
 import { refundPurchaseWithinWindow } from "@zaimu/finance/credit-refund";
+import { DEFAULT_PATTERN_POSITION, type PatternPosition } from "../../../../../shared/pattern-position";
 
 /** Jurisdiction rule for matching a card tax line to the purchase that generated it. */
 export interface CardTaxRuleConfig {
@@ -6,7 +7,9 @@ export interface CardTaxRuleConfig {
 	countryCode: string;
 	currency: string;
 	descriptionPattern: string;
+	descriptionPosition: PatternPosition;
 	exclusionPattern?: string | null;
+	exclusionPosition: PatternPosition;
 	/** Name the fee receives on the purchase; without it the bank's description is kept. */
 	feeName?: string | null;
 	isActive: boolean;
@@ -46,20 +49,34 @@ export function normalizeCardTaxText(value: string) {
 		.replace(/\s+/g, " ")
 		.trim();
 }
-function matchesPattern(pattern: string, value: string) {
+/** The regular expression source anchored where the position asks; the pattern itself is otherwise unchanged. */
+export function cardTaxPatternSource(pattern: string, position: PatternPosition = DEFAULT_PATTERN_POSITION) {
+	if (position === "EXACT") return `^(?:${pattern})$`;
+	if (position === "STARTS") return `^(?:${pattern})`;
+	if (position === "ENDS") return `(?:${pattern})$`;
+	return pattern;
+}
+function matchesPattern(
+	pattern: string,
+	value: string,
+	position: PatternPosition = DEFAULT_PATTERN_POSITION,
+) {
 	try {
-		return new RegExp(pattern, "iu").test(value);
+		return new RegExp(cardTaxPatternSource(pattern, position), "iu").test(value);
 	} catch {
 		return false;
 	}
 }
 function matchesCardTaxPatterns(
 	value: string,
-	rule: Pick<CardTaxRuleConfig, "descriptionPattern" | "exclusionPattern">,
+	rule: Pick<
+		CardTaxRuleConfig,
+		"descriptionPattern" | "descriptionPosition" | "exclusionPattern" | "exclusionPosition"
+	>,
 ) {
 	const text = normalizeCardTaxText(value);
-	if (!matchesPattern(rule.descriptionPattern, text)) return false;
-	return !(rule.exclusionPattern && matchesPattern(rule.exclusionPattern, text));
+	if (!matchesPattern(rule.descriptionPattern, text, rule.descriptionPosition)) return false;
+	return !(rule.exclusionPattern && matchesPattern(rule.exclusionPattern, text, rule.exclusionPosition));
 }
 /** A charge or refund line of this rule. Parcelamento, rotativo and other non-1:1 lines are excluded. */
 export function matchesCardTaxDescription(description: string, rule: CardTaxRuleConfig) {
@@ -71,7 +88,10 @@ export function matchesCardTaxDescription(description: string, rule: CardTaxRule
  */
 export function isRecognizedCardTaxFeeName(
 	feeName: string,
-	rule: Pick<CardTaxRuleConfig, "descriptionPattern" | "exclusionPattern">,
+	rule: Pick<
+		CardTaxRuleConfig,
+		"descriptionPattern" | "descriptionPosition" | "exclusionPattern" | "exclusionPosition"
+	>,
 ) {
 	return matchesCardTaxPatterns(feeName, rule);
 }

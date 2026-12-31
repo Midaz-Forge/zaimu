@@ -3,6 +3,11 @@ import { normalizeStoreName } from "~/modules/stores/domain/normalize-store-name
 import { normalizeTags } from "~/modules/tags/application/tag-text";
 import { HttpException } from "~/shared/errors";
 import { queryRaw, withRawTransaction } from "~/shared/infra/sql";
+import {
+	DEFAULT_PATTERN_POSITION,
+	isPatternPosition,
+	type PatternPosition,
+} from "../../../../../shared/pattern-position";
 import { descriptionKey, isUsablePattern } from "../domain/description-key";
 import { applyStoreNames } from "./apply-store-names";
 import { listStorePatterns, sharedStoreName } from "./store-rules";
@@ -18,8 +23,9 @@ interface StoreRow extends Record<string, unknown> {
 }
 interface StoreProposalPayload {
 	name?: string;
-	/** Beginning of a bank description. */
+	/** Part of a bank description that names the store. */
 	pattern?: string;
+	position?: PatternPosition;
 	tags?: string[];
 	targetId?: string;
 }
@@ -87,19 +93,28 @@ async function replaceStoreTags(query: Query, store: StoreRow, tags: string[] | 
 	await query(`UPDATE "Store" SET "version"="version"+1,"updatedAt"=NOW() WHERE "id"=$1`, [store.id]);
 }
 
-function proposedPattern(input: string | undefined) {
+function proposedPattern(input: string | undefined, position: PatternPosition | undefined) {
 	const pattern = descriptionKey(input ?? "");
+	const matchPosition = position ?? DEFAULT_PATTERN_POSITION;
+	if (!isPatternPosition(matchPosition)) throw new HttpException("Posição inválida", 400);
 	if (!isUsablePattern(pattern) || pattern.length > MAX_NAME_LENGTH)
-		throw new HttpException("Padrão amplo demais: use o começo que identifica a loja", 400);
-	return pattern;
+		throw new HttpException("Padrão amplo demais: use o trecho que identifica a loja", 400);
+	return { pattern, position: matchPosition };
 }
 
 /** Only purchases read from now on follow it; other users decide about the ones they already have. */
-const saveStorePattern = (query: Query, store: StoreRow, pattern: string | undefined) =>
-	query(
-		`INSERT INTO "StorePattern" ("pattern","storeId") VALUES ($1,$2) ON CONFLICT ("pattern") DO UPDATE SET "storeId"=EXCLUDED."storeId"`,
-		[proposedPattern(pattern), store.id],
+const saveStorePattern = (
+	query: Query,
+	store: StoreRow,
+	pattern: string | undefined,
+	position: PatternPosition | undefined,
+) => {
+	const values = proposedPattern(pattern, position);
+	return query(
+		`INSERT INTO "StorePattern" ("pattern","storeId","position") VALUES ($1,$2,$3) ON CONFLICT ("pattern") DO UPDATE SET "storeId"=EXCLUDED."storeId","position"=EXCLUDED."position"`,
+		[values.pattern, store.id, values.position],
 	);
+};
 
 /** Everything that pointed at `source` (cards, CNPJs, tags, older names) follows it into `target`. */
 async function mergeStore(query: Query, source: StoreRow, targetId: string | undefined) {
@@ -137,7 +152,7 @@ async function applyProposal(
 	store: StoreRow,
 	payload: StoreProposalPayload,
 ) {
-	if (kind === "PATTERN") return saveStorePattern(query, store, payload.pattern);
+	if (kind === "PATTERN") return saveStorePattern(query, store, payload.pattern, payload.position);
 	if (kind === "TAGS") return replaceStoreTags(query, store, payload.tags);
 	if (kind === "MERGE") await mergeStore(query, store, payload.targetId);
 	else await renameStore(query, store, payload.name);
@@ -200,7 +215,9 @@ export async function proposeStoreEdit(
 				throw new HttpException("Informe tags diferentes das atuais", 400);
 			stored.tags = tags;
 		} else if (kind === "PATTERN") {
-			stored.pattern = proposedPattern(payload.pattern);
+			const next = proposedPattern(payload.pattern, payload.position);
+			stored.pattern = next.pattern;
+			stored.position = next.position;
 			if (sharedStoreName(await listStorePatterns(), stored.pattern) === store.name)
 				throw new HttpException("Esse padrão já vale para todos", 409);
 		} else {
@@ -237,16 +254,17 @@ export async function suggestStorePattern(
 	userId: string,
 	store: { id: string; name: string },
 	pattern: string,
+	position: PatternPosition = DEFAULT_PATTERN_POSITION,
 ) {
 	if (sharedStoreName(await listStorePatterns(), pattern) === store.name) return false;
 	const [pending] = await queryRaw<{ own: number; same: number }>(
 		`SELECT COUNT(*) FILTER (WHERE "authorId"=$1)::int AS "own",
-		   COUNT(*) FILTER (WHERE "kind"='PATTERN' AND "storeId"=$2 AND "payload"->>'pattern'=$3)::int AS "same"
+		   COUNT(*) FILTER (WHERE "kind"='PATTERN' AND "storeId"=$2 AND "payload"->>'pattern'=$3 AND COALESCE("payload"->>'position','CONTAINS')=$4)::int AS "same"
 		 FROM "StoreProposal" WHERE "status"='PENDING'`,
-		[userId, store.id, pattern],
+		[userId, store.id, pattern, position],
 	);
 	if (pending.same || pending.own >= MAX_PENDING_PROPOSALS_PER_USER) return false;
-	await proposeStoreEdit(userId, store.id, "PATTERN", { pattern });
+	await proposeStoreEdit(userId, store.id, "PATTERN", { pattern, position });
 	return true;
 }
 

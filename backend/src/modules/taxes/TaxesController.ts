@@ -26,12 +26,20 @@ const Definition = t.Object({
 	name: t.String(),
 	versions: t.Array(Version),
 });
+const PatternPosition = t.Union([
+	t.Literal("STARTS"),
+	t.Literal("ENDS"),
+	t.Literal("CONTAINS"),
+	t.Literal("EXACT"),
+]);
 const CardTaxRuleBody = t.Object({
 	code: t.String({ maxLength: 40, minLength: 2 }),
 	countryCode: t.String({ maxLength: 2, minLength: 2 }),
 	currency: t.String({ maxLength: 3, minLength: 3 }),
 	descriptionPattern: t.String({ maxLength: 200, minLength: 1 }),
+	descriptionPosition: t.Optional(PatternPosition),
 	exclusionPattern: t.Optional(t.Nullable(t.String({ maxLength: 200 }))),
+	exclusionPosition: t.Optional(PatternPosition),
 	feeName: t.Optional(t.Nullable(t.String({ maxLength: 100 }))),
 	isActive: t.Optional(t.Boolean()),
 	name: t.String({ maxLength: 100, minLength: 1 }),
@@ -43,7 +51,9 @@ const CardTaxRuleReturn = t.Object({
 	createdAt: t.String(),
 	currency: t.String(),
 	descriptionPattern: t.String(),
+	descriptionPosition: PatternPosition,
 	exclusionPattern: t.Nullable(t.String()),
+	exclusionPosition: PatternPosition,
 	feeName: t.Nullable(t.String()),
 	id: t.String(),
 	isActive: t.Boolean(),

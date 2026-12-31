@@ -6,6 +6,7 @@ import {
 	isRecognizedCardTaxFeeName,
 	matchCardTaxCharges,
 	matchCardTaxRefunds,
+	matchesCardTaxDescription,
 	withinCardTaxWindow,
 } from "./card-tax-match";
 
@@ -14,7 +15,9 @@ const rule: CardTaxRuleConfig = {
 	countryCode: "BR",
 	currency: "BRL",
 	descriptionPattern: "\\biof\\b",
+	descriptionPosition: "CONTAINS",
 	exclusionPattern: "\\b(parcel|rotativ|diari|adicional|juros|mora|multa|tarifa)\\w*",
+	exclusionPosition: "CONTAINS",
 	isActive: true,
 	ratePercent: 3.5,
 };
@@ -60,6 +63,37 @@ test("a fee name must be recognised by the rule, so its refund can find it", () 
 	expect(isRecognizedCardTaxFeeName("IOF", rule)).toBe(true);
 	expect(isRecognizedCardTaxFeeName("Imposto", rule)).toBe(false);
 	expect(isRecognizedCardTaxFeeName("IOF do parcelamento", rule)).toBe(false);
+	expect(isRecognizedCardTaxFeeName("IOF internacional", { ...rule, descriptionPosition: "EXACT" })).toBe(
+		false,
+	);
+	expect(isRecognizedCardTaxFeeName("IOF", { ...rule, descriptionPosition: "EXACT" })).toBe(true);
+});
+
+test("the pattern matches by default anywhere and respects the chosen position", () => {
+	const at = (descriptionPosition: CardTaxRuleConfig["descriptionPosition"], description: string) =>
+		matchesCardTaxDescription(description, { ...rule, descriptionPattern: "iof", descriptionPosition });
+	expect(at("CONTAINS", "IOF de compra internacional")).toBe(true);
+	expect(at("CONTAINS", "compra internacional com IOF")).toBe(true);
+	expect(at("STARTS", "IOF de compra internacional")).toBe(true);
+	expect(at("STARTS", "compra internacional com IOF")).toBe(false);
+	expect(at("ENDS", "compra internacional com IOF")).toBe(true);
+	expect(at("ENDS", "IOF de compra internacional")).toBe(false);
+	expect(at("EXACT", "IOF")).toBe(true);
+	expect(at("EXACT", "IOF de compra internacional")).toBe(false);
+});
+
+test("the exclusion pattern also respects its position", () => {
+	const excluded = (exclusionPosition: CardTaxRuleConfig["exclusionPosition"], description: string) =>
+		!matchesCardTaxDescription(description, {
+			...rule,
+			descriptionPattern: "iof",
+			descriptionPosition: "CONTAINS",
+			exclusionPattern: "parcel",
+			exclusionPosition,
+		});
+	expect(excluded("CONTAINS", "IOF parcelado")).toBe(true);
+	expect(excluded("ENDS", "IOF parcelado")).toBe(false);
+	expect(excluded("STARTS", "parcelamento IOF")).toBe(true);
 });
 
 test("accepts the same day and up to the next business day, rejects earlier or later charges", () => {

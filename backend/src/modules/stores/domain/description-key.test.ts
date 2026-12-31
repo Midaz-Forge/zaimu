@@ -4,6 +4,7 @@ import {
 	descriptionKey,
 	isUsablePattern,
 	marketplaceName,
+	matchesStorePattern,
 	mayNamePerson,
 	startsWithStoreName,
 } from "./description-key";
@@ -72,4 +73,21 @@ test("a payment processor alone or a very short beginning is not a pattern", () 
 		false,
 		false,
 	]);
+});
+
+test("a store pattern matches anywhere by default and at each chosen position", () => {
+	expect(matchesStorePattern("padaria boa vista centro", "boa vista")).toBe(true);
+	expect(matchesStorePattern("padaria boa vista centro", "boa vista", "STARTS")).toBe(false);
+	expect(matchesStorePattern("padaria boa vista", "boa vista", "ENDS")).toBe(true);
+	expect(matchesStorePattern("padaria boa vista centro", "padaria boa vista", "ENDS")).toBe(false);
+	expect(matchesStorePattern("padaria boa vista", "Padaria Boa Vista", "EXACT")).toBe(true);
+	expect(matchesStorePattern("padaria boa vista centro", "Padaria Boa Vista", "EXACT")).toBe(false);
+	// Whole words only at every position, and the payment processor is ignored.
+	expect(matchesStorePattern("pag*steam games", "steam", "CONTAINS")).toBe(true);
+	expect(matchesStorePattern("steamworks games", "steam", "CONTAINS")).toBe(false);
+	expect(matchesStorePattern("games by steam", "steam", "ENDS")).toBe(true);
+	// An asterisk stays part of the match, wherever the pattern is.
+	expect(matchesStorePattern("x ifd*pizzaria", "ifd*", "CONTAINS")).toBe(true);
+	expect(matchesStorePattern("x ifd*", "ifd*", "ENDS")).toBe(true);
+	expect(matchesStorePattern("x ifd pizzaria", "ifd*", "CONTAINS")).toBe(false);
 });

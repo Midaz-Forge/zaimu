@@ -148,7 +148,7 @@ describe("card purchases without a store", () => {
 		expect((await missing.listMissingStores("owner")).rules).toContainEqual({
 			description: "padaria boa vista",
 			id: rule.id,
-			prefix: true,
+			position: "STARTS",
 			storeName: "Padaria Boa Vista",
 		});
 		expect(await groupOf("padaria boa vista")).toBeUndefined();
@@ -192,10 +192,11 @@ describe("card purchases without a store", () => {
 			0,
 		);
 		expect(await storeNameForDescription("other", "Rpp*Outra")).toBeNull();
-		const [proposal] = await sql.queryRaw<{ id: string; pattern: string }>(
-			`SELECT "id","payload"->>'pattern' AS "pattern" FROM "StoreProposal" WHERE "kind"='PATTERN'`,
+		const [proposal] = await sql.queryRaw<{ id: string; pattern: string; position: string }>(
+			`SELECT "id","payload"->>'pattern' AS "pattern","payload"->>'position' AS "position" FROM "StoreProposal" WHERE "kind"='PATTERN'`,
 		);
 		expect(proposal.pattern).toBe("rpp*");
+		expect(proposal.position).toBe("CONTAINS");
 		await reviewStoreProposal("admin", proposal.id, "APPROVE");
 		expect(await storeNameForDescription("other", "Rpp*Outra")).toBe("Rappi");
 		// Already shared: the rule is created without another suggestion.
@@ -209,8 +210,18 @@ describe("card purchases without a store", () => {
 		const { listSharedPatterns, removeStorePattern } =
 			await import("~/modules/stores/application/store-rules");
 		const shared = await listSharedPatterns();
-		expect(shared).toContainEqual({ pattern: "rpp*", storeName: "Rappi", system: false });
-		expect(shared).toContainEqual({ pattern: "ifd*", storeName: "iFood", system: true });
+		expect(shared).toContainEqual({
+			pattern: "rpp*",
+			position: "CONTAINS",
+			storeName: "Rappi",
+			system: false,
+		});
+		expect(shared).toContainEqual({
+			pattern: "ifd*",
+			position: "STARTS",
+			storeName: "iFood",
+			system: true,
+		});
 		await removeStorePattern("rpp*");
 		await expect(removeStorePattern("ifd*")).rejects.toThrow("não encontrada");
 		expect(await storeNameForDescription("owner", "Rpp*Outra")).toBe("Rappi");
@@ -220,6 +231,13 @@ describe("card purchases without a store", () => {
 			await expect(
 				missing.applyStoreRule("owner", { description, pattern: true, storeName: "Rappi" }),
 			).rejects.toThrow("amplo demais");
+		await expect(
+			missing.applyStoreRule("owner", {
+				description: "Rpp*",
+				position: "MIDDLE" as never,
+				storeName: "Rappi",
+			}),
+		).rejects.toThrow("Posição inválida");
 	});
 
 	test("ignoring a description hides it without giving it a store", async () => {

@@ -1,30 +1,34 @@
-import { compact, startsWithStoreName, withoutAcquirer } from "../../../../../shared/store-description";
+import { DEFAULT_PATTERN_POSITION, type PatternPosition } from "../../../../../shared/pattern-position";
+import { compact, matchesStorePattern, withoutAcquirer } from "../../../../../shared/store-description";
 
 export {
 	descriptionKey,
 	isUsablePattern,
+	matchesStorePattern,
 	startsWithStoreName,
 	withoutAcquirer,
 } from "../../../../../shared/store-description";
 
 export interface StorePattern extends Record<string, unknown> {
 	pattern: string;
+	position: PatternPosition;
 	storeName: string;
 }
 /** Marketplaces are the store of what is bought through them; the seller, restaurant or app stays in the description. */
 export const systemPatterns: readonly StorePattern[] = [
-	{ pattern: "99 food", storeName: "99 Food" },
-	{ pattern: "amazon marketplace", storeName: "Amazon" },
-	{ pattern: "amazon mktplc", storeName: "Amazon" },
-	{ pattern: "google", storeName: "Google Play" },
-	{ pattern: "ifd*", storeName: "iFood" },
-	{ pattern: "ifood", storeName: "iFood" },
-	{ pattern: "mercado livre", storeName: "Mercado Livre" },
-	{ pattern: "shopee", storeName: "Shopee" },
+	{ pattern: "99 food", position: "STARTS", storeName: "99 Food" },
+	{ pattern: "amazon marketplace", position: "STARTS", storeName: "Amazon" },
+	{ pattern: "amazon mktplc", position: "STARTS", storeName: "Amazon" },
+	{ pattern: "google", position: "STARTS", storeName: "Google Play" },
+	{ pattern: "ifd*", position: "STARTS", storeName: "iFood" },
+	{ pattern: "ifood", position: "STARTS", storeName: "iFood" },
+	{ pattern: "mercado livre", position: "STARTS", storeName: "Mercado Livre" },
+	{ pattern: "shopee", position: "STARTS", storeName: "Shopee" },
 ];
 
 export const marketplaceName = (key: string) =>
-	systemPatterns.find(({ pattern }) => startsWithStoreName(key, pattern))?.storeName ?? null;
+	systemPatterns.find(({ pattern, position }) => matchesStorePattern(key, pattern, position))?.storeName ??
+	null;
 
 const MIN_CATALOG_NAME = 4;
 
@@ -44,3 +48,5 @@ export function catalogMatcher(names: readonly string[]) {
 
 /** A sole trader is registered as its CNPJ root followed by the owner's name: a person's data, kept from AI. */
 export const mayNamePerson = (key: string) => /(?<!\d)\d{2}\.?\d{3}\.?\d{3}(?!\d)/.test(key);
+
+export { DEFAULT_PATTERN_POSITION };

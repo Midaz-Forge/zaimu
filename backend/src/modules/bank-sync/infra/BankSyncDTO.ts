@@ -243,8 +243,12 @@ export const MissingStoresReturn = t.Object({
 		t.Object({
 			description: t.String(),
 			id: t.String(),
-			/** Covers every description that starts with it, not only the equal ones. */
-			prefix: t.Boolean(),
+			position: t.Union([
+				t.Literal("STARTS"),
+				t.Literal("ENDS"),
+				t.Literal("CONTAINS"),
+				t.Literal("EXACT"),
+			]),
 			/** Null: the user asked not to be asked about this description. */
 			storeName: nullableString,
 		}),
@@ -253,9 +257,12 @@ export const MissingStoresReturn = t.Object({
 export type MissingStoresReturn = typeof MissingStoresReturn.static;
 export const StoreRuleDTO = t.Object({
 	description: t.String({ maxLength: 500, minLength: 1 }),
-	/** The description is a beginning the user noticed ("Ifd*"), covering everything that starts with it. It is also
-	 * suggested to administrators, who may extend it to everybody. */
+	/** The description is a fragment the user noticed ("Ifd*"), also suggested to administrators, who may extend it
+	 * to everybody. Without a position the rule matches anywhere in the description. */
 	pattern: t.Optional(t.Boolean()),
+	position: t.Optional(
+		t.Union([t.Literal("STARTS"), t.Literal("ENDS"), t.Literal("CONTAINS"), t.Literal("EXACT")]),
+	),
 	storeName: t.Nullable(t.String({ maxLength: 200, minLength: 1 })),
 });
 export type StoreRuleDTO = typeof StoreRuleDTO.static;

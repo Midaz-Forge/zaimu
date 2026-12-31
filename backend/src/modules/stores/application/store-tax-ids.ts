@@ -55,7 +55,8 @@ export async function learnStoreTaxIds(userId: string) {
 	const taught = candidates.filter(({ description }) => {
 		if (!description) return true;
 		const key = descriptionKey(description);
-		return !matchStoreRule(rules, key)?.prefix && !sharedStoreName(patterns, key);
+		const rule = matchStoreRule(rules, key);
+		return (!rule || rule.position === "EXACT") && !sharedStoreName(patterns, key);
 	});
 	const learnt = await queryRaw<{ storeId: string }>(
 		`INSERT INTO "StoreTaxId" ("storeId","taxId","source") SELECT DISTINCT pair."storeId", pair."taxId", 'USER'

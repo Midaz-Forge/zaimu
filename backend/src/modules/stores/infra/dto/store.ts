@@ -3,10 +3,17 @@ import { TagList } from "~/modules/tags/infra/elysia/TagsDTO";
 
 export const StoreId = t.String({ maxLength: 36, minLength: 1 });
 export const StoreNameBody = t.Object({ name: t.String({ maxLength: 200, minLength: 1 }) });
+const PatternPosition = t.Union([
+	t.Literal("STARTS"),
+	t.Literal("ENDS"),
+	t.Literal("CONTAINS"),
+	t.Literal("EXACT"),
+]);
 export const StoreEditBody = t.Object({
 	kind: t.Union([t.Literal("UPDATE"), t.Literal("MERGE"), t.Literal("TAGS"), t.Literal("PATTERN")]),
 	name: t.Optional(t.String({ maxLength: 200 })),
 	pattern: t.Optional(t.String({ maxLength: 200 })),
+	position: t.Optional(PatternPosition),
 	tags: t.Optional(TagList),
 	targetId: t.Optional(StoreId),
 });
@@ -30,6 +37,7 @@ export const StoreReviewProposalReturn = t.Object({
 	payload: t.Object({
 		name: t.Optional(t.String()),
 		pattern: t.Optional(t.String()),
+		position: t.Optional(PatternPosition),
 		previousName: t.Optional(t.String()),
 		previousTags: t.Optional(t.Array(t.String())),
 		tags: t.Optional(t.Array(t.String())),
@@ -44,8 +52,9 @@ export const StoreReviewProposalReturn = t.Object({
 });
 export const StorePatternsReturn = t.Array(
 	t.Object({
-		/** Beginning of the bank description, lower-cased. */
+		/** Fragment of the bank description, lower-cased. */
 		pattern: t.String(),
+		position: PatternPosition,
 		storeName: t.String(),
 		/** Built into the application: it cannot be removed. */
 		system: t.Boolean(),
