@@ -117,7 +117,7 @@ export async function payLoanOnOccurrence(input: {
 
 /**
  * Pays the next outstanding installment of every loan linked to the recurrence, debiting the
- * account that receives the income through a hidden EXPENSE transaction (the receipt references it,
+ * account that receives the income through an EXPENSE transaction (the receipt references it,
  * so balances are not debited twice). Runs for materialization, replays and associated transactions.
  */
 export async function payLinkedLoans(
