@@ -26,31 +26,30 @@ const share = (id: string, status: DataShare["status"], createdAt: string): Data
 });
 
 describe("data share cache", () => {
-	it("keeps the server order and drops declined invitations", () => {
+	it("keeps the server order and drops declined and ended shares", () => {
 		const rows = [
 			share("p", "PENDING", "2026-12-03"),
 			share("a1", "ACCEPTED", "2026-12-02"),
-			share("r", "REVOKED", "2026-12-01"),
+			share("a2", "ACCEPTED", "2026-12-01"),
 		];
 		expect(upsertDataShare(rows, share("p", "ACCEPTED", "2026-12-03")).map(row => row.id)).toEqual([
 			"p",
 			"a1",
-			"r",
+			"a2",
 		]);
 		expect(upsertDataShare(rows, share("a1", "REVOKED", "2026-12-02")).map(row => row.id)).toEqual([
 			"p",
-			"a1",
-			"r",
+			"a2",
 		]);
 		expect(upsertDataShare(rows, share("p", "DECLINED", "2026-12-03")).map(row => row.id)).toEqual([
 			"a1",
-			"r",
+			"a2",
 		]);
 		expect(upsertDataShare(rows, share("n", "PENDING", "2026-12-04")).map(row => row.id)).toEqual([
 			"n",
 			"p",
 			"a1",
-			"r",
+			"a2",
 		]);
 	});
 

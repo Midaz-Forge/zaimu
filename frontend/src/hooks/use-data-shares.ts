@@ -43,18 +43,16 @@ type Action =
 	| { kind: "removeRule"; id: string; ruleId: string }
 	| { kind: "replaceRules"; id: string; rules: DataShareRuleInput[] };
 
-const statusRank: Record<DataShare["status"], number> = { ACCEPTED: 1, DECLINED: 2, PENDING: 0, REVOKED: 2 };
-
 /**
- * Applies a share the server returned to the cached list, keeping the server's order (pending, accepted,
- * then ended; newest first). A declined invitation is deleted on the server, so it leaves the list.
+ * Applies a share the server returned to the cached list, keeping the server's order (pending, then
+ * accepted; newest first). Declined and ended shares leave the list, as they do on the server.
  */
 export function upsertDataShare(rows: readonly DataShare[], share: DataShare): DataShare[] {
 	const others = rows.filter(row => row.id !== share.id);
-	if (share.status === "DECLINED") return others;
+	if (share.status === "DECLINED" || share.status === "REVOKED") return others;
 	return [...others, share].sort(
 		(a, b) =>
-			statusRank[a.status] - statusRank[b.status] ||
+			Number(b.status === "PENDING") - Number(a.status === "PENDING") ||
 			b.createdAt.localeCompare(a.createdAt) ||
 			a.id.localeCompare(b.id),
 	);

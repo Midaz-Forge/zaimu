@@ -23,7 +23,6 @@ export function ShareCard({ direction, share }: { direction: "in" | "out"; share
 	const [editing, setEditing] = useState(false);
 	const person = direction === "out" ? share.recipientName : share.ownerName;
 	const email = direction === "out" ? share.recipientEmail : share.ownerEmail;
-	const active = share.status === "PENDING" || share.status === "ACCEPTED";
 	const run = (kind: "accept" | "decline" | "revoke", success: string) =>
 		action.mutate(
 			{ id: share.id, kind },
@@ -56,64 +55,57 @@ export function ShareCard({ direction, share }: { direction: "in" | "out"; share
 				))}
 			</ul>
 			{direction === "in" && share.status === "ACCEPTED" && <ShareColorPicker share={share} />}
-			{active && (
-				<div className="flex flex-wrap gap-2">
-					{direction === "in" && share.status === "PENDING" && (
-						<>
-							<Button
-								disabled={action.isPending}
-								onClick={() =>
-									run(
-										"accept",
-										`Agora você vê os dados compartilhados por ${share.ownerName}.`,
-									)
-								}
-								size="sm"
-							>
-								Aceitar
-							</Button>
-							<Button
-								disabled={action.isPending}
-								onClick={() => run("decline", "Convite recusado.")}
-								size="sm"
-								variant="outline"
-							>
-								Recusar
-							</Button>
-						</>
-					)}
-					{direction === "out" && (
-						<Button onClick={() => setEditing(true)} size="sm" variant="outline">
-							<LuPencil /> Editar regras
-						</Button>
-					)}
-					{(direction === "out" || share.status === "ACCEPTED") && (
-						<ConfirmActionButton
-							confirmation={
-								direction === "out"
-									? `${person} perderá o acesso. Confirmar?`
-									: "Você deixará de ver esses dados. Confirmar?"
-							}
+			<div className="flex flex-wrap gap-2">
+				{direction === "in" && share.status === "PENDING" && (
+					<>
+						<Button
 							disabled={action.isPending}
-							onConfirm={() =>
-								run(
-									"revoke",
-									direction === "out"
-										? "Compartilhamento encerrado."
-										: "Você deixou de receber estes dados.",
-								)
+							onClick={() =>
+								run("accept", `Agora você vê os dados compartilhados por ${share.ownerName}.`)
 							}
+							size="sm"
+						>
+							Aceitar
+						</Button>
+						<Button
+							disabled={action.isPending}
+							onClick={() => run("decline", "Convite recusado.")}
 							size="sm"
 							variant="outline"
 						>
-							{direction === "out" ? "Encerrar compartilhamento" : "Deixar de receber"}
-						</ConfirmActionButton>
-					)}
-				</div>
-			)}
-			{direction === "out" && active && (
-				<ShareDialog onOpenChange={setEditing} open={editing} share={share} />
-			)}
+							Recusar
+						</Button>
+					</>
+				)}
+				{direction === "out" && (
+					<Button onClick={() => setEditing(true)} size="sm" variant="outline">
+						<LuPencil /> Editar regras
+					</Button>
+				)}
+				{(direction === "out" || share.status === "ACCEPTED") && (
+					<ConfirmActionButton
+						confirmation={
+							direction === "out"
+								? `${person} perderá o acesso. Confirmar?`
+								: "Você deixará de ver esses dados. Confirmar?"
+						}
+						disabled={action.isPending}
+						onConfirm={() =>
+							run(
+								"revoke",
+								direction === "out"
+									? "Compartilhamento encerrado."
+									: "Você deixou de receber estes dados.",
+							)
+						}
+						size="sm"
+						variant="outline"
+					>
+						{direction === "out" ? "Encerrar compartilhamento" : "Deixar de receber"}
+					</ConfirmActionButton>
+				)}
+			</div>
+			{direction === "out" && <ShareDialog onOpenChange={setEditing} open={editing} share={share} />}
 		</li>
 	);
 }
