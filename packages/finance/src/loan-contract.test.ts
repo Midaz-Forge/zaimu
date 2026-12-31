@@ -9,6 +9,8 @@ import {
 	contractedLoanTerms,
 	correctLoanReceiptAmount,
 	createLoanContract,
+	editLoanContractTerms,
+	loanContractEditChanges,
 	loanContractSummary,
 	type LoanContractTerms,
 	loanOperationFloor,
@@ -653,5 +655,64 @@ describe("loan operation floor", () => {
 				expectedRevision: 2,
 			}),
 		).toThrow("Contrato indisponível nesta data");
+	});
+});
+
+describe("in-place contract edits", () => {
+	test("replaces the conditions without recording another version", () => {
+		const book = createLoanContract("loan", "bank", terms());
+		const changed = terms({ principalAmount: 12000, rate: { fixedPeriod: "MONTHLY", fixedRate: 2 } });
+		expect(loanContractEditChanges(book, changed)).toBe(true);
+		const edited = editLoanContractTerms(book, changed, "2026-01-05");
+		expect(edited.versions).toHaveLength(1);
+		expect(edited.revision).toBe(book.revision + 1);
+		expect(activeLoanVersion(edited).terms).toEqual(changed);
+		expect(contractedLoanTerms(edited)).toEqual(changed);
+		expect(loanContractSummary(edited)).toMatchObject({
+			remainingInstallments: 12,
+			totalInstallments: 12,
+		});
+		expect(loanOperationFloor(edited)).toEqual({ date: "2026-01-05", reason: "EDIT" });
+	});
+
+	test("adjusts only what is due after payments and blocks deleting the last payment", () => {
+		const book = createLoanContract("loan", "bank", terms());
+		const paid = recordLoanPayment(book, {
+			...payment,
+			amount: installmentAmount(book),
+			date: "2026-02-01",
+			expectedRevision: 1,
+		});
+		const rows = outstandingLoanSchedule(paid);
+		const remaining = terms({
+			firstDueDate: rows[0]!.dueDate,
+			principalAmount: rows.reduce((sum, row) => sum + row.principal, 0),
+			rate: { fixedPeriod: "MONTHLY", fixedRate: 2 },
+			startDate: shiftMonths(rows[0]!.dueDate, -1),
+			totalInstallments: rows.length,
+		});
+		expect(loanContractEditChanges(paid, remaining)).toBe(true);
+		const unchanged = terms({
+			firstDueDate: rows[0]!.dueDate,
+			principalAmount: rows.reduce((sum, row) => sum + row.principal, 0),
+			startDate: shiftMonths(rows[0]!.dueDate, -1),
+			totalInstallments: rows.length,
+		});
+		expect(loanContractEditChanges(paid, unchanged)).toBe(false);
+		const edited = editLoanContractTerms(paid, remaining, "2026-02-02");
+		expect(edited.versions).toHaveLength(paid.versions.length);
+		expect(activeLoanVersion(edited).schedule.map(row => row.dueDate)).toEqual(
+			rows.map(row => row.dueDate),
+		);
+		expect(contractedLoanTerms(edited).principalAmount).toBe(10000);
+		expect(contractedLoanTerms(edited).rate.fixedRate).toBe(2);
+		expect(loanContractSummary(edited)).toMatchObject({
+			paidInstallments: 1,
+			remainingInstallments: 11,
+			totalInstallments: 12,
+		});
+		expect(() => removeLoanReceipt(edited, "p1", "undo", edited.revision)).toThrow(
+			"O contrato mudou depois deste pagamento",
+		);
 	});
 });

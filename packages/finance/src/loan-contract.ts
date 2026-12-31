@@ -73,6 +73,10 @@ export interface LoanContractVersion {
 	effectiveDate: string;
 	reason: "CREATE" | "EDIT" | "ADVANCE" | "RENEGOTIATE" | "PORTABILITY" | "REVERSAL";
 	receiptId?: string;
+	/** Installments settled before this version's terms, kept when a correction restates only what is due. */
+	settledInstallments?: number;
+	/** The contract conditions were edited in place on this version; the last payment cannot be deleted/corrected. */
+	termsEdited?: boolean;
 	terms: LoanContractTerms;
 	schedule: ContractInstallment[];
 }
@@ -907,7 +911,7 @@ export function reverseLoanReceipt(
 		throw new Error("Exclua primeiro os pagamentos mais recentes deste empréstimo");
 	if (date < receipt.date || date < loanOperationFloor(book).date)
 		throw new Error("Estorno anterior ao pagamento");
-	if (activeLoanVersion(book).receiptId !== receiptId)
+	if (activeLoanVersion(book).receiptId !== receiptId || activeLoanVersion(book).termsEdited)
 		throw new Error("O contrato mudou depois deste pagamento, que não pode mais ser excluído");
 	const next = structuredClone(book);
 	const operationIndex = book.versions.findIndex(
@@ -989,7 +993,11 @@ export function correctLoanReceiptAmount(
 		return next;
 	}
 	const operation = next.versions.findIndex(row => row.receiptId === receiptId);
-	if (operation < 1 || activeLoanVersion(book).receiptId !== receiptId)
+	if (
+		operation < 1 ||
+		activeLoanVersion(book).receiptId !== receiptId ||
+		activeLoanVersion(book).termsEdited
+	)
 		throw new Error("O contrato mudou depois deste pagamento, cujo valor não pode mais ser corrigido");
 	const previous = next.versions[operation - 1]!;
 	const replayed = recordLoanPayment(
@@ -1077,10 +1085,118 @@ export function contractedLoanTerms(book: LoanContractBook): LoanContractTerms {
 	if (paid > 0) return book.versions[paid - 1]!.terms;
 	return (book.receipts.length ? book.versions[0]! : activeLoanVersion(book)).terms;
 }
+/**
+ * Contract rules shared by every version. Principal, installment count, first due date and grace define
+ * the scope of what is still due, so a correction keeps them per version.
+ */
+type LoanRuleTerms = Pick<
+	LoanContractTerms,
+	| "amortization"
+	| "charges"
+	| "currency"
+	| "dayCount"
+	| "discount"
+	| "graceInterest"
+	| "lateFinePercent"
+	| "lateMonthlyPercent"
+	| "rate"
+	| "workingDueDate"
+>;
+const loanRuleTerms = (terms: LoanContractTerms): LoanRuleTerms => ({
+	amortization: terms.amortization,
+	charges: terms.charges,
+	currency: terms.currency,
+	dayCount: terms.dayCount,
+	discount: terms.discount,
+	graceInterest: terms.graceInterest,
+	lateFinePercent: terms.lateFinePercent,
+	lateMonthlyPercent: terms.lateMonthlyPercent,
+	rate: terms.rate,
+	workingDueDate: terms.workingDueDate,
+});
+function carryLoanRuleTerms(target: LoanContractTerms, source: LoanContractTerms): LoanContractTerms {
+	// A manual schedule validates against its own version's installment count, so it keeps both fields.
+	const manual = target.amortization === "MANUAL" || source.amortization === "MANUAL";
+	return {
+		...target,
+		...(manual ? {} : { amortization: source.amortization, charges: structuredClone(source.charges) }),
+		currency: source.currency,
+		dayCount: source.dayCount,
+		discount: source.discount,
+		graceInterest: source.graceInterest,
+		lateFinePercent: source.lateFinePercent,
+		lateMonthlyPercent: source.lateMonthlyPercent,
+		rate: structuredClone(source.rate),
+		workingDueDate: source.workingDueDate,
+	};
+}
+/**
+ * Whether saving `terms` changes the active contract conditions. With payments the editor restates what is
+ * still due as the terms of the remainder, so scope fields are compared through the schedule they build.
+ */
+export function loanContractEditChanges(
+	book: LoanContractBook,
+	terms: LoanContractTerms,
+	reference?: LoanReference,
+): boolean {
+	const version = activeLoanVersion(book);
+	const schedule = buildContractSchedule(terms, book.revision + 1, reference);
+	const open = outstandingLoanSchedule(book);
+	if (
+		canonicalJson(loanRuleTerms(version.terms)) !== canonicalJson(loanRuleTerms(terms)) ||
+		(!book.receipts.length &&
+			(version.terms.startDate !== terms.startDate || version.terms.graceMonths !== terms.graceMonths))
+	)
+		return true;
+	if (open.length !== schedule.length) return true;
+	return open.some((row, index) => {
+		const next = schedule[index]!;
+		return (
+			row.dueDate !== next.dueDate ||
+			row.principal !== next.principal ||
+			row.interest !== next.interest ||
+			row.charges !== next.charges
+		);
+	});
+}
+/**
+ * Corrects the contract's conditions in place, without recording another version. Rules only change by
+ * renegotiation or portability; this fixes a mistaken entry or adjusts what is still due, effective today.
+ */
+export function editLoanContractTerms(
+	book: LoanContractBook,
+	terms: LoanContractTerms,
+	effectiveDate: string,
+	reference?: LoanReference,
+): LoanContractBook {
+	civilDate(effectiveDate);
+	if (book.successorLoanId) throw new Error("Contrato substituído não pode ser alterado");
+	const next = structuredClone(book);
+	const active = activeLoanVersion(next);
+	const revision = book.revision + 1;
+	const schedule = buildContractSchedule(terms, revision, reference);
+	const open = outstandingLoanSchedule(book);
+	const settled = Math.max(0, installmentsBeforeTerms(book) + active.terms.totalInstallments - open.length);
+	for (const version of next.versions.slice(0, -1))
+		version.terms = carryLoanRuleTerms(version.terms, terms);
+	active.effectiveDate = effectiveDate;
+	active.reason = "EDIT";
+	active.revision = revision;
+	active.schedule = schedule.map(row => ({ ...row, id: `${revision}:${row.number}` }));
+	active.settledInstallments = settled;
+	active.terms = structuredClone(terms);
+	active.termsEdited = true;
+	next.revision = revision;
+	return next;
+}
 /** Installments settled before the current terms, which count only the ones that were still due when edited. */
 function installmentsBeforeTerms(book: LoanContractBook): number {
 	let settled = 0;
 	for (const [index, version] of book.versions.entries()) {
+		if (version.settledInstallments !== undefined) {
+			settled = version.settledInstallments;
+			continue;
+		}
 		const previous = book.versions[index - 1];
 		if (
 			previous &&
