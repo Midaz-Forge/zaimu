@@ -116,8 +116,6 @@ Only large features executed in Plan mode need a plan. `docs/` is product/domain
 
 Name plans `NNNN-kebab-slug.md`, using the next sequential number across all three locations; never reuse an archived plan's number. Preserve the filename when moving a plan, update references and relative links, and commit the move with the corresponding completion or discard update. When resuming, read the existing plan wherever it is; if reopened, move it back to `plans/`. After each completed step, update progress and commit that update with the step's changes.
 
-After committing the last step of an epic in a plan, tell the user it is a good point to clear the conversation.
-
 ## Pre-PR / pre-merge
 
 Run type-check and build for affected packages before a PR or merge. Local validation type-checks affected packages, runs the backend and frontend unit tests affected by the staged source and runs the tests of staged `finance`, `observability` and `polp-api` packages; CI runs unit, integration and E2E tests of affected packages, plus the frontend performance budgets and browser scenarios, on pull requests and on every `main` push; the stable release workflow runs no tests, since it only accepts commits whose nightly run passed CI. No local check authorizes push, deploy or remote database operations.
