@@ -34,13 +34,13 @@ namespace public {
   }
 
   model YieldProfile {
-    user User @relation(fields: [userId], references: [id], onDelete: Cascade, index: false)
     institution FinancialInstitution? @relation(fields: [institutionId], references: [id], onDelete: Cascade, index: false)
     accountChanges FinancialAccountProfileChange[]
+    proposals YieldProfileProposal[]
     id Varchar(36) @id
-    userId Varchar(36)
     institutionId Varchar(36)?
     name Varchar(100)
+    version Int @default(1)
     yieldReferenceType pg.enum(ReferenceRateType)?
     yieldReferencePercentage NumericString(7, 4)?
     yieldFixedRate NumericString(7, 4)?
@@ -48,11 +48,33 @@ namespace public {
     yieldTaxIds Varchar(36)[] @default([])
     yieldTaxModes Json?
     yieldTaxRate NumericString(5, 2)?
-    @@unique([userId, name])
+    @@unique([institutionId, name])
     @@index([institutionId])
     createdAt TimestampJsDate(3) @default(now())
     updatedAt TimestampJsDate(3) @default(now())
     @@map("YieldProfile")
+  }
+  model YieldProfileProposal {
+    yieldProfile YieldProfile? @relation(fields: [yieldProfileId], references: [id], onDelete: SetNull, index: false)
+    author User @relation("YieldProfileProposalAuthor", fields: [authorId], references: [id], onDelete: Cascade, index: false)
+    reviewer User? @relation("YieldProfileProposalReviewer", fields: [reviewerId], references: [id], onDelete: SetNull, index: false)
+    id Varchar(36) @id
+    yieldProfileId Varchar(36)?
+    authorId Varchar(36)
+    kind Varchar(16)
+    status Varchar(16) @default("PENDING")
+    baseVersion Int?
+    payload Json
+    reason String?
+    reviewerId Varchar(36)?
+    reviewedAt TimestampJsDate(3)?
+    @@index([yieldProfileId])
+    @@index([status, createdAt])
+    @@index([authorId])
+    @@index([reviewerId])
+    createdAt TimestampJsDate(3) @default(now())
+    updatedAt TimestampJsDate(3) @default(now())
+    @@map("YieldProfileProposal")
   }
   model FinancialAccountProfileChange {
     financialAccount FinancialAccount @relation(fields: [financialAccountId], references: [id], onDelete: Cascade, index: false)
@@ -779,7 +801,8 @@ namespace public {
   }
 
   model User {
-    yieldProfiles YieldProfile[]
+    yieldProfileProposals YieldProfileProposal[] @relation("YieldProfileProposalAuthor")
+    reviewedYieldProfileProposals YieldProfileProposal[] @relation("YieldProfileProposalReviewer")
     cashbackRewards CashbackReward[]
     cashbackRefreshes CashbackRefresh[]
     sentAccountTransfers AccountTransfer[] @relation("TransferSender")

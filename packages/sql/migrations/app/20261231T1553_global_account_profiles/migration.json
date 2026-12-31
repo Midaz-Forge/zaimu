@@ -1,0 +1,10 @@
+{
+  "formatVersion": 1,
+  "from": "014538269f517259dcc38e9820216d7d22997bc7bc8f88aeca8cd2f40b0f0604",
+  "to": "a214af75e4b65cb9b09476a40244a504c22ae307ac3e27d761c89997c7bf1bff",
+  "providedInvariants": [
+    "yieldProfiles.dedupeNames.v1"
+  ],
+  "createdAt": "2026-12-31T15:53:40.310Z",
+  "migrationHash": "7e635f0798c4ff09310485368f65b3092819c9e535df7878c37bcaeb7d077fb5"
+}

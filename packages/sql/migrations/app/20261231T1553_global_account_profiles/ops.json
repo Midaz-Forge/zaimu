@@ -1,0 +1,684 @@
+[
+  {
+    "id": "yieldProfiles.dedupeNames",
+    "invariantId": "yieldProfiles.dedupeNames.v1",
+    "label": "Give profiles that shared a name in one scope a unique name",
+    "operationClass": "data",
+    "target": {
+      "id": "postgres"
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "Rename duplicate profile names once",
+        "sql": "-- Profiles are global now: two owners may have used the same name for the same institution.\n-- Keep the first and make the others unique so the new unique constraint holds.\nUPDATE \"public\".\"YieldProfile\" profile\nSET \"name\" = left(profile.\"name\", 80) || ' (' || left(profile.\"id\", 8) || ')'\nFROM (\n  SELECT \"id\", row_number() OVER (PARTITION BY \"institutionId\", \"name\" ORDER BY \"createdAt\", \"id\") AS \"position\"\n  FROM \"public\".\"YieldProfile\"\n) duplicate\nWHERE profile.\"id\" = duplicate.\"id\" AND duplicate.\"position\" > 1;\n"
+      }
+    ],
+    "postcheck": []
+  },
+  {
+    "id": "dropConstraint.YieldProfile.YieldProfile_userId_fkey",
+    "label": "Drop constraint \"YieldProfile_userId_fkey\" on \"YieldProfile\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "YieldProfile_userId_fkey",
+        "table": "YieldProfile"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"YieldProfile_userId_fkey\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "YieldProfile_userId_fkey",
+          "public",
+          "\"public\".\"YieldProfile\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "constraint \"YieldProfile_userId_fkey\" on \"YieldProfile\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop constraint \"YieldProfile_userId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"YieldProfile\" DROP CONSTRAINT \"YieldProfile_userId_fkey\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify constraint \"YieldProfile_userId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "YieldProfile_userId_fkey",
+          "public",
+          "\"public\".\"YieldProfile\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"YieldProfile_userId_fkey\" on \"YieldProfile\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "dropConstraint.YieldProfile.YieldProfile_userId_name_key",
+    "label": "Drop constraint \"YieldProfile_userId_name_key\" on \"YieldProfile\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "YieldProfile_userId_name_key",
+        "table": "YieldProfile"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"YieldProfile_userId_name_key\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "YieldProfile_userId_name_key",
+          "public",
+          "\"public\".\"YieldProfile\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "constraint \"YieldProfile_userId_name_key\" on \"YieldProfile\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop constraint \"YieldProfile_userId_name_key\"",
+        "sql": "ALTER TABLE \"public\".\"YieldProfile\" DROP CONSTRAINT \"YieldProfile_userId_name_key\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify constraint \"YieldProfile_userId_name_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "YieldProfile_userId_name_key",
+          "public",
+          "\"public\".\"YieldProfile\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"YieldProfile_userId_name_key\" on \"YieldProfile\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "dropColumn.YieldProfile.userId",
+    "label": "Drop column \"userId\" from \"YieldProfile\"",
+    "operationClass": "destructive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "userId",
+        "table": "YieldProfile"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"userId\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "YieldProfile",
+          "userId"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"userId\" on \"YieldProfile\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop column \"userId\"",
+        "sql": "ALTER TABLE \"public\".\"YieldProfile\" DROP COLUMN \"userId\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"userId\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "YieldProfile",
+          "userId"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"userId\" on \"YieldProfile\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.YieldProfileProposal",
+    "label": "Create table \"YieldProfileProposal\"",
+    "summary": "Creates table \"YieldProfileProposal\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "YieldProfileProposal"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"YieldProfileProposal\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"YieldProfileProposal\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"YieldProfileProposal\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"YieldProfileProposal\"",
+        "sql": "CREATE TABLE \"public\".\"YieldProfileProposal\" (\n  \"authorId\" character varying(36) NOT NULL,\n  \"baseVersion\" int4,\n  \"createdAt\" timestamp(3) DEFAULT (now()) NOT NULL,\n  \"id\" character varying(36) NOT NULL,\n  \"kind\" character varying(16) NOT NULL,\n  \"payload\" json NOT NULL,\n  \"reason\" text,\n  \"reviewedAt\" timestamp(3),\n  \"reviewerId\" character varying(36),\n  \"status\" character varying(16) DEFAULT 'PENDING' NOT NULL,\n  \"updatedAt\" timestamp(3) DEFAULT (now()) NOT NULL,\n  \"yieldProfileId\" character varying(36),\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"YieldProfileProposal\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"YieldProfileProposal\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"YieldProfileProposal\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "column.public.YieldProfile.version",
+    "label": "Add column \"version\" to \"YieldProfile\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "version",
+        "table": "YieldProfile"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"version\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "YieldProfile",
+          "version"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"version\" on \"YieldProfile\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"version\"",
+        "sql": "ALTER TABLE \"public\".\"YieldProfile\" ADD COLUMN \"version\" int4 DEFAULT 1 NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"version\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "YieldProfile",
+          "version"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"version\" on \"YieldProfile\""
+        }
+      },
+      {
+        "description": "verify column \"version\" has type \"integer\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "YieldProfile",
+          "version",
+          "integer"
+        ]
+      },
+      {
+        "description": "verify column \"version\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "YieldProfile",
+          "version",
+          "NO"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.YieldProfile.YieldProfile_institutionId_name_key",
+    "label": "Add unique constraint on \"YieldProfile\" (institutionId, name)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "YieldProfile_institutionId_name_key",
+        "table": "YieldProfile"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"YieldProfile_institutionId_name_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "YieldProfile_institutionId_name_key",
+          "public",
+          "\"public\".\"YieldProfile\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"YieldProfile_institutionId_name_key\" on \"YieldProfile\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"YieldProfile_institutionId_name_key\"",
+        "sql": "ALTER TABLE \"public\".\"YieldProfile\" ADD CONSTRAINT \"YieldProfile_institutionId_name_key\" UNIQUE (\"institutionId\", \"name\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"YieldProfile_institutionId_name_key\" exists on (institutionId, name)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "YieldProfile_institutionId_name_key",
+          "public",
+          "\"public\".\"YieldProfile\"",
+          "u",
+          "[\"institutionId\",\"name\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.YieldProfileProposal.YieldProfileProposal_authorId_idx_e47547ed",
+    "label": "Create index \"YieldProfileProposal_authorId_idx_e47547ed\" on \"YieldProfileProposal\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "YieldProfileProposal_authorId_idx_e47547ed",
+        "table": "YieldProfileProposal"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"YieldProfileProposal_authorId_idx_e47547ed\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"YieldProfileProposal_authorId_idx_e47547ed\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"YieldProfileProposal_authorId_idx_e47547ed\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"YieldProfileProposal_authorId_idx_e47547ed\"",
+        "sql": "CREATE INDEX \"YieldProfileProposal_authorId_idx_e47547ed\" ON \"public\".\"YieldProfileProposal\" (\"authorId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"YieldProfileProposal_authorId_idx_e47547ed\" exists on \"YieldProfileProposal\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"YieldProfileProposal_authorId_idx_e47547ed\"",
+          "i",
+          "I",
+          "\"public\".\"YieldProfileProposal\"",
+          "btree",
+          "[\"authorId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.YieldProfileProposal.YieldProfileProposal_reviewerId_idx_25a27b4e",
+    "label": "Create index \"YieldProfileProposal_reviewerId_idx_25a27b4e\" on \"YieldProfileProposal\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "YieldProfileProposal_reviewerId_idx_25a27b4e",
+        "table": "YieldProfileProposal"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"YieldProfileProposal_reviewerId_idx_25a27b4e\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"YieldProfileProposal_reviewerId_idx_25a27b4e\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"YieldProfileProposal_reviewerId_idx_25a27b4e\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"YieldProfileProposal_reviewerId_idx_25a27b4e\"",
+        "sql": "CREATE INDEX \"YieldProfileProposal_reviewerId_idx_25a27b4e\" ON \"public\".\"YieldProfileProposal\" (\"reviewerId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"YieldProfileProposal_reviewerId_idx_25a27b4e\" exists on \"YieldProfileProposal\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"YieldProfileProposal_reviewerId_idx_25a27b4e\"",
+          "i",
+          "I",
+          "\"public\".\"YieldProfileProposal\"",
+          "btree",
+          "[\"reviewerId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.YieldProfileProposal.YieldProfileProposal_status_createdAt_idx_58610442",
+    "label": "Create index \"YieldProfileProposal_status_createdAt_idx_58610442\" on \"YieldProfileProposal\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "YieldProfileProposal_status_createdAt_idx_58610442",
+        "table": "YieldProfileProposal"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"YieldProfileProposal_status_createdAt_idx_58610442\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"YieldProfileProposal_status_createdAt_idx_58610442\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"YieldProfileProposal_status_createdAt_idx_58610442\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"YieldProfileProposal_status_createdAt_idx_58610442\"",
+        "sql": "CREATE INDEX \"YieldProfileProposal_status_createdAt_idx_58610442\" ON \"public\".\"YieldProfileProposal\" (\"status\", \"createdAt\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"YieldProfileProposal_status_createdAt_idx_58610442\" exists on \"YieldProfileProposal\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"YieldProfileProposal_status_createdAt_idx_58610442\"",
+          "i",
+          "I",
+          "\"public\".\"YieldProfileProposal\"",
+          "btree",
+          "[\"status\",\"createdAt\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.YieldProfileProposal.YieldProfileProposal_yieldProfileId_idx_f7796e44",
+    "label": "Create index \"YieldProfileProposal_yieldProfileId_idx_f7796e44\" on \"YieldProfileProposal\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "YieldProfileProposal_yieldProfileId_idx_f7796e44",
+        "table": "YieldProfileProposal"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"YieldProfileProposal_yieldProfileId_idx_f7796e44\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"YieldProfileProposal_yieldProfileId_idx_f7796e44\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"YieldProfileProposal_yieldProfileId_idx_f7796e44\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"YieldProfileProposal_yieldProfileId_idx_f7796e44\"",
+        "sql": "CREATE INDEX \"YieldProfileProposal_yieldProfileId_idx_f7796e44\" ON \"public\".\"YieldProfileProposal\" (\"yieldProfileId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"YieldProfileProposal_yieldProfileId_idx_f7796e44\" exists on \"YieldProfileProposal\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"YieldProfileProposal_yieldProfileId_idx_f7796e44\"",
+          "i",
+          "I",
+          "\"public\".\"YieldProfileProposal\"",
+          "btree",
+          "[\"yieldProfileId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.YieldProfileProposal.YieldProfileProposal_authorId_fkey",
+    "label": "Add foreign key \"YieldProfileProposal_authorId_fkey\" on \"YieldProfileProposal\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "YieldProfileProposal_authorId_fkey",
+        "table": "YieldProfileProposal"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"YieldProfileProposal_authorId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "YieldProfileProposal_authorId_fkey",
+          "public",
+          "\"public\".\"YieldProfileProposal\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"YieldProfileProposal_authorId_fkey\" on \"YieldProfileProposal\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"YieldProfileProposal_authorId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"YieldProfileProposal\"\nADD CONSTRAINT \"YieldProfileProposal_authorId_fkey\"\nFOREIGN KEY (\"authorId\")\nREFERENCES \"public\".\"user\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"YieldProfileProposal_authorId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "YieldProfileProposal_authorId_fkey",
+          "public",
+          "\"public\".\"YieldProfileProposal\"",
+          "f",
+          "[\"authorId\"]",
+          "\"public\".\"user\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.YieldProfileProposal.YieldProfileProposal_reviewerId_fkey",
+    "label": "Add foreign key \"YieldProfileProposal_reviewerId_fkey\" on \"YieldProfileProposal\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "YieldProfileProposal_reviewerId_fkey",
+        "table": "YieldProfileProposal"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"YieldProfileProposal_reviewerId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "YieldProfileProposal_reviewerId_fkey",
+          "public",
+          "\"public\".\"YieldProfileProposal\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"YieldProfileProposal_reviewerId_fkey\" on \"YieldProfileProposal\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"YieldProfileProposal_reviewerId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"YieldProfileProposal\"\nADD CONSTRAINT \"YieldProfileProposal_reviewerId_fkey\"\nFOREIGN KEY (\"reviewerId\")\nREFERENCES \"public\".\"user\" (\"id\")\nON DELETE SET NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"YieldProfileProposal_reviewerId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "YieldProfileProposal_reviewerId_fkey",
+          "public",
+          "\"public\".\"YieldProfileProposal\"",
+          "f",
+          "[\"reviewerId\"]",
+          "\"public\".\"user\"",
+          "[\"id\"]",
+          "n",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.YieldProfileProposal.YieldProfileProposal_yieldProfileId_fkey",
+    "label": "Add foreign key \"YieldProfileProposal_yieldProfileId_fkey\" on \"YieldProfileProposal\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "YieldProfileProposal_yieldProfileId_fkey",
+        "table": "YieldProfileProposal"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"YieldProfileProposal_yieldProfileId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "YieldProfileProposal_yieldProfileId_fkey",
+          "public",
+          "\"public\".\"YieldProfileProposal\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"YieldProfileProposal_yieldProfileId_fkey\" on \"YieldProfileProposal\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"YieldProfileProposal_yieldProfileId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"YieldProfileProposal\"\nADD CONSTRAINT \"YieldProfileProposal_yieldProfileId_fkey\"\nFOREIGN KEY (\"yieldProfileId\")\nREFERENCES \"public\".\"YieldProfile\" (\"id\")\nON DELETE SET NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"YieldProfileProposal_yieldProfileId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "YieldProfileProposal_yieldProfileId_fkey",
+          "public",
+          "\"public\".\"YieldProfileProposal\"",
+          "f",
+          "[\"yieldProfileId\"]",
+          "\"public\".\"YieldProfile\"",
+          "[\"id\"]",
+          "n",
+          "a"
+        ]
+      }
+    ]
+  }
+]
