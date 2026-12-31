@@ -129,7 +129,7 @@ test("saving unchanged conditions adds no version and keeps earlier payments ass
 	expect(associated.status).toBe(200);
 });
 
-test("a bank-synced loan refuses condition edits while keeping registration edits", async () => {
+test("a bank-synced loan locks the conditions the bank confirmed while keeping the rest editable", async () => {
 	const book = await withRawTransaction(() => insertLoanBook("led-owner", "led-bank", terms));
 	await queryRaw(
 		`INSERT INTO "BankSyncLoan" ("id","userId","provider","identity","state","snapshot","loanId") VALUES ('led-sync','led-owner','polp','led-contract','LINKED','{}'::json,$1)`,
@@ -143,19 +143,62 @@ test("a bank-synced loan refuses condition edits while keeping registration edit
 				method,
 			}),
 		);
-	const rejected = await call("PATCH", "/contract", {
-		description: "Reforma",
+	const rejectedRate = await call("PATCH", "/contract", {
 		expectedRevision: book.revision,
 		institutionId: "led-bank",
 		terms: { ...terms, rate: { ...terms.rate, fixedRate: 3 } },
 	});
-	expect(rejected.status).toBe(409);
-	expect(await rejected.text()).toContain("sincronizado");
-	const kept = await call("PATCH", "/contract", {
+	expect(rejectedRate.status).toBe(409);
+	expect(await rejectedRate.text()).toContain("juros e correção");
+	const rejectedPrincipal = await call("PATCH", "/contract", {
+		expectedRevision: book.revision,
+		institutionId: "led-bank",
+		terms: { ...terms, principalAmount: 900 },
+	});
+	expect(rejectedPrincipal.status).toBe(409);
+	expect(await rejectedPrincipal.text()).toContain("principal");
+	const edited = await call("PATCH", "/contract", {
 		description: "Reforma",
 		expectedRevision: book.revision,
 		institutionId: "led-bank",
-		terms,
+		terms: { ...terms, lateFinePercent: 1 },
+	});
+	expect(edited.status).toBe(200);
+	const saved = (await edited.json()) as {
+		revision: number;
+		versions: { terms: { lateFinePercent: number } }[];
+	};
+	expect(saved.revision).toBe(book.revision + 1);
+	expect(saved.versions.at(-1)!.terms.lateFinePercent).toBe(1);
+	// Embedded financed charges subtract from the locked principal, keeping the financed total.
+	const embedded = await call("PATCH", "/contract", {
+		expectedRevision: saved.revision,
+		institutionId: "led-bank",
+		terms: {
+			...terms,
+			charges: [{ amount: 50, financed: true, name: "IOF", recurring: false }],
+			lateFinePercent: 1,
+			principalAmount: 950,
+		},
+	});
+	expect(embedded.status).toBe(200);
+	const withCharge = (await embedded.json()) as {
+		revision: number;
+		versions: { terms: { principalAmount: number } }[];
+	};
+	expect(withCharge.versions.at(-1)!.terms.principalAmount).toBe(950);
+	// Registration data saves without touching the conditions.
+	const kept = await call("PATCH", "/contract", {
+		description: "Reforma 2",
+		expectedRevision: withCharge.revision,
+		institutionId: "led-bank",
+		terms: {
+			...terms,
+			charges: [{ amount: 50, financed: true, name: "IOF", recurring: false }],
+			lateFinePercent: 1,
+			principalAmount: 950,
+		},
 	});
 	expect(kept.status).toBe(200);
+	expect(((await kept.json()) as { revision: number }).revision).toBe(withCharge.revision);
 });

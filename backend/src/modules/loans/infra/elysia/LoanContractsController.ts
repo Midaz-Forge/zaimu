@@ -4,6 +4,8 @@ import {
 	activeLoanVersion,
 	applyLoanSimulation,
 	assertLoanQuoteAccepted,
+	bankLoanEditableTermsChanged,
+	bankLoanLockedFieldChange,
 	editLoanContractTerms,
 	loanContractEditChanges,
 	outstandingLoanSchedule,
@@ -364,7 +366,13 @@ export const LoanContractsController = new Elysia({ detail: { tags: ["Loans"] },
 						(sum, row) => sum + row.principal,
 						0,
 					);
-					if (book.receipts.length && Math.abs(body.terms.principalAmount - remaining) > 0.005)
+					const financed = body.terms.charges
+						.filter(row => row.financed)
+						.reduce((sum, row) => sum + row.amount, 0);
+					if (
+						book.receipts.length &&
+						Math.abs(body.terms.principalAmount + financed - remaining) > 0.005
+					)
 						throw new HttpException(
 							"Edição deve preservar principal restante; use renegociação",
 							400,
@@ -381,14 +389,20 @@ export const LoanContractsController = new Elysia({ detail: { tags: ["Loans"] },
 						userId,
 					]);
 				book.institutionId = body.institutionId;
-				if (body.terms && loanContractEditChanges(book, body.terms, context.reference)) {
-					if (await loanIsBankSynced(userId, params.id))
-						throw new HttpException(
-							"Empréstimo sincronizado com o banco: as condições são definidas pela instituição e não podem ser alteradas",
-							409,
-						);
-					// The editor resends the conditions it was given; an unchanged save keeps the contract untouched.
-					book = editLoanContractTerms(book, body.terms, effectiveDate, context.reference);
+				if (body.terms) {
+					if (await loanIsBankSynced(userId, params.id)) {
+						const locked = bankLoanLockedFieldChange(book, body.terms);
+						if (locked)
+							throw new HttpException(
+								`Empréstimo sincronizado com o banco: ${locked} não pode ser alterado`,
+								409,
+							);
+						if (bankLoanEditableTermsChanged(book, body.terms))
+							book = editLoanContractTerms(book, body.terms, effectiveDate, context.reference);
+					} else if (loanContractEditChanges(book, body.terms, context.reference)) {
+						// The editor resends the conditions it was given; an unchanged save keeps the contract untouched.
+						book = editLoanContractTerms(book, body.terms, effectiveDate, context.reference);
+					}
 				}
 				await saveLoanBook(userId, book);
 				if (body.paymentAccountId !== undefined)
