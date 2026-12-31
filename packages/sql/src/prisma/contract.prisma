@@ -440,6 +440,8 @@ namespace public {
     bankUpdatedAt TimestampJsDate(3)?
     holderTaxIdLabel Varchar(32)?
     holderTaxIdEnding Varchar(16)?
+    /// Keyed fingerprint (HMAC) of the holder's document: recognizes them at the other side of a transfer.
+    holderTaxIdHash Varchar(64)?
     createdAt TimestampJsDate(3) @default(now())
     user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "BankSyncConnection_userId_fkey", index: false)
     bindings BankSyncBinding[]
@@ -539,10 +541,15 @@ namespace public {
     importId Varchar(36)?
     reviewItemId Varchar(36)?
     state String
+    /// Keyed fingerprint (HMAC) of the document at the other side of the movement.
+    counterpartyTaxIdHash Varchar(64)?
+    /// When both sides became one transfer between contacts; kept after it is undone, so it is not joined again.
+    transferMatchedAt TimestampJsDate(3)?
     updatedAt TimestampJsDate(3) @default(now())
     user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "BankSyncRecord_userId_fkey", index: false)
     identities BankSyncIdentity[]
     @@index([userId, remoteAccountId, identity], map: "BankSyncRecord_identity_key", unique: true)
+    @@index([userId, counterpartyTaxIdHash], map: "BankSyncRecord_counterparty_idx")
     @@map("BankSyncRecord")
   }
   model BankSyncIdentity {
