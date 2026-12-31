@@ -699,7 +699,7 @@ export const LoanContractsController = new Elysia({ detail: { tags: ["Loans"] },
 					params.id,
 					body.transactionId,
 					body.expectedRevision,
-					body.mode ?? "FRONT",
+					body.mode ?? "BACK",
 					context.reference,
 				),
 			);

@@ -49,7 +49,7 @@ export function LoanOperationForm({
 	const formRef = useRef<HTMLFormElement>(null);
 	const { terms } = activeLoanVersion(book);
 	const rows = outstandingLoanSchedule(book);
-	const [mode, setMode] = useState<Operation>(initial?.input.mode === "BACK" ? "BACK" : "FRONT");
+	const [mode, setMode] = useState<Operation>(initial?.input.mode === "FRONT" ? "FRONT" : "BACK");
 	const [date, setDate] = useState(initial?.input.date ?? getLocalDateKey());
 	const [time, setTime] = useState(getCurrentLocalTime);
 	// Advancing every remaining installment is the payoff.
@@ -157,7 +157,7 @@ export function LoanOperationForm({
 						{ label: "Primeiras parcelas", value: "FRONT" },
 						{ label: "Últimas parcelas", value: "BACK" },
 					]}
-					placeholder="Ex: Primeiras parcelas"
+					placeholder="Ex: Últimas parcelas"
 					value={mode}
 				/>
 				<DateField

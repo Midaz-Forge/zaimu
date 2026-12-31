@@ -43,7 +43,7 @@ export function LoanPaymentsDialog({
 	const identity = useCacheIdentity();
 	const client = useQueryClient();
 	const [paidDate, setPaidDate] = useState(initialHistory?.paidDate ?? getLocalDateKey());
-	const [advanceType, setAdvanceType] = useState<"FRONT" | "BACK">("FRONT");
+	const [advanceType, setAdvanceType] = useState<"FRONT" | "BACK">("BACK");
 	const [amortization, setAmortization] = useState<Loan["amortization"]>(
 		initialHistory?.amortization ?? (loan.amortization === "SAC" ? "SAC" : "PRICE"),
 	);

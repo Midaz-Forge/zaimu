@@ -145,26 +145,28 @@ describe("versioned loan contract", () => {
 			totalPaid: 31.86,
 		});
 	});
-	test("an amount covers whole installments from the first pending one", () => {
+	test("an amount covers whole installments from the last pending ones by default", () => {
 		const book = createLoanContract(
 			"loan",
 			"bank",
 			terms({ principalAmount: 1000, rate: { fixedRate: 0 }, totalInstallments: 10 }),
 		);
 		const two = simulateLoanAnticipationByAmount(book, { amount: 150, date: "2026-01-10" });
-		expect(two.input).toMatchObject({ count: 2, mode: "FRONT", quotedAmount: 150 });
+		expect(two.input).toMatchObject({ count: 2, mode: "BACK", quotedAmount: 150 });
 		expect(two.discount).toBe(50);
 		const one = simulateLoanAnticipationByAmount(book, { amount: 50, date: "2026-01-10" });
-		expect(one.input).toMatchObject({ count: 1, mode: "FRONT", quotedAmount: 50 });
+		expect(one.input).toMatchObject({ count: 1, mode: "BACK", quotedAmount: 50 });
 		expect(one.discount).toBe(50);
-		const last = simulateLoanAnticipationByAmount(book, {
+		expect(one.allocations[0]!.installmentId).toBe("1:10");
+		expect(outstandingLoanSchedule(applyLoanSimulation(book, one, payment)).at(-1)?.number).toBe(9);
+		const first = simulateLoanAnticipationByAmount(book, {
 			amount: 100,
 			date: "2026-01-10",
-			mode: "BACK",
+			mode: "FRONT",
 		});
-		expect(last.input).toMatchObject({ count: 1, mode: "BACK", quotedAmount: 100 });
-		expect(last.allocations[0]!.installmentId).toBe("1:10");
-		expect(outstandingLoanSchedule(applyLoanSimulation(book, last, payment)).at(-1)?.number).toBe(9);
+		expect(first.input).toMatchObject({ count: 1, mode: "FRONT", quotedAmount: 100 });
+		expect(first.allocations[0]!.installmentId).toBe("1:1");
+		expect(outstandingLoanSchedule(applyLoanSimulation(book, first, payment))[0]?.number).toBe(2);
 		const payoff = simulateLoanAnticipationByAmount(book, { amount: 1000, date: "2026-01-10" });
 		expect(payoff.input).toMatchObject({ mode: "PAYOFF", quotedAmount: 1000 });
 		expect(outstandingLoanSchedule(applyLoanSimulation(book, payoff, payment))).toEqual([]);

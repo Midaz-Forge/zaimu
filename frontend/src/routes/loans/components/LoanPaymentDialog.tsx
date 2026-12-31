@@ -71,7 +71,7 @@ export function LoanPaymentDialog({
 	});
 	const next = useQuery({
 		enabled: !!identity && !payment,
-		queryFn: () => dataService.loans.getNextPayment(loanId, advanceType ?? "FRONT"),
+		queryFn: () => dataService.loans.getNextPayment(loanId, advanceType ?? "BACK"),
 		queryKey: [...queryKeys.loans.all(identity!), "next", loanId, advanceType],
 	});
 	const row = payment ?? next.data;

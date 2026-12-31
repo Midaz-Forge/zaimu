@@ -697,7 +697,7 @@ export function simulateLoanAnticipationByAmount(
 	if (amount <= 0) throw new Error("Valor financeiro inválido");
 	const rows = outstandingLoanSchedule(book);
 	if (!rows.length) throw new Error("Empréstimo quitado");
-	const order = input.mode ?? "FRONT";
+	const order = input.mode ?? "BACK";
 	const simulateCount = (count: number) =>
 		simulateLoanOperation(
 			book,

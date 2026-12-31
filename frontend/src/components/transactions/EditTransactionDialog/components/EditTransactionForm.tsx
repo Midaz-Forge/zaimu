@@ -116,7 +116,7 @@ export function EditTransactionForm({
 	const [description, setDescription] = useDebouncedInput(transaction?.description ?? "", () => undefined);
 	const [recurrenceChange, setRecurrenceChange] = useState<RecurrenceLinkChange>(undefined);
 	const [selectedLoanId, setSelectedLoanId] = useState("");
-	const [selectedLoanMode, setSelectedLoanMode] = useState<"FRONT" | "BACK">("FRONT");
+	const [selectedLoanMode, setSelectedLoanMode] = useState<"FRONT" | "BACK">("BACK");
 	const ownerLabel = useOwnerLabel();
 	const contacts = useAcceptedContacts();
 	const sharedOwnerName = useOwnerName(transaction?.counterpartOwnerId ?? "");
@@ -175,7 +175,7 @@ export function EditTransactionForm({
 		setDraft(createDraft(transaction));
 		setRecurrenceChange(undefined);
 		setSelectedLoanId("");
-		setSelectedLoanMode("FRONT");
+		setSelectedLoanMode("BACK");
 		setIsDebt(Boolean(transaction.debtSplit));
 		setDebtSplit({
 			...debtSplitToInput(transaction.debtSplit),
@@ -271,7 +271,7 @@ export function EditTransactionForm({
 				await loanContractService.associateTransaction(
 					input.loanId,
 					transaction.id,
-					input.loanMode ?? "FRONT",
+					input.loanMode ?? "BACK",
 				);
 				// "Tentar novamente" reuses these variables and must not pay the loan twice.
 				input.loanId = undefined;

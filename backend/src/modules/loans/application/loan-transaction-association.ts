@@ -20,7 +20,7 @@ export async function associateTransactionWithLoan(
 	loanId: string,
 	transactionId: string,
 	expectedRevision: number,
-	mode: "FRONT" | "BACK" = "FRONT",
+	mode: "FRONT" | "BACK" = "BACK",
 	reference?: LoanReference,
 ) {
 	const [transaction] = await queryRaw<{

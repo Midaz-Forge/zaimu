@@ -16,7 +16,7 @@ export function LoanInstallmentOrderField({
 				{ label: "Primeiras parcelas", value: "FRONT" },
 				{ label: "Últimas parcelas", value: "BACK" },
 			]}
-			placeholder="Ex: Primeiras parcelas"
+			placeholder="Ex: Últimas parcelas"
 			value={value}
 			variant="glass"
 		/>

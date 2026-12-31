@@ -33,8 +33,7 @@ for (const width of [1280, 390]) {
 		await expect(save).toBeEnabled();
 		const order = page.getByRole("combobox", { name: "Parcelas do empréstimo" });
 		await expect(order).toBeVisible();
-		await order.click();
-		await page.getByRole("option", { name: "Últimas parcelas" }).click();
+		await expect(order).toContainText("Últimas parcelas");
 		await page.screenshot({ path: `/tmp/zaimu-edit-transaction-loan-${width}.png` });
 		await save.click();
 		await expect.poll(() => writes.length).toBe(2);

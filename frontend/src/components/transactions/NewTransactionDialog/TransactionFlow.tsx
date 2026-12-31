@@ -184,7 +184,7 @@ export function TransactionFlow({
 	const [feesOn, setFeesOn] = useState(false);
 	const [isDebt, setIsDebt] = useState(false);
 	const [loanId, setLoanId] = useState("");
-	const [loanMode, setLoanMode] = useState<"FRONT" | "BACK">("FRONT");
+	const [loanMode, setLoanMode] = useState<"FRONT" | "BACK">("BACK");
 	const [debtSplit, setDebtSplit] = useState<DebtSplitInput>({
 		mode: "SHARES",
 		ownerShares: null,
@@ -524,7 +524,7 @@ export function TransactionFlow({
 			});
 			// The expense stays the cash movement; the loan receipt just references it.
 			if (loanId)
-				await loanContractService.associateTransaction(loanId, transaction.id, loanMode ?? "FRONT");
+				await loanContractService.associateTransaction(loanId, transaction.id, loanMode ?? "BACK");
 			return finish(transaction);
 		},
 		onError: (error, variables) => {

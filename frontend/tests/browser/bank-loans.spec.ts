@@ -386,6 +386,7 @@ test("An advance is registered without simulating or informing the creditor's va
 	const { page, register } = await open(1280, 900, "");
 	await register.click();
 	await expect(page.getByText("Antecipação registrada")).toBeVisible();
+	expect(executed?.simulation.input.mode).toBe("BACK");
 	expect(executed?.simulation.input.quotedAmount).toBeUndefined();
 	expect(executed?.simulation.amount).toBeGreaterThan(0);
 });
