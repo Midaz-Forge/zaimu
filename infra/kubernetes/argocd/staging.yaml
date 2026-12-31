@@ -5,16 +5,21 @@ metadata:
   namespace: argocd
 spec:
   project: zaimu
-  source:
-    repoURL: https://github.com/Midaz-Forge/zaimu
-    # Moved by nightly.yml after the images of a `main` commit are published.
-    targetRevision: staging
-    path: infra/kubernetes/overlays/staging
-    # Stamps the revision on the pod templates: the `nightly` tag never changes, so this is what rolls them.
-    kustomize:
-      commonAnnotationsEnvsubst: true
-      commonAnnotations:
-        zaimu.me/revision: ${ARGOCD_APP_REVISION}
+  sources:
+    # The environment's runtime env (SopsSecret zaimu-env). Kept outside the Kubernetes tree so the Compose deploy
+    # consults the same file.
+    - repoURL: https://github.com/Midaz-Forge/zaimu
+      targetRevision: staging
+      path: infra/secrets/staging
+    - repoURL: https://github.com/Midaz-Forge/zaimu
+      # Moved by nightly.yml after the images of a `main` commit are published.
+      targetRevision: staging
+      path: infra/kubernetes/overlays/staging
+      # Stamps the revision on the pod templates: the `nightly` tag never changes, so this is what rolls them.
+      kustomize:
+        commonAnnotationsEnvsubst: true
+        commonAnnotations:
+          zaimu.me/revision: ${ARGOCD_APP_REVISION}
   destination:
     server: https://kubernetes.default.svc
     namespace: zaimu-staging

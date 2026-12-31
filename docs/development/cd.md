@@ -84,8 +84,8 @@ package's `migrate:deploy` script does, so the compose file does not depend on a
 specific migration tool. `IMAGE_TAG` selects the channel (`stable` by default, `nightly` for
 main builds); `BACKEND_IMAGE` and `FRONTEND_IMAGE` override the images, so pin them by digest
 for real deploys. Deploy with
-`docker compose -f compose.production.yaml pull && docker compose -f compose.production.yaml up -d`; the `.env` comes from
-`sops decrypt --output .env infra/compose/production.enc.env` ([Secrets](secrets.md#compose-production-host)).
+`docker compose -f compose.production.yaml pull && docker compose -f compose.production.yaml up -d`; `.env` is filled
+manually from `infra/secrets/prod/secret.enc.yaml` ([Secrets](secrets.md#compose-production-host)).
 
 Migrations run before the new backend starts, so the previous version briefly serves
 traffic against the new schema: keep migrations backward compatible (expand, then
@@ -466,7 +466,8 @@ Never commit to `staging` directly. After editing an `Application`, apply it wit
 Migrations are an Argo CD `PreSync` Job (`zaimu-migrate`) running `bun run migrate:deploy`, equivalent to
 the compose `migrate` service. Both environments read one Secret, `zaimu-env`, with the variables of
 `backend/.env.example` (`DATABASE_URL`, `BETTER_AUTH_*`, `REDIS_URL`, `RABBITMQ_URL`, ...); it is committed only encrypted
-(`overlays/*/secret.enc.yaml`, a `SopsSecret` turned into the Secret by sops-secrets-operator): see [Secrets](secrets.md).
+(`infra/secrets/<environment>/secret.enc.yaml`, a `SopsSecret` turned into the Secret by sops-secrets-operator and
+applied by a second Argo CD source): see [Secrets](secrets.md).
 
 Ingress and TLS: traffic reaches the cluster through a Cloudflare Tunnel (which terminates public TLS), then the
 host's Caddy (caddy-docker-proxy owns host ports 80/443), then k3s's bundled Traefik (Ingress class `traefik`), which
@@ -552,7 +553,7 @@ updater payloads under `updates[/<variant>][/nightly]/...` (pruned on publish to
 read/write on that bucket alone is created; its S3 credentials (access key id = token id, secret = sha256 of the token value, like the
 state token) become the GitHub secrets `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY`, and the variables `S3_BUCKET`, `S3_ENDPOINT` and
 `VITE_CDN_URL` are written next to them. The same values are saved to the gitignored `tmp/infra/files.env` (mode 600, with
-`S3_PUBLIC_URL=https://cdn.<base_domain>`): paste them into the backend's secret files (`overlays/*/secret.enc.yaml`, `production.enc.env`,
+`S3_PUBLIC_URL=https://cdn.<base_domain>`): paste them into the runtime env files (`infra/secrets/<environment>/secret.enc.yaml`,
 through `sops`).
 
 The bucket's CORS policy (`infra/cloud/bootstrap/cdn-cors.tf`) lets the web app load fonts and fetch files from the CDN. Its origins
@@ -690,8 +691,7 @@ already served, because cached responses keep the old headers.
    `AWS_REGION`. Then, by hand:
     - register `WEBHOOK_URL_POLP` once in the Polp dashboard: it is the stable `https://<host>/polp` (the Worker adds the `/webhooks`
       prefix the Lambda serves) and no longer changes when the Lambda is replaced;
-    - put `WEBHOOK_QUEUE_URL` and the worker's `AWS_*` in the worker's secrets (`infra/kubernetes/overlays/<env>/secret.enc.yaml` or
-      `infra/compose/production.enc.env`) through `sops`; the consume policy is already attached to the worker's IAM user.
+    - put `WEBHOOK_QUEUE_URL` and the worker's `AWS_*` in the worker's secrets (`infra/secrets/<env>/secret.enc.yaml`) through `sops`; the consume policy is already attached to the worker's IAM user.
 
     The `infra.yml` job summary prints only the public `WEBHOOK_URL`, `WEBHOOK_URL_POLP` and `WEBHOOK_QUEUE_URL`, never a credential. The worker's access
     key lives in the environment's state (like `POLP_WEBHOOK_SECRET`): keep the R2 bucket private, and rotate it by tainting

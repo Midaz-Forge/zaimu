@@ -47,12 +47,18 @@ const BOOTSTRAP = "infra/cloud/bootstrap.enc.env";
 const BOOTSTRAP_STATE = "infra/cloud/bootstrap/terraform.tfstate";
 const DEV_FILES = ["backend/dev.enc.env", "frontend/dev.enc.env"];
 const CI_FILES = [".github/secrets/staging.enc.yaml", ".github/secrets/prod.enc.yaml"];
-const COMPOSE = "infra/compose/production.enc.env";
-const KUBERNETES_FILES = ["staging", "prod"].map(name => `infra/kubernetes/overlays/${name}/secret.enc.yaml`);
+const ENV_FILES = ["staging", "prod"].map(name => `infra/secrets/${name}/secret.enc.yaml`);
 /** Where a value ends up: `tag` goes before each question, `use` says who reads the file. */
 const DESTINATIONS: Record<string, { tag: string; use: string }> = {
 	[BOOTSTRAP]: { tag: "bootstrap", use: "bootstrap credentials, for OpenTofu on the owner's machine" },
-	[COMPOSE]: { tag: "Compose, prod", use: "production secrets of the Compose deploy" },
+	"infra/secrets/prod/secret.enc.yaml": {
+		tag: "runtime, prod",
+		use: "production runtime env shared by Kubernetes and the Compose deploy",
+	},
+	"infra/secrets/staging/secret.enc.yaml": {
+		tag: "runtime, staging",
+		use: "staging runtime env shared by Kubernetes and the Compose deploy",
+	},
 	...Object.fromEntries(
 		DEV_FILES.map(file => [
 			file,
@@ -573,7 +579,7 @@ async function fillSecrets() {
 		console.log(`\n${BOOTSTRAP} (${DESTINATIONS[BOOTSTRAP]?.use}): ${required.length} required.`);
 		await fillFile(BOOTSTRAP, required);
 	}
-	for (const file of [...DEV_FILES, ...CI_FILES, COMPOSE].filter(has)) {
+	for (const file of [...DEV_FILES, ...CI_FILES].filter(has)) {
 		const names = emptyKeys(read(file));
 		if (
 			names.length &&
@@ -582,8 +588,8 @@ async function fillSecrets() {
 			await fillFile(file, names);
 	}
 	// Nested documents: the editor sops opens is clearer than a list of questions.
-	for (const file of KUBERNETES_FILES.filter(has))
-		if (await confirm(`\n${file}: Kubernetes secrets. Open it in your editor?`))
+	for (const file of ENV_FILES.filter(has))
+		if (await confirm(`\n${file}: runtime secrets (${DESTINATIONS[file]?.use}). Open it in your editor?`))
 			await interactive(["sops", file]);
 	console.log(
 		"\nCommit the *.enc.* files you changed. GitHub variables (not secret, such as the public URLs) are not asked here: edit .github/vars/staging.env and .github/vars/prod.env.",

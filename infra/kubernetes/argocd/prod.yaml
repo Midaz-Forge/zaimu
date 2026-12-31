@@ -8,10 +8,15 @@ metadata:
   namespace: argocd
 spec:
   project: zaimu
-  source:
-    repoURL: https://github.com/Midaz-Forge/zaimu
-    targetRevision: "*"
-    path: infra/kubernetes/overlays/prod
+  sources:
+    # The environment's runtime env (SopsSecret zaimu-env). Kept outside the Kubernetes tree so the Compose deploy
+    # consults the same file.
+    - repoURL: https://github.com/Midaz-Forge/zaimu
+      targetRevision: "*"
+      path: infra/secrets/prod
+    - repoURL: https://github.com/Midaz-Forge/zaimu
+      targetRevision: "*"
+      path: infra/kubernetes/overlays/prod
   destination:
     server: https://kubernetes.default.svc
     namespace: zaimu-prod

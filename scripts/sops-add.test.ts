@@ -15,7 +15,7 @@ creation_rules:
       ${personal},
       ${staging}
 
-  - path_regex: ^infra/kubernetes/overlays/prod/secret\\.enc\\.yaml$
+  - path_regex: ^infra/secrets/prod/secret\\.enc\\.yaml$
     encrypted_suffix: Templates
     age: >-
       ${personal}
@@ -48,7 +48,7 @@ describe("addRecipient", () => {
 		const { changed, text } = addRecipient(config, person, ["prod", "staging"]);
 		expect(changed.map(rule => rule.display)).toEqual([
 			".github/secrets/staging.enc.yaml",
-			"infra/kubernetes/overlays/prod/secret.enc.yaml",
+			"infra/secrets/prod/secret.enc.yaml",
 		]);
 		expect(text.endsWith(`      ${personal},\n      ${person}\n`)).toBe(true);
 	});

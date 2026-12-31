@@ -1,7 +1,8 @@
 #!/usr/bin/env bun
 /**
- * Rebuilds `infra/kubernetes/overlays/<env>/secret.enc.yaml` from the live `zaimu-env` Secret of that environment, so the
- * sops-secrets-operator takes over a hand-made Secret without dropping or blanking any variable.
+ * Rebuilds `infra/secrets/<env>/secret.enc.yaml` (the shared runtime env of the environment) from the live `zaimu-env`
+ * Secret of that environment, so the sops-secrets-operator takes over a hand-made Secret without dropping or blanking
+ * any variable.
  *
  *   bun run sops:import-live <staging|prod> [--context <kubectl context>]
  *
@@ -15,7 +16,7 @@ export type Environment = "prod" | "staging";
 
 const ENVIRONMENTS: Environment[] = ["staging", "prod"];
 
-export function buildSopsSecret(data: Record<string, string>): string {
+export function buildSopsSecret(data: Record<string, string>, namespace?: string): string {
 	const entries = Object.keys(data)
 		.sort()
 		.map(key => `        ${key}: ${JSON.stringify(data[key])}`)
@@ -26,6 +27,7 @@ export function buildSopsSecret(data: Record<string, string>): string {
 		"kind: SopsSecret",
 		"metadata:",
 		"  name: zaimu-env",
+		...(namespace ? [`  namespace: ${namespace}`] : []),
 		"spec:",
 		"  secretTemplates:",
 		"    - name: zaimu-env",
@@ -93,10 +95,10 @@ async function main() {
 		throw new Error(`zaimu-${environment}/zaimu-env has no data`);
 	}
 
-	const target = `infra/kubernetes/overlays/${environment}/secret.enc.yaml`;
+	const target = `infra/secrets/${environment}/secret.enc.yaml`;
 	const encrypted = await run(
 		["sops", "encrypt", "--filename-override", target, "--input-type", "yaml", "--output-type", "yaml"],
-		buildSopsSecret(data),
+		buildSopsSecret(data, `zaimu-${environment}`),
 	);
 	await Bun.write(resolve(target), encrypted);
 
