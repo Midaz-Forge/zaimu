@@ -3,10 +3,15 @@ import { createHash } from "node:crypto";
 import { Client } from "pg";
 import { ownView } from "~/modules/auth/view-context";
 import {
+	type CreditOverviewCard,
 	creditOverviewChargeJson,
 	creditOverviewPurchaseJson,
 	creditOverviewRefundJson,
+	type CreditOverviewRow,
+	creditOverviewSqlFor,
+	replayOverviewStatements,
 } from "~/modules/creditCards/application/credit-overview";
+import { scopeValues } from "~/modules/sharing/application/shared-scope";
 import { closeDatabase, queryRaw } from "~/shared/infra/sql";
 import { installContractFixture } from "../../../../../packages/sql/tests/contract-fixture";
 import { requireFixtureUrl } from "../../../../../scripts/testing/fixture";
@@ -14,6 +19,7 @@ import {
 	seedCreditOverviewUser,
 	unsettleCanceledInstallments,
 } from "../../creditCards/tests/credit-overview-seed";
+import { dateKey } from "../application/dashboard-calculations";
 import { type DashboardDataRange, loadDashboardRows } from "../application/load-dashboard-data";
 
 const url = requireFixtureUrl("DATABASE_TEST_URL");
@@ -66,6 +72,29 @@ beforeAll(async () => {
 	await client.query("SET session_replication_role = replica");
 	for (const seedNumber of seeds) await seedCreditOverviewUser(client, `user-${seedNumber}`, seedNumber);
 	await unsettleCanceledInstallments(client);
+	// One card changed its invoice calendar mid-history, so the replay must read the recorded periods.
+	const { rows: calendarCards } = await client.query<{ dueDay: number; statementDay: number }>(
+		`SELECT "statementDay","dueDay" FROM "CreditCard" WHERE "id"=$1`,
+		["card-1-0"],
+	);
+	const seededDays = calendarCards[0]!;
+	const statementDay = seededDays.statementDay === 15 ? 16 : 15;
+	const dueDay = seededDays.dueDay === 25 ? 26 : 25;
+	await client.query(`UPDATE "CreditCard" SET "calendarHistory"=$2::json WHERE "id"=$1`, [
+		"card-1-0",
+		JSON.stringify([
+			{
+				dueDay,
+				effectiveDate: "2026-06-01",
+				firstDueDate: `2026-06-${String(dueDay).padStart(2, "0")}`,
+				firstStatementDate: `2026-06-${String(statementDay).padStart(2, "0")}`,
+				installmentMode: "PER_MONTH",
+				statementDay,
+				transitionMode: "NEXT_CYCLE",
+				workingDueDate: false,
+			},
+		]),
+	]);
 	await client.query("ANALYZE");
 });
 afterAll(async () => {
@@ -90,4 +119,32 @@ test("explicit purchase, refund and charge columns keep dashboard and comparison
 			}
 	}
 	expect(compared).toBe(seeds.length * ranges.length * 2);
+});
+
+test("dashboard projected statements match the card overview replay (manual totals, calendar history, point payments)", async () => {
+	let compared = 0;
+	for (const seedNumber of seeds) {
+		const userId = `user-${seedNumber}`;
+		const view = ownView(userId);
+		const overviewRows = await queryRaw<CreditOverviewRow>(creditOverviewSqlFor(view), [
+			...scopeValues(view),
+		]);
+		const overviewCards = overviewRows
+			.filter(row => row.kind === "card")
+			.map(row => row.data) as unknown as CreditOverviewCard[];
+		for (const range of ranges) {
+			const loaded = await loadDashboardRows(queryRaw, userId, range, false, view);
+			const expected = replayOverviewStatements(
+				userId,
+				overviewCards,
+				overviewRows,
+				dateKey(range.today),
+				[],
+				dateKey(range.comparisonEnd),
+			);
+			expect(loaded.projectedStatements).toEqual(expected);
+			compared += 1;
+		}
+	}
+	expect(compared).toBe(seeds.length * ranges.length);
 });

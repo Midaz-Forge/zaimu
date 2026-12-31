@@ -10,6 +10,7 @@ import {
 } from "~/modules/accounts/application/institution-card-rules";
 import { ownView, type ViewContext } from "~/modules/auth/view-context";
 import {
+	type CreditOverviewCard,
 	creditOverviewChargeJson,
 	creditOverviewPurchaseJson,
 	creditOverviewRefundJson,
@@ -82,6 +83,7 @@ export interface DashboardCard {
 	id: string;
 	ignoreStatementsBefore: null | string;
 	institutionId: null | string;
+	calendarHistory?: CreditOverviewCard["calendarHistory"];
 	statementClosingInclusive?: boolean;
 	installmentRemainderOnFirst?: boolean;
 	institutionName: null | string;
@@ -199,7 +201,7 @@ WHERE ${accountScopeSql(view, "account", s)} AND ${accountVisibleSql(view, "acco
 UNION ALL
 SELECT 'card', jsonb_build_object(
   'ownerId', account."userId", 'access', ${accessSql("account", "FinancialAccount", s)},
-  'currency', card."currency", 'creditLimit', card."creditLimit", 'excludeFromTotals', card."excludeFromTotals", 'paymentAccountId', card."paymentAccountId",
+  'currency', card."currency", 'creditLimit', card."creditLimit", 'excludeFromTotals', card."excludeFromTotals", 'calendarHistory', card."calendarHistory", 'paymentAccountId', card."paymentAccountId",
   'dueDay', card."dueDay", 'statementDay', card."statementDay",
   'financialAccountId', card."financialAccountId", 'id', card."id",
   'ignoreStatementsBefore', card."ignoreStatementsBefore", 'institutionId', card."institutionId",
@@ -215,7 +217,7 @@ UNION ALL
 SELECT 'statement', jsonb_build_object(
   'creditCardId', statement."creditCardId", 'dueDate', statement."dueDate", 'id', statement."id",
   'paidAmount', statement."paidAmount", 'statementDate', statement."statementDate",
-  'totalAmount', statement."totalAmount", 'isPaid', statement."isPaid", 'isFullySynced', statement."isFullySynced", 'hasCustomDates', statement."hasCustomDates"
+  'totalAmount', statement."totalAmount", 'manualTotalAmount', statement."manualTotalAmount", 'isPaid', statement."isPaid", 'isFullySynced', statement."isFullySynced", 'hasCustomDates', statement."hasCustomDates"
 )
 FROM "CreditCardStatement" statement
 JOIN visible_cards card ON card."id" = statement."creditCardId"
@@ -252,7 +254,7 @@ JOIN "CreditCardStatement" statement ON statement."id" = charge."statementId"
 JOIN visible_cards card ON card."id" = statement."creditCardId"
 UNION ALL
 SELECT 'payment', jsonb_build_object(
-  'amount', payment."amount", 'paymentAmount', payment."paymentAmount", 'bookingCurrency', payment."bookingCurrency", 'creditCardId', payment."paymentCreditCardId", 'date', payment."date", 'id', payment."id"
+  'amount', payment."amount", 'paymentAmount', payment."paymentAmount", 'bookingCurrency', payment."bookingCurrency", 'conversionSource', payment."conversionSource", 'creditCardId', payment."paymentCreditCardId", 'date', payment."date", 'id', payment."id"
 )
 FROM "Transaction" payment
 JOIN visible_cards card ON card."id" = payment."paymentCreditCardId"
