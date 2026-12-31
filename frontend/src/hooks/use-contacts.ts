@@ -25,13 +25,19 @@ export function useAcceptedContacts(): Contact[] {
 	return (useContacts().data ?? []).filter(contact => contact.status === "ACCEPTED");
 }
 
-type Action = { kind: "accept" | "decline" | "remove"; id: string } | { kind: "invite"; email: string };
+type Action =
+	| { kind: "accept" | "decline" | "remove"; id: string }
+	| { kind: "invite"; email: string }
+	| { kind: "rename"; id: string; name: null | string };
 
 export function useContactAction() {
 	return useMutation({
 		// Ending an association also ends the shares between both people, which changes what the user sees.
-		meta: { cacheOperations: ["dataShare", ...everyDomainOperations] },
-		mutationFn: (action: Action) =>
-			action.kind === "invite" ? contacts.invite(action.email) : contacts[action.kind](action.id),
+		meta: { cacheOperations: ["dataShare", "debt", ...everyDomainOperations] },
+		mutationFn: (action: Action) => {
+			if (action.kind === "invite") return contacts.invite(action.email);
+			if (action.kind === "rename") return contacts.rename(action.id, action.name);
+			return contacts[action.kind](action.id);
+		},
 	});
 }

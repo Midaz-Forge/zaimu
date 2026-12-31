@@ -6,7 +6,6 @@ const person = (personId: string, name: string, extra = {}) => ({
 	createdAt: "2026-12-01T00:00:00.000Z",
 	direction: "SENT",
 	email: `${personId}@example.com`,
-	hasLinkedDebts: personId === "ana",
 	id: `contact-${personId}`,
 	image: null,
 	name,
@@ -85,6 +84,10 @@ async function open(page: Page, baseURL: string | undefined, screen: string) {
 				path: url.pathname,
 			});
 			if (url.pathname.endsWith("/contact-transfer")) transfers = [];
+			if (request.method() === "PATCH" && url.pathname.startsWith("/shares/contacts/")) {
+				const { name } = request.postDataJSON() as { name: string };
+				return route.fulfill({ json: person("ana", name) });
+			}
 			return route.fulfill({
 				json: url.pathname.startsWith("/shares/contacts")
 					? person("new", "Nova", { status: "PENDING" })
@@ -144,23 +147,45 @@ for (const width of [1280, 390]) {
 			const writes = await open(page, baseURL, "sharing");
 			const people = page.getByRole("list", { name: "Conhecidos" });
 			await expect(people.getByText("Caio Reis", { exact: true })).toBeVisible();
-			await expect(people.getByText("Vinculadas entre vocês")).toHaveCount(1);
+			await expect(people.getByText("Dívidas", { exact: true })).toHaveCount(0);
 			await expect(people.getByText("Compartilha com você", { exact: true })).toHaveCount(2);
 			await shot(page, "sharing");
-			await page.getByText("Eu compartilho", { exact: true }).click();
+			const filter = page.getByRole("combobox");
+			await expect(page.getByText("Compartilhamento", { exact: true })).toBeVisible();
+			await filter.click();
+			await page.getByRole("option", { name: "Eu compartilho" }).click();
 			await expect(people.getByText("Bia Souza", { exact: true })).toBeVisible();
 			await expect(people.getByText("Ana Lima", { exact: true })).toHaveCount(0);
-			await page.getByText("Sem compartilhamento", { exact: true }).click();
+			await filter.click();
+			await page.getByRole("option", { name: "Sem compartilhamento" }).click();
 			await expect(people.getByText("Ana Lima", { exact: true })).toBeVisible();
 			await expect(people.getByText("Bia Souza", { exact: true })).toHaveCount(0);
+			await filter.click();
+			await page.getByRole("option", { exact: true, name: "Todos" }).click();
+			await page.getByRole("button", { name: "Editar apelido de Ana Lima" }).click();
+			const aliasDialog = page.getByRole("dialog", { name: "Editar apelido" });
+			await aliasDialog.getByLabel("Apelido").fill("Aninha");
+			await shot(page, "alias");
+			await aliasDialog.getByRole("button", { name: "Salvar" }).click();
+			await expect
+				.poll(() => writes[0])
+				.toEqual({
+					body: { name: "Aninha" },
+					method: "PATCH",
+					path: "/shares/contacts/contact-ana",
+				});
 			await page.getByRole("button", { name: "Adicionar conhecido" }).click();
 			const dialog = page.getByRole("dialog", { name: "Adicionar conhecido" });
 			await dialog.getByPlaceholder("pessoa@exemplo.com").fill("nova@example.com");
 			await shot(page, "invite");
 			await dialog.getByRole("button", { name: "Enviar convite" }).click();
 			await expect
-				.poll(() => writes)
-				.toEqual([{ body: { email: "nova@example.com" }, method: "POST", path: "/shares/contacts" }]);
+				.poll(() => writes[1])
+				.toEqual({
+					body: { email: "nova@example.com" },
+					method: "POST",
+					path: "/shares/contacts",
+				});
 		});
 
 		test("the notice assigns the transfer to an account and leaves", async ({ baseURL, page }) => {

@@ -4,7 +4,7 @@ import { LuUserPlus, LuUsers } from "react-icons/lu";
 import { z } from "zod";
 import { ActionGroup } from "@/components/ui/ActionGroup";
 import { Button } from "@/components/ui/Button";
-import { ChoiceGroup } from "@/components/ui/ChoiceGroup";
+import { CustomSelect } from "@/components/ui/CustomSelect";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -80,13 +80,23 @@ export function SharingPage() {
 				</div>
 			) : people.length ? (
 				<div className="space-y-4">
-					<ChoiceGroup
-						className="grid grid-cols-2 sm:flex"
-						label="Mostrar"
-						onValueChange={setFilter}
-						options={peopleFilters.map(value => ({ label: peopleFilterLabels[value], value }))}
-						value={filter}
-					/>
+					<div className="max-w-xs">
+						<CustomSelect
+							autoSelectSingle={false}
+							label="Compartilhamento"
+							onValueChange={value => {
+								if (peopleFilters.includes(value as PeopleFilter))
+									setFilter(value as PeopleFilter);
+							}}
+							options={peopleFilters.map(value => ({
+								label: peopleFilterLabels[value],
+								value,
+							}))}
+							placeholder="Todos"
+							sortOptions={false}
+							value={filter}
+						/>
+					</div>
 					{visible.length ? (
 						<ul aria-label="Conhecidos" className="grid gap-3">
 							{visible.map(person => (

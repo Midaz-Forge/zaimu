@@ -58,8 +58,6 @@ export interface Contact {
 	createdAt: string;
 	direction: "RECEIVED" | "SENT";
 	email: string;
-	/** Both people accepted sharing a debt ledger. */
-	hasLinkedDebts: boolean;
 	id: string;
 	image: null | string;
 	name: string;
@@ -117,4 +115,6 @@ export const contacts = {
 	list: async (signal?: AbortSignal) =>
 		(await client<Contact[]>({ method: "GET", signal, url: `${base}/contacts` })).data,
 	remove: async (id: string) => (await client<Contact>({ method: "DELETE", url: contactUrl(id) })).data,
+	rename: async (id: string, name: null | string) =>
+		(await client<Contact>({ data: { name }, method: "PATCH", url: contactUrl(id) })).data,
 };

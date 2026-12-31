@@ -34,7 +34,6 @@ const contact = {
 	createdAt: "2026-12-01T12:00:00.000Z",
 	direction: "RECEIVED",
 	email: "ana@exemplo.com",
-	hasLinkedDebts: false,
 	id: "contact",
 	image: null,
 	name: "Ana Souza",
