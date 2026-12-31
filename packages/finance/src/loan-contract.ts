@@ -509,6 +509,9 @@ export function simulateLoanOperation(
 	const round = (amount: number) => roundMoney(amount, currency);
 	const rows = outstandingLoanSchedule(book);
 	if (!rows.length) throw new Error("Empréstimo quitado");
+	// Advancing every remaining installment is the payoff, wherever it was chosen from.
+	if ((input.mode === "FRONT" || input.mode === "BACK") && input.count === rows.length)
+		input = { ...input, mode: "PAYOFF" };
 	const beforeTotal = loanScheduleTotal(rows, currency);
 	let selected: ContractInstallment[] = [];
 	let schedule = structuredClone(rows);

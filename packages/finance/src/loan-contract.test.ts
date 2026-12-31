@@ -487,6 +487,11 @@ test("monthly contracts discount by due-date periods like the lender", () => {
 	expect([1, 2, 3, 4, 5].map(last)).toEqual([148.35, 298.78, 451.31, 605.98, 762.81]);
 	// Settling everything pays the outstanding balance the lender quotes.
 	expect(simulateLoanOperation(book, { date: "2026-12-31", mode: "PAYOFF" }).amount).toBe(20312.31);
+	// Choosing every installment from either side is the same payoff.
+	for (const mode of ["FRONT", "BACK"] as const) {
+		const all = simulateLoanOperation(book, { count: 77, date: "2026-12-31", mode });
+		expect(all).toMatchObject({ amount: 20312.31, input: { mode: "PAYOFF" } });
+	}
 });
 
 describe("a payoff registered with the wrong amount", () => {
