@@ -4,7 +4,9 @@ import {
 	type AppName,
 	APPS,
 	appToken,
+	decodePng,
 	hasVariable,
+	logoBackground,
 	logoInstructions,
 	manifestFor,
 	missingApps,
@@ -50,18 +52,35 @@ test("the app token is a valid RS256 JWT within GitHub's ten minutes", () => {
 	).toBe(true);
 });
 
+const OPAQUE = Buffer.from(
+	"iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5+AAAAFUlEQVR4nGP0D97+nwEJMCFziBMAAJmeAmA/Qk18AAAAAElFTkSuQmCC",
+	"base64",
+);
+const ROUNDED = Buffer.from(
+	"iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5+AAAAIUlEQVR4nGNkYGBgEFAw+A+iQYAJmQMWQOZgCHx4cIERAJ1KBWfwdlxOAAAAAElFTkSuQmCC",
+	"base64",
+);
+test("the badge colour is the icon's own edge, whether or not its corners are transparent", () => {
+	expect(logoBackground(OPAQUE)).toBe("#4F53B7");
+	expect(logoBackground(ROUNDED)).toBe("#102030");
+	expect(decodePng(OPAQUE).pixels[0]).toEqual([79, 83, 183, 255]);
+	expect(decodePng(ROUNDED).pixels[0]).toEqual([0, 0, 0, 0]);
+});
+
 test("the logo is uploaded on the settings page of the app, in the account that owns it", () => {
-	const personal = logoInstructions(
-		"https://github.com/settings/apps/new",
-		"example-release",
-		"/repo/icon.png",
-	);
+	const personal = logoInstructions("https://github.com/settings/apps/new", "example-release", {
+		background: "#4F53B7",
+		path: "/repo/icon.png",
+	});
 	expect(personal).toContain("https://github.com/settings/apps/example-release ");
 	expect(personal).toContain("Logo: /repo/icon.png");
+	expect(personal).toContain("Badge background color: #4F53B7");
 	const organization = logoInstructions(
 		"https://github.com/organizations/Acme/settings/apps/new",
 		"example-workflows",
+		{ path: "/repo/icon.png (missing: add a square PNG, at least 200x200)" },
 	);
 	expect(organization).toContain("https://github.com/organizations/Acme/settings/apps/example-workflows ");
-	expect(organization).toContain("Logo: a square PNG");
+	expect(organization).toContain("missing: add a square PNG");
+	expect(organization).toContain("Badge background color: the icon's own background colour.");
 });

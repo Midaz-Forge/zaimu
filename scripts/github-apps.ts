@@ -16,11 +16,11 @@
 import { createSign, randomBytes } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { inflateSync } from "node:zlib";
 import { parseRepository } from "./sops-keys";
 
 const SECRETS = resolve(import.meta.dir, "../infra/cloud/bootstrap.enc.env");
-// The iOS one: square and opaque, without the rounded transparent corners of icon.png.
-const ICON = resolve(import.meta.dir, "../frontend/src-tauri/icons/ios/AppIcon-512@2x.png");
+const ICON = resolve(import.meta.dir, "../icon.png");
 const WAIT_MS = 15 * 60_000;
 
 export const APPS = {
@@ -166,11 +166,104 @@ async function confirmInBrowser(app: AppName, repository: Repository, action: st
 }
 
 /** What to do by hand to give an app the project's icon; `newAppUrl` is the page where the account creates its apps. */
-export const logoInstructions = (newAppUrl: string, slug: string, icon?: string) =>
+interface Icon {
+	background?: string;
+	path: string;
+}
+
+const paeth = (left: number, up: number, upLeft: number) => {
+	const estimate = left + up - upLeft;
+	const toLeft = Math.abs(estimate - left);
+	const toUp = Math.abs(estimate - up);
+	const toUpLeft = Math.abs(estimate - upLeft);
+	return toLeft <= toUp && toLeft <= toUpLeft ? left : toUp <= toUpLeft ? up : upLeft;
+};
+
+/** Decodes an 8-bit, non-interlaced PNG (colour or grey, with or without alpha) into RGBA pixels. */
+export function decodePng(bytes: Uint8Array) {
+	if (Buffer.from(bytes.subarray(0, 8)).toString("hex") !== "89504e470d0a1a0a")
+		throw new Error("not a PNG");
+	const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+	let width = 0;
+	let height = 0;
+	let channels = 0;
+	const data: Uint8Array[] = [];
+	for (let offset = 8; offset < bytes.length;) {
+		const length = view.getUint32(offset);
+		const type = String.fromCharCode(...bytes.subarray(offset + 4, offset + 8));
+		const body = bytes.subarray(offset + 8, offset + 8 + length);
+		offset += 12 + length;
+		if (type !== "IHDR") {
+			if (type === "IDAT") data.push(body);
+			continue;
+		}
+		const header = new DataView(body.buffer, body.byteOffset, body.byteLength);
+		width = header.getUint32(0);
+		height = header.getUint32(4);
+		channels = ({ 0: 1, 2: 3, 4: 2, 6: 4 } as Record<number, number>)[body[9]!] ?? 0;
+		if (!channels || body[8] !== 8 || body[12] !== 0)
+			throw new Error("PNG must be 8-bit, non-interlaced and colour or grey");
+	}
+	const raw = inflateSync(Buffer.concat(data));
+	const stride = width * channels;
+	const pixels: [number, number, number, number][] = [];
+	let previous = new Uint8Array(stride);
+	for (let y = 0, cursor = 0; y < height; y++, cursor += stride + 1) {
+		const filter = raw[cursor]!;
+		const current = new Uint8Array(stride);
+		for (let i = 0; i < stride; i++) {
+			const left = i >= channels ? current[i - channels]! : 0;
+			const up = previous[i]!;
+			const upLeft = i >= channels ? previous[i - channels]! : 0;
+			const predictor = [0, left, up, (left + up) >> 1, paeth(left, up, upLeft)][filter]!;
+			current[i] = (raw[cursor + 1 + i]! + predictor) & 0xff;
+		}
+		for (let x = 0; x < width; x++) {
+			const p = x * channels;
+			const grey = channels <= 2;
+			const r = current[p]!;
+			const a = channels === 4 ? current[p + 3]! : channels === 2 ? current[p + 1]! : 255;
+			pixels.push([r, grey ? r : current[p + 1]!, grey ? r : current[p + 2]!, a]);
+		}
+		previous = current;
+	}
+	return { height, pixels, width };
+}
+
+/** The most common opaque colour along the icon's edge, as #RRGGBB: the badge colour that makes its outline disappear. */
+export function logoBackground(bytes: Uint8Array): string | undefined {
+	const { height, pixels, width } = decodePng(bytes);
+	const counts = new Map<string, number>();
+	const count = (x: number, y: number) => {
+		const [r, g, b, a] = pixels[y * width + x]!;
+		if (a < 200) return;
+		const hex = `#${[r, g, b]
+			.map(part => part.toString(16).padStart(2, "0"))
+			.join("")
+			.toUpperCase()}`;
+		counts.set(hex, (counts.get(hex) ?? 0) + 1);
+	};
+	for (let x = 0; x < width; x++) {
+		count(x, 0);
+		count(x, height - 1);
+	}
+	for (let y = 1; y < height - 1; y++) {
+		count(0, y);
+		count(width - 1, y);
+	}
+	let best: string | undefined;
+	for (const [colour, occurrences] of counts)
+		if (!best || occurrences > (counts.get(best) ?? 0)) best = colour;
+	return best;
+}
+
+export const logoInstructions = (newAppUrl: string, slug: string, icon: Icon) =>
 	[
 		`Optional: give it the project's icon at ${newAppUrl.replace(/\/new$/, "")}/${slug} (Display information > Upload a logo).`,
-		`  Logo: ${icon ?? "a square PNG of the project's icon, at least 200x200"}`,
-		"  Badge background color: #4F53B7, exactly the icon's own; any other shade shows its outline.",
+		`  Logo: ${icon.path}`,
+		icon.background
+			? `  Badge background color: ${icon.background} (the icon's own edge colour, so its outline disappears).`
+			: "  Badge background color: the icon's own background colour.",
 	].join("\n");
 
 async function waitForInstallation(
@@ -214,6 +307,9 @@ async function main() {
 		owner.type === "Organization"
 			? `https://github.com/organizations/${repository.owner}/settings/apps/new`
 			: "https://github.com/settings/apps/new";
+	const icon: Icon = existsSync(ICON)
+		? { background: logoBackground(readFileSync(ICON)), path: ICON }
+		: { path: `${ICON} (missing: add a square PNG, at least 200x200)` };
 	for (const app of appNames) {
 		const { id, key } = variablesOf(app);
 		if (hasVariable(readFileSync(SECRETS, "utf8"), id)) {
@@ -233,7 +329,7 @@ async function main() {
 		console.log(`${app}: stored ${id} and ${key} in infra/cloud/bootstrap.enc.env.`);
 		if (!(await waitForInstallation(repository, created)))
 			console.warn(`${app}: not installed yet; its token will not work until you open the link above.`);
-		console.log(logoInstructions(settings, created.slug, existsSync(ICON) ? ICON : undefined));
+		console.log(logoInstructions(settings, created.slug, icon));
 	}
 	if (!ifMissing)
 		console.log("Now run `bun run infra:bootstrap apply`, then commit bootstrap.enc.env and the state.");

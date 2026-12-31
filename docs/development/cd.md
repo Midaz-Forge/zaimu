@@ -644,7 +644,7 @@ already served, because cached responses keep the old headers.
     does all but the click: it prints a local address where you confirm each app on GitHub, stores its id and private key encrypted in
     `infra/cloud/bootstrap.enc.env` and waits until you install it on this repository only. Run `apply` afterwards: it creates the
     secrets, environments and the ruleset bypass from those values. Then commit `bootstrap.enc.env` and the state.
-    GitHub takes an app's logo only on its settings page, so the command prints that address and the icon to upload there.
+    GitHub takes an app's logo only on its settings page, so the command prints that address, the project's root `icon.png` to upload there and the badge colour read from the icon's edge, which hides its outline.
 
     | App                | Permissions                    | Used by                                                                                                                                                                            |
     | ------------------ | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
