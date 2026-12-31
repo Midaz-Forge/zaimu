@@ -19,6 +19,10 @@ const skipRules: { match: RegExp; reason: string }[] = [
 		match: /^\/financial-institutions\/(review\/|:id\/policies$)/,
 		reason: "privileged: returns 403 for a regular user (observed against the fixture)",
 	},
+	{
+		match: /^\/financial-accounts\/yield-profile-proposals\/review$/,
+		reason: "privileged: returns 403 for a regular user (observed against the fixture)",
+	},
 	{ match: /^\/chain-sync(\/|$)/, reason: "external network: blockchain explorers" },
 	{ match: /^\/bank-sync(\/|$)/, reason: "external network: bank sync providers" },
 	{

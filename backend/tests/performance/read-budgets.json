@@ -159,6 +159,10 @@
 		"cold": 1,
 		"hot": 0
 	},
+	"GET /financial-accounts/yield-profile-proposals": {
+		"cold": 1,
+		"hot": 1
+	},
 	"GET /financial-accounts/yield-profiles": {
 		"cold": 1,
 		"hot": 1

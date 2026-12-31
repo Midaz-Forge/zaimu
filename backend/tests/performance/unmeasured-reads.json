@@ -29,6 +29,7 @@
 	"GET /debts/owners/:ownerId/ledger": "no fixture value for :ownerId",
 	"GET /debts/owners/:ownerId/people": "no fixture value for :ownerId",
 	"GET /debts/owners/:ownerId/people/:id/events": "no fixture value for :ownerId, :id",
+	"GET /financial-accounts/yield-profile-proposals/review": "privileged: returns 403 for a regular user (observed against the fixture)",
 	"GET /financial-history/admin/coverage": "admin-only: needs an administrator identity and extra setup",
 	"GET /financial-history/collections/:id": "no fixture value for :id",
 	"GET /financial-history/collections/:id/estimate": "no fixture value for :id",
