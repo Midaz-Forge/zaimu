@@ -38,6 +38,7 @@ function seeded() {
 		pendingCard: queryKeys.creditCardImports.pending(identity),
 		pendingTransactions: queryKeys.transactionImports.pending(identity),
 		statements: queryKeys.creditCardStatements.list(identity, "card"),
+		stores: queryKeys.stores.list(identity),
 		transactions: [...queryKeys.transactions.all(identity), "list"],
 	};
 	for (const key of Object.values(keys)) client.setQueryData(key, []);
@@ -92,7 +93,9 @@ describe("bank sync realtime", () => {
 		expect(invalidated(client, keys.pendingTransactions)).toBe(true);
 		expect(invalidated(client, keys.pendingCard)).toBe(true);
 		expect(invalidated(client, keys.transactions)).toBe(true);
-		expect(invalidated(client, keys.loans)).toBe(false);
+		// Loan payments follow the transactions that carry them.
+		expect(invalidated(client, keys.loans)).toBe(true);
+		expect(invalidated(client, keys.stores)).toBe(false);
 	});
 
 	it("a run that changed loans refetches them and the contracts waiting for the user", async () => {

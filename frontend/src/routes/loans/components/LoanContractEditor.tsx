@@ -658,7 +658,7 @@ export function LoanContractEditor({
 									</p>
 									<p className="text-muted-foreground text-xs">
 										Empréstimo quitado: as condições contratadas fazem parte do histórico.
-										Para corrigi-las, estorne o último pagamento.
+										Para corrigi-las, exclua o último pagamento.
 									</p>
 								</div>
 							) : (

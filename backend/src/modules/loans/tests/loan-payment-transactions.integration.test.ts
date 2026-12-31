@@ -8,7 +8,6 @@ import { installContractFixture } from "../../../../../packages/sql/tests/contra
 import { requireFixtureUrl } from "../../../../../scripts/testing/fixture";
 import { insertLoanBook, loadLoanBook, saveLoanBook } from "../application/loan-contracts";
 import {
-	assertNotLoanPayment,
 	createPaymentRowTransactions,
 	createReceiptTransactions,
 } from "../application/loan-payment-transactions";
@@ -111,11 +110,6 @@ describe("loan payments as account transactions", () => {
 			await saveLoanBook("owner", book);
 		});
 		expect(await listed(loanId)).toEqual([expense("upload-1")]);
-		const [linked] = await queryRaw<{ transactionId: string }>(
-			`SELECT "transactionId" FROM "LoanPayment" WHERE "id"='upload-1'`,
-		);
-		await expect(assertNotLoanPayment(linked!.transactionId)).rejects.toThrow("estorne");
-		await expect(assertNotLoanPayment("unrelated")).resolves.toBeUndefined();
 	});
 
 	test("a ledger-only payment row gets its expense once", async () => {

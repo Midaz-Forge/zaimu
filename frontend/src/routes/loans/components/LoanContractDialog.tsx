@@ -5,9 +5,10 @@ import {
 	loanContractSummary,
 	type LoanSimulationInput,
 	outstandingLoanSchedule,
+	standingLoanReceipts,
 } from "@zaimu/finance/loan-contract";
 import { useState } from "react";
-import { LuArrowRightLeft, LuFastForward, LuPencil, LuUndo2 } from "react-icons/lu";
+import { LuArrowRightLeft, LuFastForward, LuPencil } from "react-icons/lu";
 import { isReadOnly, type Ownable } from "@/components/sharing";
 import { ActionGroup } from "@/components/ui/ActionGroup";
 import { Button } from "@/components/ui/Button";
@@ -22,7 +23,6 @@ import {
 import { FloatingActionMenu } from "@/components/ui/FloatingActionMenu";
 import { FormSection } from "@/components/ui/FormSection";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { formatLocalDate } from "@/lib/date";
 import { loanContractService } from "@/lib/loan-contract-service";
 import { queryKeys, useCacheIdentity } from "@/lib/query-cache";
 import { showToast } from "@/stores";
@@ -31,6 +31,7 @@ import { LoanContractEditor } from "./LoanContractEditor";
 import { LoanInstallmentRow } from "./LoanInstallmentRow";
 import { LoanOperationForm } from "./LoanOperationForm";
 import { LoanPortabilityEditor } from "./LoanPortabilityEditor";
+import { LoanReceiptRow } from "./LoanReceiptRow";
 export function LoanContractDialog({
 	loanId,
 	onClose,
@@ -48,7 +49,7 @@ export function LoanContractDialog({
 	const [edit, setEdit] = useState(false);
 	const [operating, setOperating] = useState(!!initial);
 	const [restructure, setRestructure] = useState<"RENEGOTIATE" | "PORTABILITY" | undefined>();
-	const [reversing, setReversing] = useState(false);
+	const [removing, setRemoving] = useState(false);
 	const book = useQuery({
 		enabled: !!identity,
 		queryFn: () => loanContractService.get(loanId),
@@ -65,6 +66,19 @@ export function LoanContractDialog({
 	const version = book.data ? activeLoanVersion(book.data) : null;
 	const contracted = book.data ? contractedLoanTerms(book.data) : null;
 	const rows = book.data ? outstandingLoanSchedule(book.data) : [];
+	const receipts = book.data ? standingLoanReceipts(book.data) : [];
+	const remove = async (receiptId: string) => {
+		setRemoving(true);
+		try {
+			await loanContractService.removeReceipt(loanId, receiptId, book.data!.revision);
+			await refresh();
+			showToast("Pagamento excluído", "positive");
+		} catch {
+			showToast("Não foi possível excluir. Atualize contrato antes de tentar novamente.", "negative");
+		} finally {
+			setRemoving(false);
+		}
+	};
 	return (
 		<>
 			<Dialog
@@ -118,80 +132,27 @@ export function LoanContractDialog({
 									))}
 								</FormSection>
 								<FormSection
-									summary={`${book.data.receipts.length} registros`}
+									summary={`${receipts.length} registros`}
 									title="Histórico de pagamentos"
 								>
-									{book.data.receipts.map(row => {
-										const discount = row.allocations.reduce(
-											(sum, allocation) => sum + allocation.discount,
-											0,
-										);
-										return (
-											<div
-												className="flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3"
+									<div className="grid grid-cols-[minmax(0,1fr)_auto_auto] gap-2">
+										{receipts.map(row => (
+											<LoanReceiptRow
+												currency={version.terms.currency}
+												disabled={removing}
 												key={row.id}
-											>
-												<span>
-													{formatLocalDate(row.date)} -{" "}
-													{row.kind === "REVERSAL"
-														? "Estorno"
-														: row.kind === "REFINANCE"
-															? "Refinanciamento"
-															: row.kind === "ADVANCE"
-																? "Antecipação"
-																: row.kind === "PAYOFF"
-																	? "Quitação"
-																	: "Pagamento"}
-													{discount > 0.005 && (
-														<span className="text-muted-foreground block text-xs">
-															Desconto de{" "}
-															{formatCurrency(discount, version.terms.currency)}
-														</span>
-													)}
-												</span>
-												<strong>
-													{formatCurrency(row.amount, version.terms.currency)}
-												</strong>
-												{!readOnly &&
-													book.data!.versions.at(-1)?.receiptId === row.id &&
-													!book.data!.receipts.some(
-														receipt => receipt.reversesId === row.id,
-													) &&
-													row.kind !== "REVERSAL" &&
-													row.kind !== "REFINANCE" && (
-														<Button
-															disabled={reversing}
-															onClick={async () => {
-																setReversing(true);
-																try {
-																	await loanContractService.reverse(
-																		loanId,
-																		row.id,
-																		book.data!.revision,
-																	);
-																	await refresh();
-																	showToast(
-																		"Pagamento estornado",
-																		"positive",
-																	);
-																} catch {
-																	showToast(
-																		"Não foi possível estornar. Atualize contrato antes de tentar novamente.",
-																		"negative",
-																	);
-																} finally {
-																	setReversing(false);
-																}
-															}}
-															variant="outline"
-														>
-															<LuUndo2 />
-															Estornar
-														</Button>
-													)}
-											</div>
-										);
-									})}
+												onRemove={
+													!readOnly &&
+													!row.transactionId &&
+													row.kind !== "REFINANCE" &&
+													version.receiptId === row.id
+														? () => remove(row.id)
+														: undefined
+												}
+												row={row}
+											/>
+										))}
+									</div>
 								</FormSection>
 							</div>
 						) : null}

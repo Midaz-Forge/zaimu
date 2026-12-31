@@ -393,12 +393,14 @@ export function loanOperationFloor(book: Pick<LoanContractBook, "versions">): Lo
 	const version = book.versions[Math.max(0, index)]!;
 	return { date: version.effectiveDate, reason: version.reason };
 }
+/** Payments that count: a deleted one stays in the book, paired with its reversal, only so it is never booked again. */
+export function standingLoanReceipts(book: LoanContractBook): LoanReceipt[] {
+	const reversed = new Set(book.receipts.map(row => row.reversesId));
+	return book.receipts.filter(row => row.kind !== "REVERSAL" && !reversed.has(row.id));
+}
 export function outstandingLoanSchedule(book: LoanContractBook): ContractInstallment[] {
 	const version = activeLoanVersion(book);
-	const reversed = new Set(book.receipts.filter(row => row.kind === "REVERSAL").map(row => row.reversesId));
-	const paid = book.receipts
-		.filter(row => row.kind !== "REVERSAL" && !reversed.has(row.id))
-		.flatMap(row => row.allocations);
+	const paid = standingLoanReceipts(book).flatMap(row => row.allocations);
 	return version.schedule
 		.map(row => {
 			const allocations = paid.filter(allocation => allocation.installmentId === row.id);
@@ -775,11 +777,11 @@ export function reverseLoanReceipt(
 	const reversed = new Set(book.receipts.filter(row => row.kind === "REVERSAL").map(row => row.reversesId));
 	const receipt = book.receipts.findLast(row => row.kind !== "REVERSAL" && !reversed.has(row.id));
 	if (!receipt || receipt.id !== receiptId || receipt.kind === "REVERSAL" || receipt.kind === "REFINANCE")
-		throw new Error("Reverta operações posteriores primeiro");
+		throw new Error("Exclua primeiro os pagamentos mais recentes deste empréstimo");
 	if (date < receipt.date || date < loanOperationFloor(book).date)
 		throw new Error("Estorno anterior ao pagamento");
 	if (activeLoanVersion(book).receiptId !== receiptId)
-		throw new Error("Reverta alterações posteriores ao pagamento primeiro");
+		throw new Error("O contrato mudou depois deste pagamento, que não pode mais ser excluído");
 	const next = structuredClone(book);
 	const operationIndex = book.versions.findIndex(
 		version => version.receiptId === receiptId && version.reason !== "REVERSAL",
@@ -806,6 +808,25 @@ export function reverseLoanReceipt(
 		revision: next.revision,
 		schedule: previous.schedule.map(row => ({ ...row, id: `${next.revision}:${row.number}` })),
 	});
+	return next;
+}
+/** Deletes the newest payment: its installments are due again, as if it had never been made. */
+export function removeLoanReceipt(
+	book: LoanContractBook,
+	receiptId: string,
+	id: string,
+	expectedRevision: number,
+): LoanContractBook {
+	const receipt = book.receipts.find(row => row.id === receiptId);
+	if (!receipt) throw new Error("Pagamento não encontrado");
+	// ISO civil dates sort lexicographically.
+	const date = [receipt.date, loanOperationFloor(book).date].sort().at(-1)!;
+	const next = reverseLoanReceipt(book, receiptId, id, date, expectedRevision);
+	const operation = book.versions.findIndex(
+		version => version.receiptId === receiptId && version.reason !== "REVERSAL",
+	);
+	// The deleted payment must not hold back the date of the next one.
+	activeLoanVersion(next).effectiveDate = book.versions[operation - 1]!.effectiveDate;
 	return next;
 }
 
@@ -842,7 +863,7 @@ export function correctLoanReceiptAmount(
 	}
 	const operation = next.versions.findIndex(row => row.receiptId === receiptId);
 	if (operation < 1 || activeLoanVersion(book).receiptId !== receiptId)
-		throw new Error("Reverta alterações posteriores ao pagamento primeiro");
+		throw new Error("O contrato mudou depois deste pagamento, cujo valor não pode mais ser corrigido");
 	const previous = next.versions[operation - 1]!;
 	const replayed = recordLoanPayment(
 		{

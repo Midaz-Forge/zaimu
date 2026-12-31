@@ -8,7 +8,6 @@ import {
 	outstandingLoanSchedule,
 	recordLoanPayment,
 	restructureLoanContract,
-	reverseLoanReceipt,
 	sameLoanConditions,
 	simulateLoanOperation,
 } from "@zaimu/finance/loan-contract";
@@ -48,9 +47,7 @@ import { inheritLoanPaymentAccount, setLoanPaymentAccount } from "../../applicat
 import {
 	attachTransactionToLatestReceipt,
 	createLoanPaymentTransaction,
-	deleteLoanPaymentTransaction,
-	detachReceiptTransaction,
-	isBankConfirmed,
+	removeLoanPayment,
 } from "../../application/loan-payment-transactions";
 import { loanPlannerContext } from "../../application/loan-planner-context";
 import { assertLoanPurchaseInput } from "../../application/loan-purchase";
@@ -683,36 +680,22 @@ export const LoanContractsController = new Elysia({ detail: { tags: ["Loans"] },
 			response: LoanContractBookDTO,
 		},
 	)
-	.post(
-		"/:id/reverse",
-		async ({ params, body, request }) => {
+	.delete(
+		"/:id/receipts/:receiptId",
+		async ({ params, query, request }) => {
 			const userId = await requireEditableOwner("Loan", params.id, await requireUserId(request));
 			return withRawTransaction(async () => {
-				const book = await loadLoanBook(userId, params.id, true);
-				const next = reverseLoanReceipt(
-					book,
-					body.receiptId,
-					body.id,
-					body.date,
-					body.expectedRevision,
+				const [expense] = await queryRaw(
+					'SELECT 1 FROM "LoanPayment" WHERE "id"=$1 AND "transactionId" IS NOT NULL',
+					[params.receiptId],
 				);
-				const transactionId = book.receipts.find(row => row.id === body.receiptId)?.transactionId;
-				const confirmed = !!transactionId && (await isBankConfirmed(transactionId));
-				if (confirmed) detachReceiptTransaction(next, transactionId);
-				await saveLoanBook(userId, next);
-				// Deleting last lets the FK fall back both rows of the pair to the account, netting zero.
-				if (transactionId && !confirmed) await deleteLoanPaymentTransaction(userId, transactionId);
-				return next;
+				if (expense) throw new HttpException("Exclua a transação deste pagamento", 409);
+				return removeLoanPayment(userId, params.id, params.receiptId, query.expectedRevision);
 			});
 		},
 		{
-			body: t.Object({
-				date: t.String(),
-				expectedRevision: t.Integer(),
-				id: t.String({ maxLength: 36 }),
-				receiptId: t.String(),
-			}),
-			params: Params,
+			params: t.Object({ ...Params.properties, receiptId: t.String({ maxLength: 36, minLength: 1 }) }),
+			query: t.Object({ expectedRevision: t.Integer() }),
 			response: LoanContractBookDTO,
 		},
 	)

@@ -18,6 +18,10 @@ describe("namespacesForEvent", () => {
 			"dashboard",
 			"debts:events",
 			"debts:overview",
+			"loans:detail",
+			"loans:history",
+			"loans:installments",
+			"loans:list",
 			"transactions:list",
 			"transactions:detail:transaction-id",
 		]);

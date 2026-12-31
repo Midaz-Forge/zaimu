@@ -14,9 +14,12 @@ import {
 	loanScheduleTotal,
 	outstandingLoanSchedule,
 	recordLoanPayment,
+	removeLoanReceipt,
 	reverseLoanReceipt,
 	simulateLoanOperation,
+	standingLoanReceipts,
 } from "./loan-contract";
+import { loanBookPaymentRows } from "./loan-legacy";
 const terms = (overrides: Partial<LoanContractTerms> = {}): LoanContractTerms => ({
 	amortization: "PRICE",
 	charges: [],
@@ -188,6 +191,39 @@ test("sequential reversals restore earlier snapshots without losing audit receip
 	);
 	expect(reversedFirst.receipts).toHaveLength(4);
 	expect(reversedFirst.receipts.reduce((sum, row) => sum + row.amount, 0)).toBe(0);
+});
+
+test("a deleted payment leaves the ledger and does not hold back the next payment's date", () => {
+	const book = createLoanContract("loan", "bank", terms());
+	const paid = recordLoanPayment(book, {
+		...payment,
+		amount: 100,
+		date: "2026-02-20",
+		expectedRevision: 1,
+	});
+	const next = removeLoanReceipt(paid, "p1", "gone", paid.revision);
+	expect(standingLoanReceipts(next)).toEqual([]);
+	expect(loanBookPaymentRows(next).filter(row => row.paidDate)).toEqual([]);
+	expect(loanScheduleTotal(outstandingLoanSchedule(next), "BRL")).toBe(
+		loanScheduleTotal(outstandingLoanSchedule(book), "BRL"),
+	);
+	const again = { ...payment, amount: 100, date: "2026-02-10", expectedRevision: next.revision, id: "p2" };
+	expect(standingLoanReceipts(recordLoanPayment(next, again))).toHaveLength(1);
+});
+
+test("only the newest payment can be deleted", () => {
+	const pay = (from: ReturnType<typeof createLoanContract>, id: string) =>
+		recordLoanPayment(from, {
+			...payment,
+			amount: 100,
+			date: "2026-02-01",
+			expectedRevision: from.revision,
+			id,
+		});
+	const book = pay(pay(createLoanContract("loan", "bank", terms()), "one"), "two");
+	expect(() => removeLoanReceipt(book, "one", "gone", book.revision)).toThrow("mais recentes");
+	const first = removeLoanReceipt(book, "two", "gone", book.revision);
+	expect(standingLoanReceipts(removeLoanReceipt(first, "one", "gone-too", first.revision))).toEqual([]);
 });
 
 test("summary counts completed installments rather than partial receipts", () => {
@@ -401,7 +437,7 @@ test("correcting a regular payment allocates it again, only while it is the last
 	);
 	const later = recordLoanPayment(paid, { ...input, amount: 100, expectedRevision: 2, id: "p2" });
 	expect(() => correctLoanReceiptAmount(later, "p1", { accountAmount: 500, amount: 500 })).toThrow(
-		"posteriores",
+		"mudou depois",
 	);
 });
 

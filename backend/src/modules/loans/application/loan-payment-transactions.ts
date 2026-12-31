@@ -3,8 +3,10 @@ import {
 	correctLoanReceiptAmount,
 	type LoanContractBook,
 	type LoanReceipt,
+	removeLoanReceipt,
 } from "@zaimu/finance/loan-contract";
 import { roundMoney } from "@zaimu/finance/money";
+import { requireEditableOwner } from "~/modules/auth/ownership";
 import { getCurrencyRate } from "~/modules/currencies/infra/currency-exchange";
 import { enqueueAccountYieldRecalculation } from "~/modules/reference-rates/application/reference-rate-jobs";
 import { userFinancialTime } from "~/shared/application/financial-date";
@@ -114,32 +116,10 @@ export async function createPaymentRowTransactions(userId: string, paymentIds: r
 	}
 }
 
-/** Deleting a payment's expense would leave the account debited by an unlisted payment. */
-export async function assertNotLoanPayment(transactionId: string) {
-	const [linked] = await queryRaw('SELECT 1 FROM "LoanPayment" WHERE "transactionId"=$1 LIMIT 1', [
-		transactionId,
-	]);
-	if (linked)
-		throw new HttpException("Este lançamento paga um empréstimo: estorne o pagamento no contrato", 409);
-}
-
 /** The newest receipt is the one just produced by a payment/advance operation. */
 export function attachTransactionToLatestReceipt(book: LoanContractBook, transactionId: string) {
 	const receipt = book.receipts.at(-1);
 	if (receipt) receipt.transactionId = transactionId;
-}
-
-export async function deleteLoanPaymentTransaction(userId: string, transactionId: string) {
-	const [row] = await queryRaw<{ originFinancialAccountId: string | null; date: Date }>(
-		'DELETE FROM "Transaction" WHERE "id"=$1 AND "userId"=$2 RETURNING "originFinancialAccountId","date"',
-		[transactionId, userId],
-	);
-	if (row?.originFinancialAccountId)
-		await enqueueAccountYieldRecalculation(
-			row.originFinancialAccountId,
-			new Date(row.date),
-			`transaction:${transactionId}`,
-		);
 }
 
 /** Whether a bank statement already vouches for the movement, whoever registered it first. */
@@ -152,16 +132,51 @@ export async function isBankConfirmed(transactionId: string) {
 	return !!confirmed;
 }
 
-/** The movement stays in the account and may pay another contract; the reversed pair no longer touches it. */
-export function detachReceiptTransaction(book: LoanContractBook, transactionId: string) {
-	for (const receipt of book.receipts)
-		if (receipt.transactionId === transactionId)
-			Object.assign(receipt, {
-				accountAmount: null,
-				accountCurrency: null,
-				accountId: null,
-				transactionId: null,
-			});
+/** Undoes the newest payment of a contract. Must run inside a transaction. */
+export async function removeLoanPayment(
+	userId: string,
+	loanId: string,
+	receiptId: string,
+	revision?: number,
+) {
+	const book = await loadLoanBook(userId, loanId, true);
+	let next: LoanContractBook;
+	try {
+		next = removeLoanReceipt(book, receiptId, crypto.randomUUID(), revision ?? book.revision);
+	} catch (error) {
+		throw new HttpException((error as Error).message, 409);
+	}
+	await saveLoanBook(userId, next);
+	return next;
+}
+
+/**
+ * Deleting the expense of a payment deletes the payment: its installments are due again. The bank vouches for a
+ * synced one, which therefore stays. Must run inside the transaction that deletes the expense.
+ */
+export async function deletePaymentOfTransaction(userId: string, transactionId: string, actorId: string) {
+	const [payment] = await queryRaw<{ id: string; loanId: string; versioned: boolean }>(
+		`SELECT payment."id",payment."loanId",loan."contractBook" IS NOT NULL AS "versioned"
+ FROM "LoanPayment" payment JOIN "Loan" loan ON loan."id"=payment."loanId" WHERE payment."transactionId"=$1 LIMIT 1`,
+		[transactionId],
+	);
+	if (!payment) return;
+	if (await isBankConfirmed(transactionId))
+		throw new HttpException(
+			"Este pagamento de empréstimo está sincronizado com o banco e não pode ser excluído",
+			409,
+		);
+	await requireEditableOwner("Loan", payment.loanId, actorId, "Empréstimo não encontrado");
+	if (payment.versioned) {
+		await removeLoanPayment(userId, payment.loanId, payment.id);
+		return;
+	}
+	// Installments paid before contracts existed keep the payment on their own row.
+	await queryRaw(
+		`UPDATE "LoanPayment" SET "paidDate"=NULL,"financialAccountId"=NULL,"accountAmount"=NULL,"accountCurrency"=NULL,
+ "isAdvanced"=false,"advanceType"=NULL,"transactionId"=NULL,"updatedAt"=now() WHERE "id"=$1`,
+		[payment.id],
+	);
 }
 
 /** Moves a receipt to another day; false when it would precede the operation before it. */
@@ -201,7 +216,10 @@ export async function followPaymentTransaction(
 	);
 	if (!linked) return;
 	if (movement.type !== "EXPENSE" || !movement.accountId)
-		throw new HttpException("Este lançamento paga um empréstimo: estorne o pagamento no contrato", 409);
+		throw new HttpException(
+			"Este lançamento paga um empréstimo e precisa continuar sendo uma saída de conta",
+			409,
+		);
 	let book = await loadLoanBook(userId, linked.loanId, true);
 	const reversed = new Set(book.receipts.map(row => row.reversesId));
 	const find = () =>

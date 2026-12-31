@@ -179,7 +179,7 @@ export function FinancialAccountStatementDialog({
 	useBackgroundModalRecovery(`account-statement-delete:${account.id}`, () => onOpenChange(true));
 	const removeTransaction = (transaction: Transaction) => {
 		runBackgroundModalAction({
-			cache: { client: queryClient, operations: ["yield"] },
+			cache: { client: queryClient, operations: ["transaction"] },
 			close: () => {}, // exclusão ocorre em segundo plano; o extrato permanece aberto
 			conflictKey: `transaction:${transaction.id}`,
 			failureMessage: "Não foi possível excluir transação.",

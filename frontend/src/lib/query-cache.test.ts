@@ -140,6 +140,9 @@ describe("query cache", () => {
 
 	test("maps every mutation family to its direct and derived domains", () => {
 		expect(cacheOperationDomains.transaction).toContain("accountYields");
+		// Loan payments follow the expense that carries them.
+		expect(cacheOperationDomains.transaction).toContain("loans");
+		expect(cacheOperationDomains.transactionImport).toContain("loans");
 		expect(cacheOperationDomains.statement).toContain("creditCards");
 		expect(cacheOperationDomains.recurring).toContain("dashboard");
 		expect(cacheOperationDomains.holiday).toContain("transactions");

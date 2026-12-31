@@ -14,8 +14,8 @@ import {
 	type LoanSimulation,
 	type LoanSimulationInput,
 	outstandingLoanSchedule,
+	removeLoanReceipt,
 	restructureLoanContract,
-	reverseLoanReceipt,
 	simulateLoanOperation,
 } from "@zaimu/finance/loan-contract";
 import { legacyLoanBook, loanBookPaymentRows } from "@zaimu/finance/loan-legacy";
@@ -243,6 +243,17 @@ export const loanContractService = {
 			.map(item => item.data);
 		return legacyLoanBook(row.data, payments);
 	},
+	/** Payments made from an account are deleted through their transaction; this is for the ones without any. */
+	async removeReceipt(id: string, receiptId: string, revision: number) {
+		if (!useAuthStore.getState().isGuestMode)
+			return loanContractsApi.removeReceipt(id, receiptId, revision);
+		const identity = owner();
+		return storeBook(
+			removeLoanReceipt(await this.get(id), receiptId, crypto.randomUUID(), revision),
+			revision,
+			identity,
+		);
+	},
 	async restructure(
 		id: string,
 		input: {
@@ -282,22 +293,6 @@ export const loanContractService = {
 			identity,
 		);
 		return pair;
-	},
-	async reverse(id: string, receiptId: string, revision: number) {
-		const identity = owner();
-		const input = {
-			date: getLocalDateKey(),
-			expectedRevision: revision,
-			id: crypto.randomUUID(),
-			receiptId,
-		};
-		if (!useAuthStore.getState().isGuestMode) return loanContractsApi.reverse(id, input);
-		const book = await this.get(id);
-		return storeBook(
-			reverseLoanReceipt(book, receiptId, input.id, input.date, revision),
-			revision,
-			identity,
-		);
 	},
 	/** The linked person owes the contract cost; the server keeps that debt in sync with every operation. */
 	async setDebtPerson(id: string, debtPersonId: string | null) {

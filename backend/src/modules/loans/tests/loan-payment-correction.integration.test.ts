@@ -1,5 +1,9 @@
 import { afterAll, beforeAll, expect, mock, test } from "bun:test";
-import { type LoanContractBook, loanContractSummary } from "@zaimu/finance/loan-contract";
+import {
+	type LoanContractBook,
+	loanContractSummary,
+	standingLoanReceipts,
+} from "@zaimu/finance/loan-contract";
 import { Elysia } from "elysia";
 import { Client } from "pg";
 import { closeDatabase, queryRaw, withRawTransaction } from "sql";
@@ -40,10 +44,10 @@ const terms = {
 	totalInstallments: 18,
 	workingDueDate: true,
 };
-const send = (method: string, path: string, body: unknown) =>
+const send = (method: string, path: string, body?: unknown) =>
 	app.handle(
 		new Request(`http://localhost${path}`, {
-			body: JSON.stringify(body),
+			body: body === undefined ? undefined : JSON.stringify(body),
 			headers: { "content-type": "application/json" },
 			method,
 		}),
@@ -162,7 +166,7 @@ test("an expense that pays a loan cannot become something else", async () => {
 });
 
 test("a settled contract keeps its terms when only its registration data is edited", async () => {
-	const { loanId, receiptId } = await mistypedPayoff();
+	const { loanId, transactionId } = await mistypedPayoff();
 	const before = await loadLoanBook("lpc-owner", loanId);
 	const edited = await send("PATCH", `/loans/${loanId}/contract`, {
 		description: "Reforma",
@@ -171,36 +175,48 @@ test("a settled contract keeps its terms when only its registration data is edit
 	});
 	expect(edited.status).toBe(200);
 	expect(await loadLoanBook("lpc-owner", loanId)).toEqual(before);
-	const reversed = await send("POST", `/loans/${loanId}/reverse`, {
-		date: "2026-12-27",
-		expectedRevision: before.revision,
-		id: crypto.randomUUID(),
-		receiptId,
-	});
-	expect(reversed.status).toBe(200);
+	const removed = await send("DELETE", `/transactions/${transactionId}`);
+	expect(removed.status).toBe(200);
 });
 
-test("reversing keeps an expense the bank confirmed and removes one it did not", async () => {
-	for (const confirmed of [true, false]) {
-		const { loanId, receiptId, transactionId } = await mistypedPayoff();
-		if (confirmed)
-			await queryRaw(
-				`INSERT INTO "TransactionExternalReference" ("financialAccountId","externalId","transactionId") VALUES ('lpc-account','lpc-external',$1)`,
-				[transactionId],
-			);
-		const { revision } = await loadLoanBook("lpc-owner", loanId);
-		const reversed = await send("POST", `/loans/${loanId}/reverse`, {
-			date: "2026-12-27",
-			expectedRevision: revision,
-			id: crypto.randomUUID(),
-			receiptId,
-		});
-		expect(reversed.status).toBe(200);
-		expect(await expenses(transactionId)).toEqual(confirmed ? [{ amount: 135.17 }] : []);
-		const linked = await queryRaw(
-			`SELECT 1 FROM "LoanPayment" WHERE "loanId"=$1 AND ("transactionId" IS NOT NULL OR ($2 AND "financialAccountId" IS NOT NULL))`,
-			[loanId, confirmed],
-		);
-		expect(linked).toHaveLength(0);
-	}
+test("deleting the expense deletes the payment, unless the bank confirmed it", async () => {
+	const { loanId, receiptId, transactionId } = await mistypedPayoff();
+	const { revision } = await loadLoanBook("lpc-owner", loanId);
+	const throughContract = `/loans/${loanId}/receipts/${receiptId}?expectedRevision=${revision}`;
+	expect((await send("DELETE", throughContract)).status).toBe(409);
+
+	await queryRaw(
+		`INSERT INTO "TransactionExternalReference" ("financialAccountId","externalId","transactionId") VALUES ('lpc-account','lpc-external',$1)`,
+		[transactionId],
+	);
+	expect((await send("DELETE", `/transactions/${transactionId}`)).status).toBe(409);
+	expect(await expenses(transactionId)).toEqual([{ amount: 135.17 }]);
+	expect(standingLoanReceipts(await loadLoanBook("lpc-owner", loanId))).toHaveLength(1);
+
+	await queryRaw(`DELETE FROM "TransactionExternalReference" WHERE "transactionId"=$1`, [transactionId]);
+	expect((await send("DELETE", `/transactions/${transactionId}`)).status).toBe(200);
+	expect(await expenses(transactionId)).toEqual([]);
+	const open = await loadLoanBook("lpc-owner", loanId);
+	expect(standingLoanReceipts(open)).toEqual([]);
+	expect(loanContractSummary(open)).toMatchObject({ remainingInstallments: 18, totalPaid: 0 });
+	expect(
+		await queryRaw(`SELECT 1 FROM "LoanPayment" WHERE "loanId"=$1 AND "paidDate" IS NOT NULL`, [loanId]),
+	).toEqual([]);
+});
+
+test("a payment without an expense is deleted through the contract", async () => {
+	const { loanId } = await withRawTransaction(() => insertLoanBook("lpc-owner", "lpc-bank", terms));
+	const paid = (await (
+		await send("POST", `/loans/${loanId}/receipts`, {
+			amount: 10,
+			booking: { accountAmount: null, accountId: null, id: crypto.randomUUID() },
+			date: "2026-12-25",
+			expectedRevision: 1,
+		})
+	).json()) as LoanContractBook;
+	const remove = (revision: number) =>
+		send("DELETE", `/loans/${loanId}/receipts/${paid.receipts[0]!.id}?expectedRevision=${revision}`);
+	expect((await remove(paid.revision - 1)).status).toBe(409);
+	expect((await remove(paid.revision)).status).toBe(200);
+	expect(standingLoanReceipts(await loadLoanBook("lpc-owner", loanId))).toEqual([]);
 });

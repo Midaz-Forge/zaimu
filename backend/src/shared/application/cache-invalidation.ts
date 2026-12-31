@@ -43,6 +43,14 @@ const detail =
 	(prefix: "imports:detail" | "transactions:detail"): NamespaceResolver =>
 	event => [`${prefix}:${event.aggregateId}`];
 
+/** Loan payments follow the account expenses that carry them. */
+const paidLoanNamespaces: CacheNamespace[] = [
+	"loans:detail",
+	"loans:history",
+	"loans:installments",
+	"loans:list",
+];
+
 export const cacheInvalidationMatrix: Record<string, NamespaceResolver> = {
 	account: () => [
 		"accounts:detail",
@@ -163,10 +171,12 @@ export const cacheInvalidationMatrix: Record<string, NamespaceResolver> = {
 		"dashboard",
 		"debts:events",
 		"debts:overview",
+		...paidLoanNamespaces,
 		"transactions:list",
 		...detail("transactions:detail")(event),
 	],
 	transactionImport: event => [
+		...paidLoanNamespaces,
 		"schedules:detail",
 		"schedules:history",
 		"schedules:overview",

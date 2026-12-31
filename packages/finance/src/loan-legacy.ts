@@ -3,6 +3,7 @@ import {
 	type LoanContractBook,
 	type LoanContractTerms,
 	outstandingLoanSchedule,
+	standingLoanReceipts,
 } from "./loan-contract";
 export interface LegacyLoanRow {
 	id: string;
@@ -99,7 +100,7 @@ export function loanBookPaymentRows(book: LoanContractBook): (LegacyLoanPaymentR
 })[] {
 	const currency = activeLoanVersion(book).terms.currency;
 	return [
-		...book.receipts
+		...standingLoanReceipts(book)
 			.filter(row => row.kind !== "REFINANCE")
 			.map((receipt, index) => ({
 				accountAmount: receipt.accountAmount,

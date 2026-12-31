@@ -1,5 +1,5 @@
 import { memo, type ReactNode } from "react";
-import { useLoanDisbursementIds } from "@/hooks/use-loan-disbursement-ids";
+import { useLoanDisbursementIds, useLoanPaymentTransactionIds } from "@/hooks/use-loan-disbursement-ids";
 import type { Transaction } from "@/lib/api";
 import { formatLocalTime } from "@/lib/date";
 import { isLoanLedgerEntry } from "@/lib/loan-account-movements";
@@ -31,6 +31,8 @@ export const TransactionsListRow = memo(function TransactionsListRow({
 	transactionMetadata,
 }: TransactionsListRowProps) {
 	const isLoanCredit = useLoanDisbursementIds().has(transaction.id);
+	const isSynced = transaction.isSynced ?? Boolean(transaction.externalIds?.length);
+	const isSyncedLoanPayment = useLoanPaymentTransactionIds().has(transaction.id) && isSynced;
 	const time = formatLocalTime(transaction.time);
 	const isLedgerEntry = isLoanLedgerEntry(transaction.id);
 	return (
@@ -43,8 +45,12 @@ export const TransactionsListRow = memo(function TransactionsListRow({
 				transactionMetadata?.(transaction) ??
 				(time ? <StatementTime>{time}</StatementTime> : undefined)
 			}
-			// The loan contract owns its disbursement credit, so it cannot be deleted here.
-			onDelete={isLoanCredit || isLedgerEntry ? undefined : () => onDeleteTransaction(transaction)}
+			// The loan contract owns its disbursement credit, and the bank vouches for a synced loan payment.
+			onDelete={
+				isLoanCredit || isLedgerEntry || isSyncedLoanPayment
+					? undefined
+					: () => onDeleteTransaction(transaction)
+			}
 			onEdit={isLedgerEntry ? undefined : () => onEditTransaction(transaction)}
 			perspectiveAccountId={perspectiveAccountId}
 			showOwner={showOwner}

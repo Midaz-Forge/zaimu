@@ -28,7 +28,7 @@ import {
 } from "~/modules/debts/application";
 import { DebtSplitInputDTO } from "~/modules/debts/infra/elysia/DebtSplitsDTO";
 import {
-	assertNotLoanPayment,
+	deletePaymentOfTransaction,
 	followPaymentTransaction,
 	followSourceTransactionDate,
 } from "~/modules/loans/application/loan-payment-transactions";
@@ -1937,30 +1937,32 @@ export const TransactionsController = new Elysia({
 					"O crédito de empréstimo é controlado pelo contrato e não pode ser excluído",
 					409,
 				);
-			await assertNotLoanPayment(params.id);
 
 			// The other person's side goes away with this one while the actor can still edit it.
 			// Ignoring a transfer another person registered never removes it from their account.
 			const counterpart = existing.awaitingAccountSide
 				? null
 				: await editableCounterpart(actor, existing.counterpartTransactionId);
-			for (const [id, owner] of [
-				[params.id, userId],
-				...(counterpart ? [[counterpart.id, counterpart.ownerId]] : []),
-			] as const) {
-				await replaceEntityTags({
-					entityIds: [id],
-					entityType: tagEntityType.transaction,
-					tags: [],
-					userId: owner,
-				});
-				await deleteCreatorDebtEventForTransaction(id, owner);
-				await executeStatement(
-					db.sql.public.Transaction.delete()
-						.where((f, fn) => fn.eq(f.id, id))
-						.build(),
-				);
-			}
+			await withRawTransaction(async () => {
+				await deletePaymentOfTransaction(userId, params.id, actor);
+				for (const [id, owner] of [
+					[params.id, userId],
+					...(counterpart ? [[counterpart.id, counterpart.ownerId]] : []),
+				] as const) {
+					await replaceEntityTags({
+						entityIds: [id],
+						entityType: tagEntityType.transaction,
+						tags: [],
+						userId: owner,
+					});
+					await deleteCreatorDebtEventForTransaction(id, owner);
+					await executeStatement(
+						db.sql.public.Transaction.delete()
+							.where((f, fn) => fn.eq(f.id, id))
+							.build(),
+					);
+				}
+			});
 			await withRawTransaction(query => refreshCashback(query, userId, [], true));
 			for (const accountId of [
 				counterpart?.originFinancialAccountId,

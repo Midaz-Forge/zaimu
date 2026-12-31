@@ -186,6 +186,7 @@ export const cacheOperationDomains = {
 	store: ["stores", "transactions", "dashboard"],
 	tag: ["tags", "transactions", "dashboard", "budgets"],
 	transaction: [
+		"loans",
 		"tags",
 		"balanceAdjustments",
 		"budgets",
@@ -198,6 +199,7 @@ export const cacheOperationDomains = {
 		"accountYields",
 	],
 	transactionImport: [
+		"loans",
 		"transactionImports",
 		"balanceAdjustments",
 		"budgets",

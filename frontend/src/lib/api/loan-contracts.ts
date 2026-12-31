@@ -76,6 +76,11 @@ export const loanContractsApi = {
 	indicators: () => request<IndicatorContext>("GET", "/reference-rates/indicators", undefined, false),
 	publicInstitutions: () =>
 		request<FinancialInstitution[]>("GET", "/financial-institutions/catalog", undefined, false),
+	removeReceipt: (id: string, receiptId: string, expectedRevision: number) =>
+		request<LoanContractBook>(
+			"DELETE",
+			`/loans/${encodeURIComponent(id)}/receipts/${encodeURIComponent(receiptId)}?expectedRevision=${expectedRevision}`,
+		),
 	restructure: (
 		id: string,
 		input: {
@@ -91,8 +96,6 @@ export const loanContractsApi = {
 			`/loans/${encodeURIComponent(id)}/restructure`,
 			input,
 		),
-	reverse: (id: string, input: { expectedRevision: number; receiptId: string; id: string; date: string }) =>
-		request<LoanContractBook>("POST", `/loans/${encodeURIComponent(id)}/reverse`, input),
 	saveScenario: (input: Omit<SavedLoanScenario, "updatedAt">) =>
 		request<{ id: string }>("POST", "/loans/scenarios", input),
 	scenarios: () => request<SavedLoanScenario[]>("GET", "/loans/scenarios"),
