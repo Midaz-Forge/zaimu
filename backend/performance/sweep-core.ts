@@ -22,7 +22,7 @@ const skipRules: { match: RegExp; reason: string }[] = [
 	{ match: /^\/chain-sync(\/|$)/, reason: "external network: blockchain explorers" },
 	{ match: /^\/bank-sync(\/|$)/, reason: "external network: bank sync providers" },
 	{
-		match: /^\/(crypto-networks|stores)\/review(\/|$)/,
+		match: /^\/(crypto-networks\/review|stores\/(review|patterns))(\/|$)/,
 		reason: "admin-only: needs an administrator identity and extra setup",
 	},
 	{ match: /^\/stores\/suggested$/, reason: "needs a bank entry id; the fixture has no bank sync data" },
@@ -75,6 +75,7 @@ export interface SweepFixture {
 	statement?: string;
 	transaction?: string;
 	transactionImport?: string;
+	yieldAccount?: string;
 	transactionImportBatch?: string;
 	transfer?: string;
 }
@@ -88,6 +89,7 @@ const idRules: [RegExp, Record<string, keyof SweepFixture>][] = [
 	[/^\/transaction-imports\//, { id: "transactionImport" }],
 	[/^\/credit-cards\/statement-owner\//, { statementId: "statement" }],
 	[/^\/credit-cards\//, { id: "card", purchaseId: "purchase", statementId: "statement" }],
+	[/^\/financial-accounts\/:id\/profiles$/, { id: "yieldAccount" }],
 	[/^\/financial-accounts\//, { id: "account" }],
 	[/^\/financial-history\/collections\//, { id: "collection" }],
 	[/^\/financial-institutions\//, { id: "institution" }],
@@ -146,7 +148,14 @@ export function resolvePath(template: string, params: SweepParams): ResolvedPath
 /** Real ids from the seeded fixture's listings; `json` resolves a GET body or undefined. */
 export async function discoverFixture(json: (path: string) => Promise<unknown>): Promise<SweepFixture> {
 	const fixture: SweepFixture = {};
-	fixture.account = firstId(await json("/financial-accounts/"));
+	const accounts = await json("/financial-accounts/");
+	fixture.account = firstId(accounts);
+	// Yield profiles only exist for accounts that yield.
+	fixture.yieldAccount = firstId(
+		Array.isArray(accounts)
+			? accounts.filter(item => (item as { type?: string }).type === "CHECKING")
+			: accounts,
+	);
 	fixture.card = firstId(await json("/credit-cards/"));
 	fixture.loan = firstId(await json("/loans/"));
 	fixture.recurrence = firstId(await json("/recurring/"));

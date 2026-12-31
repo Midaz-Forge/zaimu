@@ -143,6 +143,10 @@
 		"cold": 10,
 		"hot": 0
 	},
+	"GET /financial-accounts/:id/profiles": {
+		"cold": 4,
+		"hot": 4
+	},
 	"GET /financial-accounts/default-card": {
 		"cold": 1,
 		"hot": 0
@@ -154,6 +158,10 @@
 	"GET /financial-accounts/primary": {
 		"cold": 1,
 		"hot": 0
+	},
+	"GET /financial-accounts/yield-profiles": {
+		"cold": 1,
+		"hot": 1
 	},
 	"GET /financial-history/coverage": {
 		"cold": 8,
