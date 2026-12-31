@@ -67,6 +67,34 @@ const exceptions: Exception[] = [
 		reason: "Só enfileira uma execução; a gravação ocorre no worker, cercada e invalidada ao terminar.",
 	},
 	{
+		pattern: /^\/admin\/card-tax-rules(?:\/|$)/,
+		reason: "Regras lidas só pela conciliação de impostos do cartão; o que ela grava é cercado e invalidado pelo worker.",
+	},
+	{
+		method: "POST",
+		pattern: /^\/bank-sync\/stores\/rules$/,
+		reason: "A própria operação cerca e invalida o dashboard dos usuários afetados (withWorkerCacheWrite em applyStoreRule).",
+	},
+	{
+		method: "DELETE",
+		pattern: /^\/bank-sync\/stores\/rules\/[^/]+$/,
+		reason: "Só esquece a regra; as compras que já receberam a loja não mudam.",
+	},
+	{
+		pattern: /^\/chain-sync\/addresses(?:\/|$)/,
+		reason: "Só vincula ou desvincula o endereço e enfileira a leitura; remover preserva os lançamentos, e a gravação ocorre no worker, cercada e invalidada.",
+	},
+	{
+		method: "POST",
+		pattern: /^\/chain-sync\/sync$/,
+		reason: "Só enfileira a leitura dos endereços; a gravação ocorre no worker, cercada e invalidada.",
+	},
+	{
+		method: "POST",
+		pattern: /^\/chain-sync\/(?:tokens|records\/[^/]+\/resolve)$/,
+		reason: "A própria operação cerca e invalida o dashboard dos usuários afetados (withWorkerCacheWrite em reviews.ts).",
+	},
+	{
 		method: "POST",
 		pattern: /^\/financial-history\/collections$/,
 		reason: "Só registra demanda de coleta (a mesma chamada que o cálculo do dashboard já faz); o progresso e as cotações chegam pelo worker, que gera a invalidação global ao concluir cada unidade.",

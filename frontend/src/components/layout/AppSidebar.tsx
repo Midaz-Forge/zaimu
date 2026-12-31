@@ -76,7 +76,6 @@ export function AppSidebar() {
 					}}
 				>
 					<Link
-						aria-label="Visão geral"
 						style={{
 							alignItems: "center",
 							display: "flex",
