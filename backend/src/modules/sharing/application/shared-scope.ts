@@ -38,6 +38,18 @@ const scoped = (
 export const accountScopeSql = (view: ViewContext, alias: string, params: ScopeParams) =>
 	scoped(view, alias, params, "zaimu_shared_accounts", "accountId");
 
+/**
+ * Whether an account is hidden for the viewer. Owners keep their own flag on the account; recipients
+ * choose privately for shared accounts, so one person's choice never hides another's view.
+ */
+export const accountHiddenSql = (view: ViewContext, alias: string, params: Pick<ScopeParams, "actor">) =>
+	view.includeShared
+		? `(CASE WHEN ${alias}."userId"=${params.actor} THEN ${alias}."isHidden" ELSE EXISTS (SELECT 1 FROM "SharedAccountHidden" shared_hidden WHERE shared_hidden."userId"=${params.actor} AND shared_hidden."financialAccountId"=${alias}."id") END)`
+		: `${alias}."isHidden"`;
+
+export const accountVisibleSql = (view: ViewContext, alias: string, params: Pick<ScopeParams, "actor">) =>
+	`NOT ${accountHiddenSql(view, alias, params)}`;
+
 /** Rows without `userId` keyed by a FinancialAccount column, e.g. `card."financialAccountId"`. */
 export const accountIdScopeSql = (view: ViewContext, column: string, params: ScopeParams) =>
 	`${column} IN (SELECT scope_account."id" FROM "FinancialAccount" scope_account WHERE ${accountScopeSql(view, "scope_account", params)})`;

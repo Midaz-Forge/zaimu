@@ -670,6 +670,18 @@ namespace public {
     @@map("SharedAccountNickname")
   }
 
+  model SharedAccountHidden {
+    userId Varchar(36)
+    financialAccountId Varchar(36)
+    createdAt TimestampJsDate(3) @default(now())
+    updatedAt TimestampJsDate(3) @default(now())
+    user User @relation(fields: [userId], references: [id], onDelete: Cascade, index: false)
+    financialAccount FinancialAccount @relation(fields: [financialAccountId], references: [id], onDelete: Cascade, index: false)
+    @@id([userId, financialAccountId])
+    @@index([financialAccountId])
+    @@map("SharedAccountHidden")
+  }
+
   model DataShareRule {
     id Varchar(36) @id
     shareId Varchar(36)
@@ -766,6 +778,7 @@ namespace public {
     ownedDataShares DataShare[] @relation("DataShareOwner")
     receivedDataShares DataShare[] @relation("DataShareRecipient")
     accountNicknames SharedAccountNickname[]
+    hiddenSharedAccounts SharedAccountHidden[]
     detachedFinancialRecords DetachedFinancialRecord[]
     pushDevices PushDevice[]
     notificationDeliveries NotificationDelivery[]
@@ -1153,6 +1166,7 @@ namespace public {
     assets FinancialAccountAsset[]
     cryptoHoldings CryptoAccountHolding[]
     nicknames SharedAccountNickname[]
+    hiddenBy SharedAccountHidden[]
     transferredProfileContext Json?
     detachedRewardCredits DetachedRewardCredit[]
     historicalYieldSettings Json?

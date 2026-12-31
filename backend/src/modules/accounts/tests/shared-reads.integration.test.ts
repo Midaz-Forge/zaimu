@@ -110,6 +110,35 @@ test("shared view adds only shared accounts and tags with owner and access", asy
 	]);
 });
 
+test("hiding an account is private to the viewer", async () => {
+	const visibility = async (view: ViewContext) => {
+		const options = await listFinancialAccountOptions(view.actorId, undefined, view);
+		const rows = await queryRaw<{ account: { id: string; isHidden: boolean } }>(
+			scopedFinancialAccountContextSql(view),
+			[...scopeValues(view)],
+		);
+		return {
+			context: rows.find(row => row.account.id === "reads-shared")?.account.isHidden,
+			option: options.find(row => row.id === "reads-shared")?.isHidden,
+		};
+	};
+	await queryRaw(
+		`INSERT INTO "SharedAccountHidden" ("userId","financialAccountId") VALUES ($1,'reads-shared')`,
+		[viewer],
+	);
+	expect(await visibility(shared)).toEqual({ context: true, option: true });
+	expect(await visibility(ownView(owner))).toEqual({ context: false, option: false });
+
+	await queryRaw(
+		`DELETE FROM "SharedAccountHidden" WHERE "userId"=$1 AND "financialAccountId"='reads-shared'`,
+		[viewer],
+	);
+	await queryRaw(`UPDATE "FinancialAccount" SET "isHidden"=true WHERE "id"='reads-shared'`);
+	expect(await visibility(shared)).toEqual({ context: false, option: false });
+	expect(await visibility(ownView(owner))).toEqual({ context: true, option: true });
+	await queryRaw(`UPDATE "FinancialAccount" SET "isHidden"=false WHERE "id"='reads-shared'`);
+});
+
 test("revoked shares fall out of every shared read", async () => {
 	await queryRaw(`UPDATE "DataShare" SET "status"='REVOKED' WHERE "id"='reads-share'`);
 	expect((await listFinancialAccountOptions(viewer, undefined, shared)).map(row => row.id)).toEqual([

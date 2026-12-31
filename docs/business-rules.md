@@ -689,7 +689,7 @@ nova unidade da agenda, preservando todos os registros financeiros existentes.
 
 ## Visibilidade de cartões
 
-Esconder é o único controle de visibilidade e participação nos totais dos cartões. Cartões escondidos saem dos totais e das listagens principais e ficam em linhas compactas na própria tela de cartões, com ação Mostrar. A tela de contas lista somente contas escondidas que não sejam cartões. Mostrar restaura o cartão e sua participação nos totais. A antiga opção de não considerar nos totais foi removida; valores legados de `excludeFromTotals` não afetam os cálculos.
+Esconder é o único controle de visibilidade e participação nos totais dos cartões. Cartões escondidos saem dos totais e das listagens principais e ficam em linhas compactas na própria tela de cartões, com ação Mostrar. A tela de contas lista somente contas escondidas que não sejam cartões. Mostrar restaura o cartão e sua participação nos totais. A antiga opção de não considerar nos totais foi removida; valores legados de `excludeFromTotals` não afetam os cálculos. Esconder uma conta ou cartão vale somente para quem pediu: o dono que esconde não a esconde para quem recebe o compartilhamento, e quem recebe e esconde uma conta compartilhada não altera a visão do dono.
 
 ## Transferência de contas entre usuários Zaimu
 

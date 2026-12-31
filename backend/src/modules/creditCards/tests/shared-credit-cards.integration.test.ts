@@ -125,6 +125,25 @@ describe("shared credit cards", () => {
 		}
 	});
 
+	test("hiding a shared card is private to the viewer", async () => {
+		const view = sharedView(recipient, owner);
+		await queryRaw(
+			`INSERT INTO "SharedAccountHidden" ("userId","financialAccountId") VALUES ($1,'shared-card-account')`,
+			[recipient],
+		);
+		expect(await overviewCards(view)).toEqual([]);
+		expect(await overviewCards(ownView(owner))).toEqual(["private-card", "shared-card"]);
+
+		await queryRaw(
+			`DELETE FROM "SharedAccountHidden" WHERE "userId"=$1 AND "financialAccountId"='shared-card-account'`,
+			[recipient],
+		);
+		await queryRaw(`UPDATE "FinancialAccount" SET "isHidden"=true WHERE "id"='shared-card-account'`);
+		expect(await overviewCards(view)).toEqual(["shared-card"]);
+		expect(await overviewCards(ownView(owner))).toEqual(["private-card"]);
+		await queryRaw(`UPDATE "FinancialAccount" SET "isHidden"=false WHERE "id"='shared-card-account'`);
+	});
+
 	test("revoked shares fall back to the own view", async () => {
 		// requireViewContext drops owners without an accepted share, so a revoked share is the own view.
 		expect(await overviewCards(ownView(stranger))).toEqual([]);

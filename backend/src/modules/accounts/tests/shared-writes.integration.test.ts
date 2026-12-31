@@ -176,6 +176,61 @@ describe("shared account writes", () => {
 		expect(await queryRaw(`SELECT 1 FROM "FinancialAccount" WHERE id='aw-delete'`)).toHaveLength(0);
 	});
 
+	test("hiding a shared account belongs only to the viewer", async () => {
+		currentUser = editor;
+		const hidden = await call("PATCH", "/financial-accounts/aw-shared", { isHidden: true });
+		expect(hidden.status).toBe(200);
+		expect((await hidden.json()) as { isHidden: boolean }).toMatchObject({ isHidden: true });
+		expect(
+			(
+				await queryRaw<{ isHidden: boolean }>(
+					`SELECT "isHidden" FROM "FinancialAccount" WHERE "id"='aw-shared'`,
+				)
+			)[0]?.isHidden,
+		).toBe(false);
+		expect(
+			await queryRaw(
+				`SELECT 1 FROM "SharedAccountHidden" WHERE "userId"=$1 AND "financialAccountId"='aw-shared'`,
+				[editor],
+			),
+		).toHaveLength(1);
+
+		currentUser = owner;
+		const ownerOptions = (await (await call("GET", "/financial-accounts/options")).json()) as Array<{
+			id: string;
+			isHidden: boolean;
+		}>;
+		expect(ownerOptions.find(account => account.id === "aw-shared")?.isHidden).toBe(false);
+
+		const ownerHidden = await call("PATCH", "/financial-accounts/aw-shared", { isHidden: true });
+		expect(ownerHidden.status).toBe(200);
+		expect(
+			(
+				await queryRaw<{ isHidden: boolean }>(
+					`SELECT "isHidden" FROM "FinancialAccount" WHERE "id"='aw-shared'`,
+				)
+			)[0]?.isHidden,
+		).toBe(true);
+		expect(
+			await queryRaw(
+				`SELECT 1 FROM "SharedAccountHidden" WHERE "userId"=$1 AND "financialAccountId"='aw-shared'`,
+				[owner],
+			),
+		).toHaveLength(0);
+
+		const ownerVisible = await call("PATCH", "/financial-accounts/aw-shared", { isHidden: false });
+		expect(ownerVisible.status).toBe(200);
+		currentUser = editor;
+		const editorVisible = await call("PATCH", "/financial-accounts/aw-shared", { isHidden: false });
+		expect(editorVisible.status).toBe(200);
+		expect(
+			await queryRaw(
+				`SELECT 1 FROM "SharedAccountHidden" WHERE "userId"=$1 AND "financialAccountId"='aw-shared'`,
+				[editor],
+			),
+		).toHaveLength(0);
+	});
+
 	test("own accounts keep working without a share", async () => {
 		currentUser = editor;
 		expect((await call("PATCH", "/financial-accounts/aw-mine", { name: "Renomeada" })).status).toBe(200);

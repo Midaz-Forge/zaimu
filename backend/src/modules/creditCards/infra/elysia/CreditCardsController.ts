@@ -89,6 +89,7 @@ import { CashbackProgramsDTO } from "~/modules/rewards/infra/CashbackRewardsDTO"
 import {
 	accessSql,
 	accountScopeSql,
+	accountVisibleSql,
 	movementScopeSql,
 	scopeValues,
 	viewCacheParameters,
@@ -333,7 +334,7 @@ account."userId" AS "ownerId", ${accessSql("account", "FinancialAccount", scope)
 FROM "CreditCard" card JOIN "FinancialAccount" account ON account."id"=card."financialAccountId"
 LEFT JOIN "Store" restricted_store ON restricted_store."id"=card."restrictedStoreId"
 LEFT JOIN "FinancialInstitution" institution ON institution."id"=account."institutionId"
-WHERE ${accountScopeSql(view, "account", scope)} AND NOT account."isHidden"
+WHERE ${accountScopeSql(view, "account", scope)} AND ${accountVisibleSql(view, "account", scope)}
 ORDER BY account."name" ASC, card."id" ASC`,
 						[...scopeValues(view)],
 					);

@@ -18,7 +18,7 @@ import {
 	workingDueDateSql,
 } from "~/modules/accounts/application/institution-card-rules";
 import type { ViewContext } from "~/modules/auth/view-context";
-import { accountScopeSql } from "~/modules/sharing/application/shared-scope";
+import { accountScopeSql, accountVisibleSql } from "~/modules/sharing/application/shared-scope";
 export interface CreditOverviewRow extends Record<string, unknown> {
 	data: Record<string, unknown>;
 	kind: string;
@@ -136,7 +136,7 @@ WITH visible_cards AS (
   JOIN "FinancialAccount" account ON account."id" = card."financialAccountId"
   LEFT JOIN "FinancialInstitution" institution ON institution."id" = account."institutionId"
   ${profileRulesJoinSql("account")}
-  WHERE ${accountScopeSql(view, "account", { actor: "$1", owners: "$2" })} AND NOT account."isHidden"
+  WHERE ${accountScopeSql(view, "account", { actor: "$1", owners: "$2" })} AND ${accountVisibleSql(view, "account", { actor: "$1" })}
 ), purchase_plans AS (
   SELECT purchase."id" AS "purchaseId",
          jsonb_agg(plan."amount" ORDER BY plan."number") AS "installmentAmounts",

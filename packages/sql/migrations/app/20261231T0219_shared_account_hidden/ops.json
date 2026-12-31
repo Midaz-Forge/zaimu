@@ -1,0 +1,203 @@
+[
+  {
+    "id": "table.SharedAccountHidden",
+    "label": "Create table \"SharedAccountHidden\"",
+    "summary": "Creates table \"SharedAccountHidden\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "SharedAccountHidden"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"SharedAccountHidden\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"SharedAccountHidden\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"SharedAccountHidden\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"SharedAccountHidden\"",
+        "sql": "CREATE TABLE \"public\".\"SharedAccountHidden\" (\n  \"createdAt\" timestamp(3) DEFAULT (now()) NOT NULL,\n  \"financialAccountId\" character varying(36) NOT NULL,\n  \"updatedAt\" timestamp(3) DEFAULT (now()) NOT NULL,\n  \"userId\" character varying(36) NOT NULL,\n  PRIMARY KEY (\"userId\", \"financialAccountId\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"SharedAccountHidden\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"SharedAccountHidden\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"SharedAccountHidden\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "index.SharedAccountHidden.SharedAccountHidden_financialAccountId_idx_4fb0d08a",
+    "label": "Create index \"SharedAccountHidden_financialAccountId_idx_4fb0d08a\" on \"SharedAccountHidden\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "SharedAccountHidden_financialAccountId_idx_4fb0d08a",
+        "table": "SharedAccountHidden"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"SharedAccountHidden_financialAccountId_idx_4fb0d08a\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"SharedAccountHidden_financialAccountId_idx_4fb0d08a\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"SharedAccountHidden_financialAccountId_idx_4fb0d08a\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"SharedAccountHidden_financialAccountId_idx_4fb0d08a\"",
+        "sql": "CREATE INDEX \"SharedAccountHidden_financialAccountId_idx_4fb0d08a\" ON \"public\".\"SharedAccountHidden\" (\"financialAccountId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"SharedAccountHidden_financialAccountId_idx_4fb0d08a\" exists on \"SharedAccountHidden\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"SharedAccountHidden_financialAccountId_idx_4fb0d08a\"",
+          "i",
+          "I",
+          "\"public\".\"SharedAccountHidden\"",
+          "btree",
+          "[\"financialAccountId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.SharedAccountHidden.SharedAccountHidden_financialAccountId_fkey",
+    "label": "Add foreign key \"SharedAccountHidden_financialAccountId_fkey\" on \"SharedAccountHidden\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "SharedAccountHidden_financialAccountId_fkey",
+        "table": "SharedAccountHidden"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"SharedAccountHidden_financialAccountId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "SharedAccountHidden_financialAccountId_fkey",
+          "public",
+          "\"public\".\"SharedAccountHidden\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"SharedAccountHidden_financialAccountId_fkey\" on \"SharedAccountHidden\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"SharedAccountHidden_financialAccountId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"SharedAccountHidden\"\nADD CONSTRAINT \"SharedAccountHidden_financialAccountId_fkey\"\nFOREIGN KEY (\"financialAccountId\")\nREFERENCES \"public\".\"FinancialAccount\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"SharedAccountHidden_financialAccountId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "SharedAccountHidden_financialAccountId_fkey",
+          "public",
+          "\"public\".\"SharedAccountHidden\"",
+          "f",
+          "[\"financialAccountId\"]",
+          "\"public\".\"FinancialAccount\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.SharedAccountHidden.SharedAccountHidden_userId_fkey",
+    "label": "Add foreign key \"SharedAccountHidden_userId_fkey\" on \"SharedAccountHidden\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "SharedAccountHidden_userId_fkey",
+        "table": "SharedAccountHidden"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"SharedAccountHidden_userId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "SharedAccountHidden_userId_fkey",
+          "public",
+          "\"public\".\"SharedAccountHidden\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"SharedAccountHidden_userId_fkey\" on \"SharedAccountHidden\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"SharedAccountHidden_userId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"SharedAccountHidden\"\nADD CONSTRAINT \"SharedAccountHidden_userId_fkey\"\nFOREIGN KEY (\"userId\")\nREFERENCES \"public\".\"user\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"SharedAccountHidden_userId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "SharedAccountHidden_userId_fkey",
+          "public",
+          "\"public\".\"SharedAccountHidden\"",
+          "f",
+          "[\"userId\"]",
+          "\"public\".\"user\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  }
+]

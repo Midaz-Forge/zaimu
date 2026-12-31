@@ -51,6 +51,7 @@ import { CurrencyDTO } from "~/modules/currencies/application/financial-money";
 import { enqueueAccountYieldRecalculation } from "~/modules/reference-rates/application/reference-rate-jobs";
 import {
 	accessSql,
+	accountHiddenSql,
 	accountScopeSql,
 	scopeValues,
 	viewCacheParameters,
@@ -454,16 +455,21 @@ export const AccountsController = new Elysia({ prefix: "/financial-accounts" })
 					);
 					if (!found) throw new HttpException("FinancialAccount not found", 404);
 					let access: "OWNER" | "EDIT" | "VIEW" = "OWNER";
+					let isHidden = found.isHidden;
 					if (view.includeShared) {
 						const sharing = { actor: "$1", owners: "$2" };
-						const [visible] = await queryRaw<{ access: "OWNER" | "EDIT" | "VIEW" }>(
-							`SELECT ${accessSql("a", "FinancialAccount", sharing)} AS "access" FROM "FinancialAccount" a WHERE a."id"=$3 AND ${accountScopeSql(view, "a", sharing)}`,
+						const [visible] = await queryRaw<{
+							access: "OWNER" | "EDIT" | "VIEW";
+							isHidden: boolean;
+						}>(
+							`SELECT ${accessSql("a", "FinancialAccount", sharing)} AS "access",${accountHiddenSql(view, "a", sharing)} AS "isHidden" FROM "FinancialAccount" a WHERE a."id"=$3 AND ${accountScopeSql(view, "a", sharing)}`,
 							[...scopeValues(view), params.id],
 						);
 						if (!visible) throw new HttpException("FinancialAccount not found", 404);
 						access = visible.access;
+						isHidden = visible.isHidden;
 					}
-					const account = { ...found, access, ownerId: found.userId };
+					const account = { ...found, access, isHidden, ownerId: found.userId };
 					// Institution and holdings belong to the account's owner, not the viewer.
 					const ownerId = found.userId;
 
@@ -1038,6 +1044,37 @@ export const AccountsController = new Elysia({ prefix: "/financial-accounts" })
 				if (!existing) {
 					throw new HttpException("FinancialAccount not found", 404);
 				}
+				const isOwner = userId === actorId;
+				// Hiding a shared account belongs to the viewer privacy, never to the owner's account row.
+				if (body.isHidden !== undefined && !isOwner) {
+					if (body.isHidden)
+						await queryRaw(
+							`INSERT INTO "SharedAccountHidden" ("userId","financialAccountId") VALUES ($1,$2) ON CONFLICT DO NOTHING`,
+							[actorId, params.id],
+						);
+					else
+						await queryRaw(
+							`DELETE FROM "SharedAccountHidden" WHERE "userId"=$1 AND "financialAccountId"=$2`,
+							[actorId, params.id],
+						);
+				}
+				const hasOwnerChanges =
+					body.currency !== undefined ||
+					body.institutionId !== undefined ||
+					body.institutionName !== undefined ||
+					body.institutionAlias !== undefined ||
+					body.branchCode !== undefined ||
+					body.accountNumber !== undefined ||
+					body.name !== undefined ||
+					(isOwner && body.isHidden !== undefined) ||
+					body.yieldPeriod !== undefined ||
+					body.yieldFixedRate !== undefined ||
+					body.yieldReferencePercentage !== undefined ||
+					body.yieldReferenceType !== undefined ||
+					body.yieldTaxIds !== undefined ||
+					body.yieldTaxMode !== undefined ||
+					body.yieldTaxModes !== undefined ||
+					body.yieldTaxRate !== undefined;
 				if (body.currency) await assertSupportedCurrency(body.currency);
 				if (body.countryCode && !supportedCountryCodes.includes(body.countryCode))
 					throw new HttpException("País inválido", 400);
@@ -1156,80 +1193,122 @@ export const AccountsController = new Elysia({ prefix: "/financial-accounts" })
 						body.currency.toUpperCase(),
 					]);
 				const account = await queryFirst(
-					db.sql.public.FinancialAccount.update({
-						...(body.currency !== undefined && {
-							yieldCurrency: body.currency.toUpperCase() as never,
-						}),
-						...(institutionChanged && {
-							institutionId: (institution?.id ?? null) as never,
-						}),
-						...((institutionChanged || body.institutionAlias !== undefined) && {
-							institutionAlias: institutionAlias as never,
-						}),
-						...(body.branchCode !== undefined && {
-							branchCode: bankIdentity(body.branchCode) as never,
-						}),
-						...(body.accountNumber !== undefined && {
-							accountNumber: bankIdentity(body.accountNumber) as never,
-						}),
-						// Prisma 8 currently omits null from nullable varchar write types.
-						...(body.name !== undefined && { name: name as never }),
-						...(body.isHidden !== undefined && { isHidden: body.isHidden }),
-						...(body.yieldPeriod !== undefined && { yieldPeriod: body.yieldPeriod }),
-						...(body.yieldFixedRate !== undefined && {
-							yieldFixedRate: nullableNumeric<7, 4>(body.yieldFixedRate),
-						}),
-						...(body.yieldReferencePercentage !== undefined && {
-							yieldReferencePercentage: nullableNumeric<7, 4>(body.yieldReferencePercentage),
-						}),
-						...(body.yieldReferenceType !== undefined && {
-							yieldReferenceType: body.yieldReferenceType,
-						}),
-						...(body.yieldTaxIds !== undefined && { yieldTaxIds: body.yieldTaxIds ?? [] }),
-						...(body.yieldTaxMode && { yieldTaxMode: body.yieldTaxMode }),
-						...(body.yieldTaxModes !== undefined && {
-							yieldTaxModes: body.yieldTaxModes as never,
-						}),
-						...(body.yieldTaxRate !== undefined && {
-							yieldTaxRate: nullableNumeric<5, 2>(body.yieldTaxRate),
-						}),
-						updatedAt: new Date(),
-					})
-						.where((fields, functions) => functions.eq(fields.id, params.id))
-						.returning(
-							"id",
-							"userId",
-							"isHidden",
-							"isPrimary",
-							"isDefaultCard",
-							"isDefaultForStatements",
-							"name",
-							"type",
-							"institutionId",
-							"institutionAlias",
-							"branchCode",
-							"accountNumber",
-							"yieldCurrency",
-							"countryCode",
-							"yieldFixedRate",
-							"yieldPeriod",
-							"yieldReferencePercentage",
-							"yieldReferenceType",
-							"yieldTaxIds",
-							"yieldTaxRate",
-							"yieldTaxMode",
-							"yieldTaxModes",
-							"createdAt",
-							"updatedAt",
-						)
-						.build(),
+					hasOwnerChanges
+						? db.sql.public.FinancialAccount.update({
+								...(body.currency !== undefined && {
+									yieldCurrency: body.currency.toUpperCase() as never,
+								}),
+								...(institutionChanged && {
+									institutionId: (institution?.id ?? null) as never,
+								}),
+								...((institutionChanged || body.institutionAlias !== undefined) && {
+									institutionAlias: institutionAlias as never,
+								}),
+								...(body.branchCode !== undefined && {
+									branchCode: bankIdentity(body.branchCode) as never,
+								}),
+								...(body.accountNumber !== undefined && {
+									accountNumber: bankIdentity(body.accountNumber) as never,
+								}),
+								// Prisma 8 currently omits null from nullable varchar write types.
+								...(body.name !== undefined && { name: name as never }),
+								...(isOwner && body.isHidden !== undefined && { isHidden: body.isHidden }),
+								...(body.yieldPeriod !== undefined && { yieldPeriod: body.yieldPeriod }),
+								...(body.yieldFixedRate !== undefined && {
+									yieldFixedRate: nullableNumeric<7, 4>(body.yieldFixedRate),
+								}),
+								...(body.yieldReferencePercentage !== undefined && {
+									yieldReferencePercentage: nullableNumeric<7, 4>(
+										body.yieldReferencePercentage,
+									),
+								}),
+								...(body.yieldReferenceType !== undefined && {
+									yieldReferenceType: body.yieldReferenceType,
+								}),
+								...(body.yieldTaxIds !== undefined && {
+									yieldTaxIds: body.yieldTaxIds ?? [],
+								}),
+								...(body.yieldTaxMode && { yieldTaxMode: body.yieldTaxMode }),
+								...(body.yieldTaxModes !== undefined && {
+									yieldTaxModes: body.yieldTaxModes as never,
+								}),
+								...(body.yieldTaxRate !== undefined && {
+									yieldTaxRate: nullableNumeric<5, 2>(body.yieldTaxRate),
+								}),
+								updatedAt: new Date(),
+							})
+								.where((fields, functions) => functions.eq(fields.id, params.id))
+								.returning(
+									"id",
+									"userId",
+									"isHidden",
+									"isPrimary",
+									"isDefaultCard",
+									"isDefaultForStatements",
+									"name",
+									"type",
+									"institutionId",
+									"institutionAlias",
+									"branchCode",
+									"accountNumber",
+									"yieldCurrency",
+									"countryCode",
+									"yieldFixedRate",
+									"yieldPeriod",
+									"yieldReferencePercentage",
+									"yieldReferenceType",
+									"yieldTaxIds",
+									"yieldTaxRate",
+									"yieldTaxMode",
+									"yieldTaxModes",
+									"createdAt",
+									"updatedAt",
+								)
+								.build()
+						: db.sql.public.FinancialAccount.select(
+								"id",
+								"userId",
+								"isHidden",
+								"isPrimary",
+								"isDefaultCard",
+								"isDefaultForStatements",
+								"name",
+								"type",
+								"institutionId",
+								"institutionAlias",
+								"branchCode",
+								"accountNumber",
+								"yieldCurrency",
+								"countryCode",
+								"yieldFixedRate",
+								"yieldPeriod",
+								"yieldReferencePercentage",
+								"yieldReferenceType",
+								"yieldTaxIds",
+								"yieldTaxRate",
+								"yieldTaxMode",
+								"yieldTaxModes",
+								"createdAt",
+								"updatedAt",
+							)
+								.where((fields, functions) => functions.eq(fields.id, params.id))
+								.limit(1)
+								.build(),
 				);
 				if (!account) throw new HttpException("FinancialAccount not found", 404);
 				if (body.assets) await saveAccountHoldings(account.id, body.assets);
 				if (institutionChanged)
 					await detachForeignInstitutionProfiles(account.id, institution?.id ?? null);
 				Object.assign(account, { assets: await accountHoldings(userId, account.id) });
-				Object.assign(account, await saveAccountDefaults(userId, account.id, body));
+				if (!isOwner) {
+					const [hidden] = await queryRaw<{ isHidden: boolean }>(
+						`SELECT EXISTS(SELECT 1 FROM "SharedAccountHidden" WHERE "userId"=$1 AND "financialAccountId"=$2) AS "isHidden"`,
+						[actorId, account.id],
+					);
+					account.isHidden = hidden?.isHidden ?? false;
+				} else {
+					Object.assign(account, await saveAccountDefaults(userId, account.id, body));
+				}
 				const yieldChanged =
 					body.yieldPeriod !== undefined ||
 					body.yieldFixedRate !== undefined ||

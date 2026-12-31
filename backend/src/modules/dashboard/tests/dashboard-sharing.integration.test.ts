@@ -80,6 +80,32 @@ test("shared view adds only the shared account and its movements with owner and 
 	expect(loaded.flows.map(flow => flow.id).toSorted()).toEqual(["dash-tx-own", "dash-tx-shared"]);
 });
 
+test("hiding an account is private to the viewer", async () => {
+	await queryRaw(
+		`INSERT INTO "SharedAccountHidden" ("userId","financialAccountId") VALUES ($1,'dash-shared')`,
+		[recipient],
+	);
+	expect((await load(shared)).accounts.map(account => account.id).toSorted()).toEqual(["dash-own"]);
+	expect((await load(ownView(owner))).accounts.map(account => account.id).toSorted()).toEqual([
+		"dash-private",
+		"dash-shared",
+	]);
+
+	await queryRaw(
+		`DELETE FROM "SharedAccountHidden" WHERE "userId"=$1 AND "financialAccountId"='dash-shared'`,
+		[recipient],
+	);
+	await queryRaw(`UPDATE "FinancialAccount" SET "isHidden"=true WHERE "id"='dash-shared'`);
+	expect((await load(shared)).accounts.map(account => account.id).toSorted()).toEqual([
+		"dash-own",
+		"dash-shared",
+	]);
+	expect((await load(ownView(owner))).accounts.map(account => account.id).toSorted()).toEqual([
+		"dash-private",
+	]);
+	await queryRaw(`UPDATE "FinancialAccount" SET "isHidden"=false WHERE "id"='dash-shared'`);
+});
+
 test("revoked shares fall out of the view", async () => {
 	await queryRaw(`UPDATE "DataShare" SET "status"='REVOKED' WHERE "id"='dash-share'`);
 	const loaded = await load(shared);

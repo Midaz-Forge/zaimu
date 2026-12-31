@@ -1,5 +1,10 @@
 import { ownView, type ViewContext } from "~/modules/auth/view-context";
-import { accessSql, accountScopeSql, scopeValues } from "~/modules/sharing/application/shared-scope";
+import {
+	accessSql,
+	accountHiddenSql,
+	accountScopeSql,
+	scopeValues,
+} from "~/modules/sharing/application/shared-scope";
 import { queryRaw } from "~/shared/infra/sql";
 
 /** Selector data never loads balances, card books, profiles or yield history. */
@@ -21,7 +26,7 @@ export function listFinancialAccountOptions(
 		ownerId: string;
 		access: "OWNER" | "EDIT" | "VIEW";
 	}>(
-		`SELECT a."id",a."name",a."type",a."yieldCurrency",a."isHidden",a."userId" AS "ownerId",${accessSql("a", "FinancialAccount", params)} AS "access",
+		`SELECT a."id",a."name",a."type",a."yieldCurrency",${accountHiddenSql(view, "a", params)} AS "isHidden",a."userId" AS "ownerId",${accessSql("a", "FinancialAccount", params)} AS "access",
  (SELECT CASE WHEN count(*)=1 THEN min(h."assetCode") END FROM "FinancialAccountAsset" h WHERE h."financialAccountId"=a."id") AS currency,
  COALESCE((SELECT jsonb_agg(jsonb_build_object('assetCode',h."assetCode",'networkId',h."networkId",'balance',h."balance"::text) ORDER BY h."assetCode",h."networkId" NULLS FIRST) FROM (
   SELECT "financialAccountId","assetCode",NULL::text AS "networkId","balance" FROM "FinancialAccountAsset"

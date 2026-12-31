@@ -18,7 +18,9 @@ import {
 import { projectedYieldContext } from "~/modules/reference-rates/application/projected-yield-context";
 import {
 	accessSql,
+	accountHiddenSql,
 	accountScopeSql,
+	accountVisibleSql,
 	budgetScopeSql,
 	loanScopeSql,
 	movementScopeSql,
@@ -172,7 +174,7 @@ WITH visible_cards AS (
   JOIN "FinancialAccount" account ON account."id" = card."financialAccountId"
   LEFT JOIN "FinancialInstitution" institution ON institution."id" = account."institutionId"
   ${profileRulesJoinSql("account")}
-  WHERE ${accountScopeSql(view, "account", s)} AND NOT account."isHidden"
+  WHERE ${accountScopeSql(view, "account", s)} AND ${accountVisibleSql(view, "account", s)}
 ), purchase_plans AS (
   SELECT purchase."id" AS "purchaseId",
          jsonb_agg(plan."amount" ORDER BY plan."number") AS "installmentAmounts",
@@ -188,12 +190,12 @@ WITH visible_cards AS (
 )
 SELECT 'account' AS kind, jsonb_build_object(
   'currency', account."yieldCurrency", 'id', account."id", 'institutionId', account."institutionId", 'institutionName', COALESCE(account."institutionAlias", institution."name"), 'institutionLogoUrl', institution."logoUrl",
-  'name', account."name", 'ownerId', account."userId", 'access', ${accessSql("account", "FinancialAccount", s)}, 'type', CASE WHEN rewards."kind" = 'CASHBACK' THEN 'CASHBACK' ELSE account."type"::text END, 'isPrimary', account."isPrimary", 'isDefaultForStatements', account."isDefaultForStatements", 'isHidden', account."isHidden"
+  'name', account."name", 'ownerId', account."userId", 'access', ${accessSql("account", "FinancialAccount", s)}, 'type', CASE WHEN rewards."kind" = 'CASHBACK' THEN 'CASHBACK' ELSE account."type"::text END, 'isPrimary', account."isPrimary", 'isDefaultForStatements', account."isDefaultForStatements", 'isHidden', ${accountHiddenSql(view, "account", s)}
 ) AS data
 FROM "FinancialAccount" account
 LEFT JOIN "FinancialInstitution" institution ON institution."id" = account."institutionId"
 LEFT JOIN "RewardsAccount" rewards ON rewards."financialAccountId" = account."id"
-WHERE ${accountScopeSql(view, "account", s)} AND NOT account."isHidden"
+WHERE ${accountScopeSql(view, "account", s)} AND ${accountVisibleSql(view, "account", s)}
 UNION ALL
 SELECT 'card', jsonb_build_object(
   'ownerId', account."userId", 'access', ${accessSql("account", "FinancialAccount", s)},
