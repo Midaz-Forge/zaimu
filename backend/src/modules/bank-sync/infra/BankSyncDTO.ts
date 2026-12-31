@@ -59,7 +59,6 @@ export const ConfigurationReturn = t.Object({
 	connections: t.Array(ConnectionReturn),
 	/** The user's preferred country; bank sync is offered only where a provider serves it. */
 	country: nullableString,
-	lastQueriedAt: nullableString,
 	providers: t.Array(
 		t.Object({
 			/** Configured on this server and serving the user's country. */

@@ -55,8 +55,7 @@ async function runFlow(page: Page, baseURL: string, viewport: "desktop" | "mobil
 			};
 		else if (path === "/bank-sync/countries") data = { countries: ["BR"] };
 		else if (path === "/country-preferences") data = { preferredCountry: "BR" };
-		else if (path === "/bank-sync/")
-			data = { connections: [], country: "BR", lastQueriedAt: null, providers: [] };
+		else if (path === "/bank-sync/") data = { connections: [], country: "BR", providers: [] };
 		else if (path === "/yield-calendar")
 			data = {
 				countries: [{ code: "BR", currencies: ["BRL"], holidays: [], name: "Brasil" }],
@@ -243,8 +242,7 @@ for (const [viewport, size] of [
 				data = { ...session, user: { ...session.user, role: "ADMIN" } };
 			else if (path.endsWith("/admin/access")) data = { role: "ADMIN" };
 			else if (path === "/country-preferences") data = { preferredCountry: "BR" };
-			else if (path === "/bank-sync")
-				data = { connections: [], country: "BR", lastQueriedAt: null, providers: [] };
+			else if (path === "/bank-sync") data = { connections: [], country: "BR", providers: [] };
 			else if (path === "/bank-sync/countries") data = { countries: ["BR"] };
 			else if (path === "/yield-calendar") data = { countries: [], coverage: [] };
 			else if (path === "/stores") data = { hasMore: false, items: [], nextCursor: null };

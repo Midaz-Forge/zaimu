@@ -152,7 +152,7 @@ test("dashboard waits for BRL preference instead of issuing provisional USD dema
 		else if (url.pathname.endsWith("/yield-calendar")) data = yieldCalendar;
 		else if (url.pathname.startsWith("/bank-sync"))
 			// The root shell observes bank sync for signed-in users on every screen.
-			data = { connections: [], country: "BR", lastQueriedAt: null, providers: [] };
+			data = { connections: [], country: "BR", providers: [] };
 		else if (url.pathname.startsWith("/dashboard")) {
 			requests.push({ currency: route.request().headers()["x-currency"], path: url.pathname });
 			data = url.pathname.includes("comparison")

@@ -143,7 +143,6 @@ test("Pending bank contracts are imported, ported and paid from the bank sync sc
 					},
 				],
 				country: "BR",
-				lastQueriedAt: null,
 				providers: [
 					{
 						available: true,

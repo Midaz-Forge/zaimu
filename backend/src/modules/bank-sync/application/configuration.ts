@@ -93,11 +93,7 @@ function providerForCountry(providerId: string, country: string | null) {
 	return provider;
 }
 export async function getConfiguration(userId: string) {
-	const [[config], connections, country] = await Promise.all([
-		queryRaw<{ lastQueriedAt: Date | null }>(
-			'SELECT "lastQueriedAt" FROM "BankSyncConfig" WHERE "userId"=$1',
-			[userId],
-		),
+	const [connections, country] = await Promise.all([
 		queryRaw<ConnectionRow>(
 			`SELECT c."id", c."provider", c."externalId", c."institutionId", c."bankName", c."status", c."bankUpdatedAt", c."holderTaxIdLabel", c."holderTaxIdEnding", c."remoteAccounts", COALESCE(l."logoUrl", i."logoUrl") AS "logoUrl" FROM "BankSyncConnection" c LEFT JOIN "FinancialInstitutionProviderLink" l ON l."provider"=c."provider" AND l."externalId"=c."institutionId" LEFT JOIN "FinancialInstitution" i ON i."id"=l."institutionId" WHERE c."userId"=$1 ORDER BY c."createdAt", c."id"`,
 			[userId],
@@ -111,7 +107,6 @@ export async function getConfiguration(userId: string) {
 	return {
 		connections: connections.map(c => connectionView(c, bindings)),
 		country,
-		lastQueriedAt: config?.lastQueriedAt?.toISOString() ?? null,
 		providers: listProviders().map(p => ({
 			available: p.available() && servesCountry(p, country),
 			countries: Object.keys(p.credentials),

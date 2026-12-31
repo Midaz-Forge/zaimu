@@ -91,7 +91,6 @@ export type BankSyncCredentialFieldReturn = typeof BankSyncCredentialFieldReturn
 export const BankSyncConfigurationReturn = t.Object({
 	connections: t.Array(BankSyncConnectionReturn),
 	country: t.Union([t.Null(), t.String()]),
-	lastQueriedAt: t.Union([t.Null(), t.String()]),
 	providers: t.Array(
 		t.Object({
 			available: t.Boolean(),

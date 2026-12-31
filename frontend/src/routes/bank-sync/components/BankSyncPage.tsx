@@ -119,12 +119,6 @@ export function BankSyncPage() {
 				{data.connections.length > 0 && (
 					<section className="space-y-3">
 						<h2 className="text-lg font-semibold">Busca e importação</h2>
-						<p className="text-muted-foreground text-sm">
-							Última consulta Zaimu:{" "}
-							{data.lastQueriedAt
-								? new Date(data.lastQueriedAt).toLocaleString("pt-BR")
-								: "Ainda não realizada"}
-						</p>
 						<SyncProgress onChanged={refresh} />
 					</section>
 				)}

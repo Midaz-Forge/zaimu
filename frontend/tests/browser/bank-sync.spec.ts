@@ -19,7 +19,6 @@ test("Bank sync connection flow, bindings, review, return triggers and disconnec
 	const overview = () => ({
 		connections,
 		country,
-		lastQueriedAt: null,
 		providers: [
 			{
 				available: country === "BR",
