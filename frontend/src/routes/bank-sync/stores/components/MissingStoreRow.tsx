@@ -4,11 +4,17 @@ import { StoreSelect } from "@/components/stores/StoreSelect";
 import { AiSuggestionBadge } from "@/components/ui/AiSuggestionBadge";
 import { Button } from "@/components/ui/Button";
 import { Chip } from "@/components/ui/Chip";
+import { PatternPositionSelect } from "@/components/ui/PatternPositionSelect";
 import { useSaveStoreRule } from "@/hooks/use-bank-sync";
 import type { AiStoreSuggestion, MissingStoreGroup } from "@/lib/api";
 import { formatLocalDate } from "@/lib/date";
 import { showToast } from "@/stores";
-import { descriptionKey, startsWithStoreName } from "../../../../../../shared/store-description";
+import {
+	DEFAULT_PATTERN_POSITION,
+	type PatternPosition,
+	patternPositionClause,
+} from "../../../../../../shared/pattern-position";
+import { descriptionKey, matchesStorePattern } from "../../../../../../shared/store-description";
 
 const sources: Record<NonNullable<MissingStoreGroup["suggestion"]>["source"], string> = {
 	CATALOG: "Nome parecido",
@@ -20,12 +26,21 @@ const purchasesLabel = (count: number) => (count === 1 ? "1 compra" : `${count} 
 /** One bank description without a store: the suggested store can be changed before it becomes a rule. */
 export function MissingStoreRow({ ai, group }: { ai?: AiStoreSuggestion | null; group: MissingStoreGroup }) {
 	const [choice, setChoice] = useState<string | null>(null);
+	const [positionChoice, setPositionChoice] = useState<PatternPosition | null>(null);
 	const save = useSaveStoreRule();
 	const suggested = group.suggestion?.storeName ?? ai?.storeName ?? "";
 	const storeName = choice ?? suggested;
+	const naturalStarts =
+		Boolean(storeName) && matchesStorePattern(descriptionKey(group.description), storeName, "STARTS");
+	const position = positionChoice ?? (naturalStarts ? "STARTS" : DEFAULT_PATTERN_POSITION);
+	const covered = naturalStarts && positionChoice === null ? storeName : group.description;
 	const submit = (store: string | null) =>
 		save.mutate(
-			{ description: group.description, storeName: store },
+			{
+				description: group.description,
+				...(store && positionChoice ? { position: positionChoice } : {}),
+				storeName: store,
+			},
 			{
 				onSuccess: ({ purchases }) =>
 					showToast(
@@ -35,7 +50,7 @@ export function MissingStoreRow({ ai, group }: { ai?: AiStoreSuggestion | null; 
 			},
 		);
 	return (
-		<li className="grid min-w-0 gap-3 rounded-xl border p-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,18rem)_auto] lg:items-end">
+		<li className="grid min-w-0 gap-3 rounded-xl border p-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,14rem)_minmax(0,13rem)_auto] lg:items-end">
 			<div className="min-w-0 space-y-1.5 lg:self-center">
 				<p className="font-medium break-words">{group.description}</p>
 				<div className="text-muted-foreground flex flex-wrap items-center gap-2 text-sm">
@@ -55,12 +70,15 @@ export function MissingStoreRow({ ai, group }: { ai?: AiStoreSuggestion | null; 
 				<p className="text-muted-foreground text-sm">
 					{!storeName
 						? "Escolha a loja para criar a regra."
-						: startsWithStoreName(descriptionKey(group.description), storeName)
-							? `Vale para tudo que começa com “${storeName}”.`
-							: "Vale só para esta descrição."}
+						: `A regra vale quando a descrição ${patternPositionClause(position, covered)}.`}
 				</p>
 			</div>
 			<StoreSelect disabled={save.isPending} onValueChange={setChoice} value={storeName} />
+			<PatternPositionSelect
+				disabled={save.isPending || !storeName}
+				onChange={setPositionChoice}
+				value={position}
+			/>
 			<div className="flex gap-2">
 				<Button
 					className="flex-1 cursor-pointer lg:flex-none"

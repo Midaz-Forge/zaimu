@@ -11,7 +11,9 @@ for (const width of [1280, 390])
 			createdAt: "2026-12-29T12:00:00.000Z",
 			currency: "BRL",
 			descriptionPattern: "\\biof\\b",
+			descriptionPosition: "CONTAINS",
 			exclusionPattern: null,
+			exclusionPosition: "CONTAINS",
 			feeName: "IOF" as string | null,
 			id: "rule-br",
 			isActive: true,
@@ -43,9 +45,12 @@ for (const width of [1280, 390])
 		await field.scrollIntoViewIfNeeded();
 		await shot("editor");
 		await field.fill("IOF internacional");
+		await page.getByRole("combobox", { name: "Posição do padrão da descrição" }).click();
+		await page.getByRole("option", { name: "No começo" }).click();
 		await page.getByRole("button", { name: "Salvar" }).click();
 		await expect(page.getByText("Taxa: IOF internacional ·")).toBeVisible();
 		expect(rule.feeName).toBe("IOF internacional");
+		expect(rule.descriptionPosition).toBe("STARTS");
 
 		// An emptied name goes back to the bank's description.
 		await page.getByRole("button", { name: "Editar" }).click();

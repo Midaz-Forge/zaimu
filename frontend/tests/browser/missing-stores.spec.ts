@@ -36,7 +36,7 @@ async function runFlow(page: Page, baseURL: string, viewport: "desktop" | "mobil
 		{ ...group("ifd*marben", "Ifd*Marben Servicos de", 2), aiEligible: false },
 		{ ...group("ifd*57.377.537 wirley", "Ifd*57.377.537 Wirley", 7), aiEligible: false },
 	];
-	let rules: { description: string; id: string; prefix: boolean; storeName: string | null }[] = [];
+	let rules: { description: string; id: string; position: string; storeName: string | null }[] = [];
 	const saved: unknown[] = [];
 	const asked: unknown[] = [];
 	await page.route("**/*", async route => {
@@ -71,11 +71,21 @@ async function runFlow(page: Page, baseURL: string, viewport: "desktop" | "mobil
 			const body = request.postDataJSON() as {
 				description: string;
 				pattern?: boolean;
+				position?: string;
 				storeName: string | null;
 			};
 			saved.push(body);
-			const covered = (item: { description: string }) =>
-				body.pattern ? item.description.startsWith("Ifd*") : item.description === body.description;
+			const starts = ["Menor Preço", "Mercado Livre"].includes(body.storeName ?? "");
+			const position =
+				body.position ?? (body.storeName === null ? "EXACT" : starts ? "STARTS" : "CONTAINS");
+			const covered = (item: { description: string }) => {
+				const key = item.description.toLowerCase();
+				const pattern = body.description.toLowerCase();
+				if (position === "EXACT") return key === pattern;
+				if (position === "STARTS") return key.startsWith(pattern);
+				if (position === "ENDS") return key.endsWith(pattern);
+				return key.includes(pattern);
+			};
 			const purchases = groups.filter(covered).reduce((total, item) => total + item.purchases, 0);
 			groups = groups.filter(item => !covered(item));
 			rules = [
@@ -83,7 +93,7 @@ async function runFlow(page: Page, baseURL: string, viewport: "desktop" | "mobil
 				{
 					...body,
 					id: `rule-${rules.length}`,
-					prefix: body.pattern === true || body.description === "Menor Preco",
+					position,
 				},
 			];
 			data = { id: "rule", purchases, suggested: body.pattern === true };
@@ -105,7 +115,12 @@ async function runFlow(page: Page, baseURL: string, viewport: "desktop" | "mobil
 	const row = (text: string) => groupList.getByRole("listitem").filter({ hasText: text });
 	await expect(row("Mercadolivre*Mercadol")).toContainText("19 compras");
 	// The row says how far the rule goes before it is created.
-	await expect(row("Menor Preco")).toContainText("Vale para tudo que começa com “Menor Preço”.");
+	await expect(row("Menor Preco")).toContainText(
+		"A regra vale quando a descrição começa com “Menor Preço”.",
+	);
+	await expect(row("Mercadolivre*Mercadol")).toContainText(
+		"A regra vale quando a descrição começa com “Mercado Livre”.",
+	);
 	await expect(row("Diversos")).toContainText("Escolha a loja para criar a regra.");
 	// Nothing suggested: there is nothing to accept yet.
 	await expect(row("Diversos").getByRole("button", { name: "Aceitar" })).toBeDisabled();
@@ -115,17 +130,25 @@ async function runFlow(page: Page, baseURL: string, viewport: "desktop" | "mobil
 	await page.getByRole("button", { name: "Criar regra" }).click();
 	const form = page.getByRole("dialog", { name: "Criar regra por padrão" });
 	const create = form.getByRole("button", { name: "Criar regra" });
-	await form.getByLabel("Descrição começa com").fill("Pag*");
+	await form.getByLabel("Padrão da descrição").fill("Pag*");
 	await expect(form).toContainText("Amplo demais");
-	await form.getByLabel("Descrição começa com").fill("Ifd*");
+	await form.getByLabel("Padrão da descrição").fill("Ifd*");
 	await expect(form).toContainText("9 compras sem loja: Ifd*Marben Servicos de, Ifd*57.377.537 Wirley.");
+	// The position is shared by store and tax rules; the default matches anywhere.
+	await form.getByRole("combobox", { name: "Posição" }).click();
+	await page.getByRole("option", { name: "No final" }).click();
+	await expect(form).toContainText("Nenhuma compra sem loja casa com esse padrão.");
+	await form.getByRole("combobox", { name: "Posição" }).click();
+	await page.getByRole("option", { name: "Em qualquer posição" }).click();
 	await expect(create).toBeDisabled();
 	await form.getByRole("button", { name: "Selecionar loja" }).click();
 	await page.getByRole("button", { name: "iFood" }).click();
 	await shoot("pattern");
 	await create.click();
 	await expect(row("Ifd*Marben")).toHaveCount(0);
-	expect(saved.splice(0)).toEqual([{ description: "Ifd*", pattern: true, storeName: "iFood" }]);
+	expect(saved.splice(0)).toEqual([
+		{ description: "Ifd*", pattern: true, position: "CONTAINS", storeName: "iFood" },
+	]);
 	await expect(form).toBeHidden();
 
 	await page.getByRole("button", { name: "Sugerir com IA" }).click();
@@ -198,7 +221,7 @@ for (const [viewport, size] of [
 				id: "proposal",
 				kind: "PATTERN",
 				name: "Rappi",
-				payload: { pattern: "rpp*" },
+				payload: { pattern: "rpp*", position: "STARTS" },
 				reason: null,
 				reviewedAt: null,
 				status: "PENDING",
@@ -207,7 +230,7 @@ for (const [viewport, size] of [
 				version: 1,
 			},
 		];
-		let patterns = [{ pattern: "ifd*", storeName: "iFood", system: true }];
+		let patterns = [{ pattern: "ifd*", position: "STARTS", storeName: "iFood", system: true }];
 		const removed: (string | null)[] = [];
 		await page.route("**/*", async route => {
 			const request = route.request();
@@ -228,7 +251,10 @@ for (const [viewport, size] of [
 			else if (path === "/stores/review/proposals") data = proposals;
 			else if (path === "/stores/review/proposals/proposal") {
 				proposals = [];
-				patterns = [...patterns, { pattern: "rpp*", storeName: "Rappi", system: false }];
+				patterns = [
+					...patterns,
+					{ pattern: "rpp*", position: "STARTS", storeName: "Rappi", system: false },
+				];
 				data = { id: "proposal", status: "APPROVED" };
 			} else if (path === "/stores/patterns" && request.method() === "DELETE") {
 				removed.push(url.searchParams.get("pattern"));
@@ -246,7 +272,7 @@ for (const [viewport, size] of [
 		});
 		await page.goto("/admin/stores");
 		await page.getByText("1 sugestão pendente").click();
-		await expect(page.getByText("Compras que começam com “rpp*” são Rappi")).toBeVisible();
+		await expect(page.getByText("Compras cuja descrição começa com “rpp*” são Rappi")).toBeVisible();
 		await page.getByText("1 regra", { exact: true }).click();
 		await expect(page.getByRole("article").filter({ hasText: "ifd*" })).toContainText("Do sistema");
 		await page.getByRole("button", { name: "Aprovar" }).click();

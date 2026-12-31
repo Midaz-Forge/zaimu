@@ -7,8 +7,9 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { deleteStoresPatterns, getStoresPatterns } from "@/lib/api";
 import { showToast } from "@/stores";
 import { useAuthStore } from "@/stores/auth";
+import { patternPositionPhrase } from "../../../../../../shared/pattern-position";
 
-/** Beginnings of bank descriptions that name the store for every user: built-in and approved ones. */
+/** Patterns of bank descriptions that name the store for every user: built-in and approved ones. */
 export function StorePatternList() {
 	const userId = useAuthStore(state => state.user?.id);
 	const query = useQuery({
@@ -25,7 +26,7 @@ export function StorePatternList() {
 	const total = query.data?.length ?? 0;
 	return (
 		<CollapsibleListingSection
-			description="Começos de descrição que definem a loja das compras novas de todos os usuários."
+			description="Padrões de descrição que definem a loja das compras novas de todos os usuários."
 			summary={
 				query.isPending
 					? "Carregando quantidade..."
@@ -40,12 +41,12 @@ export function StorePatternList() {
 			) : query.isError ? (
 				<p role="alert">{query.error.message}</p>
 			) : (
-				query.data.map(({ pattern, storeName, system }) => (
+				query.data.map(({ pattern, position, storeName, system }) => (
 					<article className="flex min-w-0 items-center gap-3 rounded-xl border p-4" key={pattern}>
 						<div className="min-w-0 flex-1">
 							<h3 className="font-semibold break-words">{storeName}</h3>
 							<p className="text-muted-foreground text-sm break-words">
-								Começa com “{pattern}”
+								{patternPositionPhrase(position, pattern)}
 							</p>
 						</div>
 						{system ? (

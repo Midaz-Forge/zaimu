@@ -11,23 +11,28 @@ import {
 	DialogTitle,
 } from "@/components/ui/Dialog";
 import { FormField } from "@/components/ui/FormField";
+import { PatternPositionSelect } from "@/components/ui/PatternPositionSelect";
 import { useSaveStoreRule } from "@/hooks/use-bank-sync";
 import { useDebouncedInput } from "@/hooks/use-debounced-input";
 import type { MissingStoreGroup } from "@/lib/api";
 import { showToast } from "@/stores";
+import { DEFAULT_PATTERN_POSITION, type PatternPosition } from "../../../../../../shared/pattern-position";
 import {
 	descriptionKey,
 	isUsablePattern,
-	startsWithStoreName,
+	matchesStorePattern,
 } from "../../../../../../shared/store-description";
 
 const EXAMPLES = 3;
 const purchasesLabel = (count: number) => (count === 1 ? "1 compra" : `${count} compras`);
 
 /** What a pattern would fill now, so the user sees its reach before creating the rule. */
-function preview(groups: readonly MissingStoreGroup[], pattern: string) {
-	const matches = groups.filter(group => startsWithStoreName(descriptionKey(group.description), pattern));
-	if (!matches.length) return "Nenhuma compra sem loja começa assim. A regra valerá para as próximas.";
+function preview(groups: readonly MissingStoreGroup[], pattern: string, position: PatternPosition) {
+	const matches = groups.filter(group =>
+		matchesStorePattern(descriptionKey(group.description), pattern, position),
+	);
+	if (!matches.length)
+		return "Nenhuma compra sem loja casa com esse padrão. A regra valerá para as próximas.";
 	const examples = matches.slice(0, EXAMPLES).map(group => group.description);
 	const hidden = matches.length - examples.length;
 	const purchases = matches.reduce((total, group) => total + group.purchases, 0);
@@ -43,6 +48,7 @@ function StorePatternForm({
 }) {
 	const [text, setText] = useDebouncedInput("", () => undefined);
 	const [storeName, setStoreName] = useState("");
+	const [position, setPosition] = useState<PatternPosition>(DEFAULT_PATTERN_POSITION);
 	const save = useSaveStoreRule();
 	const usable = isUsablePattern(text);
 	const ready = usable && storeName !== "" && !save.isPending;
@@ -54,7 +60,7 @@ function StorePatternForm({
 				event.stopPropagation();
 				if (!ready) return;
 				save.mutate(
-					{ description: text.trim(), pattern: true, storeName },
+					{ description: text.trim(), pattern: true, position, storeName },
 					{
 						onSuccess: ({ purchases, suggested }) => {
 							showToast(
@@ -70,14 +76,14 @@ function StorePatternForm({
 			<DialogBody>
 				<div className="grid gap-4">
 					<FormField
-						description={usable ? preview(groups, text) : undefined}
+						description={usable ? preview(groups, text, position) : undefined}
 						error={
 							text.trim() && !usable
-								? "Amplo demais: use o começo que identifica a loja, não só o da maquininha."
+								? "Amplo demais: use o trecho que identifica a loja, não só o da maquininha."
 								: undefined
 						}
 						id="store-pattern"
-						label="Descrição começa com"
+						label="Padrão da descrição"
 						maxLength={200}
 						name="store-pattern"
 						onChange={event => setText(event.currentTarget.value)}
@@ -85,6 +91,11 @@ function StorePatternForm({
 						required
 						type="text"
 						value={text}
+					/>
+					<PatternPositionSelect
+						disabled={save.isPending}
+						onChange={setPosition}
+						value={position}
 					/>
 					<StoreSelect
 						disabled={save.isPending}
@@ -106,7 +117,7 @@ function StorePatternForm({
 	);
 }
 
-/** A beginning the user noticed ("Ifd*") becomes one rule for all of it and a suggestion for everybody. */
+/** A pattern the user noticed ("Ifd*") becomes one rule for all of it and a suggestion for everybody. */
 export function StorePatternDialog({
 	groups,
 	onOpenChange,
@@ -122,8 +133,8 @@ export function StorePatternDialog({
 				<DialogHeader>
 					<DialogTitle>Criar regra por padrão</DialogTitle>
 					<DialogDescription>
-						Suas compras sem loja que começam assim são preenchidas agora. Para os demais
-						usuários, a regra vale depois que um admin aprovar.
+						Suas compras sem loja que casam com o padrão na posição escolhida são preenchidas
+						agora. Para os demais usuários, a regra vale depois que um admin aprovar.
 					</DialogDescription>
 				</DialogHeader>
 				{open && <StorePatternForm groups={groups} onClose={() => onOpenChange(false)} />}

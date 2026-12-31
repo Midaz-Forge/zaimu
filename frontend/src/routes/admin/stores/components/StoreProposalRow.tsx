@@ -6,6 +6,7 @@ import { FormField } from "@/components/ui/FormField";
 import { useDebouncedInput } from "@/hooks/use-debounced-input";
 import { type GetStoresReviewProposalsResponse, postStoresReviewProposalsById } from "@/lib/api";
 import { showToast } from "@/stores";
+import { patternPositionClause } from "../../../../../../shared/pattern-position";
 
 export function StoreProposalRow({ proposal }: { proposal: GetStoresReviewProposalsResponse[number] }) {
 	const [reason, setReason] = useDebouncedInput("", () => undefined);
@@ -30,7 +31,7 @@ export function StoreProposalRow({ proposal }: { proposal: GetStoresReviewPropos
 						: proposal.kind === "TAGS"
 							? `Tags de ${proposal.name}: ${proposal.payload.tags?.join(", ") || "nenhuma"}`
 							: proposal.kind === "PATTERN"
-								? `Compras que começam com “${proposal.payload.pattern}” são ${proposal.name}`
+								? `Compras cuja descrição ${patternPositionClause(proposal.payload.position ?? "STARTS", proposal.payload.pattern ?? "")} são ${proposal.name}`
 								: `Mudar ${proposal.name} para ${proposal.payload.name ?? ""}`}
 				</h3>
 				{proposal.kind === "TAGS" && (

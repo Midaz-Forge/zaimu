@@ -14,6 +14,7 @@ import {
 import { FormFieldRow } from "@/components/ui/FormFieldRow";
 import { Input } from "@/components/ui/Input";
 import { NumericField } from "@/components/ui/NumericField";
+import { PatternPositionSelect } from "@/components/ui/PatternPositionSelect";
 import { RequiredMark } from "@/components/ui/RequiredMark";
 import { CatSpinner } from "@/components/ui/ZaimuLoader";
 import {
@@ -23,6 +24,7 @@ import {
 } from "@/lib/api";
 import { mutationCacheMeta } from "@/lib/mutation-cache";
 import { showToast } from "@/stores";
+import { DEFAULT_PATTERN_POSITION, type PatternPosition } from "../../../../../../shared/pattern-position";
 
 type CardTaxRule = GetAdminCardTaxRulesStatus200[number];
 
@@ -34,7 +36,13 @@ export function CardTaxRuleEditor({ rule, onClose }: { rule: CardTaxRule | null;
 	const [name, setName] = useState(rule?.name ?? "");
 	const [ratePercent, setRatePercent] = useState(rule ? String(rule.ratePercent).replace(".", ",") : "3,5");
 	const [descriptionPattern, setDescriptionPattern] = useState(rule?.descriptionPattern ?? "\\biof\\b");
+	const [descriptionPosition, setDescriptionPosition] = useState<PatternPosition>(
+		rule?.descriptionPosition ?? DEFAULT_PATTERN_POSITION,
+	);
 	const [exclusionPattern, setExclusionPattern] = useState(rule?.exclusionPattern ?? "");
+	const [exclusionPosition, setExclusionPosition] = useState<PatternPosition>(
+		rule?.exclusionPosition ?? DEFAULT_PATTERN_POSITION,
+	);
 	const [feeName, setFeeName] = useState(rule ? (rule.feeName ?? "") : "IOF");
 	const [error, setError] = useState("");
 	const save = useMutation({
@@ -45,7 +53,9 @@ export function CardTaxRuleEditor({ rule, onClose }: { rule: CardTaxRule | null;
 				countryCode: countryCode.trim(),
 				currency: currency.trim(),
 				descriptionPattern,
+				descriptionPosition,
 				exclusionPattern: exclusionPattern.trim() || null,
+				exclusionPosition,
 				feeName: feeName.trim() || null,
 				isActive: rule?.isActive ?? true,
 				name: name.trim(),
@@ -188,9 +198,15 @@ export function CardTaxRuleEditor({ rule, onClose }: { rule: CardTaxRule | null;
 									value={descriptionPattern}
 								/>
 								<span className="text-muted-foreground text-xs">
-									Expressão regular sem acentos, aplicada à descrição do lançamento.
+									Expressão regular sem acentos, aplicada à descrição do lançamento na
+									posição escolhida.
 								</span>
 							</label>
+							<PatternPositionSelect
+								label="Posição do padrão da descrição"
+								onChange={setDescriptionPosition}
+								value={descriptionPosition}
+							/>
 							<label className="grid gap-2" htmlFor="card-tax-exclusion">
 								<span>Padrão de exclusão</span>
 								<Input
@@ -206,6 +222,13 @@ export function CardTaxRuleEditor({ rule, onClose }: { rule: CardTaxRule | null;
 									parcelamento e rotativo.
 								</span>
 							</label>
+							{exclusionPattern.trim() && (
+								<PatternPositionSelect
+									label="Posição do padrão de exclusão"
+									onChange={setExclusionPosition}
+									value={exclusionPosition}
+								/>
+							)}
 							{error && (
 								<p className="text-destructive" role="alert">
 									{error}
