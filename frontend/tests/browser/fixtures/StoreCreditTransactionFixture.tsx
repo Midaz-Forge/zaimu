@@ -27,6 +27,7 @@ const purchase = {
 const transactions: Transaction[] = [
 	{
 		...purchase,
+		debtSplitSummary: { ownerAmount: 0, participants: [{ amount: 90, debtPersonName: "Duda" }] },
 		description: "Fone de ouvido",
 		id: "store-credit",
 		originName: "Shopee",

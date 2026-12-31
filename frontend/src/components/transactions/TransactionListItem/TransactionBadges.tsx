@@ -43,7 +43,7 @@ export function TransactionBadges({
 	/** Extra classes for every chip (the import review renders them as pills). */
 	chipClassName?: string;
 	creditCardPayment?: { cardName: string; cardId: string; statementDate?: string };
-	/** Who finances a store credit purchase, e.g. "da loja". */
+	/** Who finances a store credit purchase. When it is the store itself, one chip names both. */
 	creditorName?: string;
 	debtPersonName?: string;
 	detachedLabel?: string;
@@ -52,6 +52,7 @@ export function TransactionBadges({
 	tags?: string[];
 }) {
 	const glass = appearance === "glass";
+	const financedByStore = Boolean(creditorName) && creditorName === storeName;
 	return (
 		<ul
 			aria-label="Detalhes da transação"
@@ -103,7 +104,10 @@ export function TransactionBadges({
 					<TransactionChip className={chipClassName} glass={glass}>
 						<LuHandCoins aria-hidden="true" />
 						<span className="min-w-0 truncate">
-							<span className="text-muted-foreground">Crédito</span> {creditorName}
+							<span className="text-muted-foreground">
+								{financedByStore ? "Crédito da loja" : "Crédito"}
+							</span>{" "}
+							{creditorName}
 						</span>
 					</TransactionChip>
 				</li>
@@ -146,7 +150,7 @@ export function TransactionBadges({
 					) : null}
 				</>
 			) : null}
-			{storeName ? (
+			{storeName && !financedByStore ? (
 				<li className="min-w-0">
 					<TransactionChip className={chipClassName} glass={glass}>
 						<LuStore aria-hidden="true" />

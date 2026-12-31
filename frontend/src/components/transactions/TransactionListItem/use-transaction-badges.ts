@@ -97,15 +97,12 @@ export function useTransactionBadges(transaction: Transaction) {
 				}
 			: undefined;
 
-	// A store credit purchase leaves no account: the store is the creditor unless an institution finances it.
+	// A store credit purchase leaves no account: the store is the creditor unless someone else finances it.
 	if (transaction.source === "LOAN")
 		return {
 			accounts: [],
 			creditCardPayment,
-			creditorName:
-				transaction.originName && transaction.originName !== transaction.storeName
-					? transaction.originName
-					: "da loja",
+			creditorName: transaction.originName || transaction.storeName || undefined,
 			detachedLabel,
 			tags,
 		};

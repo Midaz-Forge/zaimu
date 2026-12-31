@@ -38,6 +38,12 @@ for (const width of [1280, 390]) {
 		test("shows the row like a card purchase and opens its contract", async ({ page }) => {
 			await expect(page.getByText("Fone de ouvido")).toBeVisible();
 			await expect(page.getByText("Crédito da loja", { exact: true })).toBeVisible();
+			const details = page.getByRole("list", { name: "Detalhes da transação" }).first();
+			await expect(details.getByRole("listitem")).toHaveText([
+				"Crédito da loja Shopee",
+				"Dívida Duda",
+				"eletrônicos",
+			]);
 			await expect(page.getByText(/^3x R\$\s30,00$/)).toHaveCount(2);
 			await page.waitForTimeout(900);
 			await page.screenshot({ path: `/tmp/zaimu-store-credit-row-${width}.png` });
