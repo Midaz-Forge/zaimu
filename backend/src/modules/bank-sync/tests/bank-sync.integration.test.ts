@@ -183,6 +183,31 @@ describe("bank sync local integration", () => {
 		}
 	});
 
+	test("a movement confirms the transfer an associated person registered, once", async () => {
+		await sql.executeRaw(
+			`INSERT INTO "Transaction" ("id","userId","type","amount","originalAmount","date","time","counterpartUserId","counterpartTransactionId","linkedByUserId","awaitingAccountSide") VALUES ('awaiting','owner','TRANSFER',70,70,'2026-01-20','21:00','other','sent','other','DESTINATION')`,
+		);
+		const input = remote("received", { amount: 70, date: "2026-01-20", description: "PIX recebido" });
+		expect(await processRemote(input)).toBe("linked");
+		expect(await processRemote(input)).toBe("unchanged");
+		const [saved] = await sql.queryRaw<Record<string, unknown>>(
+			`SELECT t."destinationFinancialAccountId",t."awaitingAccountSide",(SELECT r."localId" FROM "BankSyncRecord" r WHERE r."identity"='polp:received') AS "localId" FROM "Transaction" t WHERE t."id"='awaiting'`,
+		);
+		expect(saved).toEqual({
+			awaitingAccountSide: null,
+			destinationFinancialAccountId: "account",
+			localId: "awaiting",
+		});
+		// Another movement of the same value is another transaction.
+		expect(await processRemote(remote("received-again", { amount: 70, date: "2026-01-20" }))).toBe(
+			"imported",
+		);
+		await sql.executeRaw(
+			`DELETE FROM "BankSyncRecord" WHERE "identity" IN ('polp:received','polp:received-again')`,
+		);
+		await sql.executeRaw(`DELETE FROM "Transaction" WHERE "date"='2026-01-20'`);
+	});
+
 	test("repeated and concurrent deliveries materialize once", async () => {
 		expect(await processRemote()).toBe("imported");
 		expect(await processRemote()).toBe("unchanged");

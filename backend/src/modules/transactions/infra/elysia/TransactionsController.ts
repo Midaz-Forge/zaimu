@@ -58,6 +58,13 @@ import {
 	areTransferSuggestionTimesCompatible,
 } from "~/modules/transaction-imports/domain/transfer-suggestions";
 import {
+	assignAwaitingTransfer,
+	createAwaitingRow,
+	listAwaitingTransfers,
+	mergeAwaitingTransfer,
+	requireContact,
+} from "~/modules/transactions/application/contact-transfers";
+import {
 	copyTransactionTags,
 	counterpartRowOf,
 	crossOwnerTransferOwners,
@@ -81,6 +88,7 @@ import {
 	type TransactionKind,
 } from "~/modules/transactions/application/transaction-networks";
 import { transferCandidatePairs } from "~/modules/transactions/application/transfer-candidate-pairs";
+import { type AccountSide, resolveContactEdit } from "~/modules/transactions/domain/contact-link";
 import { HttpException } from "~/shared/errors";
 import { distributedCache } from "~/shared/infra/cache";
 import { rejectLegacyFinancialFields } from "~/shared/infra/elysia/strict-json-body";
@@ -126,8 +134,10 @@ const transactionColumns = [
 	"storeName",
 	"isHidden",
 	"type",
+	"awaitingAccountSide",
 	"counterpartFinancialAccountId",
 	"counterpartTransactionId",
+	"counterpartUserId",
 	"createdByUserId",
 	"linkedByUserId",
 	"paymentCreditCardId",
@@ -179,6 +189,28 @@ const TransactionSource = t.Union([
 	t.Literal("LOAN"),
 ]);
 const TransactionVisibility = t.Union([t.Literal("hidden"), t.Literal("visible")]);
+const AwaitingTransferReturn = t.Object({
+	amount: t.String(),
+	/** Entries of the user that may already be this movement. */
+	candidates: t.Array(
+		t.Object({
+			accountId: t.String(),
+			accountName: t.Nullable(t.String()),
+			date: t.String(),
+			description: t.Nullable(t.String()),
+			id: t.String(),
+		}),
+	),
+	currency: t.String(),
+	date: t.String(),
+	description: t.Nullable(t.String()),
+	id: t.String(),
+	personImage: t.Nullable(t.String()),
+	personName: t.Nullable(t.String()),
+	/** Side of the transfer the user still has to fill. */
+	side: t.Union([t.Literal("DESTINATION"), t.Literal("ORIGIN")]),
+	time: t.Nullable(t.String()),
+});
 const timePattern = /^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/;
 
 function resolveTransactionTime(value: string | null | undefined): string | null {
@@ -416,6 +448,33 @@ export const TransactionsController = new Elysia({
 			}),
 		},
 	)
+	.get("/contact-transfers", async ({ request }) => listAwaitingTransfers(await requireUserId(request)), {
+		detail: { operationId: "getTransactionsContactTransfers" },
+		response: t.Array(AwaitingTransferReturn),
+	})
+	.post(
+		"/:id/contact-transfer",
+		async ({ body, params, request }) => {
+			const userId = await requireUserId(request);
+			if (Boolean(body.financialAccountId) === Boolean(body.transactionId))
+				throw new HttpException("Informe a conta ou o lançamento desta transferência", 400);
+			if (body.financialAccountId)
+				await assignAwaitingTransfer(userId, params.id, body.financialAccountId);
+			else await mergeAwaitingTransfer(userId, params.id, body.transactionId!);
+			return { success: true as const };
+		},
+		{
+			body: t.Object({
+				/** Account the money left or entered. */
+				financialAccountId: t.Optional(t.String({ maxLength: 36, minLength: 1 })),
+				/** Entry already recorded for this same movement; it is absorbed by the transfer. */
+				transactionId: t.Optional(t.String({ maxLength: 36, minLength: 1 })),
+			}),
+			detail: { operationId: "postTransactionsByIdContactTransfer" },
+			params: t.Object({ id: t.String({ maxLength: 36, minLength: 1 }) }),
+			response: t.Object({ success: t.Literal(true) }),
+		},
+	)
 	.get(
 		"/transfer-suggestions",
 		async ({ request, set }) => {
@@ -619,7 +678,7 @@ export const TransactionsController = new Elysia({
 			const cached = await distributedCache.remember(
 				userId,
 				"transactions:list",
-				viewCacheParameters(view, { format: 9, ...query }),
+				viewCacheParameters(view, { format: 10, ...query }),
 				async () => {
 					// The statement of a shared account follows the access to it, whatever view is chosen.
 					const scope = query.financialAccountId
@@ -668,7 +727,7 @@ export const TransactionsController = new Elysia({
 			const cached = await distributedCache.remember(
 				userId,
 				`transactions:detail:${params.id}`,
-				viewCacheParameters(view, { format: 6 }),
+				viewCacheParameters(view, { format: 7 }),
 				async () => {
 					const findIn = async (scope: ViewContext) =>
 						(
@@ -798,6 +857,27 @@ export const TransactionsController = new Elysia({
 					});
 			if (userId !== actor && body.matchDebtEventId)
 				throw new HttpException("Conciliações de dívida só podem ser feitas pelo dono", 403);
+			const contactSide: AccountSide = body.originFinancialAccountId ? "ORIGIN" : "DESTINATION";
+			if (body.contactUserId) {
+				if (
+					body.type !== "TRANSFER" ||
+					Boolean(body.originFinancialAccountId) === Boolean(body.destinationFinancialAccountId)
+				)
+					throw new HttpException(
+						"Uma transferência com outra pessoa tem somente uma conta sua",
+						400,
+					);
+				await assertContactTransfer(actor, {
+					accountId: body.originFinancialAccountId ?? body.destinationFinancialAccountId,
+					debtSplit: Boolean(body.debtSplit),
+					ownerId: userId,
+					personId: body.contactUserId,
+					restricted: Boolean(
+						body.paymentCreditCardId || body.recurrenceId || body.matchDebtEventId,
+					),
+					side: contactSide,
+				});
+			}
 			if (
 				body.cashback?.length &&
 				(userId !== actor || (body.type ?? "EXPENSE") !== "EXPENSE" || body.paymentCreditCardId)
@@ -956,6 +1036,8 @@ export const TransactionsController = new Elysia({
 			});
 			if (isCryptoAsset(money.bookingCurrency) && (body.debtSplit || body.matchDebtEventId))
 				throw new HttpException("Dívidas exigem ativo fiat", 400);
+			if (body.contactUserId) assertFiatContactTransfer(money.bookingCurrency);
+			const awaitingRowId = body.contactUserId ? crypto.randomUUID() : null;
 			const networks = await resolveTransactionNetworks({
 				bookingCurrency: money.bookingCurrency,
 				currency: money.currency,
@@ -990,6 +1072,11 @@ export const TransactionsController = new Elysia({
 								amount: numeric<38, 18>(money.amount),
 								bookingCurrency: money.bookingCurrency,
 								conversionSource: sides.conversionSource,
+								...(awaitingRowId && {
+									counterpartTransactionId: awaitingRowId,
+									counterpartUserId: body.contactUserId,
+									linkedByUserId: actor,
+								}),
 								currency: money.currency,
 								date: body.date,
 								description: body.description ?? undefined,
@@ -1025,6 +1112,13 @@ export const TransactionsController = new Elysia({
 			}
 			if (!transaction) throw new HttpException("Transaction not created", 500);
 			if (wasCreated) {
+				if (body.contactUserId && awaitingRowId)
+					await createAwaitingRow(
+						{ ...transaction, userId },
+						body.contactUserId,
+						contactSide,
+						awaitingRowId,
+					);
 				if (body.paymentCreditCardId) await refreshCardPayments([body.paymentCreditCardId]);
 				await replaceEntityTags({
 					entityIds: [transaction.id],
@@ -1055,7 +1149,10 @@ export const TransactionsController = new Elysia({
 						matchEventId: body.matchDebtEventId,
 						transactionId: transaction.id,
 						// Money sent to another person's account is owed back by them, like an expense split.
-						type: crossOwners ? "EXPENSE" : (body.type ?? "EXPENSE"),
+						type:
+							crossOwners || (body.contactUserId && contactSide === "ORIGIN")
+								? "EXPENSE"
+								: (body.type ?? "EXPENSE"),
 						userId,
 					});
 				const source = { transactionId: transaction.id };
@@ -1097,6 +1194,8 @@ export const TransactionsController = new Elysia({
 				bookingCurrency: t.Optional(AssetCodeDTO),
 				/** Cashback of programs outside the institutions' rules, like Méliuz. */
 				cashback: t.Optional(CashbackProgramsDTO),
+				/** Associated person on the other side of a transfer; only the actor's own account is informed. */
+				contactUserId: t.Optional(t.String({ maxLength: 36, minLength: 1 })),
 				currency: t.Optional(AssetCodeDTO),
 				date: t.String(),
 				debtSplit: t.Optional(DebtSplitInputDTO),
@@ -1191,6 +1290,49 @@ export const TransactionsController = new Elysia({
 					relinked = true;
 				}
 			}
+			const contactEdit = resolveContactEdit({
+				actorId: actor,
+				destinationAccountId:
+					body.destinationFinancialAccountId !== undefined
+						? body.destinationFinancialAccountId
+						: existing.destinationFinancialAccountId,
+				existing,
+				originAccountId:
+					body.originFinancialAccountId !== undefined
+						? body.originFinancialAccountId
+						: existing.originFinancialAccountId,
+				requested: body.contactUserId,
+				type: transactionType,
+			});
+			if (contactEdit.action === "FORBIDDEN")
+				throw new HttpException(
+					"Somente quem criou a transferência pode trocar a outra pessoa ou o sentido dela",
+					403,
+				);
+			if (contactEdit.action === "INVALID")
+				throw new HttpException("Uma transferência com outra pessoa tem somente uma conta sua", 400);
+			if (contactEdit.action === "UNLINK") relinked = true;
+			if (contactEdit.action === "LINK") {
+				if (existing.linkedByUserId && existing.linkedByUserId !== actor)
+					throw new HttpException(
+						"Somente quem criou a transferência pode trocar as contas dela",
+						403,
+					);
+				await assertContactTransfer(actor, {
+					accountId:
+						contactEdit.side === "ORIGIN"
+							? (body.originFinancialAccountId ?? existing.originFinancialAccountId)
+							: (body.destinationFinancialAccountId ?? existing.destinationFinancialAccountId),
+					debtSplit: Boolean(body.debtSplit),
+					ownerId: userId,
+					personId: contactEdit.personId,
+					restricted: Boolean(
+						body.paymentCreditCardId || existing.recurrenceId || body.matchDebtEventId,
+					),
+					side: contactEdit.side,
+				});
+				relinked = Boolean(existing.counterpartTransactionId);
+			}
 			// Picking an account of another person turns the transfer into two linked one-sided rows: this row
 			// keeps its owner's side and the other person's side is created after the update.
 			let foreignSide: { accountId: string; ownerId: string; role: "destination" | "origin" } | null =
@@ -1251,6 +1393,11 @@ export const TransactionsController = new Elysia({
 				body.destinationFinancialAccountId !== undefined
 					? body.destinationFinancialAccountId
 					: existing.destinationFinancialAccountId;
+			const awaitingFilled = Boolean(
+				existing.awaitingAccountSide && (originFinancialAccountId || destinationFinancialAccountId),
+			);
+			if (existing.awaitingAccountSide && !awaitingFilled && transactionType !== "TRANSFER")
+				throw new HttpException("Escolha a conta desta movimentação", 400);
 			if (originFinancialAccountId)
 				await assertBalanceAccountOwnership(originFinancialAccountId, userId, {
 					allowCashback: transactionType === "EXPENSE" || transactionType === "TRANSFER",
@@ -1346,6 +1493,8 @@ export const TransactionsController = new Elysia({
 						),
 					})
 				: undefined;
+			if (contactEdit.action === "LINK" || (contactEdit.action === "KEEP" && money))
+				assertFiatContactTransfer(money?.bookingCurrency ?? existing.bookingCurrency);
 			const paymentCreditCardId =
 				body.paymentCreditCardId !== undefined
 					? body.paymentCreditCardId
@@ -1462,7 +1611,11 @@ export const TransactionsController = new Elysia({
 
 			if (relinked) {
 				// The old other side goes away: the new accounts either make it one row again or get a fresh one.
-				const previous = await editableCounterpart(actor, existing.counterpartTransactionId);
+				// Someone who only received the transfer leaves it alone: the registering person's row is not theirs.
+				const previous =
+					!existing.linkedByUserId || existing.linkedByUserId === actor
+						? await editableCounterpart(actor, existing.counterpartTransactionId)
+						: null;
 				if (previous) {
 					await replaceEntityTags({
 						entityIds: [previous.id],
@@ -1487,8 +1640,10 @@ export const TransactionsController = new Elysia({
 						...(relinked && {
 							counterpartFinancialAccountId: null,
 							counterpartTransactionId: null,
+							counterpartUserId: null,
 							linkedByUserId: null,
 						}),
+						...((relinked || awaitingFilled) && { awaitingAccountSide: null }),
 						...(sides && {
 							conversionSource: sides.conversionSource,
 							destinationAmount: nullableNumeric<38, 18>(sides.destinationAmount),
@@ -1562,7 +1717,7 @@ export const TransactionsController = new Elysia({
 				Boolean(transaction.originFinancialAccountId) &&
 				(foreignSide
 					? foreignSide.role === "destination"
-					: Boolean(transaction.counterpartTransactionId));
+					: contactEdit.action === "LINK" || Boolean(transaction.counterpartTransactionId));
 			const debtSource = foreignSide ? null : await linkedDebtSource(actor, transaction);
 			if (!isCryptoAsset(transaction.bookingCurrency))
 				await syncTransactionDebtEvent({
@@ -1631,6 +1786,22 @@ export const TransactionsController = new Elysia({
 						[],
 				);
 				linkedAccountIds.push(foreignSide.accountId);
+			} else if (contactEdit.action === "LINK") {
+				const link = {
+					counterpartTransactionId: await createAwaitingRow(
+						{ ...transaction, userId },
+						contactEdit.personId,
+						contactEdit.side,
+					),
+					counterpartUserId: contactEdit.personId,
+					linkedByUserId: actor,
+				};
+				await executeStatement(
+					db.sql.public.Transaction.update(link)
+						.where((f, fn) => fn.eq(f.id, transaction.id))
+						.build(),
+				);
+				Object.assign(transaction, link);
 			} else if (transaction.counterpartTransactionId) {
 				const mirrored = await mirrorTransferEdit(actor, transaction);
 				for (const accountId of [
@@ -1705,6 +1876,8 @@ export const TransactionsController = new Elysia({
 			body: t.Object({
 				amount: t.Optional(AssetAmountDTO),
 				bookingCurrency: t.Optional(AssetCodeDTO),
+				/** Associated person on the other side; omitted keeps the current one, `null` removes them. */
+				contactUserId: t.Optional(t.Nullable(t.String({ maxLength: 36, minLength: 1 }))),
 				currency: t.Optional(AssetCodeDTO),
 				date: t.Optional(t.String()),
 				debtSplit: t.Optional(t.Nullable(DebtSplitInputDTO)),
@@ -1767,7 +1940,10 @@ export const TransactionsController = new Elysia({
 			await assertNotLoanPayment(params.id);
 
 			// The other person's side goes away with this one while the actor can still edit it.
-			const counterpart = await editableCounterpart(actor, existing.counterpartTransactionId);
+			// Ignoring a transfer another person registered never removes it from their account.
+			const counterpart = existing.awaitingAccountSide
+				? null
+				: await editableCounterpart(actor, existing.counterpartTransactionId);
 			for (const [id, owner] of [
 				[params.id, userId],
 				...(counterpart ? [[counterpart.id, counterpart.ownerId]] : []),
@@ -1816,6 +1992,40 @@ export const TransactionsController = new Elysia({
 			}),
 		},
 	);
+
+/** Rules of a transfer registered with an associated person, before any money is resolved. */
+async function assertContactTransfer(
+	actor: string,
+	input: {
+		accountId?: string | null;
+		debtSplit: boolean;
+		ownerId: string;
+		personId: string;
+		restricted: boolean;
+		side: AccountSide;
+	},
+) {
+	if (input.ownerId !== actor)
+		throw new HttpException("Transferências com pessoas associadas usam somente contas suas", 400);
+	if (input.restricted)
+		throw new HttpException(
+			"Transferências entre pessoas não aceitam cartão, recorrência nem conciliação de dívida",
+			400,
+		);
+	if (input.debtSplit && input.side !== "ORIGIN")
+		throw new HttpException(
+			"Somente o lado que enviou a transferência pode ser vinculado a uma dívida",
+			400,
+		);
+	if (await isPointsAccount(input.accountId))
+		throw new HttpException("Conta de pontos não pode transferir para outra pessoa", 400);
+	await requireContact(actor, input.personId);
+}
+
+function assertFiatContactTransfer(currency: string) {
+	if (isCryptoAsset(currency))
+		throw new HttpException("Transferências com pessoas associadas exigem moeda fiduciária", 400);
+}
 
 /** The row's own debt split, or the sending side's when this is the receiving row of a transfer between people. */
 async function transactionDebt(

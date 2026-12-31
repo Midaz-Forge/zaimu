@@ -1,6 +1,7 @@
 import Elysia, { t } from "elysia";
 import { requireUserId } from "~/modules/auth";
 import { listAccountNicknames, setAccountNickname } from "../application/account-nicknames";
+import { inviteContact, listContacts, removeContact, respondContact } from "../application/contacts";
 import {
 	createDataShare,
 	listDataShares,
@@ -10,6 +11,7 @@ import {
 	revokeDataShare,
 	setDataShareColor,
 } from "../application/data-shares";
+import { ContactReturn, InviteContactDTO } from "./ContactsDTO";
 import {
 	AccountNicknameDTO,
 	AccountNicknameReturn,
@@ -26,6 +28,42 @@ export const DataSharesController = new Elysia({ prefix: "/shares" })
 		detail: { operationId: "getShares", tags: ["Data sharing"] },
 		response: t.Array(DataShareReturn),
 	})
+	.get("/contacts", async ({ request }) => listContacts(await requireUserId(request)), {
+		detail: { operationId: "getSharesContacts", tags: ["Data sharing"] },
+		response: t.Array(ContactReturn),
+	})
+	.post("/contacts", async ({ request, body }) => inviteContact(await requireUserId(request), body.email), {
+		body: InviteContactDTO,
+		detail: { operationId: "postSharesContacts", tags: ["Data sharing"] },
+		response: ContactReturn,
+	})
+	.post(
+		"/contacts/:id/accept",
+		async ({ request, params }) => respondContact(await requireUserId(request), params.id, "ACCEPTED"),
+		{
+			detail: { operationId: "postSharesContactsByIdAccept", tags: ["Data sharing"] },
+			params,
+			response: ContactReturn,
+		},
+	)
+	.post(
+		"/contacts/:id/decline",
+		async ({ request, params }) => respondContact(await requireUserId(request), params.id, "DECLINED"),
+		{
+			detail: { operationId: "postSharesContactsByIdDecline", tags: ["Data sharing"] },
+			params,
+			response: ContactReturn,
+		},
+	)
+	.delete(
+		"/contacts/:id",
+		async ({ request, params }) => removeContact(await requireUserId(request), params.id),
+		{
+			detail: { operationId: "deleteSharesContactsById", tags: ["Data sharing"] },
+			params,
+			response: ContactReturn,
+		},
+	)
 	.get("/nicknames", async ({ request }) => listAccountNicknames(await requireUserId(request)), {
 		detail: { operationId: "getSharesNicknames", tags: ["Data sharing"] },
 		response: t.Array(AccountNicknameReturn),

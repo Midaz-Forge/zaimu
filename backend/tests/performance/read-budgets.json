@@ -279,6 +279,10 @@
 		"cold": 1,
 		"hot": 1
 	},
+	"GET /shares/contacts": {
+		"cold": 1,
+		"hot": 1
+	},
 	"GET /shares/nicknames": {
 		"cold": 1,
 		"hot": 1
@@ -318,6 +322,10 @@
 	"GET /transactions/:id/history": {
 		"cold": 2,
 		"hot": 2
+	},
+	"GET /transactions/contact-transfers": {
+		"cold": 1,
+		"hot": 1
 	},
 	"GET /transactions/transfer-suggestions": {
 		"cold": 2,

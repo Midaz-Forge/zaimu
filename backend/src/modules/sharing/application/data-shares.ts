@@ -10,6 +10,7 @@ import type {
 	DataShareRuleDTO,
 	DataShareRuleReturn,
 } from "../infra/DataSharesDTO";
+import { ensureAcceptedContact } from "./contacts";
 
 const outbox = new PostgresOutbox();
 const timestamp = (column: string) => `to_char(${column},'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
@@ -138,7 +139,7 @@ async function notify(share: DataShareReturn, event: ShareEvent, actorId: string
 	);
 }
 
-const lockPair = async (ownerId: string, recipientId: string) => {
+export const lockPair = async (ownerId: string, recipientId: string) => {
 	for (const id of [ownerId, recipientId].sort())
 		await queryRaw(`SELECT pg_advisory_xact_lock(hashtextextended('data-share:'||$1,0))`, [id]);
 };
@@ -200,6 +201,7 @@ export async function respondDataShare(userId: string, id: string, action: "ACCE
 			`UPDATE "DataShare" SET "status"=$1,"respondedAt"=now(),"updatedAt"=now() WHERE "id"=$2`,
 			[action, id],
 		);
+		await ensureAcceptedContact(share.ownerId, share.recipientId);
 		const result = await findShare(userId, id);
 		await notify(result, action, userId);
 		return result;

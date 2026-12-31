@@ -26,7 +26,8 @@ export async function importedMoney(
 	const currency = await dependencies.financialAccountCurrency(
 		item.type === "INCOME" || item.type === "YIELD"
 			? item.destinationFinancialAccountId
-			: item.originFinancialAccountId,
+			: // A transfer another person sent has only the receiving account.
+				(item.originFinancialAccountId ?? item.destinationFinancialAccountId),
 	);
 	const money = await resolveFinancialMoney({
 		amount: item.amount,

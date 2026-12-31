@@ -21,6 +21,7 @@ import {
 	persistImportItem,
 	persistReconciledImportItem,
 } from "~/modules/transaction-imports/application/import-service";
+import { claimAwaitingTransfer } from "~/modules/transactions/application/contact-transfers";
 import { HttpException } from "~/shared/errors";
 import { executeRaw, queryRaw, withRawTransaction, withTransaction } from "~/shared/infra/sql";
 import { externalReference, type NormalizedRecord } from "../domain/normalize";
@@ -893,6 +894,30 @@ export async function processRecord(
 		remote.operation === "REFUND"
 			? []
 			: await findCandidates(userId, binding, remote, { context, recordId: record.id });
+	// A transfer an associated person registered waits for its account: this movement tells which one it was.
+	const claimedTransfer =
+		!candidates.length &&
+		!binding.creditCardId &&
+		binding.financialAccountId &&
+		remote.operation === "TRANSACTION" &&
+		remote.currency === nativeCurrency &&
+		!remote.incomplete.length &&
+		!context?.twins.length
+			? await claimAwaitingTransfer(userId, binding.financialAccountId, remote)
+			: null;
+	if (claimedTransfer) {
+		await bindLocal(record.id, userId, binding, remote, "TRANSACTION", claimedTransfer);
+		context?.claimed.add(claimedTransfer);
+		const date = new Date(`${remote.date}T00:00:00`);
+		if (yields) yields.add(binding.financialAccountId!, date);
+		else
+			await enqueueAccountYieldRecalculation(
+				binding.financialAccountId!,
+				date,
+				`bank-sync:${claimedTransfer}`,
+			);
+		return "linked";
+	}
 	// The provider does not expose pockets (caixinhas): their movements come as plain outflows and inflows, so a
 	// new one that names a savings account is offered as a transfer in the review instead of being booked as is.
 	const pocket =

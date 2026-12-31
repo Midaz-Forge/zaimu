@@ -834,6 +834,8 @@ export type DebtSplitSummaryReturn = typeof DebtSplitSummaryReturn.static;
 export const TransactionReturn = t.Object({
 	...sharedOwnership,
 	amount: t.Union([t.String(), t.Number()]),
+	/** Side of a transfer another person registered that its owner still has to assign to an account. */
+	awaitingAccountSide: t.Optional(t.Union([t.Null(), t.Literal("DESTINATION"), t.Literal("ORIGIN")])),
 	bookingCurrency: t.Optional(t.String()),
 	conversionSource: t.Optional(
 		t.Union([t.Null(), t.Literal("MANUAL"), t.Literal("DAILY"), t.Literal("POINTS")]),
@@ -845,6 +847,8 @@ export const TransactionReturn = t.Object({
 	counterpartOwnerImage: t.Optional(t.Union([t.Null(), t.String()])),
 	counterpartOwnerName: t.Optional(t.Union([t.Null(), t.String()])),
 	counterpartTransactionId: t.Optional(t.Union([t.Null(), t.String()])),
+	/** Associated person on the other side of a transfer registered without their account. */
+	counterpartUserId: t.Optional(t.Union([t.Null(), t.String()])),
 	createdAt: t.String(),
 	/** Who created the entry; absent when unknown, meaning its owner. */
 	createdByName: t.Optional(t.Union([t.Null(), t.String()])),

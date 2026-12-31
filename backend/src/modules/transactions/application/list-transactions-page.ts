@@ -71,6 +71,10 @@ interface TransactionSummaryRow {
 	/** Who owes a store credit purchase, and how much of it. */
 	loanDebtAmount: null | string;
 	loanDebtPersonName: null | string;
+	/** Associated person on the other side of a transfer registered without their account. */
+	counterpartUserId: null | string;
+	/** Side the owner still has to assign to an account. */
+	awaitingAccountSide: null | string;
 	counterpartOwnerId: null | string;
 	counterpartOwnerImage: null | string;
 	counterpartOwnerName: null | string;
@@ -266,7 +270,7 @@ WITH combined AS (
     t."counterpartFinancialAccountId", t."counterpartTransactionId", t."linkedByUserId",
     ${counterpartOnly(`counterpart."type"::text`)} AS "counterpartAccountType",
     ${counterpartOnly(`COALESCE(counterpart."name", counterpart."institutionAlias", counterpart_institution."name")`)} AS "counterpartAccountName",
-    counterpart."userId" AS "counterpartOwnerId",
+    t."counterpartUserId", t."awaitingAccountSide", COALESCE(counterpart."userId", t."counterpartUserId") AS "counterpartOwnerId",
     counterpart_owner."name" AS "counterpartOwnerName",
     counterpart_owner."image" AS "counterpartOwnerImage",
     t."recurrenceId", t."paymentCreditCardId",
@@ -296,6 +300,7 @@ WITH combined AS (
       ${nullable("destination", `destination."name"`)}, ${nullable("destination", `destination."institutionAlias"`)}, ${nullable("destination", `destination_institution."name"`)},
       ${nullable("payment_account", `payment_account."name"`)}, ${nullable("payment_account", `payment_account."institutionAlias"`)}, ${nullable("payment_account", `payment_institution."name"`)},
       ${nickname("origin")}, ${nickname("destination")}, ${nickname("payment_account")}, ${counterpartOnly(nicknameOf("counterpart"))},
+      CASE WHEN t."counterpartUserId" IS NOT NULL THEN counterpart_owner."name" END,
       CASE WHEN debt_split."id" IS NOT NULL THEN 'Dívida' END,
       (SELECT string_agg(concat_ws(' ', person."name", participant."description"), ' ')
        FROM "DebtSplitParticipant" participant
@@ -312,7 +317,7 @@ WITH combined AS (
   LEFT JOIN "RewardsAccount" destination_rewards ON destination_rewards."financialAccountId" = destination."id"
   LEFT JOIN "FinancialAccount" counterpart ON counterpart."id" = t."counterpartFinancialAccountId"
   LEFT JOIN "FinancialInstitution" counterpart_institution ON counterpart_institution."id" = counterpart."institutionId"
-  LEFT JOIN "user" counterpart_owner ON counterpart_owner."id" = counterpart."userId"
+  LEFT JOIN "user" counterpart_owner ON counterpart_owner."id" = COALESCE(counterpart."userId", t."counterpartUserId")
   LEFT JOIN "user" creator ON creator."id" = t."createdByUserId"
   LEFT JOIN "CreditCard" payment_card ON payment_card."id" = t."paymentCreditCardId"
   LEFT JOIN "FinancialAccount" payment_account ON payment_account."id" = payment_card."financialAccountId"
@@ -336,7 +341,7 @@ WITH combined AS (
     NULL::text AS "originAccountRewardsKind", NULL::text AS "destinationAccountRewardsKind",
     ${purchaseAccountName} AS "originName",
     NULL::text AS "destinationName",
-    NULL::text AS "counterpartFinancialAccountId", NULL::text AS "counterpartTransactionId", NULL::text AS "linkedByUserId", NULL::text AS "counterpartAccountType", NULL::text AS "counterpartAccountName", NULL::text AS "counterpartOwnerId",
+    NULL::text AS "counterpartFinancialAccountId", NULL::text AS "counterpartTransactionId", NULL::text AS "linkedByUserId", NULL::text AS "counterpartAccountType", NULL::text AS "counterpartAccountName", NULL::text AS "counterpartUserId", NULL::text AS "awaitingAccountSide", NULL::text AS "counterpartOwnerId",
     NULL::text AS "counterpartOwnerName", NULL::text AS "counterpartOwnerImage",
     purchase."recurrenceId", NULL::text AS "paymentCreditCardId",
     NULL::text AS "debtSourceId", NULL::text AS "debtSourceAmount",
@@ -389,7 +394,7 @@ WITH combined AS (
     NULL::text AS "originAccountRewardsKind", NULL::text AS "destinationAccountRewardsKind",
     loan."lender" AS "originName",
     NULL::text AS "destinationName",
-    NULL::text AS "counterpartFinancialAccountId", NULL::text AS "counterpartTransactionId", NULL::text AS "linkedByUserId", NULL::text AS "counterpartAccountType", NULL::text AS "counterpartAccountName", NULL::text AS "counterpartOwnerId",
+    NULL::text AS "counterpartFinancialAccountId", NULL::text AS "counterpartTransactionId", NULL::text AS "linkedByUserId", NULL::text AS "counterpartAccountType", NULL::text AS "counterpartAccountName", NULL::text AS "counterpartUserId", NULL::text AS "awaitingAccountSide", NULL::text AS "counterpartOwnerId",
     NULL::text AS "counterpartOwnerName", NULL::text AS "counterpartOwnerImage",
     NULL::text AS "recurrenceId", NULL::text AS "paymentCreditCardId",
     NULL::text AS "debtSourceId", NULL::text AS "debtSourceAmount",

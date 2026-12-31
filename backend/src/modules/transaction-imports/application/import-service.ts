@@ -26,14 +26,45 @@ import { importedMoney } from "./imported-money";
 const importItemTagEntityType = "TRANSACTION_IMPORT_ITEM";
 type TransactionType = "INCOME" | "EXPENSE" | "TRANSFER";
 type ImportItemType = TransactionType | "YIELD";
-export async function validateItemAccounts(
+/** A transfer with another person has only one account of the user: the other side is theirs, never missing. */
+async function isPersonTransferSide(
 	item: {
 		destinationFinancialAccountId: string | null;
 		originFinancialAccountId: string | null;
+		reconciledTransactionId?: string | null;
 		type: ImportItemType;
 	},
 	userId: string,
 ) {
+	if (
+		item.type !== "TRANSFER" ||
+		!item.reconciledTransactionId ||
+		Boolean(item.originFinancialAccountId) === Boolean(item.destinationFinancialAccountId)
+	)
+		return false;
+	const rows = await queryRaw(
+		`SELECT 1 FROM "Transaction" WHERE "id"=$1 AND "userId"=$2 AND "type"='TRANSFER' AND "counterpartTransactionId" IS NOT NULL`,
+		[item.reconciledTransactionId, userId],
+	);
+	return rows.length > 0;
+}
+
+export async function validateItemAccounts(
+	item: {
+		destinationFinancialAccountId: string | null;
+		originFinancialAccountId: string | null;
+		reconciledTransactionId?: string | null;
+		type: ImportItemType;
+	},
+	userId: string,
+) {
+	if (await isPersonTransferSide(item, userId)) {
+		await assertBalanceAccountOwnership(
+			(item.originFinancialAccountId ?? item.destinationFinancialAccountId)!,
+			userId,
+		);
+		return;
+	}
 	if (item.type === "INCOME" || item.type === "YIELD") {
 		if (!item.destinationFinancialAccountId) throw new HttpException("Selecione a conta de destino", 400);
 		await assertBalanceAccountOwnership(item.destinationFinancialAccountId, userId, {
@@ -244,7 +275,12 @@ export async function persistReconciledImportItem(
 		const money = await importedMoney(item);
 		const separated = await releaseSeparatedHistory([item.reconciledTransactionId]);
 		await transaction.executeStatement(
-			transaction.db.sql.public.Transaction.update({ ...values, ...money })
+			transaction.db.sql.public.Transaction.update({
+				...values,
+				...money,
+				// The statement names the account of a transfer another person registered.
+				awaitingAccountSide: null,
+			})
 				.where((fields, functions) => functions.eq(fields.id, item.reconciledTransactionId!))
 				.build(),
 		);

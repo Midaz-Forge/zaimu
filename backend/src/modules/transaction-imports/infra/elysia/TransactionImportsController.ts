@@ -1013,6 +1013,7 @@ export const TransactionImportsController = new Elysia({ prefix: "/transaction-i
 					"isHidden",
 					"isSelected",
 					"originFinancialAccountId",
+					"reconciledTransactionId",
 					"storeName",
 					"time",
 					"type",
@@ -1074,7 +1075,10 @@ export const TransactionImportsController = new Elysia({ prefix: "/transaction-i
 				throw new HttpException("A transferência combinada não pode mudar de contas ou tipo", 400);
 			if (body.debtSplit !== undefined && body.debtSplit !== null && type === "TRANSFER")
 				throw new HttpException("Transferências não podem ser vinculadas a dívidas", 400);
-			await validateItemAccounts(next, userId);
+			await validateItemAccounts(
+				{ ...next, reconciledTransactionId: current.reconciledTransactionId },
+				userId,
+			);
 			if (next.fees.length) {
 				const currency = await financialAccountCurrency(
 					next.type === "INCOME"
@@ -1525,7 +1529,13 @@ export const TransactionImportsController = new Elysia({ prefix: "/transaction-i
 				time: source("time", item.time, duplicate.time),
 				type,
 			};
-			await validateItemAccounts(values, userId);
+			await validateItemAccounts(
+				{
+					...values,
+					reconciledTransactionId: duplicate.source === "TRANSACTION" ? duplicate.id : null,
+				},
+				userId,
+			);
 			if (values.storeName && values.type !== "EXPENSE")
 				throw new HttpException("Loja só pode ser informada em saídas", 400);
 			if (values.storeName) await resolveStore(userId, values.storeName);

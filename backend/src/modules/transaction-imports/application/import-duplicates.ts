@@ -96,7 +96,7 @@ export async function getPotentialDuplicates(
 
 	const dates = [...new Set(checkable.map(item => toDateKey(item.date)))];
 	const externalIds = [...new Set(checkable.flatMap(item => (item.externalId ? [item.externalId] : [])))];
-	const [accountTransactions, cardPayments, pendingItems] = await Promise.all([
+	const [accountTransactions, cardPayments, awaitingTransfers, pendingItems] = await Promise.all([
 		queryRaw<Record<string, unknown> & TransactionRow>(
 			`SELECT ${transactionColumns}
 			 FROM "Transaction" t
@@ -118,6 +118,16 @@ export async function getPotentialDuplicates(
 			     WHERE r."externalId"=ANY($3::varchar[])))`,
 			[financialAccountId, dates, externalIds],
 		),
+		// Transfers other people registered with the account's owner, seen as if they had happened on this account.
+		queryRaw<Record<string, unknown> & TransactionRow>(
+			`SELECT t."id", t."amount", t."createdAt", t."paymentCreditCardId", t."date", t."description", t."isHidden", t."storeName", t."time", t."type",
+			        CASE WHEN t."awaitingAccountSide"='ORIGIN' THEN $1::varchar END AS "originFinancialAccountId",
+			        CASE WHEN t."awaitingAccountSide"='DESTINATION' THEN $1::varchar END AS "destinationFinancialAccountId"
+			 FROM "Transaction" t
+			 WHERE t."awaitingAccountSide" IS NOT NULL AND t."date"=ANY($2::date[])
+			   AND t."userId"=(SELECT "userId" FROM "FinancialAccount" WHERE "id"=$1)`,
+			[financialAccountId, dates],
+		),
 		queryRaw<PendingItemRow>(
 			`SELECT i."id", i."amount", i."createdAt", i."paymentCreditCardId", i."date", i."description", i."isHidden",
 			        i."storeName", i."time", i."type", i."originFinancialAccountId", i."destinationFinancialAccountId",
@@ -130,7 +140,7 @@ export async function getPotentialDuplicates(
 		),
 	]);
 
-	const transactions = [...accountTransactions, ...cardPayments];
+	const transactions = [...accountTransactions, ...cardPayments, ...awaitingTransfers];
 	const cardPaymentIds = new Set(cardPayments.map(payment => payment.id));
 	const externalReferences = transactions.length
 		? await queryRaw<{ externalId: string; transactionId: string }>(

@@ -86,3 +86,22 @@ test("import transfer keeps the typed received amount and treats fees as part of
 		originalAmount: "46.8",
 	});
 });
+
+test("a transfer received from another person is booked in the receiving account's currency", async () => {
+	const result = await importedMoney(
+		{
+			amount: 10,
+			date: new Date("2026-01-02"),
+			destinationFinancialAccountId: "usd",
+			originFinancialAccountId: null,
+			paymentCreditCardId: null,
+			type: "TRANSFER",
+		},
+		{
+			creditCardCurrency: async () => "BRL",
+			ensureCurrencyRates: async () => 1,
+			financialAccountCurrency: async accountId => (accountId ? "USD" : "BRL"),
+		},
+	);
+	expect(result).toMatchObject({ bookingCurrency: "USD", currency: "USD", originalAmount: "10" });
+});

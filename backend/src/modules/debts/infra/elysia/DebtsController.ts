@@ -17,6 +17,7 @@ import {
 } from "~/modules/debts/application";
 import { calculateDebtSplitOrThrow } from "~/modules/debts/application/debt-splits";
 import { sendDebtInvitationEmail } from "~/modules/debts/application/email";
+import { ensureAcceptedContact } from "~/modules/sharing/application/contacts";
 import {
 	decodePaginationCursor,
 	encodePaginationCursor,
@@ -944,6 +945,7 @@ export const DebtsController = new Elysia({ prefix: "/debts" })
 					.where((fields, functions) => functions.eq(fields.id, connection.id))
 					.build(),
 			);
+			await ensureAcceptedContact(connection.requesterId, connection.recipientId);
 			await clearPendingDebtConnectionNotification(userId, connection.id);
 			await notifyDebtConnection(connection.requesterId, connection.id, "ACCEPTED");
 			return { success: true };

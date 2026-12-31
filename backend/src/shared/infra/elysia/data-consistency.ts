@@ -43,9 +43,11 @@ async function debtAffectedUserIds(resourceId: string | undefined) {
 	return rows.map(row => row.userId);
 }
 
+/** People whose own rows a write of `userId` may change: shared debts and transfers registered with them. */
 async function creditAffectedUserIds(userId: string) {
 	const rows = await queryRaw<{ userId: string }>(
-		`SELECT CASE WHEN "requesterId"=$1 THEN "recipientId" ELSE "requesterId" END AS "userId" FROM "DebtConnection" WHERE "status" IN ('PENDING', 'ACCEPTED') AND ("requesterId"=$1 OR "recipientId"=$1)`,
+		`SELECT CASE WHEN "requesterId"=$1 THEN "recipientId" ELSE "requesterId" END AS "userId" FROM "DebtConnection" WHERE "status" IN ('PENDING', 'ACCEPTED') AND ("requesterId"=$1 OR "recipientId"=$1)
+		UNION SELECT CASE WHEN "requesterId"=$1 THEN "recipientId" ELSE "requesterId" END FROM "Contact" WHERE "status"='ACCEPTED' AND ("requesterId"=$1 OR "recipientId"=$1)`,
 		[userId],
 	);
 	return rows.map(row => row.userId);

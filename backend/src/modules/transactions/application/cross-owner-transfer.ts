@@ -1,7 +1,9 @@
 import { requireVisibleOwner, resolveAccess } from "~/modules/auth/ownership";
+import { isAcceptedContact } from "~/modules/sharing/application/contacts";
 import { replaceEntityTags, tagEntityType } from "~/modules/tags/application/tag-assignments";
 import { HttpException } from "~/shared/errors";
 import { db, executeStatement, nullableNumeric, numeric, queryFirst } from "~/shared/infra/sql";
+import { transferPrincipal } from "../domain/contact-link";
 
 /**
  * A transfer between two people cannot be one row (a row has one owner). Each owner keeps a one-sided TRANSFER
@@ -149,11 +151,12 @@ export function counterpartRowOf(
 	};
 }
 
-/** The linked row, when it still exists and the actor may still change it (the share can have ended). */
+/**
+ * The linked row, when it still exists and the actor may still change it (the share can have ended). The side of an
+ * associated person follows whoever registered the transfer only until that person assigns it to an account.
+ */
 export async function editableCounterpart(actor: string, counterpartTransactionId?: string | null) {
 	if (!counterpartTransactionId) return null;
-	const access = await resolveAccess("Transaction", counterpartTransactionId, actor);
-	if (!access || access.access === "VIEW") return null;
 	const row = await queryFirst(
 		db.sql.public.Transaction.select(
 			"id",
@@ -163,12 +166,23 @@ export async function editableCounterpart(actor: string, counterpartTransactionI
 			"currency",
 			"originFinancialAccountId",
 			"destinationFinancialAccountId",
+			"awaitingAccountSide",
+			"linkedByUserId",
+			"userId",
 		)
 			.where((fields, functions) => functions.eq(fields.id, counterpartTransactionId))
 			.limit(1)
 			.build(),
 	);
-	return row ? { ...row, ownerId: access.ownerId } : null;
+	if (!row) return null;
+	const { linkedByUserId, userId, ...counterpart } = row;
+	if (row.awaitingAccountSide && userId !== actor)
+		return linkedByUserId === actor && (await isAcceptedContact(actor, userId))
+			? { ...counterpart, ownerId: userId }
+			: null;
+	const access = await resolveAccess("Transaction", counterpartTransactionId, actor);
+	if (!access || access.access === "VIEW") return null;
+	return { ...counterpart, ownerId: access.ownerId };
 }
 
 /**
@@ -195,6 +209,7 @@ export async function mirrorTransferEdit(
 		amount: unknown;
 		bookingCurrency: string;
 		counterpartTransactionId?: string | null;
+		currency?: string | null;
 		date: string | Date;
 		description?: string | null;
 		originalAmount: unknown;
@@ -207,7 +222,16 @@ export async function mirrorTransferEdit(
 	const sameAsset = counterpart.bookingCurrency === row.bookingCurrency;
 	const originSide = Boolean(row.originFinancialAccountId);
 	let amounts = {};
-	if (sameAsset) {
+	if (counterpart.awaitingAccountSide) {
+		// Without an account yet, the other side is exactly what the registering person says was moved.
+		const principal = numeric<38, 18>(transferPrincipal(row));
+		amounts = {
+			amount: principal,
+			bookingCurrency: row.bookingCurrency,
+			currency: row.bookingCurrency,
+			originalAmount: principal,
+		};
+	} else if (sameAsset) {
 		// Fees belong to the paying side: the received amount is the principal, the paid amount keeps its fee delta.
 		const fee = Number(counterpart.amount) - Number(counterpart.originalAmount);
 		const principal = originSide ? String(row.originalAmount) : String(row.amount);
