@@ -60,6 +60,8 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
+      - uses: ./.github/actions/turbo-cache
+
       - name: Build Android app (debug, unsigned)
         uses: hyoretsu/gh-actions/tauri-android-build@main
         with:
@@ -78,6 +80,8 @@ jobs:
         uses: ./.github/actions/setup-bun
         with:
           install: "true"
+
+      - uses: ./.github/actions/turbo-cache
 
       - parallel:
           # Generated code (API client, SQL contract) is not committed, and `bun run` does not go through Turbo.
@@ -104,6 +108,8 @@ jobs:
         uses: ./.github/actions/setup-bun
         with:
           install: "true"
+
+      - uses: ./.github/actions/turbo-cache
 
       - parallel:
           - name: Install Chromium
@@ -178,6 +184,8 @@ jobs:
       - name: Prepare service images
         if: matrix.category != 'unit'
         uses: ./.github/actions/service-images
+
+      - uses: ./.github/actions/turbo-cache
 
       - name: Check shared runner types and failure regressions
         if: matrix.package == 'backend' && matrix.category == 'unit'

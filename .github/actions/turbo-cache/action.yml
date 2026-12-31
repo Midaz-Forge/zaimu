@@ -1,0 +1,13 @@
+name: Cache Turbo
+description: Restore and save the local Turbo cache, shared with the gh-actions build and check-types actions so generate, export and dependent tasks are not repeated in every job.
+
+runs:
+  using: composite
+  steps:
+    # Same key family as hyoretsu/gh-actions build and check-types: every job of a run reads and fills one cache per OS.
+    - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+      with:
+        path: .turbo
+        key: ${{ runner.os }}-turbo-${{ github.sha }}
+        restore-keys: |
+          ${{ runner.os }}-turbo-

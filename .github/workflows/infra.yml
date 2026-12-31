@@ -51,6 +51,7 @@ jobs:
             uses: ./.github/actions/setup-bun
           - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2
             with: { tofu_version: 1.10.x }
+      - uses: ./.github/actions/turbo-cache
       - parallel:
           # Through Turbo so the SQL contract and generated clients the export reads are produced first.
           - run: bun turbo run export --filter backend --env-mode=loose
@@ -112,6 +113,7 @@ jobs:
             uses: ./.github/actions/setup-bun
           - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2
             with: { tofu_version: 1.10.x }
+      - uses: ./.github/actions/turbo-cache
       - parallel:
           # Through Turbo so the SQL contract and generated clients the export reads are produced first.
           - run: bun turbo run export --filter backend --env-mode=loose

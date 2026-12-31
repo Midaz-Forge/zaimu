@@ -114,6 +114,9 @@ Every main push runs CI on the affected packages: type-check, build, unit, integ
 performance budgets. The stable workflow runs no tests, it requires that verdict. Backend and frontend are not built a second time by CI there, because their image builds compile them.
 `.github/actions/detect` computes the affected packages once, against the last successful nightly run, and both CI and the image plan use
 that result. It installs no dependencies: `scripts/affected-packages.ts` fetches Turbo alone, at the version locked in `bun.lock`.
+Jobs that run Turbo outside the `hyoretsu/gh-actions` build and check-types actions restore and save the local `.turbo` cache
+(`.github/actions/turbo-cache`), under the same key family those actions use, so `generate`, `export` and dependent tasks are shared
+across jobs instead of repeated in each one.
 
 The images build while CI runs and are pushed by digest, without a tag. Only when CI passed and every image was built does the
 `tag-images` job name them all (`.github/scripts/tag-images.sh`); any failure publishes nothing and leaves only untagged versions

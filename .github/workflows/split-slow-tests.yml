@@ -65,6 +65,7 @@ jobs:
       # One after the other: both download actions/cache, and doing it at the same time can fail.
       - uses: ./.github/actions/setup-bun
       - uses: ./.github/actions/service-images
+      - uses: ./.github/actions/turbo-cache
       - name: Install Claude Code
         run: npm install --global "@anthropic-ai/claude-code@$CLAUDE_CODE_VERSION"
       - name: Generate sources
