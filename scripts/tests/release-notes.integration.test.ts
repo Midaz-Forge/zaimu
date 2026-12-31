@@ -188,4 +188,35 @@ describe("release-notes.py", () => {
 			rmSync(dir, { force: true, recursive: true });
 		}
 	});
+
+	test("falls back gracefully when the connection breaks inside an error response", async () => {
+		const { dir, head } = createRepo();
+		const server = Bun.listen({
+			hostname: "127.0.0.1",
+			port: 0,
+			socket: {
+				data(socket) {
+					socket.end("HTTP/1.1 503 Service Unavailable\r\nContent-Length: 100\r\n\r\ngateway");
+				},
+			},
+		});
+
+		try {
+			const res = await runAsync(["python3", script], dir, {
+				AI_MODEL: "claude-test",
+				CHANNEL: "nightly",
+				OMNIROUTE_API_KEY: "test-key",
+				OMNIROUTE_URL: `http://127.0.0.1:${server.port}`,
+				OUTPUT_FILE: join(dir, "out/missing.md"),
+				SOURCE_SHA: head,
+				VERSION: "0.0.0-42",
+			});
+			expect(res.stderr).toBe("");
+			expect(res.code).toBe(0);
+			expect(res.stdout).toContain("::warning::Failed to generate AI release notes");
+		} finally {
+			server.stop(true);
+			rmSync(dir, { force: true, recursive: true });
+		}
+	});
 });

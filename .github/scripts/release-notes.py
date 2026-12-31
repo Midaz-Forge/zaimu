@@ -1,4 +1,5 @@
 """Generate release notes from commits since the last nightly (`r<rev>`) or stable (`vX.Y.Z`) release using OmniRoute."""
+import http.client
 import json
 import os
 import subprocess
@@ -226,9 +227,9 @@ def main() -> int:
         body = ""
         try:
             body = exc.read().decode("utf-8", errors="replace").strip()
-        except OSError:
-            pass
-        detail = f" ({body[:500]})" if body else ""
+        except (OSError, http.client.HTTPException):
+            pass  # The connection broke before the whole body arrived.
+        detail = f" — {body[:500]}" if body else ""
         print(f"::warning::Failed to generate AI release notes: {exc}{detail}")
         return 0
     except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, KeyError, OSError) as exc:
