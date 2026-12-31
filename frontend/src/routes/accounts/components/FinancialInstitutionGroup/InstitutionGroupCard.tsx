@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { LuList, LuReceiptText } from "react-icons/lu";
+import { LuList } from "react-icons/lu";
 import { PreferredMoneyAmount } from "@/components/currency/PreferredMoneyAmount";
 import { OwnerBadge } from "@/components/sharing";
 import { Button } from "@/components/ui/Button";
@@ -16,17 +16,13 @@ export function InstitutionGroupCard({
 	create,
 	group,
 	onOpen,
-	single,
 }: {
 	actions: ReactNode;
 	create: ReactNode;
 	group: InstitutionGroupSummary;
 	onOpen: () => void;
-	/** One account with a statement: the open button goes straight to it. */
-	single: boolean;
 }) {
 	const { accounts, balances, institution, sharedOwner, title } = group;
-	const OpenIcon = single ? LuReceiptText : LuList;
 	return (
 		<Card
 			className={cn(
@@ -67,8 +63,8 @@ export function InstitutionGroupCard({
 			<div className={cn("mt-auto grid gap-2", create ? "grid-cols-2" : "grid-cols-1")}>
 				{create}
 				<Button className="h-10 text-[13.5px]" onClick={onOpen} size="xl" variant="accent">
-					<OpenIcon aria-hidden="true" />
-					{single ? "Ver conta" : "Ver contas"}
+					<LuList aria-hidden="true" />
+					Ver contas
 				</Button>
 			</div>
 		</Card>

@@ -5,7 +5,6 @@ import type { FinancialAccount, FinancialInstitution } from "@/lib/api";
 import { getFinancialAccountMoneyPositions } from "@/lib/financial-account";
 import { CreateFinancialAccountDialog } from "../CreateFinancialAccountDialog";
 import { FinancialAccountCard } from "../FinancialAccountCard";
-import { FinancialAccountStatementDialog } from "../FinancialAccountStatementDialog";
 import { InstitutionActions } from "../InstitutionActions";
 import { InstitutionAccountsDialog } from "./InstitutionAccountsDialog";
 import { InstitutionDialogActions } from "./InstitutionDialogActions";
@@ -13,10 +12,7 @@ import { InstitutionGroupCard } from "./InstitutionGroupCard";
 import { InstitutionGroupRow } from "./InstitutionGroupRow";
 import type { InstitutionGroupSummary } from "./types";
 
-/**
- * One institution (or the accounts without one): a card on desktop, a list row on phones, and the dialog with all
- * its accounts. A desktop card holding a single account with a statement opens that statement directly.
- */
+/** One institution (or the accounts without one): a card on desktop, a list row on phones, and the dialog with all its accounts. */
 export function FinancialInstitutionGroup({
 	accounts,
 	groupId,
@@ -45,16 +41,7 @@ export function FinancialInstitutionGroup({
 }) {
 	const accentOf = useOwnerAccent();
 	const [openInstitutionId, setOpenInstitutionId] = useUrlModalSelection("institutionId");
-	const singleAccount = accounts.length === 1 ? accounts[0] : null;
-	const [statementAccountId, setStatementAccountId] = useUrlModalSelection("statementAccountId", [
-		`account.${singleAccount?.id}.transactions.groups`,
-	]);
-	const hasStatement =
-		singleAccount !== null &&
-		singleAccount.type !== "CREDIT_CARD" &&
-		(singleAccount.type !== "REWARDS" || singleAccount.rewardsAccount?.kind === "CASHBACK");
-	// Phones always open the institution sheet, which also holds the institution's own actions.
-	const listOpen = openInstitutionId === groupId && (mobile || !hasStatement);
+	const listOpen = openInstitutionId === groupId;
 	const allReadOnly = accounts.every(account => account.access === "VIEW");
 	const owners = new Set(accounts.map(account => account.ownerId ?? ""));
 	const groupOwnerId = owners.size === 1 ? [...owners][0] : "";
@@ -100,10 +87,7 @@ export function FinancialInstitutionGroup({
 						)
 					}
 					group={group}
-					onOpen={() =>
-						hasStatement ? setStatementAccountId(singleAccount.id) : setOpenInstitutionId(groupId)
-					}
-					single={hasStatement}
+					onOpen={() => setOpenInstitutionId(groupId)}
 				/>
 			)}
 			<InstitutionAccountsDialog
@@ -139,19 +123,6 @@ export function FinancialInstitutionGroup({
 					/>
 				))}
 			</InstitutionAccountsDialog>
-			{/* While the phone sheet is open its own account card owns the statement dialog. */}
-			{hasStatement && !(mobile && listOpen) && (
-				<FinancialAccountStatementDialog
-					account={singleAccount}
-					institutions={institutions}
-					onDelete={() => onDelete(singleAccount)}
-					onHide={() => onHide(singleAccount)}
-					onOpenChange={open => setStatementAccountId(open ? singleAccount.id : null)}
-					onUpdate={onUpdate}
-					open={statementAccountId === singleAccount.id}
-					rewardAccounts={rewardAccounts}
-				/>
-			)}
 		</>
 	);
 }
