@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import {
 	applyLoanSimulation,
 	createLoanContract,
@@ -224,10 +224,15 @@ test("A payoff far below the debt needs confirmation and keeps what was contract
 	await shot("settled-card");
 });
 
-test("A bank-synced loan shows its conditions with only the bank-confirmed fields locked", async ({
-	page,
-	baseURL,
-}) => {
+/** Opens the contract editor of one loan; `saved` overrides the listed loan and `data` answers other paths. */
+async function openContractEditor(
+	page: Page,
+	baseURL: string | undefined,
+	{
+		data: extra = {},
+		saved = {},
+	}: { data?: Record<string, unknown>; saved?: Record<string, unknown> } = {},
+) {
 	const signed = createLoanContract("sync-loan", "bank", {
 		amortization: "PRICE",
 		charges: [],
@@ -318,8 +323,10 @@ test("A bank-synced loan shows its conditions with only the bank-confirmed field
 					contractBook: book,
 					institutionId: "bank",
 					principalAmount: 1000,
+					...saved,
 				},
 			];
+		else if (path in extra) data = extra[path];
 		else if (path === "/loans/sync-loan/contract") {
 			if (request.method() === "PATCH") updates.push(request.postDataJSON());
 			data = book;
@@ -330,7 +337,14 @@ test("A bank-synced loan shows its conditions with only the bank-confirmed field
 	const contract = page.getByRole("dialog", { name: "Contrato do empréstimo" });
 	await contract.getByRole("button", { name: "Ações da tela" }).click();
 	await page.getByText("Editar contrato", { exact: true }).last().click();
-	const dialog = page.getByRole("dialog", { name: "Editar contrato" });
+	return { dialog: page.getByRole("dialog", { name: "Editar contrato" }), openPrincipal, updates };
+}
+
+test("A bank-synced loan shows its conditions with only the bank-confirmed fields locked", async ({
+	page,
+	baseURL,
+}) => {
+	const { dialog, openPrincipal, updates } = await openContractEditor(page, baseURL);
 	const principal = dialog.locator("#loan-principal");
 	await expect(principal).toBeDisabled();
 	await expect(principal).toHaveValue(/1\.000,00/);
@@ -366,4 +380,61 @@ test("A bank-synced loan shows its conditions with only the bank-confirmed field
 			workingDueDate: true,
 		},
 	});
+});
+
+test("A loan is paid by payroll deduction or from an account, never both", async ({ page, baseURL }) => {
+	const { dialog, updates } = await openContractEditor(page, baseURL, {
+		data: {
+			"/financial-accounts": [
+				{
+					assets: [{ assetCode: "BRL", balance: 0, isPrimary: true }],
+					currency: "BRL",
+					id: "checking",
+					institutionId: "bank",
+					name: "Corrente",
+					type: "CHECKING",
+					userId: "owner",
+				},
+			],
+			"/recurring": [
+				{
+					amount: 5000,
+					currency: "BRL",
+					destinationFinancialAccountId: "checking",
+					id: "salary",
+					isActive: true,
+					movement: "INCOME",
+					name: "Salário",
+					startDate: "2026-01-01",
+					unit: "MONTH",
+					userId: "owner",
+				},
+			],
+		},
+		// Saved before the two became exclusive.
+		saved: { paymentAccountId: "checking", recurrenceId: "salary" },
+	});
+	const payroll = dialog.getByRole("combobox", { name: /Desconto em folha/ });
+	const account = dialog.getByRole("combobox", { name: "Conta de pagamento" });
+	await expect(payroll).toContainText("Salário");
+	await expect(account).toHaveCount(0);
+	const mobile = page.viewportSize()!.width < 600;
+	if (SHOTS) await page.screenshot({ path: `${SHOTS}/payroll-${mobile ? "mobile" : "desktop"}.png` });
+	await payroll.click();
+	await page.getByRole("option", { name: "Sem desconto automático" }).click();
+	await expect(account).toContainText("Corrente");
+	await expect(payroll).toHaveCount(0);
+	if (SHOTS) {
+		const mobile = page.viewportSize()!.width < 600;
+		await page.screenshot({ path: `${SHOTS}/account-${mobile ? "mobile" : "desktop"}.png` });
+	}
+	await account.click();
+	await page.getByRole("option", { name: "Sem conta específica" }).click();
+	await expect(account).toBeVisible();
+	await payroll.click();
+	await page.getByRole("option", { name: /Salário/ }).click();
+	await expect(account).toHaveCount(0);
+	await dialog.getByRole("button", { exact: true, name: "Salvar" }).click();
+	await expect.poll(() => updates.length).toBe(1);
+	expect(updates[0]).toMatchObject({ paymentAccountId: null });
 });

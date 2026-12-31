@@ -8,6 +8,7 @@ import { requireFixtureUrl } from "../../../../../scripts/testing/fixture";
 import { insertLoanBook, loadLoanBook, saveLoanBook } from "../application/loan-contracts";
 import { setLoanDebtPerson } from "../application/loan-debt";
 import { inheritLoanPaymentAccount, setLoanPaymentAccount } from "../application/loan-payment-account";
+import { setLoanRecurrence } from "../application/loan-recurrence";
 
 const url = requireFixtureUrl("DATABASE_TEST_URL");
 // SParcelado: 1x R$ 34,90, no interest modelled (the contract has only a final value).
@@ -106,6 +107,35 @@ describe("loans with purchase attributes", () => {
 		expect(setLoanPaymentAccount("owner", loanId, "missing")).rejects.toThrow();
 		await queryRaw(`DELETE FROM "FinancialAccount" WHERE id='payer'`);
 		expect(await payer(successorId)).toBeNull();
+	});
+
+	test("keeps either a payroll deduction or a payment account, whichever was chosen last", async () => {
+		await queryRaw(
+			`INSERT INTO "FinancialAccount" (id,"userId",type,"updatedAt") VALUES ('exclusive','owner','CHECKING',NOW())`,
+		);
+		await queryRaw(
+			`INSERT INTO "FinancialAccountAsset" ("financialAccountId","assetCode",balance) VALUES ('exclusive','BRL',0)`,
+		);
+		await queryRaw(
+			`INSERT INTO "Recurrence" ("id","userId","name","amount","unit","movement","startDate","destinationFinancialAccountId","updatedAt") VALUES ('salary','owner','Salário',100,'MONTH','INCOME','2026-01-01','exclusive',now())`,
+		);
+		const { loanId } = await withRawTransaction(() => insertLoanBook("owner", "shop", terms));
+		const links = async () =>
+			(
+				await queryRaw<{ paymentAccountId: string | null; recurrenceId: string | null }>(
+					'SELECT "paymentAccountId","recurrenceId" FROM "Loan" WHERE "id"=$1',
+					[loanId],
+				)
+			)[0];
+		await setLoanPaymentAccount("owner", loanId, "exclusive");
+		await setLoanRecurrence("owner", loanId, null);
+		expect(await links()).toEqual({ paymentAccountId: "exclusive", recurrenceId: null });
+		await setLoanRecurrence("owner", loanId, "salary");
+		expect(await links()).toEqual({ paymentAccountId: null, recurrenceId: "salary" });
+		await setLoanPaymentAccount("owner", loanId, null);
+		expect(await links()).toEqual({ paymentAccountId: null, recurrenceId: "salary" });
+		await setLoanPaymentAccount("owner", loanId, "exclusive");
+		expect(await links()).toEqual({ paymentAccountId: "exclusive", recurrenceId: null });
 	});
 
 	test("stores purchase attributes, tags and a reward snapshot over the original total", async () => {

@@ -258,8 +258,6 @@ export function LoanContractEditor({
 	const payers = book
 		? sameOwnerRows(writableRows(paymentAccounts.rows), currentLoan)
 		: rowsOwnedBy(paymentAccounts.rows, ownerId);
-	const paymentAccountId =
-		payers.find(row => row.id === (paymentAccountChoice ?? currentLoan?.paymentAccountId))?.id ?? "";
 	const purchaseChanged = storeChoice !== undefined || timeChoice !== undefined || tagsChoice !== undefined;
 	const currentRecurrenceId = currentLoan?.recurrenceId ?? "";
 	const payrollOptions = payrollRecurrences(
@@ -276,6 +274,12 @@ export function LoanContractEditor({
 		recurrenceChoice === "" || payrollOptions.some(row => row.id === recurrenceChoice)
 			? recurrenceChoice!
 			: currentRecurrenceId;
+	// Payroll deduction or payment account, never both: the deduction already debits the salary account.
+	const paymentAccountId = recurrenceId
+		? ""
+		: (payers.find(row => row.id === (paymentAccountChoice ?? currentLoan?.paymentAccountId))?.id ?? "");
+	const paymentAccountChanged =
+		paymentAccountChoice !== undefined || !!(recurrenceId && currentLoan?.paymentAccountId);
 	const linkChanged = recurrenceId !== currentRecurrenceId;
 	const backfill = backfillChoice ?? linkChanged;
 	const ownerLabel = useOwnerLabel();
@@ -348,7 +352,7 @@ export function LoanContractEditor({
 										: {}),
 									expectedRevision: book.revision,
 									institutionId: institutionId || null,
-									...(storeCredit || paymentAccountChoice === undefined
+									...(storeCredit || !paymentAccountChanged
 										? {}
 										: { paymentAccountId: paymentAccountId || null }),
 									...(settled ? {} : { terms }),
@@ -537,7 +541,10 @@ export function LoanContractEditor({
 									/>
 								))}
 							{payrollDeductionEnabled &&
-								(recurrences.isPending || (!!book && loans.isPending) ? (
+								!paymentAccountId &&
+								(recurrences.isPending ||
+								paymentAccounts.isPending ||
+								(!!book && loans.isPending) ? (
 									<Skeleton className="h-20" />
 								) : (
 									<div className="space-y-1">
@@ -581,6 +588,7 @@ export function LoanContractEditor({
 								))}
 							{!restructure &&
 								!storeCredit &&
+								!recurrenceId &&
 								(book && loans.isPending ? (
 									<Skeleton className="h-20" />
 								) : (

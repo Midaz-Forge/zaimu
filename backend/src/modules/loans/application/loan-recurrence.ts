@@ -13,7 +13,10 @@ import { queryRaw } from "~/shared/infra/sql";
 import { loadLoanBook, saveLoanBook } from "./loan-contracts";
 import { attachTransactionToLatestReceipt, createLoanPaymentTransaction } from "./loan-payment-transactions";
 
-/** Payroll-deducted loans (consignado) hang off the INCOME recurrence that receives the salary. */
+/**
+ * Payroll-deducted loans (consignado) hang off the INCOME recurrence that receives the salary.
+ * The deduction replaces the default payment account, so linking clears it.
+ */
 export async function setLoanRecurrence(userId: string, loanId: string, recurrenceId: string | null) {
 	if (recurrenceId) {
 		const [loan] = await queryRaw<{ institutionId: string | null; storeName: string | null }>(
@@ -34,7 +37,7 @@ export async function setLoanRecurrence(userId: string, loanId: string, recurren
 			throw new HttpException("Selecione uma recorrência de entrada com conta de destino", 400);
 	}
 	const updated = await queryRaw(
-		'UPDATE "Loan" SET "recurrenceId"=$1,"updatedAt"=now() WHERE "id"=$2 AND "userId"=$3 RETURNING "id"',
+		'UPDATE "Loan" SET "recurrenceId"=$1,"paymentAccountId"=CASE WHEN $1::varchar IS NULL THEN "paymentAccountId" END,"updatedAt"=now() WHERE "id"=$2 AND "userId"=$3 RETURNING "id"',
 		[recurrenceId, loanId, userId],
 	);
 	if (!updated.length) throw new HttpException("Empréstimo não encontrado", 404);
