@@ -10,6 +10,7 @@ import {
 	outstandingLoanSchedule,
 	validateLoanTerms,
 } from "@zaimu/finance/loan-contract";
+import { roundMoney } from "@zaimu/finance/money";
 import { useState } from "react";
 import { DebtPersonPicker } from "@/components/debts";
 import {
@@ -87,35 +88,53 @@ export function LoanContractEditor({
 	const client = useQueryClient();
 	const currency = useCurrencyStore(s => s.currency);
 	const bankLoans = useBankLoans();
-	// A bank contract confirms the conditions and the installments still due, so only registration data stays editable.
+	// Bank sync confirms some conditions (principal, installments, dates, rate); the rest stays editable.
 	const bankSynced = !!book && (bankLoans.data ?? []).some(row => row.loanId === book.loanId);
+	const openSchedule = book ? outstandingLoanSchedule(book) : [];
+	const bookCurrency = book ? activeLoanVersion(book).terms.currency : currency;
+	const openPrincipal = roundMoney(
+		openSchedule.reduce((sum, row) => sum + row.principal, 0),
+		bookCurrency,
+	);
+	const financedTotal = (charges: LoanContractTerms["charges"], code: string) =>
+		roundMoney(
+			charges.filter(row => row.financed).reduce((sum, row) => sum + row.amount, 0),
+			code,
+		);
 	// Nothing left to schedule: the conditions are history and only the registration data can change.
-	const settled = !!book && !restructure && !outstandingLoanSchedule(book).length;
+	const settled = !!book && !restructure && !openSchedule.length;
 	const [draft, setDraft] = useState<LoanContractTerms>(() =>
 		book
-			? {
-					...structuredClone(activeLoanVersion(book).terms),
-					// A restructure replaces the contract, so one-off charges were already settled; plain edits keep them.
-					charges: restructure
-						? activeLoanVersion(book).terms.charges.filter(row => row.recurring)
-						: activeLoanVersion(book).terms.charges,
-					firstDueDate: outstandingLoanSchedule(book)[0]?.dueDate ?? getLocalDateKey(),
-					graceMonths: 0,
-					// Without payments the stored principal excludes financed charges, which the schedule adds itself.
-					principalAmount:
-						restructure && payoffEstimate
-							? payoffEstimate
-							: restructure || book.receipts.length
-								? outstandingLoanSchedule(book).reduce((sum, row) => sum + row.principal, 0)
-								: activeLoanVersion(book).terms.principalAmount,
-					// What is still due starts one period before its first due date instead of the original contract start.
-					startDate: restructure
-						? getLocalDateKey()
-						: book.receipts.length
-							? shiftMonths(outstandingLoanSchedule(book)[0]?.dueDate ?? getLocalDateKey(), -1)
-							: activeLoanVersion(book).terms.startDate,
-					totalInstallments: Math.max(1, outstandingLoanSchedule(book).length),
-				}
+			? (() => {
+					const active = activeLoanVersion(book).terms;
+					const charges = restructure
+						? active.charges.filter(row => row.recurring)
+						: active.charges;
+					return {
+						...structuredClone(active),
+						// A restructure replaces the contract, so one-off charges were already settled; plain edits keep them.
+						charges,
+						firstDueDate: openSchedule[0]?.dueDate ?? getLocalDateKey(),
+						graceMonths: 0,
+						// The principal field excludes financed charges, which the schedule adds itself.
+						principalAmount:
+							restructure && payoffEstimate
+								? payoffEstimate
+								: restructure || book.receipts.length
+									? roundMoney(
+											openPrincipal - financedTotal(charges, active.currency),
+											active.currency,
+										)
+									: active.principalAmount,
+						// What is still due starts one period before its first due date instead of the original contract start.
+						startDate: restructure
+							? getLocalDateKey()
+							: book.receipts.length
+								? shiftMonths(openSchedule[0]?.dueDate ?? getLocalDateKey(), -1)
+								: active.startDate,
+						totalInstallments: Math.max(1, openSchedule.length),
+					};
+				})()
 			: initialTerms
 				? structuredClone(initialTerms)
 				: {
@@ -140,7 +159,18 @@ export function LoanContractEditor({
 	const changeTerms = (next: LoanContractTerms) => {
 		if (next.currency !== draft.currency || next.principalAmount !== draft.principalAmount)
 			setCurrencyPinned(true);
-		setDraft(next);
+		// With payments or a synced bank principal, total financed stays fixed: embedded charges subtract.
+		setDraft(
+			book && !restructure && (bankSynced || book.receipts.length)
+				? {
+						...next,
+						principalAmount: roundMoney(
+							Math.max(0, openPrincipal - financedTotal(next.charges, next.currency)),
+							next.currency,
+						),
+					}
+				: next,
+		);
 	};
 	const [institutionId, setInstitutionId] = useState(book?.institutionId ?? "");
 	const [ownerId, setOwnerId] = useState("");
@@ -296,7 +326,7 @@ export function LoanContractEditor({
 						try {
 							let backfilled: number | undefined;
 							const terms = submittedLoanTerms(event.currentTarget, effectiveDraft);
-							if (!settled && !bankSynced) validateLoanTerms(terms);
+							if (!settled) validateLoanTerms(terms);
 							if (!institutionId && !storeCredit)
 								throw new Error("Selecione instituição financeira");
 							if (!institutionId && !shownStore.trim()) throw new Error("Informe a loja");
@@ -327,7 +357,7 @@ export function LoanContractEditor({
 									...(storeCredit || paymentAccountChoice === undefined
 										? {}
 										: { paymentAccountId: paymentAccountId || null }),
-									...(settled || bankSynced ? {} : { terms }),
+									...(settled ? {} : { terms }),
 								});
 								if (storeCredit && purchaseChanged)
 									await loanContractService.setPurchase(book.loanId, {
@@ -700,20 +730,34 @@ export function LoanContractEditor({
 										Para corrigi-las, exclua o último pagamento.
 									</p>
 								</div>
-							) : bankSynced ? (
-								<div className="bg-muted/30 space-y-1 rounded-xl border p-4">
-									<p className="font-medium">Empréstimo sincronizado com o banco</p>
-									<p className="text-muted-foreground text-xs">
-										As condições e as parcelas restantes são confirmadas pela instituição
-										e não podem ser alteradas aqui.
-									</p>
-								</div>
 							) : (
-								<LoanContractFields
-									hideCounting={!!lenderLoanRules}
-									onChange={changeTerms}
-									value={effectiveDraft}
-								/>
+								<>
+									{bankSynced && (
+										<p className="text-muted-foreground text-xs">
+											Campos confirmados pela sincronização bancária não podem ser
+											editados.
+										</p>
+									)}
+									<LoanContractFields
+										hideCounting={!!lenderLoanRules}
+										locks={
+											bankSynced
+												? {
+														amortization: true,
+														currency: true,
+														firstDueDate: true,
+														installments: true,
+														manualSchedule: true,
+														principal: true,
+														rate: true,
+														startDate: true,
+													}
+												: undefined
+										}
+										onChange={changeTerms}
+										value={effectiveDraft}
+									/>
+								</>
 							)}
 							{pending && (
 								<p className="flex items-center gap-2" role="status">

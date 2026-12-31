@@ -15,12 +15,23 @@ import { showToast } from "@/stores";
 import { LoanChargeRow } from "./LoanChargeRow";
 import { LoanManualRow } from "./LoanManualRow";
 import { LoanRateFields } from "./LoanRateFields";
+export interface LoanContractFieldLocks {
+	amortization?: boolean;
+	currency?: boolean;
+	firstDueDate?: boolean;
+	installments?: boolean;
+	manualSchedule?: boolean;
+	principal?: boolean;
+	rate?: boolean;
+	startDate?: boolean;
+}
 export function LoanContractFields({
 	value,
 	onChange,
 	idPrefix = "",
 	hideCurrency = false,
 	hideCounting = false,
+	locks,
 }: {
 	value: LoanContractTerms;
 	onChange: (value: LoanContractTerms) => void;
@@ -29,6 +40,8 @@ export function LoanContractFields({
 	hideCurrency?: boolean;
 	/** The lender's counting rules are known (institution configuration), so they are not asked per contract. */
 	hideCounting?: boolean;
+	/** Conditions confirmed by an external source, such as bank sync, shown but not editable. */
+	locks?: LoanContractFieldLocks;
 }) {
 	const set = <K extends keyof LoanContractTerms>(key: K, v: LoanContractTerms[K]) =>
 		onChange({ ...value, [key]: v });
@@ -36,10 +49,15 @@ export function LoanContractFields({
 		<>
 			<FormFieldRow>
 				{!hideCurrency && (
-					<CurrencySelect onValueChange={v => set("currency", v)} value={value.currency} />
+					<CurrencySelect
+						disabled={locks?.currency}
+						onValueChange={v => set("currency", v)}
+						value={value.currency}
+					/>
 				)}
 				<MoneyField
 					currencyCode={value.currency}
+					disabled={locks?.principal}
 					id={`${idPrefix}loan-principal`}
 					label="Principal"
 					onValueChange={v => set("principalAmount", Number(v))}
@@ -48,6 +66,7 @@ export function LoanContractFields({
 				/>
 				<NumericField
 					decimalScale={0}
+					disabled={locks?.installments}
 					id={`${idPrefix}loan-installments`}
 					label="Número de parcelas"
 					onValueChange={v => set("totalInstallments", Number(v))}
@@ -56,6 +75,7 @@ export function LoanContractFields({
 					value={String(value.totalInstallments)}
 				/>
 				<CustomSelect
+					disabled={locks?.amortization}
 					label="Amortização"
 					onValueChange={v => set("amortization", v as LoanContractTerms["amortization"])}
 					options={[
@@ -92,6 +112,7 @@ export function LoanContractFields({
 			)}
 			<FormFieldRow>
 				<DateField
+					disabled={locks?.startDate}
 					id={`${idPrefix}contract-start`}
 					label="Início"
 					name={`${idPrefix}contract-start`}
@@ -100,6 +121,7 @@ export function LoanContractFields({
 					value={value.startDate}
 				/>
 				<DateField
+					disabled={locks?.firstDueDate}
 					id={`${idPrefix}contract-first-due`}
 					label="Primeiro vencimento"
 					name={`${idPrefix}contract-first-due`}
@@ -116,7 +138,12 @@ export function LoanContractFields({
 				}
 				title="Juros e correção"
 			>
-				<LoanRateFields idPrefix={idPrefix} onChange={v => set("rate", v)} value={value.rate} />
+				<LoanRateFields
+					disabled={locks?.rate}
+					idPrefix={idPrefix}
+					onChange={v => set("rate", v)}
+					value={value.rate}
+				/>
 			</FormSection>
 			<FormSection summary={`${value.graceMonths} meses de carência`} title="Carência e atraso">
 				<FormFieldRow>
@@ -211,6 +238,7 @@ export function LoanContractFields({
 					{value.manualSchedule?.map((row, index) => (
 						<LoanManualRow
 							currency={value.currency}
+							disabled={locks?.manualSchedule}
 							idPrefix={idPrefix}
 							index={index}
 							key={index}
@@ -229,6 +257,7 @@ export function LoanContractFields({
 						/>
 					))}
 					<Button
+						disabled={locks?.manualSchedule}
 						onClick={() => {
 							const rows = [
 								...(value.manualSchedule ?? []),

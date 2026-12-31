@@ -8,15 +8,18 @@ export function LoanRateFields({
 	value,
 	onChange,
 	idPrefix = "",
+	disabled = false,
 }: {
 	value: FinancialRateRule;
 	onChange: (value: FinancialRateRule) => void;
 	idPrefix?: string;
+	disabled?: boolean;
 }) {
 	return (
 		<>
 			<FormFieldRow>
 				<CustomSelect
+					disabled={disabled}
 					label="Indicador financeiro"
 					onValueChange={indicator =>
 						onChange({
@@ -35,6 +38,7 @@ export function LoanRateFields({
 				/>
 				{value.indicator && (
 					<PercentageField
+						disabled={disabled}
 						id={`${idPrefix}loan-reference-percent`}
 						label="Percentual do indicador"
 						onValueChange={v => onChange({ ...value, percentage: Number(v) })}
@@ -44,6 +48,7 @@ export function LoanRateFields({
 					/>
 				)}
 				<PercentageField
+					disabled={disabled}
 					id={`${idPrefix}loan-fixed-rate`}
 					label="Taxa fixa"
 					onValueChange={v => onChange({ ...value, fixedRate: Number(v) })}
@@ -52,6 +57,7 @@ export function LoanRateFields({
 					value={String(value.fixedRate ?? 0)}
 				/>
 				<CustomSelect
+					disabled={disabled}
 					label="Período da taxa fixa"
 					onValueChange={v => onChange({ ...value, fixedPeriod: v as "MONTHLY" | "YEARLY" })}
 					options={[
@@ -66,6 +72,7 @@ export function LoanRateFields({
 				<>
 					<NumericField
 						decimalScale={0}
+						disabled={disabled}
 						id={`${idPrefix}loan-index-lag`}
 						label="Defasagem do indicador em meses"
 						onValueChange={v => onChange({ ...value, lagMonths: Number(v) })}
@@ -75,6 +82,7 @@ export function LoanRateFields({
 					<CheckboxField
 						checkboxProps={{
 							checked: value.negativeFloor ?? false,
+							disabled,
 							onCheckedChange: checked =>
 								onChange({ ...value, negativeFloor: checked === true }),
 						}}

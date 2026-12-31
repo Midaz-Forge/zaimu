@@ -221,3 +221,129 @@ test("A payoff far below the debt needs confirmation and keeps what was contract
 	await expect(page.getByText("Valor contratado")).toBeVisible();
 	await shot("settled-card");
 });
+
+test("A bank-synced loan shows its conditions with only the bank-confirmed fields locked", async ({
+	page,
+	baseURL,
+}) => {
+	const book = createLoanContract("sync-loan", "bank", {
+		amortization: "PRICE",
+		charges: [],
+		currency: "BRL",
+		discount: "PRESENT_VALUE",
+		firstDueDate: "2026-02-10",
+		graceInterest: "PAY",
+		graceMonths: 0,
+		lateFinePercent: 0,
+		lateMonthlyPercent: 0,
+		principalAmount: 1000,
+		rate: { fixedPeriod: "MONTHLY", fixedRate: 1 },
+		startDate: "2026-01-10",
+		totalInstallments: 12,
+	});
+	const bankLoan = {
+		candidateLoanIds: [],
+		connectionId: null,
+		contractNumber: "1",
+		currency: "BRL",
+		id: "sync-loan-source",
+		installmentAmount: 89,
+		institutionId: "bank",
+		kind: "LOAN",
+		loanId: "sync-loan",
+		name: "Banco",
+		outstandingBalance: 1000,
+		paidInstallments: 0,
+		payments: [],
+		payroll: false,
+		ported: false,
+		principal: 1000,
+		reason: null,
+		remainingInstallments: 12,
+		settledOn: null,
+		startDate: "2026-01-10",
+		state: "LINKED",
+		successor: null,
+		totalInstallments: 12,
+	};
+	const updates: Record<string, unknown>[] = [];
+	await page.routeWebSocket("**", socket => socket.close());
+	await page.route("**/*", async route => {
+		const request = route.request();
+		const url = new URL(request.url());
+		const path = url.pathname.replace(/^\/api(?=\/)/, "").replace(/(?<=.)\/$/, "");
+		if (url.origin === baseURL) return route.continue();
+		if (
+			!["127.0.0.1", "localhost"].includes(url.hostname) &&
+			!["fetch", "xhr"].includes(request.resourceType())
+		)
+			return route.abort();
+		let data: unknown = [];
+		if (path.includes("/auth/get-session"))
+			data = {
+				session: { expiresAt: "2099-01-01T00:00:00Z", id: "test-session", userId: "owner" },
+				user: {
+					createdAt: "2026-01-01",
+					email: "owner@example.test",
+					emailVerified: true,
+					id: "owner",
+					name: "Owner",
+					updatedAt: "2026-01-01",
+				},
+			};
+		else if (path === "/bank-sync") data = { connections: [], country: "BR", providers: [] };
+		else if (path === "/bank-sync/loans") data = [bankLoan];
+		else if (path === "/country-preferences") data = { preferredCountry: "BR" };
+		else if (path === "/yield-calendar") data = { countries: [], coverage: [] };
+		else if (path === "/financial-institutions")
+			data = [{ countryCodes: ["BR"], currency: "BRL", id: "bank", name: "Banco", status: "APPROVED" }];
+		else if (path === "/loans")
+			data = [
+				{
+					...loan("sync-loan", "Banco", 0),
+					...loanContractSummary(book),
+					contractBook: book,
+					institutionId: "bank",
+					principalAmount: 1000,
+				},
+			];
+		else if (path === "/loans/sync-loan/contract") {
+			if (request.method() === "PATCH") updates.push(request.postDataJSON());
+			data = book;
+		}
+		return route.fulfill({ body: JSON.stringify(data), contentType: "application/json", status: 200 });
+	});
+	await page.goto(`${baseURL}/loans?loan=sync-loan`, { waitUntil: "commit" });
+	const contract = page.getByRole("dialog", { name: "Contrato do empréstimo" });
+	await contract.getByRole("button", { name: "Ações da tela" }).click();
+	await page.getByText("Editar contrato", { exact: true }).last().click();
+	const dialog = page.getByRole("dialog", { name: "Editar contrato" });
+	const principal = dialog.locator("#loan-principal");
+	await expect(principal).toBeDisabled();
+	await expect(principal).toHaveValue(/1\.000,00/);
+	await expect(dialog.locator("#loan-installments")).toBeDisabled();
+	await expect(dialog.locator("#contract-start")).toBeDisabled();
+	await expect(dialog.locator("#contract-first-due")).toBeDisabled();
+	await expect(dialog.locator("#loan-fixed-rate")).toBeDisabled();
+	await expect(dialog.getByRole("combobox", { name: "Amortização" })).toBeDisabled();
+	await expect(dialog.getByRole("combobox", { name: "Indicador financeiro" })).toBeDisabled();
+	await expect(dialog.getByRole("combobox", { name: "Contagem dos juros" })).toBeEnabled();
+	await dialog.getByText("Seguros, tarifas e impostos").click();
+	await dialog.getByRole("button", { name: "Adicionar encargo" }).click();
+	await dialog.locator("#charge-name-0").fill("IOF");
+	await dialog.locator("#charge-amount-0").fill("100,00");
+	// Financed charges subtract from the locked principal, keeping the bank's total.
+	await expect(principal).toHaveValue(/900,00/);
+	await expect(principal).toBeDisabled();
+	await dialog.getByRole("checkbox", { name: "Vencimento em fim de semana vai para a segunda" }).check();
+	await dialog.getByRole("button", { exact: true, name: "Salvar" }).click();
+	await expect.poll(() => updates.length).toBe(1);
+	expect(updates[0]).toMatchObject({
+		terms: {
+			charges: [{ amount: 100, financed: true, name: "IOF" }],
+			principalAmount: 900,
+			totalInstallments: 12,
+			workingDueDate: true,
+		},
+	});
+});

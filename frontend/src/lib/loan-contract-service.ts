@@ -345,11 +345,15 @@ export const loanContractService = {
 		book.institutionId = input.institutionId;
 		if (input.terms) {
 			const prior = activeLoanVersion(book).terms;
+			const financed = input.terms.charges
+				.filter(row => row.financed)
+				.reduce((sum, row) => sum + row.amount, 0);
 			if (
 				book.receipts.length &&
 				(input.terms.currency !== prior.currency ||
 					Math.abs(
-						input.terms.principalAmount -
+						input.terms.principalAmount +
+							financed -
 							outstandingLoanSchedule(book).reduce((sum, row) => sum + row.principal, 0),
 					) > 0.005)
 			)
