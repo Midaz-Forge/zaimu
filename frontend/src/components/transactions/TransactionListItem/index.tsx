@@ -194,7 +194,7 @@ export function TransactionListItem({
 				amount={
 					<>
 						{amountText}
-						<div className="flex flex-col items-end text-[11px] text-[#8b8b9e] sm:text-xs [&_*]:text-[#8b8b9e]">
+						<div className="flex min-w-0 flex-col items-end text-[11px] text-[#8b8b9e] sm:text-xs [&_*]:text-[#8b8b9e] [&_p]:whitespace-normal">
 							{installmentText ? <span className="tabular-nums">{installmentText}</span> : null}
 							<OriginalMoneyDetails
 								bookingCurrency={currencyCode}
@@ -202,11 +202,6 @@ export function TransactionListItem({
 								originalAmount={transaction.originalAmount}
 							/>
 							<TransactionNetworks transaction={transaction} />
-							<MoneyFees
-								currency={transaction.currency ?? currencyCode}
-								fees={transaction.fees}
-								renderNetwork={networkId => <NetworkName networkId={networkId} />}
-							/>
 						</div>
 					</>
 				}
@@ -232,12 +227,18 @@ export function TransactionListItem({
 							storeName={transaction.storeName}
 							tags={tags}
 						/>
+						<MoneyFees
+							className="w-full text-left text-[11px] break-words text-[#8b8b9e] sm:text-xs"
+							currency={transaction.currency ?? currencyCode}
+							fees={transaction.fees}
+							renderNetwork={networkId => <NetworkName networkId={networkId} />}
+						/>
 					</>
 				}
 				title={
 					<>
 						{typeof titleText === "string" ? (
-							<p className="m-0 min-w-0 truncate text-[14.5px] leading-5 font-semibold text-[#f4f4f8] sm:text-[15px]">
+							<p className="m-0 line-clamp-2 min-w-0 text-[14.5px] leading-5 font-semibold wrap-anywhere text-[#f4f4f8] sm:text-[15px]">
 								{titleText}
 							</p>
 						) : (

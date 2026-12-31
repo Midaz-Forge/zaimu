@@ -90,18 +90,18 @@ export function StatementRow({
 	return (
 		<div
 			className={cn(
-				"grid grid-cols-[36px_minmax(0,1fr)_auto] gap-x-3 px-3.5 py-[13px] [grid-template-areas:'icon_main_amount''icon_main_actions'] sm:grid-cols-[40px_minmax(0,1fr)_auto_auto] sm:items-center sm:gap-x-4 sm:px-5 sm:py-3.5 sm:[grid-template-areas:'icon_main_amount_actions']",
+				"grid grid-cols-[36px_minmax(0,1fr)_minmax(0,min(160px,38%))] gap-x-3 px-3.5 py-[13px] [grid-template-areas:'icon_main_amount''icon_main_actions'] sm:grid-cols-[40px_minmax(0,1fr)_minmax(0,min(180px,33%))_auto] sm:items-center sm:gap-x-4 sm:px-5 sm:py-3.5 sm:[grid-template-areas:'icon_main_amount_actions']",
 				className,
 			)}
 		>
 			<div className="[grid-area:icon]">{icon}</div>
 			<div className="flex min-w-0 flex-col gap-1.5 [grid-area:main] sm:gap-[7px]">
-				<div className="flex min-w-0 items-center gap-1.5 sm:gap-2">{title}</div>
+				<div className="flex min-w-0 items-start gap-1.5 sm:gap-2">{title}</div>
 				{metadata ? (
 					<div className="flex min-w-0 flex-wrap items-center gap-[5px] sm:gap-1.5">{metadata}</div>
 				) : null}
 			</div>
-			<div className="flex flex-col items-end gap-0.5 text-right [grid-area:amount] [&_p]:m-0">
+			<div className="flex min-w-0 flex-col items-end gap-0.5 text-right break-words [grid-area:amount] [&_p]:m-0">
 				{amount}
 			</div>
 			{actions ? (
