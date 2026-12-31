@@ -150,8 +150,8 @@ test("long lists skip layout of off-screen items", async ({ page, baseURL }, tes
 		);
 	});
 	await page.clock.setFixedTime(new Date("2026-10-04T12:00:00-03:00"));
-	await page.goto("/settings");
-	await expect(page.getByRole("heading", { exact: true, name: "Ajustes" })).toBeVisible();
+	await page.goto("/preferences");
+	await expect(page.getByRole("heading", { exact: true, name: "Preferências" })).toBeVisible();
 	await seed(page);
 	const results: Record<string, unknown> = {};
 

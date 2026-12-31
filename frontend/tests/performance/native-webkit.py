@@ -14,7 +14,7 @@ parser = argparse.ArgumentParser()
 parser.add_argument("--output", default="/tmp/zaimu-native-webkit.json")
 args = parser.parse_args()
 origin = "http://127.0.0.1:5173"
-routes = ["/", "/accounts", "/credit-cards", "/transactions", "/debts", "/recurring", "/loans", "/settings"]
+routes = ["/", "/accounts", "/credit-cards", "/transactions", "/debts", "/recurring", "/loans", "/preferences"]
 context = WebKit2.WebContext.new_ephemeral()
 # All non-loopback traffic goes to an unavailable local proxy, including subresources.
 context.get_website_data_manager().set_network_proxy_settings(

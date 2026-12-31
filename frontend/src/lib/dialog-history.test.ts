@@ -5,7 +5,7 @@ import { createDialogHistory } from "./dialog-history";
 describe("dialog history", () => {
 	test("Back unwinds nested dialogs before subpages", () => {
 		const history = createMemoryHistory({
-			initialEntries: ["/more", "/settings", "/settings/bank-sync"],
+			initialEntries: ["/more", "/preferences", "/bank-sync"],
 		});
 		const dialogs = createDialogHistory(history);
 		const closed: string[] = [];
@@ -13,18 +13,18 @@ describe("dialog history", () => {
 		dialogs.retain("child", () => closed.push("child"));
 		history.back();
 		expect(closed).toEqual(["child"]);
-		expect(history.location.pathname).toBe("/settings/bank-sync");
+		expect(history.location.pathname).toBe("/bank-sync");
 		history.back();
 		expect(closed).toEqual(["child", "parent"]);
 		history.back();
-		expect(history.location.pathname).toBe("/settings");
+		expect(history.location.pathname).toBe("/preferences");
 		history.back();
 		expect(history.location.pathname).toBe("/more");
 	});
 
 	test("explicit close consumes its entry and preserves router state", async () => {
-		const history = createMemoryHistory({ initialEntries: ["/more", "/settings"] });
-		history.replace("/settings", { custom: "preserved" });
+		const history = createMemoryHistory({ initialEntries: ["/more", "/preferences"] });
+		history.replace("/preferences", { custom: "preserved" });
 		const dialogs = createDialogHistory(history);
 		dialogs.retain("modal", () => {});
 		expect(history.location.state).toMatchObject({ custom: "preserved" });
@@ -36,7 +36,7 @@ describe("dialog history", () => {
 	});
 
 	test("effect replay and callback changes do not duplicate history entries", async () => {
-		const history = createMemoryHistory({ initialEntries: ["/settings"] });
+		const history = createMemoryHistory({ initialEntries: ["/preferences"] });
 		const dialogs = createDialogHistory(history);
 		const closed: string[] = [];
 		dialogs.retain("modal", () => closed.push("old"));
@@ -49,7 +49,7 @@ describe("dialog history", () => {
 	});
 
 	test("navigation dismisses dialogs and Back skips their stale entries", async () => {
-		const history = createMemoryHistory({ initialEntries: ["/more", "/settings"] });
+		const history = createMemoryHistory({ initialEntries: ["/more", "/preferences"] });
 		const dialogs = createDialogHistory(history);
 		let closed = false;
 		dialogs.retain("modal", () => {
@@ -61,7 +61,7 @@ describe("dialog history", () => {
 		await Promise.resolve();
 		expect(history.location.pathname).toBe("/accounts");
 		history.back();
-		expect(history.location.pathname).toBe("/settings");
+		expect(history.location.pathname).toBe("/preferences");
 		expect(history.location.state.__TSR_index).toBe(1);
 	});
 });

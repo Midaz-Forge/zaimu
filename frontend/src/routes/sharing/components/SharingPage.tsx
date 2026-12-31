@@ -18,7 +18,7 @@ export function SharingPage() {
 	const [inviting, setInviting] = useState(false);
 	const header = (
 		<PageHeader
-			backTo="/settings"
+			backTo="/more"
 			description="Escolha quem pode ver (ou editar) suas contas, cartões, transações, orçamentos e empréstimos. Você pode encerrar a qualquer momento."
 			title="Compartilhamento"
 		/>

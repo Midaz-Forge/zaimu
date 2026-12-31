@@ -38,7 +38,7 @@ export function NotificationList({
 							: item.type === "DATA_SHARE" && payload.event === "PENDING"
 								? () => {
 										onNavigate?.();
-										void navigate({ to: "/settings/sharing" });
+										void navigate({ to: "/sharing" });
 									}
 								: item.type === "CASHBACK_DUE"
 									? () => {

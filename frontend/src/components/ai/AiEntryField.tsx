@@ -57,8 +57,8 @@ export function AiEntryField({
 					) : (
 						<>
 							Ative a assistência por IA em{" "}
-							<Link className="underline" to="/settings">
-								Configurações
+							<Link className="underline" to="/preferences">
+								Preferências
 							</Link>{" "}
 							para descrever lançamentos.
 						</>

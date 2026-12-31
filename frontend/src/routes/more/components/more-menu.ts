@@ -5,14 +5,13 @@ import {
 	LuCloudUpload,
 	LuHandCoins,
 	LuRepeat2,
-	LuSettings2,
 	LuShieldCheck,
 	LuSlidersHorizontal,
 	LuUser,
 	LuUsers,
 	LuWrench,
 } from "react-icons/lu";
-import { mobileNavigation, primaryNavigation, settingsNavigation } from "@/components/layout/navigation";
+import { mobileNavigation, primaryNavigation } from "@/components/layout/navigation";
 
 const menuGroups = [
 	{
@@ -63,40 +62,34 @@ const menuGroups = [
 	{
 		items: [
 			{
-				description: "Sincronização, conta e saída",
-				icon: LuSettings2,
-				label: "Ajustes",
-				to: "/settings",
-			},
-			{
 				description: "Moeda, fuso horário, aparência e notificações",
 				icon: LuSlidersHorizontal,
 				label: "Preferências",
-				to: "/settings/preferences",
+				to: "/preferences",
 			},
 			{
 				description: "Conecte seus bancos e importe o histórico",
 				icon: LuCloudUpload,
 				label: "Sincronização bancária",
-				to: "/settings/bank-sync",
+				to: "/bank-sync",
 			},
 			{
 				description: "Escolha quem vê ou edita seus dados",
 				icon: LuUsers,
 				label: "Compartilhamento",
-				to: "/settings/sharing",
+				to: "/sharing",
 			},
 			{
 				description: "Gerencie seus dados pessoais",
 				icon: LuUser,
 				label: "Perfil",
-				to: "/settings/account",
+				to: "/account",
 			},
 			{
 				description: "Senha e autenticação",
 				icon: LuShieldCheck,
 				label: "Segurança",
-				to: "/settings/account",
+				to: "/account",
 			},
 			{
 				description: "Gerencie impostos, usuários e dados financeiros",
@@ -133,9 +126,7 @@ export interface MoreMenuGroup {
 	label: string;
 }
 
-const desktopNavigationPaths = new Set<string>(
-	[...primaryNavigation, settingsNavigation].map(item => item.to),
-);
+const desktopNavigationPaths = new Set<string>(primaryNavigation.map(item => item.to));
 const mobileNavigationPaths = new Set<string>(mobileNavigation.map(item => item.to));
 
 /** Groups with the items that the navigation of the given layout does not already show. */
@@ -151,7 +142,7 @@ export function getMoreMenu(
 				!(item.to && navigationPaths.has(item.to)) &&
 				(item.to !== "/admin" || isAdmin) &&
 				// Only where a provider serves the user's country (today: Open Finance in Brazil).
-				(item.to !== "/settings/bank-sync" || bankSyncAvailable),
+				(item.to !== "/bank-sync" || bankSyncAvailable),
 		);
 		if (!items.length) return [];
 		const entry = { firstIndex, items, label: group.label };

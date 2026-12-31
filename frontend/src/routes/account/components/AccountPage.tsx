@@ -14,7 +14,7 @@ export function AccountPage() {
 	return (
 		<div className="bg-background mx-auto min-h-screen w-full max-w-3xl lg:py-10">
 			<PageHeader
-				backTo="/settings"
+				backTo="/more"
 				className="px-4 pt-6 pb-8 lg:px-8"
 				description="Dados pessoais, senha, sessões e exclusão da conta"
 				title="Minha conta"

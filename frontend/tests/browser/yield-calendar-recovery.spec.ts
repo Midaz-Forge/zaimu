@@ -46,7 +46,7 @@ for (const failure of ["unauthorized", "server error", "network"] as const)
 			}
 			return route.fulfill({ contentType: "application/json", headers, json: data, status });
 		});
-		await page.goto(`${baseURL}/settings/preferences`);
+		await page.goto(`${baseURL}/preferences`);
 		await expect(page.getByText("Moeda padrão", { exact: true }).first()).toBeVisible({
 			timeout: 30_000,
 		});

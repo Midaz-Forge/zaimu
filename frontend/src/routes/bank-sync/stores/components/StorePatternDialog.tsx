@@ -19,7 +19,7 @@ import {
 	descriptionKey,
 	isUsablePattern,
 	startsWithStoreName,
-} from "../../../../../../../shared/store-description";
+} from "../../../../../../shared/store-description";
 
 const EXAMPLES = 3;
 const purchasesLabel = (count: number) => (count === 1 ? "1 compra" : `${count} compras`);

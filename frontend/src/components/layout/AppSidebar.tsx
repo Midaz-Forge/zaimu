@@ -6,7 +6,7 @@ import { toast } from "@/lib/toast";
 import { useAuthStore, useSidebarStore } from "@/stores";
 import { AccountSwitcher } from "./AccountSwitcher";
 import { HoverIcon } from "./HoverIcon";
-import { primaryNavigation, settingsNavigation } from "./navigation";
+import { primaryNavigation } from "./navigation";
 
 const active = (pathname: string, to: string) => (to === "/" ? pathname === "/" : pathname.startsWith(to));
 const ease = "cubic-bezier(.22,1,.36,1)";
@@ -202,29 +202,18 @@ export function AppSidebar() {
 					}}
 				>
 					<AccountSwitcher collapsed={collapsed} />
-					<div
-						style={{
-							alignItems: "center",
-							display: "flex",
-							flexDirection: collapsed ? "column" : "row",
-							gap: 8,
-							justifyContent: "space-between",
-						}}
-					>
-						<AiAssistantButton className="z-shell-icon size-8 shrink-0 rounded-[10px] border-white/[.08] bg-transparent p-0 text-[#c4c4d2] hover:bg-white/[.06] hover:text-[#c4c4d2]" />
-						<NotificationCenter className="z-shell-icon size-8 shrink-0 rounded-[10px] border-white/[.08] bg-transparent p-0 text-[#c4c4d2] hover:bg-white/[.06] hover:text-[#c4c4d2]" />
-						<Link
-							aria-label={settingsNavigation.label}
-							className="z-shell-icon"
-							style={squareButton}
-							title={settingsNavigation.label}
-							to={settingsNavigation.to}
+					{!isGuestMode && (
+						<div
+							style={{
+								alignItems: "center",
+								display: "flex",
+								flexDirection: collapsed ? "column" : "row",
+								gap: 8,
+								justifyContent: "space-between",
+							}}
 						>
-							<HoverIcon kind="spin">
-								<settingsNavigation.icon size={15} />
-							</HoverIcon>
-						</Link>
-						{!isGuestMode && (
+							<AiAssistantButton className="z-shell-icon size-8 shrink-0 rounded-[10px] border-white/[.08] bg-transparent p-0 text-[#c4c4d2] hover:bg-white/[.06] hover:text-[#c4c4d2]" />
+							<NotificationCenter className="z-shell-icon size-8 shrink-0 rounded-[10px] border-white/[.08] bg-transparent p-0 text-[#c4c4d2] hover:bg-white/[.06] hover:text-[#c4c4d2]" />
 							<button
 								aria-label="Sair"
 								className="z-shell-icon"
@@ -241,8 +230,8 @@ export function AppSidebar() {
 									<LuLogOut size={15} />
 								</HoverIcon>
 							</button>
-						)}
-					</div>
+						</div>
+					)}
 				</div>
 			</div>
 		</aside>

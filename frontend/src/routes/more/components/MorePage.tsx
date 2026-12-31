@@ -7,6 +7,7 @@ import { useAuthStore } from "@/stores/auth";
 import { getMoreMenu } from "./more-menu";
 import { MoreCards } from "./MoreCards";
 import { MoreList } from "./MoreList";
+import { SessionActions } from "./SessionActions";
 
 export function MorePage() {
 	const authenticated = useAuthStore(state => state.isAuthenticated);
@@ -37,6 +38,7 @@ export function MorePage() {
 			<div className="hidden flex-col gap-7 lg:flex">
 				<MoreCards groups={getMoreMenu("desktop", options)} />
 			</div>
+			<SessionActions />
 		</PageContainer>
 	);
 }

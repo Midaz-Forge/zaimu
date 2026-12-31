@@ -5,7 +5,6 @@ import {
 	LuLandmark,
 	LuLayoutGrid,
 	LuRepeat2,
-	LuSettings2,
 	LuWalletCards,
 } from "react-icons/lu";
 
@@ -17,8 +16,6 @@ export const primaryNavigation = [
 	{ icon: LuRepeat2, label: "Recorrências", motion: "spin", to: "/recurring" },
 	{ icon: LuLayoutGrid, label: "Mais", motion: "pop", to: "/more" },
 ] as const;
-
-export const settingsNavigation = { icon: LuSettings2, label: "Ajustes", to: "/settings" } as const;
 
 export const mobileNavigation = [
 	{ ...primaryNavigation[0], tabId: "overview" },

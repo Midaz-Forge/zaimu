@@ -8,7 +8,7 @@ import { useSaveStoreRule } from "@/hooks/use-bank-sync";
 import type { AiStoreSuggestion, MissingStoreGroup } from "@/lib/api";
 import { formatLocalDate } from "@/lib/date";
 import { showToast } from "@/stores";
-import { descriptionKey, startsWithStoreName } from "../../../../../../../shared/store-description";
+import { descriptionKey, startsWithStoreName } from "../../../../../../shared/store-description";
 
 const sources: Record<NonNullable<MissingStoreGroup["suggestion"]>["source"], string> = {
 	CATALOG: "Nome parecido",

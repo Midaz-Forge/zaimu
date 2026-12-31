@@ -29,7 +29,7 @@ function DeleteAccountPage() {
 						<div>
 							<h2 className="text-lg font-semibold">Como excluir</h2>
 							<ol className="text-foreground/80 mt-3 list-decimal space-y-2 pl-5 leading-6">
-								<li>Entre na sua conta e abra Ajustes &gt; Minha conta.</li>
+								<li>Entre na sua conta e abra Mais &gt; Perfil.</li>
 								<li>Use a opção Excluir conta e confirme com sua senha.</li>
 								<li>
 									Sem acesso à conta? Envie a solicitação pelo e-mail vinculado a ela e
@@ -41,7 +41,7 @@ function DeleteAccountPage() {
 					<ActionGroup className="ml-auto">
 						<Button asChild className="mt-5 sm:w-auto" variant="destructive">
 							{isAuthenticated ? (
-								<Link to="/settings/account">
+								<Link to="/account">
 									Excluir minha conta agora <LuArrowRight />
 								</Link>
 							) : (

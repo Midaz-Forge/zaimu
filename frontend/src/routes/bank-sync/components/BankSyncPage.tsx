@@ -16,8 +16,8 @@ import {
 	ConnectBankForm,
 	ConnectionsList,
 	SyncProgress,
-} from "@/routes/settings/bank-sync/components";
-import type { PendingAuthorization } from "@/routes/settings/bank-sync/components/types";
+} from "@/routes/bank-sync/components";
+import type { PendingAuthorization } from "@/routes/bank-sync/components/types";
 import { showToast, useAuthStore } from "@/stores";
 
 export function BankSyncPage() {
@@ -107,8 +107,8 @@ export function BankSyncPage() {
 					{servesCountry
 						? "Sincronização bancária indisponível neste servidor."
 						: countryName
-							? `A sincronização bancária ainda não está disponível para ${countryName}. Ela depende de um provedor no país escolhido em Ajustes.`
-							: "Escolha seu país em Ajustes para ver se a sincronização bancária está disponível."}
+							? `A sincronização bancária ainda não está disponível para ${countryName}. Ela depende de um provedor no país escolhido em Preferências.`
+							: "Escolha seu país em Preferências para ver se a sincronização bancária está disponível."}
 				</p>
 			</BankSyncLayout>
 		);
@@ -158,7 +158,7 @@ export function BankSyncPage() {
 						</p>
 						<ActionGroup>
 							<Button asChild variant="outline">
-								<Link to="/settings/bank-sync/stores">
+								<Link to="/bank-sync/stores">
 									<LuStore />
 									Identificar lojas
 								</Link>

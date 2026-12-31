@@ -77,31 +77,28 @@ const RecurringPage = lazy(() =>
 const BudgetPage = lazy(() =>
 	import("@/routes/budget/components/BudgetPage").then(module => ({ default: module.BudgetPage })),
 );
-const AjustesPage = lazy(() =>
-	import("@/routes/settings/components/AjustesPage").then(module => ({ default: module.AjustesPage })),
-);
 const AccountPage = lazy(() =>
-	import("@/routes/settings/account/components/AccountPage").then(module => ({
+	import("@/routes/account/components/AccountPage").then(module => ({
 		default: module.AccountPage,
 	})),
 );
 const PreferencesPage = lazy(() =>
-	import("@/routes/settings/components/PreferencesPage").then(module => ({
+	import("@/routes/preferences/components/PreferencesPage").then(module => ({
 		default: module.PreferencesPage,
 	})),
 );
 const BankSyncPage = lazy(() =>
-	import("@/routes/settings/bank-sync/components/BankSyncPage").then(module => ({
+	import("@/routes/bank-sync/components/BankSyncPage").then(module => ({
 		default: module.BankSyncPage,
 	})),
 );
 const MissingStoresPage = lazy(() =>
-	import("@/routes/settings/bank-sync/stores/components").then(module => ({
+	import("@/routes/bank-sync/stores/components").then(module => ({
 		default: module.MissingStoresPage,
 	})),
 );
 const SharingPage = lazy(() =>
-	import("@/routes/settings/sharing/components/SharingPage").then(module => ({
+	import("@/routes/sharing/components/SharingPage").then(module => ({
 		default: module.SharingPage,
 	})),
 );
@@ -137,6 +134,7 @@ const mobileAvatarStyle = {
 
 const screenByPath = {
 	"/": DashboardPage,
+	"/account": AccountPage,
 	"/accounts": AccountsPage,
 	"/admin": AdminPage,
 	"/admin/crypto-assets": CryptoAssetsPage,
@@ -146,18 +144,16 @@ const screenByPath = {
 	"/admin/stores": StoresPage,
 	"/admin/taxes": TaxesPage,
 	"/admin/users": UsersPage,
+	"/bank-sync": BankSyncPage,
+	"/bank-sync/stores": MissingStoresPage,
 	"/budget": BudgetPage,
 	"/credit-cards": CreditCardsPage,
 	"/debts": DebtsPage,
 	"/loans": EmpréstimosPage,
 	"/more": MorePage,
+	"/preferences": PreferencesPage,
 	"/recurring": RecurringPage,
-	"/settings": AjustesPage,
-	"/settings/account": AccountPage,
-	"/settings/bank-sync": BankSyncPage,
-	"/settings/bank-sync/stores": MissingStoresPage,
-	"/settings/preferences": PreferencesPage,
-	"/settings/sharing": SharingPage,
+	"/sharing": SharingPage,
 	"/tools": ToolsPage,
 	"/tools/loan-comparison": LoanComparisonPage,
 	"/transactions": TransactionsPage,

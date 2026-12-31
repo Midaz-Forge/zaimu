@@ -20,7 +20,7 @@ export function BankLoansNotice() {
 						: `${waiting} contratos dos seus bancos precisam de você.`}
 				</span>
 				<Button asChild size="sm" variant="outline">
-					<Link to="/settings/bank-sync">Resolver</Link>
+					<Link to="/bank-sync">Resolver</Link>
 				</Button>
 			</Callout>
 		</div>

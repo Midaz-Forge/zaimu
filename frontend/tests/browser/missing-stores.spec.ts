@@ -100,7 +100,7 @@ async function runFlow(page: Page, baseURL: string, viewport: "desktop" | "mobil
 	const shots = process.env.SCREENSHOT_DIR;
 	const shoot = (name: string) =>
 		shots ? page.screenshot({ fullPage: true, path: `${shots}/${name}-${viewport}.png` }) : undefined;
-	await page.goto("/settings/bank-sync/stores");
+	await page.goto("/bank-sync/stores");
 	const groupList = page.getByRole("list", { name: "Lojas não identificadas" });
 	const row = (text: string) => groupList.getByRole("listitem").filter({ hasText: text });
 	await expect(row("Mercadolivre*Mercadol")).toContainText("19 compras");

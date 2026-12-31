@@ -26,8 +26,8 @@ test("long transaction list renders faster with off-screen day sections skipped"
 		);
 	});
 	await page.clock.setFixedTime(new Date("2026-10-04T12:00:00-03:00"));
-	await page.goto("/settings");
-	await expect(page.getByRole("heading", { exact: true, name: "Ajustes" })).toBeVisible();
+	await page.goto("/preferences");
+	await expect(page.getByRole("heading", { exact: true, name: "Preferências" })).toBeVisible();
 	await page.evaluate(
 		async ({ days, perDay }) => {
 			const database = await new Promise<IDBDatabase>((resolve, reject) => {

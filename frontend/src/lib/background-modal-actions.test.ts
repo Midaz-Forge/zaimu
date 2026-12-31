@@ -82,7 +82,7 @@ test("failed operation survives navigation and recovers exact values on its orig
 			throw new Error("Unavailable");
 		},
 	});
-	window.location.pathname = "/settings";
+	window.location.pathname = "/preferences";
 	await settle();
 	const entry = Object.values(useModalRecoveryStore.getState().entries)[0]!;
 	let navigation = "";

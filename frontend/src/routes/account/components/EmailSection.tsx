@@ -17,7 +17,7 @@ export function EmailSection({ email, verified }: { email: string; verified: boo
 		setSaving(true);
 		try {
 			const { error } = await authClient.changeEmail({
-				callbackURL: `${publicWebUrl}/settings/account`,
+				callbackURL: `${publicWebUrl}/account`,
 				newEmail: trimmed,
 			});
 			if (error) {

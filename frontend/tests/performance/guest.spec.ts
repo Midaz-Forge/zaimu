@@ -16,8 +16,8 @@ test("offline guest navigation and IndexedDB fixture reads retain identity isola
 		),
 	);
 	await page.clock.setFixedTime(new Date("2026-10-04T12:00:00-03:00"));
-	await page.goto("/settings");
-	await expect(page.getByRole("heading", { exact: true, name: "Ajustes" })).toBeVisible();
+	await page.goto("/preferences");
+	await expect(page.getByRole("heading", { exact: true, name: "Preferências" })).toBeVisible();
 	const samples: { size: number; writeMs: number; readMs: number; ownCount: number; otherCount: number }[] =
 		[];
 	for (const size of [10, 10000, 100000]) {

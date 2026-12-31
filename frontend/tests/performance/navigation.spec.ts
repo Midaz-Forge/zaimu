@@ -8,7 +8,7 @@ const routes = [
 	"/debts",
 	"/recurring",
 	"/loans",
-	"/settings",
+	"/preferences",
 ];
 
 test("release navigation measures mount and settled required reads for every main module", async ({

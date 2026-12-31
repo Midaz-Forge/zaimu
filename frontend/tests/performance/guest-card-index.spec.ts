@@ -13,8 +13,8 @@ test("ownerPaymentCard index reads one card of 100k guest rows faster than the o
 			JSON.stringify({ state: { guestId: "guest_performance", isGuestMode: true }, version: 0 }),
 		),
 	);
-	await page.goto("/settings");
-	await expect(page.getByRole("heading", { exact: true, name: "Ajustes" })).toBeVisible();
+	await page.goto("/preferences");
+	await expect(page.getByRole("heading", { exact: true, name: "Preferências" })).toBeVisible();
 	const samples = [];
 	for (const size of [10000, 100000]) {
 		const result = await page.evaluate(async count => {

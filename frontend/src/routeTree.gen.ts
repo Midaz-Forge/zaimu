@@ -20,18 +20,20 @@ import { Route as MoreRouteImport } from './routes/more'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as RecurringRouteImport } from './routes/recurring'
 import { Route as SalariesRouteImport } from './routes/salaries'
-import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as SubscriptionsRouteImport } from './routes/subscriptions'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as TransactionsRouteImport } from './routes/transactions'
+import { Route as AccountIndexRouteImport } from './routes/account/index'
 import { Route as AdminIndexRouteImport } from './routes/admin/index'
 import { Route as AuthIndexRouteImport } from './routes/auth/index'
 import { Route as AuthForgotPasswordRouteImport } from './routes/auth/forgot-password'
 import { Route as AuthRegisterRouteImport } from './routes/auth/register'
 import { Route as AuthResetPasswordRouteImport } from './routes/auth/reset-password'
 import { Route as AuthVerifyEmailRouteImport } from './routes/auth/verify-email'
+import { Route as BankSyncIndexRouteImport } from './routes/bank-sync/index'
 import { Route as BudgetIndexRouteImport } from './routes/budget/index'
-import { Route as SettingsIndexRouteImport } from './routes/settings/index'
+import { Route as PreferencesIndexRouteImport } from './routes/preferences/index'
+import { Route as SharingIndexRouteImport } from './routes/sharing/index'
 import { Route as ToolsIndexRouteImport } from './routes/tools/index'
 import { Route as ToolsLoanComparisonRouteImport } from './routes/tools/loan-comparison'
 import { Route as AdminCryptoAssetsIndexRouteImport } from './routes/admin/crypto-assets/index'
@@ -41,11 +43,7 @@ import { Route as AdminNetworksIndexRouteImport } from './routes/admin/networks/
 import { Route as AdminStoresIndexRouteImport } from './routes/admin/stores/index'
 import { Route as AdminTaxesIndexRouteImport } from './routes/admin/taxes/index'
 import { Route as AdminUsersIndexRouteImport } from './routes/admin/users/index'
-import { Route as SettingsAccountIndexRouteImport } from './routes/settings/account/index'
-import { Route as SettingsBankSyncIndexRouteImport } from './routes/settings/bank-sync/index'
-import { Route as SettingsPreferencesIndexRouteImport } from './routes/settings/preferences/index'
-import { Route as SettingsSharingIndexRouteImport } from './routes/settings/sharing/index'
-import { Route as SettingsBankSyncStoresIndexRouteImport } from './routes/settings/bank-sync/stores/index'
+import { Route as BankSyncStoresIndexRouteImport } from './routes/bank-sync/stores/index'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -102,11 +100,6 @@ const SalariesRoute = SalariesRouteImport.update({
   path: '/salaries',
   getParentRoute: () => rootRouteImport,
 } as any)
-const SettingsRoute = SettingsRouteImport.update({
-  id: '/settings',
-  path: '/settings',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const SubscriptionsRoute = SubscriptionsRouteImport.update({
   id: '/subscriptions',
   path: '/subscriptions',
@@ -120,6 +113,11 @@ const TermsRoute = TermsRouteImport.update({
 const TransactionsRoute = TransactionsRouteImport.update({
   id: '/transactions',
   path: '/transactions',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AccountIndexRoute = AccountIndexRouteImport.update({
+  id: '/account/',
+  path: '/account/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AdminIndexRoute = AdminIndexRouteImport.update({
@@ -152,15 +150,25 @@ const AuthVerifyEmailRoute = AuthVerifyEmailRouteImport.update({
   path: '/verify-email',
   getParentRoute: () => AuthRoute,
 } as any)
+const BankSyncIndexRoute = BankSyncIndexRouteImport.update({
+  id: '/bank-sync/',
+  path: '/bank-sync/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const BudgetIndexRoute = BudgetIndexRouteImport.update({
   id: '/budget/',
   path: '/budget/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const SettingsIndexRoute = SettingsIndexRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => SettingsRoute,
+const PreferencesIndexRoute = PreferencesIndexRouteImport.update({
+  id: '/preferences/',
+  path: '/preferences/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SharingIndexRoute = SharingIndexRouteImport.update({
+  id: '/sharing/',
+  path: '/sharing/',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const ToolsIndexRoute = ToolsIndexRouteImport.update({
   id: '/tools/',
@@ -207,33 +215,11 @@ const AdminUsersIndexRoute = AdminUsersIndexRouteImport.update({
   path: '/admin/users/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const SettingsAccountIndexRoute = SettingsAccountIndexRouteImport.update({
-  id: '/account/',
-  path: '/account/',
-  getParentRoute: () => SettingsRoute,
+const BankSyncStoresIndexRoute = BankSyncStoresIndexRouteImport.update({
+  id: '/bank-sync/stores/',
+  path: '/bank-sync/stores/',
+  getParentRoute: () => rootRouteImport,
 } as any)
-const SettingsBankSyncIndexRoute = SettingsBankSyncIndexRouteImport.update({
-  id: '/bank-sync/',
-  path: '/bank-sync/',
-  getParentRoute: () => SettingsRoute,
-} as any)
-const SettingsPreferencesIndexRoute =
-  SettingsPreferencesIndexRouteImport.update({
-    id: '/preferences/',
-    path: '/preferences/',
-    getParentRoute: () => SettingsRoute,
-  } as any)
-const SettingsSharingIndexRoute = SettingsSharingIndexRouteImport.update({
-  id: '/sharing/',
-  path: '/sharing/',
-  getParentRoute: () => SettingsRoute,
-} as any)
-const SettingsBankSyncStoresIndexRoute =
-  SettingsBankSyncStoresIndexRouteImport.update({
-    id: '/bank-sync/stores/',
-    path: '/bank-sync/stores/',
-    getParentRoute: () => SettingsRoute,
-  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -247,7 +233,6 @@ export interface FileRoutesByFullPath {
   '/privacy': typeof PrivacyRoute
   '/recurring': typeof RecurringRoute
   '/salaries': typeof SalariesRoute
-  '/settings': typeof SettingsRouteWithChildren
   '/subscriptions': typeof SubscriptionsRoute
   '/terms': typeof TermsRoute
   '/transactions': typeof TransactionsRoute
@@ -256,10 +241,13 @@ export interface FileRoutesByFullPath {
   '/auth/reset-password': typeof AuthResetPasswordRoute
   '/auth/verify-email': typeof AuthVerifyEmailRoute
   '/tools/loan-comparison': typeof ToolsLoanComparisonRoute
+  '/account/': typeof AccountIndexRoute
   '/admin/': typeof AdminIndexRoute
   '/auth/': typeof AuthIndexRoute
+  '/bank-sync/': typeof BankSyncIndexRoute
   '/budget/': typeof BudgetIndexRoute
-  '/settings/': typeof SettingsIndexRoute
+  '/preferences/': typeof PreferencesIndexRoute
+  '/sharing/': typeof SharingIndexRoute
   '/tools/': typeof ToolsIndexRoute
   '/admin/crypto-assets/': typeof AdminCryptoAssetsIndexRoute
   '/admin/history/': typeof AdminHistoryIndexRoute
@@ -268,11 +256,7 @@ export interface FileRoutesByFullPath {
   '/admin/stores/': typeof AdminStoresIndexRoute
   '/admin/taxes/': typeof AdminTaxesIndexRoute
   '/admin/users/': typeof AdminUsersIndexRoute
-  '/settings/account/': typeof SettingsAccountIndexRoute
-  '/settings/bank-sync/': typeof SettingsBankSyncIndexRoute
-  '/settings/preferences/': typeof SettingsPreferencesIndexRoute
-  '/settings/sharing/': typeof SettingsSharingIndexRoute
-  '/settings/bank-sync/stores/': typeof SettingsBankSyncStoresIndexRoute
+  '/bank-sync/stores/': typeof BankSyncStoresIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -293,10 +277,13 @@ export interface FileRoutesByTo {
   '/auth/reset-password': typeof AuthResetPasswordRoute
   '/auth/verify-email': typeof AuthVerifyEmailRoute
   '/tools/loan-comparison': typeof ToolsLoanComparisonRoute
+  '/account': typeof AccountIndexRoute
   '/admin': typeof AdminIndexRoute
   '/auth': typeof AuthIndexRoute
+  '/bank-sync': typeof BankSyncIndexRoute
   '/budget': typeof BudgetIndexRoute
-  '/settings': typeof SettingsIndexRoute
+  '/preferences': typeof PreferencesIndexRoute
+  '/sharing': typeof SharingIndexRoute
   '/tools': typeof ToolsIndexRoute
   '/admin/crypto-assets': typeof AdminCryptoAssetsIndexRoute
   '/admin/history': typeof AdminHistoryIndexRoute
@@ -305,11 +292,7 @@ export interface FileRoutesByTo {
   '/admin/stores': typeof AdminStoresIndexRoute
   '/admin/taxes': typeof AdminTaxesIndexRoute
   '/admin/users': typeof AdminUsersIndexRoute
-  '/settings/account': typeof SettingsAccountIndexRoute
-  '/settings/bank-sync': typeof SettingsBankSyncIndexRoute
-  '/settings/preferences': typeof SettingsPreferencesIndexRoute
-  '/settings/sharing': typeof SettingsSharingIndexRoute
-  '/settings/bank-sync/stores': typeof SettingsBankSyncStoresIndexRoute
+  '/bank-sync/stores': typeof BankSyncStoresIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -324,7 +307,6 @@ export interface FileRoutesById {
   '/privacy': typeof PrivacyRoute
   '/recurring': typeof RecurringRoute
   '/salaries': typeof SalariesRoute
-  '/settings': typeof SettingsRouteWithChildren
   '/subscriptions': typeof SubscriptionsRoute
   '/terms': typeof TermsRoute
   '/transactions': typeof TransactionsRoute
@@ -333,10 +315,13 @@ export interface FileRoutesById {
   '/auth/reset-password': typeof AuthResetPasswordRoute
   '/auth/verify-email': typeof AuthVerifyEmailRoute
   '/tools/loan-comparison': typeof ToolsLoanComparisonRoute
+  '/account/': typeof AccountIndexRoute
   '/admin/': typeof AdminIndexRoute
   '/auth/': typeof AuthIndexRoute
+  '/bank-sync/': typeof BankSyncIndexRoute
   '/budget/': typeof BudgetIndexRoute
-  '/settings/': typeof SettingsIndexRoute
+  '/preferences/': typeof PreferencesIndexRoute
+  '/sharing/': typeof SharingIndexRoute
   '/tools/': typeof ToolsIndexRoute
   '/admin/crypto-assets/': typeof AdminCryptoAssetsIndexRoute
   '/admin/history/': typeof AdminHistoryIndexRoute
@@ -345,11 +330,7 @@ export interface FileRoutesById {
   '/admin/stores/': typeof AdminStoresIndexRoute
   '/admin/taxes/': typeof AdminTaxesIndexRoute
   '/admin/users/': typeof AdminUsersIndexRoute
-  '/settings/account/': typeof SettingsAccountIndexRoute
-  '/settings/bank-sync/': typeof SettingsBankSyncIndexRoute
-  '/settings/preferences/': typeof SettingsPreferencesIndexRoute
-  '/settings/sharing/': typeof SettingsSharingIndexRoute
-  '/settings/bank-sync/stores/': typeof SettingsBankSyncStoresIndexRoute
+  '/bank-sync/stores/': typeof BankSyncStoresIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -365,7 +346,6 @@ export interface FileRouteTypes {
     | '/privacy'
     | '/recurring'
     | '/salaries'
-    | '/settings'
     | '/subscriptions'
     | '/terms'
     | '/transactions'
@@ -374,10 +354,13 @@ export interface FileRouteTypes {
     | '/auth/reset-password'
     | '/auth/verify-email'
     | '/tools/loan-comparison'
+    | '/account/'
     | '/admin/'
     | '/auth/'
+    | '/bank-sync/'
     | '/budget/'
-    | '/settings/'
+    | '/preferences/'
+    | '/sharing/'
     | '/tools/'
     | '/admin/crypto-assets/'
     | '/admin/history/'
@@ -386,11 +369,7 @@ export interface FileRouteTypes {
     | '/admin/stores/'
     | '/admin/taxes/'
     | '/admin/users/'
-    | '/settings/account/'
-    | '/settings/bank-sync/'
-    | '/settings/preferences/'
-    | '/settings/sharing/'
-    | '/settings/bank-sync/stores/'
+    | '/bank-sync/stores/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -411,10 +390,13 @@ export interface FileRouteTypes {
     | '/auth/reset-password'
     | '/auth/verify-email'
     | '/tools/loan-comparison'
+    | '/account'
     | '/admin'
     | '/auth'
+    | '/bank-sync'
     | '/budget'
-    | '/settings'
+    | '/preferences'
+    | '/sharing'
     | '/tools'
     | '/admin/crypto-assets'
     | '/admin/history'
@@ -423,11 +405,7 @@ export interface FileRouteTypes {
     | '/admin/stores'
     | '/admin/taxes'
     | '/admin/users'
-    | '/settings/account'
-    | '/settings/bank-sync'
-    | '/settings/preferences'
-    | '/settings/sharing'
-    | '/settings/bank-sync/stores'
+    | '/bank-sync/stores'
   id:
     | '__root__'
     | '/'
@@ -441,7 +419,6 @@ export interface FileRouteTypes {
     | '/privacy'
     | '/recurring'
     | '/salaries'
-    | '/settings'
     | '/subscriptions'
     | '/terms'
     | '/transactions'
@@ -450,10 +427,13 @@ export interface FileRouteTypes {
     | '/auth/reset-password'
     | '/auth/verify-email'
     | '/tools/loan-comparison'
+    | '/account/'
     | '/admin/'
     | '/auth/'
+    | '/bank-sync/'
     | '/budget/'
-    | '/settings/'
+    | '/preferences/'
+    | '/sharing/'
     | '/tools/'
     | '/admin/crypto-assets/'
     | '/admin/history/'
@@ -462,11 +442,7 @@ export interface FileRouteTypes {
     | '/admin/stores/'
     | '/admin/taxes/'
     | '/admin/users/'
-    | '/settings/account/'
-    | '/settings/bank-sync/'
-    | '/settings/preferences/'
-    | '/settings/sharing/'
-    | '/settings/bank-sync/stores/'
+    | '/bank-sync/stores/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -481,13 +457,16 @@ export interface RootRouteChildren {
   PrivacyRoute: typeof PrivacyRoute
   RecurringRoute: typeof RecurringRoute
   SalariesRoute: typeof SalariesRoute
-  SettingsRoute: typeof SettingsRouteWithChildren
   SubscriptionsRoute: typeof SubscriptionsRoute
   TermsRoute: typeof TermsRoute
   TransactionsRoute: typeof TransactionsRoute
   ToolsLoanComparisonRoute: typeof ToolsLoanComparisonRoute
+  AccountIndexRoute: typeof AccountIndexRoute
   AdminIndexRoute: typeof AdminIndexRoute
+  BankSyncIndexRoute: typeof BankSyncIndexRoute
   BudgetIndexRoute: typeof BudgetIndexRoute
+  PreferencesIndexRoute: typeof PreferencesIndexRoute
+  SharingIndexRoute: typeof SharingIndexRoute
   ToolsIndexRoute: typeof ToolsIndexRoute
   AdminCryptoAssetsIndexRoute: typeof AdminCryptoAssetsIndexRoute
   AdminHistoryIndexRoute: typeof AdminHistoryIndexRoute
@@ -496,6 +475,7 @@ export interface RootRouteChildren {
   AdminStoresIndexRoute: typeof AdminStoresIndexRoute
   AdminTaxesIndexRoute: typeof AdminTaxesIndexRoute
   AdminUsersIndexRoute: typeof AdminUsersIndexRoute
+  BankSyncStoresIndexRoute: typeof BankSyncStoresIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -577,13 +557,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SalariesRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/settings': {
-      id: '/settings'
-      path: '/settings'
-      fullPath: '/settings'
-      preLoaderRoute: typeof SettingsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/subscriptions': {
       id: '/subscriptions'
       path: '/subscriptions'
@@ -603,6 +576,13 @@ declare module '@tanstack/react-router' {
       path: '/transactions'
       fullPath: '/transactions'
       preLoaderRoute: typeof TransactionsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/account/': {
+      id: '/account/'
+      path: '/account'
+      fullPath: '/account/'
+      preLoaderRoute: typeof AccountIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/admin/': {
@@ -647,6 +627,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthVerifyEmailRouteImport
       parentRoute: typeof AuthRoute
     }
+    '/bank-sync/': {
+      id: '/bank-sync/'
+      path: '/bank-sync'
+      fullPath: '/bank-sync/'
+      preLoaderRoute: typeof BankSyncIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/budget/': {
       id: '/budget/'
       path: '/budget'
@@ -654,12 +641,19 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof BudgetIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/settings/': {
-      id: '/settings/'
-      path: '/'
-      fullPath: '/settings/'
-      preLoaderRoute: typeof SettingsIndexRouteImport
-      parentRoute: typeof SettingsRoute
+    '/preferences/': {
+      id: '/preferences/'
+      path: '/preferences'
+      fullPath: '/preferences/'
+      preLoaderRoute: typeof PreferencesIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sharing/': {
+      id: '/sharing/'
+      path: '/sharing'
+      fullPath: '/sharing/'
+      preLoaderRoute: typeof SharingIndexRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/tools/': {
       id: '/tools/'
@@ -724,40 +718,12 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminUsersIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/settings/account/': {
-      id: '/settings/account/'
-      path: '/account'
-      fullPath: '/settings/account/'
-      preLoaderRoute: typeof SettingsAccountIndexRouteImport
-      parentRoute: typeof SettingsRoute
-    }
-    '/settings/bank-sync/': {
-      id: '/settings/bank-sync/'
-      path: '/bank-sync'
-      fullPath: '/settings/bank-sync/'
-      preLoaderRoute: typeof SettingsBankSyncIndexRouteImport
-      parentRoute: typeof SettingsRoute
-    }
-    '/settings/preferences/': {
-      id: '/settings/preferences/'
-      path: '/preferences'
-      fullPath: '/settings/preferences/'
-      preLoaderRoute: typeof SettingsPreferencesIndexRouteImport
-      parentRoute: typeof SettingsRoute
-    }
-    '/settings/sharing/': {
-      id: '/settings/sharing/'
-      path: '/sharing'
-      fullPath: '/settings/sharing/'
-      preLoaderRoute: typeof SettingsSharingIndexRouteImport
-      parentRoute: typeof SettingsRoute
-    }
-    '/settings/bank-sync/stores/': {
-      id: '/settings/bank-sync/stores/'
+    '/bank-sync/stores/': {
+      id: '/bank-sync/stores/'
       path: '/bank-sync/stores'
-      fullPath: '/settings/bank-sync/stores/'
-      preLoaderRoute: typeof SettingsBankSyncStoresIndexRouteImport
-      parentRoute: typeof SettingsRoute
+      fullPath: '/bank-sync/stores/'
+      preLoaderRoute: typeof BankSyncStoresIndexRouteImport
+      parentRoute: typeof rootRouteImport
     }
   }
 }
@@ -780,28 +746,6 @@ const AuthRouteChildren: AuthRouteChildren = {
 
 const AuthRouteWithChildren = AuthRoute._addFileChildren(AuthRouteChildren)
 
-interface SettingsRouteChildren {
-  SettingsIndexRoute: typeof SettingsIndexRoute
-  SettingsAccountIndexRoute: typeof SettingsAccountIndexRoute
-  SettingsBankSyncIndexRoute: typeof SettingsBankSyncIndexRoute
-  SettingsPreferencesIndexRoute: typeof SettingsPreferencesIndexRoute
-  SettingsSharingIndexRoute: typeof SettingsSharingIndexRoute
-  SettingsBankSyncStoresIndexRoute: typeof SettingsBankSyncStoresIndexRoute
-}
-
-const SettingsRouteChildren: SettingsRouteChildren = {
-  SettingsIndexRoute: SettingsIndexRoute,
-  SettingsAccountIndexRoute: SettingsAccountIndexRoute,
-  SettingsBankSyncIndexRoute: SettingsBankSyncIndexRoute,
-  SettingsPreferencesIndexRoute: SettingsPreferencesIndexRoute,
-  SettingsSharingIndexRoute: SettingsSharingIndexRoute,
-  SettingsBankSyncStoresIndexRoute: SettingsBankSyncStoresIndexRoute,
-}
-
-const SettingsRouteWithChildren = SettingsRoute._addFileChildren(
-  SettingsRouteChildren,
-)
-
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AccountsRoute: AccountsRoute,
@@ -814,13 +758,16 @@ const rootRouteChildren: RootRouteChildren = {
   PrivacyRoute: PrivacyRoute,
   RecurringRoute: RecurringRoute,
   SalariesRoute: SalariesRoute,
-  SettingsRoute: SettingsRouteWithChildren,
   SubscriptionsRoute: SubscriptionsRoute,
   TermsRoute: TermsRoute,
   TransactionsRoute: TransactionsRoute,
   ToolsLoanComparisonRoute: ToolsLoanComparisonRoute,
+  AccountIndexRoute: AccountIndexRoute,
   AdminIndexRoute: AdminIndexRoute,
+  BankSyncIndexRoute: BankSyncIndexRoute,
   BudgetIndexRoute: BudgetIndexRoute,
+  PreferencesIndexRoute: PreferencesIndexRoute,
+  SharingIndexRoute: SharingIndexRoute,
   ToolsIndexRoute: ToolsIndexRoute,
   AdminCryptoAssetsIndexRoute: AdminCryptoAssetsIndexRoute,
   AdminHistoryIndexRoute: AdminHistoryIndexRoute,
@@ -829,6 +776,7 @@ const rootRouteChildren: RootRouteChildren = {
   AdminStoresIndexRoute: AdminStoresIndexRoute,
   AdminTaxesIndexRoute: AdminTaxesIndexRoute,
   AdminUsersIndexRoute: AdminUsersIndexRoute,
+  BankSyncStoresIndexRoute: BankSyncStoresIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

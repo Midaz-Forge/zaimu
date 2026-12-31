@@ -5,7 +5,7 @@ import { ScrollArea } from "@/components/ui/ScrollArea";
 import { useMediaQuery } from "@/hooks/use-media-query";
 
 export function BankSyncLayout({
-	backTo = "/settings",
+	backTo = "/more",
 	children,
 	description = "Conecte seus bancos e importe seu histórico automaticamente.",
 	title = "Sincronização bancária",

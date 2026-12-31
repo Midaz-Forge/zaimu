@@ -1,6 +1,6 @@
-import { primaryNavigation, settingsNavigation } from "./navigation";
+import { primaryNavigation } from "./navigation";
 
-const destinations = [...primaryNavigation, settingsNavigation].filter(item => item.to !== "/");
+const destinations = primaryNavigation.filter(item => item.to !== "/");
 
 /** Caption of the route-change loader, naming the section being opened ("Carregando transações"). */
 export function routeLoadingLabel(pathname: string) {

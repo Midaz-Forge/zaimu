@@ -45,8 +45,8 @@ export function InvoicePaymentSettings() {
 				/>
 			)}
 			<p className="text-foreground-secondary text-sm">
-				Define a data inicial das sugestões de agendamento. Datas passadas usam hoje. Você pode ajustar a data
-				antes de salvar.
+				Define a data inicial das sugestões de agendamento. Datas passadas usam hoje. Você pode
+				ajustar a data antes de salvar.
 			</p>
 		</section>
 	);

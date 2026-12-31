@@ -18,7 +18,7 @@ export function PendingShareInvitations() {
 			action={
 				<Button
 					className="cursor-pointer"
-					onClick={() => void navigate({ to: "/settings/sharing" })}
+					onClick={() => void navigate({ to: "/sharing" })}
 					variant="outline"
 				>
 					<LuSearch /> Revisar

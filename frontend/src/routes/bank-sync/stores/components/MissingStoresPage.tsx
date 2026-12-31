@@ -5,14 +5,14 @@ import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useMissingStores } from "@/hooks/use-bank-sync";
-import { BankSyncLayout } from "@/routes/settings/bank-sync/components";
+import { BankSyncLayout } from "@/routes/bank-sync/components";
 import { MissingStoreRow } from "./MissingStoreRow";
 import { StorePatternDialog } from "./StorePatternDialog";
 import { StoreRulesSection } from "./StoreRulesSection";
 import { useAiStoreSuggestions } from "./use-ai-store-suggestions";
 
 const layout = {
-	backTo: "/settings/bank-sync",
+	backTo: "/bank-sync",
 	description:
 		"Compras de cartão em que o banco não informou a loja. Aceitar preenche as compras sem loja e cria uma regra para as próximas.",
 	title: "Lojas não identificadas",

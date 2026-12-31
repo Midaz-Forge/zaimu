@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import type { BankSyncSyncStatus } from "../../src/lib/api";
-import type { BankSyncConnectionSummary } from "../../src/routes/settings/bank-sync/components/types";
+import type { BankSyncConnectionSummary } from "../../src/routes/bank-sync/components/types";
 
 test("Bank sync connection flow, bindings, review, return triggers and disconnect on desktop/mobile", async ({
 	baseURL,
@@ -247,7 +247,7 @@ test("Bank sync connection flow, bindings, review, return triggers and disconnec
 			};
 		return route.fulfill({ body: JSON.stringify(data), contentType: "application/json", status: 200 });
 	});
-	await page.goto(`${baseURL!}/settings/bank-sync`, { waitUntil: "commit" });
+	await page.goto(`${baseURL!}/bank-sync`, { waitUntil: "commit" });
 	await expect(page.getByRole("heading", { exact: true, name: "Sincronização bancária" })).toBeVisible();
 	await expect(page.getByRole("heading", { name: "Conectar banco" })).toBeVisible();
 	await page.getByRole("button", { name: "Banco empresarial" }).click();
@@ -432,7 +432,7 @@ test("Bank sync connection flow, bindings, review, return triggers and disconnec
 	await expect(
 		page.getByText("Muitas solicitações. Aguarde um instante e tente novamente.", { exact: false }),
 	).toBeVisible();
-	await expect(page).toHaveURL(`${baseURL!}/settings/bank-sync`);
+	await expect(page).toHaveURL(`${baseURL!}/bank-sync`);
 	await page.getByRole("button", { exact: true, name: "Desconectar sincronização" }).click();
 	await page
 		.getByRole("button", {

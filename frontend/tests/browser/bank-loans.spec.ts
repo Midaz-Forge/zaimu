@@ -201,7 +201,7 @@ test("Pending bank contracts are imported, ported and paid from the bank sync sc
 	// The contracts live inside the connection card, which starts collapsed.
 	const expandConnection = () => page.getByRole("heading", { exact: true, name: "Banco simulado" }).click();
 	const open = async () => {
-		await page.goto(`${baseURL}/settings/bank-sync`, { waitUntil: "commit" });
+		await page.goto(`${baseURL}/bank-sync`, { waitUntil: "commit" });
 		await expandConnection();
 		await expect(page.getByRole("heading", { name: "Empréstimos e financiamentos" })).toBeVisible();
 	};
@@ -274,7 +274,7 @@ test("Pending bank contracts are imported, ported and paid from the bank sync sc
 	await page.setViewportSize({ height: 844, width: 390 });
 	await page.screenshot({ path: `${SHOTS}-notice-mobile.png` });
 	await page.getByRole("link", { name: "Resolver" }).click();
-	await expect(page).toHaveURL(`${baseURL}/settings/bank-sync`);
+	await expect(page).toHaveURL(`${baseURL}/bank-sync`);
 	expect(errors).toEqual([]);
 });
 

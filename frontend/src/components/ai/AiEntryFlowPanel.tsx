@@ -71,9 +71,9 @@ export function AiEntryFlowPanel({
 							<Link
 								className="font-semibold underline decoration-[oklch(0.76_0.17_285/.5)] underline-offset-2"
 								style={{ color: VIOLET }}
-								to="/settings"
+								to="/preferences"
 							>
-								Configurações
+								Preferências
 							</Link>{" "}
 							para descrever lançamentos.
 						</>

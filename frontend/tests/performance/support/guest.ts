@@ -27,8 +27,10 @@ export async function openGuestApp(page: Page, baseURL: string, guestId: string)
 
 /** One account with 360 transactions, two to three a day over ~150 days, newest at the fixed date. */
 export async function seedTransactions(page: Page) {
-	await page.goto("/settings");
-	await expect(page.getByRole("heading", { exact: true, name: "Ajustes" })).toBeVisible({ timeout: 60000 });
+	await page.goto("/preferences");
+	await expect(page.getByRole("heading", { exact: true, name: "Preferências" })).toBeVisible({
+		timeout: 60000,
+	});
 	await page.evaluate(async () => {
 		const { dataService } = await import("/src/lib/dataService.ts");
 		const account = await dataService.accounts.create({

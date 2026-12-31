@@ -27,7 +27,7 @@ test("guest location, travel confirmation, persisted preference and direct mobil
 			JSON.stringify({ state: { guestId: "guest_browser_currency", isGuestMode: true }, version: 0 }),
 		),
 	);
-	await page.goto(`${TARGET_URL}/settings/preferences`);
+	await page.goto(`${TARGET_URL}/preferences`);
 	await page.getByText("Moeda padrão", { exact: true }).first().waitFor();
 	await expect(
 		page.getByText("Moeda usada em novos cadastros e totais: JPY.", { exact: false }),
@@ -48,7 +48,7 @@ test("guest location, travel confirmation, persisted preference and direct mobil
 	await page.getByRole("button", { exact: true, name: "Confirmar troca" }).click();
 	// Leaving before the preference is stored would abort the write.
 	await expect(page.getByText("Moeda padrão alterada para JPY", { exact: true })).toBeVisible();
-	await page.goto(`${TARGET_URL}/settings/preferences`);
+	await page.goto(`${TARGET_URL}/preferences`);
 	await expect(
 		page.getByText("Moeda usada em novos cadastros e totais: JPY.", { exact: false }),
 	).toBeVisible();
@@ -211,7 +211,7 @@ test("currency names follow Portuguese and reopening scrolls to selection", asyn
 			JSON.stringify({ state: { guestId: "guest_currency_selector", isGuestMode: true }, version: 0 }),
 		);
 	});
-	await page.goto(`${baseURL}/settings/preferences`);
+	await page.goto(`${baseURL}/preferences`);
 	const select = page.getByRole("combobox", { exact: true, name: "Moeda padrão" });
 	await select.click();
 	await expect(page.getByRole("option", { exact: true, name: "BRL - Real brasileiro" })).toBeAttached();
