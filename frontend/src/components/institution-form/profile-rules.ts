@@ -1,6 +1,7 @@
 import type {
 	InstitutionCardRules,
 	InstitutionInvoiceRules,
+	InstitutionLoanRules,
 	InstitutionProfileRules,
 } from "@zaimu/finance/institution-card-rules";
 import type { InstitutionFormState } from "./types";
@@ -35,6 +36,20 @@ export function overrideRule<Key extends keyof InstitutionProfileRules>(
 	const { [key]: _, ...rest } = rules ?? {};
 	const next = value === undefined ? rest : { ...rest, [key]: value };
 	return Object.keys(next).length ? (next as InstitutionProfileRules) : null;
+}
+
+/** Changes some loan conventions of a profile, keeping its others; `undefined` returns one to the institution. */
+export function overrideLoanRules(
+	rules: InstitutionProfileRules | null,
+	changes: Partial<InstitutionLoanRules>,
+	institutionKnown: boolean,
+): InstitutionProfileRules | null {
+	const loan = Object.fromEntries(
+		Object.entries({ ...rules?.loan, ...changes }).filter(([, value]) => value !== undefined),
+	) as Partial<InstitutionLoanRules>;
+	// Without a day count from either side the conventions stay unknown.
+	const known = institutionKnown || loan.dayCount !== undefined;
+	return overrideRule(rules, "loan", known && Object.keys(loan).length ? loan : undefined);
 }
 
 /** Section summary: the value in effect, saying when none of its rules differ from the institution. */

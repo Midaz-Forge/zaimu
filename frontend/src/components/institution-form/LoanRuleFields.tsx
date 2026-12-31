@@ -37,19 +37,18 @@ export function LoanRuleFields({
 					Vencimento em dia útil
 				</CheckboxField>
 			)}
-			<OverrideSelect
-				inherited="Por parcela"
-				label="Arredondamento da antecipação"
-				onChange={quoteRounding => {
-					const { quoteRounding: _, ...rest } = loan ?? defaultLoanRules;
-					onChange({
-						...value,
-						loan: { ...rest, ...(quoteRounding && { quoteRounding }) },
-					});
-				}}
-				options={QUOTE_ROUNDING_OPTIONS}
-				value={loan?.quoteRounding}
-			/>
+			{loan && (
+				<OverrideSelect
+					inherited="Por parcela"
+					label="Arredondamento da antecipação"
+					onChange={quoteRounding => {
+						const { quoteRounding: _, ...rest } = loan;
+						onChange({ ...value, loan: { ...rest, ...(quoteRounding && { quoteRounding }) } });
+					}}
+					options={QUOTE_ROUNDING_OPTIONS}
+					value={loan.quoteRounding}
+				/>
+			)}
 			<OverrideSelect
 				inherited="Não"
 				label="Pagamento só por contas da própria instituição"

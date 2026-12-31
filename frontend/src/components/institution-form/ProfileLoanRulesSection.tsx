@@ -2,7 +2,12 @@ import { type InstitutionLoanRules, mergeProfileRules } from "@zaimu/finance/ins
 import { FormSection } from "@/components/ui/FormSection";
 import { loanRulesSummary } from "./card-rules-summary";
 import { optionLabel, OverrideSelect } from "./OverrideSelect";
-import { overrideRule, type ProfileRuleSectionProps, profileSummary } from "./profile-rules";
+import {
+	overrideLoanRules,
+	overrideRule,
+	type ProfileRuleSectionProps,
+	profileSummary,
+} from "./profile-rules";
 import { DAY_COUNT_OPTIONS, QUOTE_ROUNDING_OPTIONS, YES_NO_OPTIONS } from "./rule-options";
 
 const UNKNOWN = "Desconhecida: cada contrato informa";
@@ -15,16 +20,8 @@ const dayCountOptions: {
 /** Loan conventions a profile can change, one by one. */
 export function ProfileLoanRulesSection({ disabled, institution, onChange, rules }: ProfileRuleSectionProps) {
 	const own = rules?.loan;
-	const setLoan = (changes: Partial<InstitutionLoanRules>) => {
-		// Without a day count from either side the conventions stay unknown.
-		const known = changes.dayCount !== undefined || !!institution.loan;
-		const loan = {
-			...(changes.dayCount !== undefined && { dayCount: changes.dayCount }),
-			...(known && changes.workingDueDate !== undefined && { workingDueDate: changes.workingDueDate }),
-			...(known && changes.quoteRounding !== undefined && { quoteRounding: changes.quoteRounding }),
-		};
-		onChange(overrideRule(rules, "loan", Object.keys(loan).length ? loan : undefined));
-	};
+	const setLoan = (changes: Partial<InstitutionLoanRules>) =>
+		onChange(overrideLoanRules(rules, changes, !!institution.loan));
 	return (
 		<FormSection
 			summary={profileSummary(
@@ -43,13 +40,7 @@ export function ProfileLoanRulesSection({ disabled, institution, onChange, rules
 				onChange={value =>
 					value === null
 						? onChange(overrideRule(rules, "loan", null))
-						: setLoan({
-								dayCount: value,
-								...(own?.workingDueDate !== undefined && {
-									workingDueDate: own.workingDueDate,
-								}),
-								...(own?.quoteRounding !== undefined && { quoteRounding: own.quoteRounding }),
-							})
+						: setLoan({ dayCount: value })
 				}
 				options={dayCountOptions}
 				value={own === null ? null : own?.dayCount}
