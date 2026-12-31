@@ -390,7 +390,7 @@ export function EditTransactionForm({
 			otherAccount?.type !== "REWARDS";
 		return offered
 			? contacts.map(person => ({
-					group: "Pessoas",
+					group: "Conhecidos",
 					label: person.name,
 					value: contactSideValue(person.personId),
 				}))

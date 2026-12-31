@@ -95,7 +95,7 @@ export function useAccountOptions() {
 	};
 	const contact = (item: Contact): PickerOption => ({
 		avatar: item.image ? { logoUrl: item.image } : { color: "#a78bfa", icon: LuUser },
-		description: "Pessoa associada",
+		description: "Conhecido",
 		keywords: [item.email],
 		label: item.name,
 		value: contactSideValue(item.personId),

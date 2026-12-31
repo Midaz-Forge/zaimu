@@ -6,6 +6,7 @@ const person = (personId: string, name: string, extra = {}) => ({
 	createdAt: "2026-12-01T00:00:00.000Z",
 	direction: "SENT",
 	email: `${personId}@example.com`,
+	hasLinkedDebts: personId === "ana",
 	id: `contact-${personId}`,
 	image: null,
 	name,
@@ -141,17 +142,19 @@ for (const width of [1280, 390]) {
 			page,
 		}) => {
 			const writes = await open(page, baseURL, "sharing");
-			const people = page.getByRole("list", { name: "Pessoas associadas" });
+			const people = page.getByRole("list", { name: "Conhecidos" });
 			await expect(people.getByText("Caio Reis", { exact: true })).toBeVisible();
+			await expect(people.getByText("Vinculadas entre vocês")).toHaveCount(1);
+			await expect(people.getByText("Compartilha com você", { exact: true })).toHaveCount(2);
 			await shot(page, "sharing");
 			await page.getByText("Eu compartilho", { exact: true }).click();
 			await expect(people.getByText("Bia Souza", { exact: true })).toBeVisible();
 			await expect(people.getByText("Ana Lima", { exact: true })).toHaveCount(0);
-			await page.getByText("Sem compartilhar", { exact: true }).click();
+			await page.getByText("Sem compartilhamento", { exact: true }).click();
 			await expect(people.getByText("Ana Lima", { exact: true })).toBeVisible();
 			await expect(people.getByText("Bia Souza", { exact: true })).toHaveCount(0);
-			await page.getByRole("button", { name: "Associar pessoa" }).click();
-			const dialog = page.getByRole("dialog", { name: "Associar pessoa" });
+			await page.getByRole("button", { name: "Adicionar conhecido" }).click();
+			const dialog = page.getByRole("dialog", { name: "Adicionar conhecido" });
 			await dialog.getByPlaceholder("pessoa@exemplo.com").fill("nova@example.com");
 			await shot(page, "invite");
 			await dialog.getByRole("button", { name: "Enviar convite" }).click();

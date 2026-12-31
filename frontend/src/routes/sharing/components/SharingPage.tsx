@@ -32,15 +32,15 @@ export function SharingPage() {
 	const header = (
 		<PageHeader
 			backTo="/more"
-			description="Associe-se a pessoas para registrar transferências entre vocês e escolha, para cada uma, se compartilha seus dados."
-			title="Compartilhamento"
+			description="Registre transferências com quem você conhece e escolha com quem compartilhar seus dados."
+			title="Conhecidos"
 		/>
 	);
 	if (!authenticated)
 		return (
 			<div className="mx-auto w-full max-w-3xl space-y-6 p-4 lg:py-10">
 				{header}
-				<p>Entre em sua conta Zaimu para se associar a outras pessoas e compartilhar dados.</p>
+				<p>Entre em sua conta Zaimu para adicionar conhecidos e compartilhar dados.</p>
 				<ActionGroup>
 					<Button asChild>
 						<Link to="/auth">Entrar</Link>
@@ -55,7 +55,7 @@ export function SharingPage() {
 			{header}
 			<ActionGroup>
 				<Button onClick={() => setInviting(true)}>
-					<LuUserPlus /> Associar pessoa
+					<LuUserPlus /> Adicionar conhecido
 				</Button>
 			</ActionGroup>
 			{inviting && <ShareDialog onOpenChange={setInviting} open={inviting} />}
@@ -67,7 +67,7 @@ export function SharingPage() {
 				</div>
 			) : shares.isError || contacts.isError ? (
 				<div role="alert">
-					<p>Não foi possível carregar suas pessoas associadas.</p>
+					<p>Não foi possível carregar seus conhecidos.</p>
 					<Button
 						onClick={() => {
 							void shares.refetch();
@@ -82,13 +82,13 @@ export function SharingPage() {
 				<div className="space-y-4">
 					<ChoiceGroup
 						className="grid grid-cols-2 sm:flex"
-						label="Compartilhamento"
+						label="Mostrar"
 						onValueChange={setFilter}
 						options={peopleFilters.map(value => ({ label: peopleFilterLabels[value], value }))}
 						value={filter}
 					/>
 					{visible.length ? (
-						<ul aria-label="Pessoas associadas" className="grid gap-3">
+						<ul aria-label="Conhecidos" className="grid gap-3">
 							{visible.map(person => (
 								<PersonCard key={person.id} person={person} />
 							))}
@@ -99,9 +99,9 @@ export function SharingPage() {
 				</div>
 			) : (
 				<EmptyState
-					description="Associe alguém pelo e-mail para registrar transferências entre vocês e, se quiser, compartilhar dados."
+					description="Adicione alguém pelo e-mail para registrar transferências entre vocês e, se quiser, compartilhar dados."
 					icon={<LuUsers className="size-6" />}
-					title="Você ainda não se associou a ninguém"
+					title="Você ainda não tem conhecidos"
 				/>
 			)}
 		</div>

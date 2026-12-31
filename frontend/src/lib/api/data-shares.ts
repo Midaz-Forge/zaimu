@@ -58,6 +58,8 @@ export interface Contact {
 	createdAt: string;
 	direction: "RECEIVED" | "SENT";
 	email: string;
+	/** Both people accepted sharing a debt ledger. */
+	hasLinkedDebts: boolean;
 	id: string;
 	image: null | string;
 	name: string;

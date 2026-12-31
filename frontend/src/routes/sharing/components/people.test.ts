@@ -6,6 +6,7 @@ const contact = (personId: string, extra: Partial<Contact> = {}): Contact => ({
 	createdAt: "2026-01-01",
 	direction: "SENT",
 	email: `${personId}@x`,
+	hasLinkedDebts: false,
 	id: `contact-${personId}`,
 	image: null,
 	name: personId,

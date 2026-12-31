@@ -71,7 +71,7 @@ export function ShareDialog({
 							? `Regras para ${share.recipientName}`
 							: person
 								? `Compartilhar com ${person.name}`
-								: "Associar pessoa"}
+								: "Adicionar conhecido"}
 					</DialogTitle>
 					<DialogDescription>
 						{share

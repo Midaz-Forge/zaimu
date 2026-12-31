@@ -17,7 +17,7 @@ export type PeopleFilter = (typeof peopleFilters)[number];
 export const peopleFilterLabels: Record<PeopleFilter, string> = {
 	all: "Todos",
 	incoming: "Compartilham comigo",
-	none: "Sem compartilhar",
+	none: "Sem compartilhamento",
 	outgoing: "Eu compartilho",
 };
 

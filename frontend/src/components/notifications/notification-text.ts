@@ -17,10 +17,10 @@ const reviewResults: Record<string, string> = {
 };
 const shareEvents: Record<string, string> = {
 	ACCEPTED: "Convite de compartilhamento aceito",
-	CONTACT_ACCEPTED: "Convite de associação aceito",
-	CONTACT_DECLINED: "Convite de associação recusado",
-	CONTACT_PENDING: "Alguém quer se associar a você",
-	CONTACT_REMOVED: "Uma pessoa encerrou a associação com você",
+	CONTACT_ACCEPTED: "Seu convite para conhecidos foi aceito",
+	CONTACT_DECLINED: "Seu convite para conhecidos foi recusado",
+	CONTACT_PENDING: "Alguém quer adicionar você aos conhecidos",
+	CONTACT_REMOVED: "Uma pessoa removeu você dos conhecidos",
 	DECLINED: "Convite de compartilhamento recusado",
 	PENDING: "Você recebeu um convite de compartilhamento",
 	REVOKED: "Compartilhamento revogado",

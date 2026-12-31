@@ -32,7 +32,7 @@ export function PendingShareInvitations() {
 			}
 			description={`${pending} ${pending === 1 ? "convite pendente" : "convites pendentes"}`}
 			icon={<LuUsers aria-hidden="true" className="text-primary size-5" />}
-			title="Convites de pessoas"
+			title="Convites de conhecidos"
 			tone="primary"
 		/>
 	);

@@ -34,6 +34,7 @@ const contact = {
 	createdAt: "2026-12-01T12:00:00.000Z",
 	direction: "RECEIVED",
 	email: "ana@exemplo.com",
+	hasLinkedDebts: false,
 	id: "contact",
 	image: null,
 	name: "Ana Souza",
@@ -67,7 +68,7 @@ for (const width of [761, 390])
 		await shot("active");
 		await page.getByRole("button", { name: "Deixar de receber" }).click();
 		await page.getByRole("button", { name: /confirmar/i }).click();
-		await expect(page.getByText("Vocês não compartilham dados.")).toBeVisible();
+		await expect(page.getByText("Nada", { exact: true }).nth(1)).toBeVisible();
 		await expect(page.getByRole("button", { name: "Deixar de receber" })).toHaveCount(0);
 		await expect(page.getByText("Ana Souza", { exact: true })).toBeVisible();
 		await shot("ended");

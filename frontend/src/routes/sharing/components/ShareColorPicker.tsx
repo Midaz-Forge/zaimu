@@ -29,7 +29,7 @@ export function ShareColorPicker({ share }: { share: DataShare }) {
 		<fieldset className="m-0 flex min-w-0 flex-wrap items-center gap-2 border-0 p-0">
 			<legend className="sr-only">Cor de {share.ownerName}</legend>
 			<span aria-hidden className="text-muted-foreground text-xs">
-				Cor
+				Cor dos itens
 			</span>
 			<button
 				aria-label="Cor automática"
