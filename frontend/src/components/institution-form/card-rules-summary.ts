@@ -19,13 +19,13 @@ export interface RuleLine {
 /** Marks a value that only follows the default, so it never reads as a known rule. */
 export const defaultValue = (value: string) => `${value} (padrão)`;
 
-/** Marks the lines nobody informed for the institution. "No refund rule" already reads as unknown. */
+/** Marks the lines nobody informed for the institution; the loan line marks its own default. */
 const markDefaults = (
 	lines: RuleLine[],
 	rules: (Partial<InstitutionCardRules> & InstitutionInvoiceRules) | null | undefined,
 ) =>
 	lines.map(line =>
-		line.keys.some(key => key.startsWith("creditRefund") || isRuleDefined(rules, key))
+		line.keys.some(key => key === "loan" || isRuleDefined(rules, key))
 			? line
 			: { ...line, value: defaultValue(line.value) },
 	);
@@ -147,12 +147,18 @@ function describeInvoiceRules(rules: InstitutionInvoiceRules): RuleLine[] {
 		{
 			keys: ["creditRefundSameStatementPolicy"],
 			label: "Reembolso na mesma fatura",
-			value: refundPolicyLabel(rules.creditRefundSameStatementPolicy),
+			value: refundPolicyLabel(
+				"creditRefundSameStatementPolicy",
+				rules.creditRefundSameStatementPolicy,
+			),
 		},
 		{
 			keys: ["creditRefundLaterStatementPolicy"],
 			label: "Reembolso em outra fatura",
-			value: refundPolicyLabel(rules.creditRefundLaterStatementPolicy),
+			value: refundPolicyLabel(
+				"creditRefundLaterStatementPolicy",
+				rules.creditRefundLaterStatementPolicy,
+			),
 		},
 	];
 }
@@ -165,11 +171,14 @@ export function describeProfileRules(
 	return [
 		...describeInvoiceRules({ ...institution, ...rules }),
 		...describeCardRules(mergeProfileRules(institution?.creditCardRules, rules)),
-	].map(line =>
-		line.keys.some(key => rules?.[key] !== undefined)
-			? line
-			: { ...line, value: `${line.value} (padrão da instituição)` },
-	);
+	].map(line => {
+		if (!line.keys.some(key => rules?.[key] !== undefined))
+			return { ...line, value: `${line.value.replace(" (padrão)", "")} (padrão da instituição)` };
+		// A refund rule the profile drops falls back to the default instead of a known rule.
+		return line.keys.some(key => key.startsWith("creditRefund") && rules?.[key] === null)
+			? { ...line, value: defaultValue(line.value) }
+			: line;
+	});
 }
 
 const linesSummary = (lines: RuleLine[]) =>
@@ -212,7 +221,7 @@ export function loanRulesSummary(rules: InstitutionCardRules | null | undefined)
 	const payment = rules?.loanPaymentSameInstitution
 		? ", pagamento só por contas da própria instituição"
 		: "";
-	if (!loan) return `Cada contrato informa${payment}`;
+	if (!loan) return `${defaultValue("Meses cheios")}${payment}`;
 	return `${loan.dayCount === "ACTUAL_30" ? "Dias corridos (dias ÷ 30)" : "Meses cheios"}${
 		loan.workingDueDate ? ", vencimento em dia útil" : ""
 	}${loan.quoteRounding === "TOTAL" ? ", antecipação arredondada no total" : ""}${payment}`;

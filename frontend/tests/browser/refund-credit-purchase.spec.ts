@@ -117,3 +117,31 @@ for (const width of [1280, 390]) {
 		await page.screenshot({ path: `/tmp/zaimu-refund-mode-rule-${width}.png` });
 	});
 }
+
+for (const width of [1280, 390]) {
+	test(`without an institution rule the refund starts from the default and stays editable at ${width}px`, async ({
+		baseURL,
+		page,
+	}) => {
+		await page.clock.setFixedTime(new Date("2025-12-05T12:00:00Z"));
+		await page.setViewportSize({ height: 900, width });
+		await page.route("**/*", route => {
+			const url = new URL(route.request().url());
+			if (url.origin === baseURL) return route.continue();
+			if (url.pathname.endsWith("/credit-cards/card/book")) return route.fulfill({ json: book });
+			return route.fulfill({ json: [] });
+		});
+		await page.goto("/tests/browser/fixtures/refund-credit-purchase.html?untouched", {
+			waitUntil: "domcontentloaded",
+		});
+		const dialog = page.getByRole("dialog", { name: "Registrar reembolso" });
+		const mode = dialog.getByRole("combobox", { exact: true, name: "Forma do reembolso" });
+		await expect(mode).toContainText("Cancelar parcelas");
+		await expect(dialog.getByText("Regra da instituição para este reembolso.")).toHaveCount(0);
+		await page.waitForTimeout(400);
+		await page.screenshot({ path: `/tmp/zaimu-refund-mode-default-${width}.png` });
+		await mode.click();
+		await page.getByRole("option", { name: "Crédito na fatura" }).click();
+		await expect(mode).toContainText("Crédito na fatura");
+	});
+}

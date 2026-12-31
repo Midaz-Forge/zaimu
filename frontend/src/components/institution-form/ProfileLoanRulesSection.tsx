@@ -1,4 +1,8 @@
-import { type InstitutionLoanRules, mergeProfileRules } from "@zaimu/finance/institution-card-rules";
+import {
+	defaultLoanRules,
+	type InstitutionLoanRules,
+	mergeProfileRules,
+} from "@zaimu/finance/institution-card-rules";
 import { FormSection } from "@/components/ui/FormSection";
 import { loanRulesSummary } from "./card-rules-summary";
 import { optionLabel, OverrideSelect } from "./OverrideSelect";
@@ -10,7 +14,9 @@ import {
 } from "./profile-rules";
 import { DAY_COUNT_OPTIONS, QUOTE_ROUNDING_OPTIONS, YES_NO_OPTIONS } from "./rule-options";
 
-const UNKNOWN = "Desconhecida: cada contrato informa";
+const DEFAULT_DAY_COUNT = optionLabel(DAY_COUNT_OPTIONS, defaultLoanRules.dayCount);
+/** Drops the institution's conventions for this profile: the contract starts from the default and can change it. */
+const UNKNOWN = `Sem regra fixa (começa em ${DEFAULT_DAY_COUNT.toLowerCase()})`;
 const dayCountOptions: {
 	label: string;
 	special?: boolean;
@@ -33,9 +39,10 @@ export function ProfileLoanRulesSection({ disabled, institution, onChange, rules
 		>
 			<OverrideSelect
 				disabled={disabled}
-				inherited={
-					institution.loan ? optionLabel(DAY_COUNT_OPTIONS, institution.loan.dayCount) : UNKNOWN
-				}
+				inherited={optionLabel(
+					DAY_COUNT_OPTIONS,
+					institution.loan?.dayCount ?? defaultLoanRules.dayCount,
+				)}
 				label="Contagem dos juros"
 				onChange={value =>
 					value === null

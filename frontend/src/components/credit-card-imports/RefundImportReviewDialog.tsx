@@ -5,7 +5,7 @@ import {
 	installmentOccurrenceDate,
 	purchaseStatementDates,
 } from "@zaimu/finance/credit-purchase";
-import { institutionRefundPolicy } from "@zaimu/finance/credit-refund";
+import { defaultRefundPolicies, institutionRefundPolicy } from "@zaimu/finance/credit-refund";
 import {
 	correctedRefundInstallments,
 	importedAnticipation,
@@ -270,7 +270,10 @@ export function RefundImportReviewDialog({
 	const institutionLocked = needsPolicy && institutionDefault !== null;
 	const chosenPolicy = institutionLocked
 		? institutionDefault
-		: (policy ?? (needsPolicy ? (institutionDefault ?? undefined) : undefined));
+		: (policy ??
+			(needsPolicy && purchaseCycle && creditCycle
+				? (institutionRefundPolicy(defaultRefundPolicies, purchaseCycle, creditCycle) ?? undefined)
+				: undefined));
 	const selectedAnticipationId = pendingAnticipations.some(a => a.id === anticipationItemId)
 		? anticipationItemId
 		: "";

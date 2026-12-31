@@ -3,6 +3,7 @@ import {
 	calculateRefundEffects,
 	createCreditRefund,
 	type CreditRefund,
+	defaultRefundPolicies,
 	editCreditRefund,
 	hasMatchingInstallmentSum,
 	institutionRefundPolicy,
@@ -172,6 +173,15 @@ describe("purchase refunds", () => {
 		expect(institutionRefundPolicy(policies, "2026-06-10", "2026-06-10")).toBe("ANTICIPATE_INSTALLMENTS");
 		expect(institutionRefundPolicy(policies, "2026-06-10", "2026-07-10")).toBe("KEEP_INSTALLMENTS");
 		expect(institutionRefundPolicy({}, "2026-06-10", "2026-07-10")).toBeNull();
+	});
+
+	test("without a known rule the suggestion cancels on the same invoice and keeps on a later one", () => {
+		expect(institutionRefundPolicy(defaultRefundPolicies, "2026-06-10", "2026-06-10")).toBe(
+			"CANCEL_FUTURE_INSTALLMENTS",
+		);
+		expect(institutionRefundPolicy(defaultRefundPolicies, "2026-06-10", "2026-07-10")).toBe(
+			"KEEP_INSTALLMENTS",
+		);
 	});
 });
 

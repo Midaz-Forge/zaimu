@@ -1,5 +1,9 @@
 import { defaultCardRules, type InstitutionCardRules } from "@zaimu/finance/institution-card-rules";
-import { describeCardRules, loanRulesSummary } from "@/components/institution-form/card-rules-summary";
+import {
+	defaultValue,
+	describeCardRules,
+	loanRulesSummary,
+} from "@/components/institution-form/card-rules-summary";
 import { ACCOUNT_TYPE_OPTIONS } from "@/lib/account-types";
 import { refundPolicyLabel } from "@/lib/refund-policies";
 
@@ -81,7 +85,9 @@ export function conflictValueLabel(conflict: { key: string; kind: "POLICY" | "RU
 			return value ? "Concentrado na primeira parcela" : "Distribuído entre as parcelas";
 		case "creditRefundSameStatementPolicy":
 		case "creditRefundLaterStatementPolicy":
-			return refundPolicyLabel(value);
+			return value == null
+				? defaultValue(refundPolicyLabel(key, value))
+				: refundPolicyLabel(key, value);
 		case "currency":
 			return typeof value === "string" && value ? value : "Padrão";
 		case "loan":

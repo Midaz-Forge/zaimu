@@ -1,6 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { defaultCardRules, withCardRule } from "@zaimu/finance/institution-card-rules";
-import { describeInstitutionCardRules } from "./card-rules-summary";
+import {
+	describeInstitutionCardRules,
+	describeProfileRules,
+	institutionInvoiceSummary,
+	loanRulesSummary,
+} from "./card-rules-summary";
 import { definedRuleLabels } from "./defined-rules";
 import { buildProposalBody, initialFormState, profileNameProblem, renameProfile } from "./proposal";
 import type { PolicyDraft } from "./types";
@@ -42,6 +47,27 @@ describe("default and defined rules", () => {
 				[],
 			),
 		).toEqual({ accountTypes: null, creditStatementClosingInclusive: null });
+	});
+
+	test("rules nobody informed show the value of their default", () => {
+		expect(loanRulesSummary(defaultCardRules)).toBe("Meses cheios (padrão)");
+		expect(loanRulesSummary({ ...defaultCardRules, loanPaymentSameInstitution: true })).toBe(
+			"Meses cheios (padrão), pagamento só por contas da própria instituição",
+		);
+		const unknown = institutionInvoiceSummary({});
+		expect(unknown).toContain("Reembolso na mesma fatura: cancelar parcelas futuras (padrão)");
+		expect(unknown).toContain("Reembolso em outra fatura: manter parcelas futuras (padrão)");
+		const known = institutionInvoiceSummary({ creditRefundSameStatementPolicy: "KEEP_INSTALLMENTS" });
+		expect(known).toContain("Reembolso na mesma fatura: manter parcelas futuras -");
+	});
+
+	test("a profile dropping the institution's refund rule reads as the default", () => {
+		const value = (rules: Parameters<typeof describeProfileRules>[1]) =>
+			describeProfileRules({ creditRefundSameStatementPolicy: "KEEP_INSTALLMENTS" }, rules).find(
+				item => item.label === "Reembolso na mesma fatura",
+			)?.value;
+		expect(value(null)).toBe("Manter parcelas futuras (padrão da instituição)");
+		expect(value({ creditRefundSameStatementPolicy: null })).toBe("Cancelar parcelas futuras (padrão)");
 	});
 
 	test("only informed rules read as defined", () => {

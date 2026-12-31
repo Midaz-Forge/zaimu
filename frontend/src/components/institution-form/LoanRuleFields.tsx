@@ -1,10 +1,10 @@
 import { defaultLoanRules, type InstitutionCardRules } from "@zaimu/finance/institution-card-rules";
 import { CheckboxField } from "@/components/ui/CheckboxField";
-import { OverrideSelect } from "./OverrideSelect";
+import { optionLabel, OverrideSelect } from "./OverrideSelect";
 import { DAY_COUNT_OPTIONS, QUOTE_ROUNDING_OPTIONS, YES_NO_OPTIONS } from "./rule-options";
 
 /**
- * How the lender computes loan schedules. `loan` stays unset (unknown: each contract asks) until a value is chosen.
+ * How the lender computes loan schedules. `loan` stays unset (unknown: each contract asks, starting from the default) until a value is chosen.
  * The payment rule is independent, so setting it alone does not decide how the schedule is computed.
  */
 export function LoanRuleFields({
@@ -18,7 +18,7 @@ export function LoanRuleFields({
 	return (
 		<div className="grid min-w-0 gap-4">
 			<OverrideSelect
-				inherited="Cada contrato informa"
+				inherited={optionLabel(DAY_COUNT_OPTIONS, defaultLoanRules.dayCount)}
 				label="Contagem dos juros"
 				onChange={dayCount =>
 					onChange({ ...value, loan: dayCount && { ...defaultLoanRules, ...loan, dayCount } })

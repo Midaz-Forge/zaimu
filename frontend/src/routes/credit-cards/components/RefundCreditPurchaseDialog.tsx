@@ -2,6 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { creditBookEffects, creditBookPlan } from "@zaimu/finance/credit-book";
 import { purchaseStatementDates } from "@zaimu/finance/credit-purchase";
 import {
+	defaultRefundPolicies,
+	type InstitutionRefundPolicies,
 	type InstitutionRefundPolicy,
 	institutionRefundPolicy,
 	selectRefundInstallments,
@@ -35,12 +37,11 @@ import { RefundInstallmentOptions } from "./RefundInstallmentOptions";
 
 type RefundMode = "anticipation" | "cancellation" | "credit";
 
-/** Dialog form that applies each institution default; without one the refund starts as credit. */
-const DEFAULT_MODES: Record<InstitutionRefundPolicy | "NONE", RefundMode | null> = {
+/** Dialog form that applies each refund policy. */
+const POLICY_MODES: Record<InstitutionRefundPolicy, RefundMode> = {
 	ANTICIPATE_INSTALLMENTS: "anticipation",
 	CANCEL_FUTURE_INSTALLMENTS: "cancellation",
 	KEEP_INSTALLMENTS: "credit",
-	NONE: null,
 };
 
 export function RefundCreditPurchaseDialog({
@@ -168,18 +169,21 @@ export function RefundCreditPurchaseDialog({
 		const firstFull =
 			!bookQuery.data.refunds.some(item => item.purchaseId === purchaseId) &&
 			Math.round(effectiveAmount * scale) === bookPurchase.totalAmountCents;
-		const policy =
-			firstFull && anticipable.length
-				? institutionRefundPolicy(
-						card,
-						(first && cycles.get(first.statementId)) ?? creditCycle,
-						creditCycle,
-					)
-				: null;
-		return { anticipable: anticipable.length, creditCycle, mode: DEFAULT_MODES[policy ?? "NONE"] };
+		const modeOf = (policies: InstitutionRefundPolicies) => {
+			if (!firstFull || !anticipable.length) return null;
+			const purchaseCycle = (first && cycles.get(first.statementId)) ?? creditCycle;
+			const policy = institutionRefundPolicy(policies, purchaseCycle, creditCycle);
+			return policy && POLICY_MODES[policy];
+		};
+		return {
+			anticipable: anticipable.length,
+			creditCycle,
+			mode: modeOf(card),
+			/** Without a known rule the form only starts from the default, and stays editable. */
+			suggested: modeOf(defaultRefundPolicies),
+		};
 	})();
 	const institutionLocked = Boolean(institution?.mode);
-	const effectiveMode = institution?.mode ?? mode ?? (initialSelection.length ? "cancellation" : "credit");
 	const claimed = new Set(
 		effects
 			.filter(
@@ -202,6 +206,11 @@ export function RefundCreditPurchaseDialog({
 				!claimed.has(item.number) &&
 				(!closedStatementIds.has(item.statementId) || initialSelection.includes(item.number)),
 		) ?? [];
+	// Closed invoices may leave nothing to cancel: the default then falls back to a credit.
+	const suggested =
+		institution?.suggested === "cancellation" && !available.length ? null : institution?.suggested;
+	const effectiveMode =
+		institution?.mode ?? mode ?? suggested ?? (initialSelection.length ? "cancellation" : "credit");
 	// The institution's "cancel future installments" keeps those up to the refund's own invoice.
 	const cancellable =
 		institution?.mode === "cancellation"

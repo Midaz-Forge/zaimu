@@ -27,11 +27,14 @@ const purchase: CreditPurchase = {
 	totalAmount: 300,
 };
 
+/** Opens as a new refund, without values recovered from a previous attempt. */
+const untouched = new URLSearchParams(location.search).has("untouched");
+
 function Fixture() {
 	const [open, setOpen] = useState(true);
 	return (
 		<RefundCreditPurchaseDialog
-			initialValues={{ date: "2026-01-01" }}
+			initialValues={untouched ? undefined : { date: "2026-01-01" }}
 			onOpenChange={setOpen}
 			onSubmit={async () => undefined}
 			open={open}

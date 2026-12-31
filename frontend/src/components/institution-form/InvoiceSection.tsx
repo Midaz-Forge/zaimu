@@ -1,16 +1,10 @@
-import { CustomSelect } from "@/components/ui/CustomSelect";
 import { FormSection } from "@/components/ui/FormSection";
-import { NO_REFUND_POLICY, REFUND_POLICY_OPTIONS } from "@/lib/refund-policies";
+import { REFUND_POLICY_OPTIONS, refundPolicyLabel } from "@/lib/refund-policies";
 import { institutionInvoiceSummary } from "./card-rules-summary";
 import { optionLabel, OverrideSelect } from "./OverrideSelect";
 import { institutionDefaults } from "./profile-rules";
 import { CLOSING_OPTIONS, REMAINDER_OPTIONS } from "./rule-options";
 import type { InstitutionFormState } from "./types";
-
-const refundOptions = [
-	{ label: "Sem padrão - escolher a cada reembolso", special: true, value: NO_REFUND_POLICY },
-	...REFUND_POLICY_OPTIONS,
-];
 
 export function InvoiceSection({
 	disabled,
@@ -45,37 +39,23 @@ export function InvoiceSection({
 			<p className="text-muted-foreground text-sm">
 				Configure o reembolso integral de compras parceladas somente quando a instituição segue uma
 				regra conhecida e sem ambiguidade. Quando definida, a regra vale para todo reembolso e não
-				pode ser alterada.
+				pode ser alterada; o padrão apenas vem preenchido e pode ser trocado em cada reembolso.
 			</p>
-			<CustomSelect
+			<OverrideSelect
 				disabled={disabled}
+				inherited={refundPolicyLabel("creditRefundSameStatementPolicy", null)}
 				label="Reembolso na mesma fatura da compra"
-				onValueChange={value =>
-					onChange({
-						sameRefundPolicy:
-							value === NO_REFUND_POLICY
-								? null
-								: (value as InstitutionFormState["sameRefundPolicy"]),
-					})
-				}
-				options={refundOptions}
-				placeholder="Ex: Sem padrão"
-				value={state.sameRefundPolicy ?? NO_REFUND_POLICY}
+				onChange={value => onChange({ sameRefundPolicy: value ?? null })}
+				options={REFUND_POLICY_OPTIONS}
+				value={state.sameRefundPolicy ?? undefined}
 			/>
-			<CustomSelect
+			<OverrideSelect
 				disabled={disabled}
+				inherited={refundPolicyLabel("creditRefundLaterStatementPolicy", null)}
 				label="Reembolso em outra fatura"
-				onValueChange={value =>
-					onChange({
-						laterRefundPolicy:
-							value === NO_REFUND_POLICY
-								? null
-								: (value as InstitutionFormState["laterRefundPolicy"]),
-					})
-				}
-				options={refundOptions}
-				placeholder="Ex: Sem padrão"
-				value={state.laterRefundPolicy ?? NO_REFUND_POLICY}
+				onChange={value => onChange({ laterRefundPolicy: value ?? null })}
+				options={REFUND_POLICY_OPTIONS}
+				value={state.laterRefundPolicy ?? undefined}
 			/>
 		</FormSection>
 	);

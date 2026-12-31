@@ -1,12 +1,17 @@
 import { FormSection } from "@/components/ui/FormSection";
-import { REFUND_POLICY_OPTIONS, refundPolicyLabel } from "@/lib/refund-policies";
+import { REFUND_POLICY_OPTIONS, refundPolicyLabel, type RefundRule } from "@/lib/refund-policies";
 import { invoiceRulesSummary } from "./card-rules-summary";
 import { optionLabel, OverrideSelect } from "./OverrideSelect";
 import { overrideRule, type ProfileRuleSectionProps, profileSummary } from "./profile-rules";
 import { CLOSING_OPTIONS, REMAINDER_OPTIONS } from "./rule-options";
 
-const refundOptions = [
-	{ label: "Sem padrão - escolher a cada reembolso", special: true, value: null },
+/** `null` drops the institution's rule for this profile: the refund starts from the default and can change it. */
+const refundOptions = (rule: RefundRule) => [
+	{
+		label: `Sem regra fixa (começa em ${refundPolicyLabel(rule, null).toLowerCase()})`,
+		special: true,
+		value: null,
+	},
 	...REFUND_POLICY_OPTIONS,
 ];
 
@@ -47,18 +52,24 @@ export function ProfileInvoiceSection({ disabled, institution, onChange, rules }
 			/>
 			<OverrideSelect
 				disabled={disabled}
-				inherited={refundPolicyLabel(institution.creditRefundSameStatementPolicy)}
+				inherited={refundPolicyLabel(
+					"creditRefundSameStatementPolicy",
+					institution.creditRefundSameStatementPolicy,
+				)}
 				label="Reembolso na mesma fatura da compra"
 				onChange={value => onChange(overrideRule(rules, "creditRefundSameStatementPolicy", value))}
-				options={refundOptions}
+				options={refundOptions("creditRefundSameStatementPolicy")}
 				value={rules?.creditRefundSameStatementPolicy}
 			/>
 			<OverrideSelect
 				disabled={disabled}
-				inherited={refundPolicyLabel(institution.creditRefundLaterStatementPolicy)}
+				inherited={refundPolicyLabel(
+					"creditRefundLaterStatementPolicy",
+					institution.creditRefundLaterStatementPolicy,
+				)}
 				label="Reembolso em outra fatura"
 				onChange={value => onChange(overrideRule(rules, "creditRefundLaterStatementPolicy", value))}
-				options={refundOptions}
+				options={refundOptions("creditRefundLaterStatementPolicy")}
 				value={rules?.creditRefundLaterStatementPolicy}
 			/>
 		</FormSection>

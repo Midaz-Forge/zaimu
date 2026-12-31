@@ -63,6 +63,12 @@ export interface InstitutionRefundPolicies {
 	laterStatementRefundPolicy?: InstitutionRefundPolicy | null;
 }
 
+/** What a refund starts with while the institution has no known rule; it suggests the choice, never fixes it. */
+export const defaultRefundPolicies = {
+	laterStatementRefundPolicy: "KEEP_INSTALLMENTS",
+	sameStatementRefundPolicy: "CANCEL_FUTURE_INSTALLMENTS",
+} as const satisfies InstitutionRefundPolicies;
+
 /** The institution default for a refund, picked by whether it lands on the purchase's invoice. */
 export function institutionRefundPolicy(
 	policies: InstitutionRefundPolicies,

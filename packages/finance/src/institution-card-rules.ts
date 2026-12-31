@@ -42,7 +42,7 @@ export interface InstitutionCardRules {
 export interface InstitutionInvoiceRules {
 	/** `null` follows the default (`false`), as nobody informed the rule. */
 	creditInstallmentRemainderOnFirst?: boolean | null;
-	/** `null` means no known rule: each refund asks. */
+	/** `null` means no known rule: each refund asks, starting from `defaultRefundPolicies`. */
 	creditRefundLaterStatementPolicy?: InstitutionRefundPolicy | null;
 	creditRefundSameStatementPolicy?: InstitutionRefundPolicy | null;
 	/** `null` follows the default (`false`), as nobody informed the rule. */

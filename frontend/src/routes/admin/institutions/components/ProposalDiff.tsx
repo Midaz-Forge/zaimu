@@ -306,9 +306,9 @@ export function InstitutionUpdateDiff({
 						) : key === "creditRefundSameStatementPolicy" ||
 						  key === "creditRefundLaterStatementPolicy" ? (
 							<ValueDiff
-								current={refundPolicyLabel(base?.[key])}
+								current={ruleValue(base?.[key], refundPolicyLabel(key, base?.[key]))}
 								isNew={isNew}
-								proposed={refundPolicyLabel(payload[key])}
+								proposed={ruleValue(payload[key], refundPolicyLabel(key, payload[key]))}
 							/>
 						) : key === "creditInstallmentRemainderOnFirst" ? (
 							<ValueDiff
