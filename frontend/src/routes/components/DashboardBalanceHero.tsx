@@ -24,7 +24,7 @@ interface DashboardBalanceHeroProps {
 	parts?: BalancePart[];
 }
 
-const skeletonWidths = [102, 102, 94];
+const skeletonWidths = [102, 102, 94, 94];
 
 export function DashboardBalanceHero({
 	balance,
@@ -136,7 +136,7 @@ export function DashboardBalanceHero({
 			</div>
 			<div className="relative flex flex-col gap-3">
 				<div className="flex h-2.5 gap-1">
-					{(loading ? [0, 1, 2] : parts).map(part => {
+					{(loading ? [0, 1, 2, 3] : parts).map(part => {
 						const segment = typeof part === "number" ? undefined : part;
 						return (
 							<div
@@ -162,62 +162,65 @@ export function DashboardBalanceHero({
 					})}
 				</div>
 				<div className="flex flex-col gap-0.5">
-					{(loading ? ["Em conta", "Renda fixa", "Renda variável"] : parts).map((part, index) => {
-						const segment = typeof part === "string" ? undefined : part;
-						const color = segment?.color ?? ["#38bdf8", "#ffd23f", "#a78bfa"][index];
-						return (
-							<div
-								className="flex items-center gap-2.5 py-[7px]"
-								key={segment?.label ?? String(part)}
-								style={{ borderTop: "1px solid rgba(255,255,255,.1)" }}
-							>
-								<span
-									style={{
-										background: color,
-										borderRadius: 4,
-										flexShrink: 0,
-										height: 10,
-										width: 10,
-									}}
-								/>
-								<span
-									className="flex-1 text-[14px]"
-									style={{ color: "rgba(255,255,255,.88)" }}
+					{(loading ? ["Em conta", "Renda fixa", "Renda variável", "Criptomoedas"] : parts).map(
+						(part, index) => {
+							const segment = typeof part === "string" ? undefined : part;
+							const color =
+								segment?.color ?? ["#38bdf8", "#ffd23f", "#a78bfa", "#f472b6"][index];
+							return (
+								<div
+									className="flex items-center gap-2.5 py-[7px]"
+									key={segment?.label ?? String(part)}
+									style={{ borderTop: "1px solid rgba(255,255,255,.1)" }}
 								>
-									{segment?.label ?? String(part)}
-								</span>
-								<span
-									className="text-[12px]"
-									style={{
-										color: "rgba(255,255,255,.6)",
-										fontVariantNumeric: "tabular-nums",
-									}}
-								>
-									{loading ? (
-										<DashboardSkeleton width={28} />
-									) : (
-										`${Math.round(share(segment?.value ?? 0) * 100)}%`
-									)}
-								</span>
-								<span
-									className="text-right text-[14px] font-bold"
-									style={{
-										...dashboardMoney,
-										color: "#fff",
-										fontVariantNumeric: "tabular-nums",
-										lineHeight: 1.3,
-										minWidth: 104,
-									}}
-								>
-									{loading ? (
-										<DashboardSkeleton width={skeletonWidths[index]} />
-									) : (
-										format(segment?.value ?? 0)
-									)}
-								</span>
-							</div>
-						);
-					})}
+									<span
+										style={{
+											background: color,
+											borderRadius: 4,
+											flexShrink: 0,
+											height: 10,
+											width: 10,
+										}}
+									/>
+									<span
+										className="flex-1 text-[14px]"
+										style={{ color: "rgba(255,255,255,.88)" }}
+									>
+										{segment?.label ?? String(part)}
+									</span>
+									<span
+										className="text-[12px]"
+										style={{
+											color: "rgba(255,255,255,.6)",
+											fontVariantNumeric: "tabular-nums",
+										}}
+									>
+										{loading ? (
+											<DashboardSkeleton width={28} />
+										) : (
+											`${Math.round(share(segment?.value ?? 0) * 100)}%`
+										)}
+									</span>
+									<span
+										className="text-right text-[14px] font-bold"
+										style={{
+											...dashboardMoney,
+											color: "#fff",
+											fontVariantNumeric: "tabular-nums",
+											lineHeight: 1.3,
+											minWidth: 104,
+										}}
+									>
+										{loading ? (
+											<DashboardSkeleton width={skeletonWidths[index]} />
+										) : (
+											format(segment?.value ?? 0)
+										)}
+									</span>
+								</div>
+							);
+						},
+					)}
 				</div>
 			</div>
 			{mobile && (

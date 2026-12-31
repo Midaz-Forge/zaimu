@@ -44,6 +44,7 @@ test("comparison response contains only selected series with calendar quarter bo
 	expect(Object.keys(result[1]!).sort()).toEqual([
 		"accountBalance",
 		"cardExpenses",
+		"cryptoBalance",
 		"endDate",
 		"endingBalance",
 		"expenses",

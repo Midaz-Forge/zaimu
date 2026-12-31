@@ -100,7 +100,8 @@ export function DashboardPage() {
 	const dashboard = dashboardQuery.data;
 	const currencyCode = dashboard?.currency ?? effectiveCurrency;
 	const currency = createCurrencyFormatter(currencyCode);
-	const { accountBalance, fixedIncomeBalance, variableIncomeBalance } = dashboard?.balanceBreakdown ?? {};
+	const { accountBalance, cryptoBalance, fixedIncomeBalance, variableIncomeBalance } =
+		dashboard?.balanceBreakdown ?? {};
 	const endingBalance = dashboard?.period?.endingBalance;
 	const isCurrentDay = isToday;
 	const firstName = user?.name?.split(" ")[0] || "visitante";
@@ -193,6 +194,11 @@ export function DashboardPage() {
 											color: "#a78bfa",
 											label: "Renda variável",
 											value: variableIncomeBalance ?? 0,
+										},
+										{
+											color: "#f472b6",
+											label: "Criptomoedas",
+											value: cryptoBalance ?? 0,
 										},
 									]}
 								/>

@@ -26,6 +26,7 @@ describe("daily forecast", () => {
 		expect(days[0]!.balances.get("high")).toBe(15.15);
 		expect(days[0]!.recurringExpenses).toBe(45);
 		expect(days[1]!.accountBalance).toBeCloseTo(-44.85);
+		expect(days[1]!.cryptoBalance).toBe(0);
 		expect(days[1]!.fixedIncomeBalance).toBe(0);
 		expect(days[1]!.variableIncomeBalance).toBe(0);
 		expect(accounts[0]!.balance).toBe(10);
@@ -118,6 +119,25 @@ test("monetary cashback remains consolidated while points stay excluded", () => 
 	});
 	expect(day!.accountBalance).toBe(12.34);
 	expect(day!.totalBalance).toBe(12.34);
+});
+
+test("crypto is a balance category of its own and is consumed after investments", () => {
+	const [day] = dailyForecast({
+		accounts: [
+			{ balance: 10, id: "cash", type: "CHECKING" },
+			{ balance: 20, id: "stock", type: "INVESTMENT" },
+			{ balance: 30, id: "wallet", type: "CRYPTO" },
+		],
+		from,
+		movements: [{ amount: 35, date: from, originAccountId: "cash", type: "EXPENSE" }],
+		primaryAccountId: "cash",
+		through: from,
+	});
+	expect(day!.totalBalance).toBe(25);
+	expect(day!.cryptoBalance).toBe(25);
+	expect(day!.variableIncomeBalance).toBe(0);
+	expect(day!.accountBalance).toBe(0);
+	expect(day!.balances.get("cash")).toBe(0);
 });
 
 test("native reserves pay consolidated expense using relative factors", () => {

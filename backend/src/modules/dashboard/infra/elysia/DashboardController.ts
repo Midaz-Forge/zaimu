@@ -61,7 +61,7 @@ export const DashboardController = new Elysia({ prefix: "/dashboard" })
 					...query,
 					businessDay: dashboardCacheDay(now),
 					locationCurrency,
-					view: "currency-context-v4",
+					view: "currency-context-v5",
 				}),
 				async () => {
 					const consolidatedCurrency = await defaultCurrency(userId, locationCurrency);

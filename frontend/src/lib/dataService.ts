@@ -2935,7 +2935,9 @@ export const dataService = {
 						? accountShortfallsFor({
 								accounts: financialContext.plannerAccounts
 									.filter(account =>
-										["CASH", "CHECKING", "INVESTMENT", "SAVINGS"].includes(account.type),
+										["CASH", "CHECKING", "CRYPTO", "INVESTMENT", "SAVINGS"].includes(
+											account.type,
+										),
 									)
 									.map(account => ({
 										balance: financialContext.money.convert(
@@ -2968,6 +2970,13 @@ export const dataService = {
 						: [];
 					const { endingBalance: _, ...balanceBreakdown } = financialContext.balanceAt(rangeEnd);
 					const forecastBalances = financialContext.balancesAt(rangeEnd);
+					// Per-asset positions carry an `account:asset` id; the account total sums them all.
+					const forecastAccountBalance = (accountId: string) =>
+						[...forecastBalances].reduce(
+							(sum, [id, balance]) =>
+								id === accountId || id.startsWith(`${accountId}:`) ? sum + balance : sum,
+							0,
+						);
 
 					const debtRates = new Map<string, number>();
 					const people = await Promise.all(
@@ -3044,15 +3053,18 @@ export const dataService = {
 						accountShortfalls,
 						accounts: accountsAtRangeEnd
 							.filter(account =>
-								["CHECKING", "CASH", "SAVINGS", "INVESTMENT"].includes(account.type),
+								["CHECKING", "CASH", "SAVINGS", "INVESTMENT", "CRYPTO"].includes(
+									account.type,
+								),
 							)
 							.map(account => ({
-								balance: forecastBalances.get(account.id) ?? 0,
+								balance: forecastAccountBalance(account.id),
 								currency: primaryCurrency(account) ?? "BRL",
 								id: account.id,
 								institutionName: account.institution?.name ?? null,
 								name: account.name,
-								type: account.type as "CHECKING" | "CASH" | "SAVINGS" | "INVESTMENT",
+								type: account.type as
+									"CHECKING" | "CASH" | "SAVINGS" | "INVESTMENT" | "CRYPTO",
 							})),
 						balanceBreakdown,
 						consolidation: financialContext.consolidation,
@@ -3115,15 +3127,18 @@ export const dataService = {
 						accountShortfalls: [],
 						accounts: accounts
 							.filter(account =>
-								["CHECKING", "CASH", "SAVINGS", "INVESTMENT"].includes(account.type),
+								["CHECKING", "CASH", "SAVINGS", "INVESTMENT", "CRYPTO"].includes(
+									account.type,
+								),
 							)
 							.map(account => ({
-								balance: fiatAccountBalance(account),
+								balance: account.type === "CRYPTO" ? null : fiatAccountBalance(account),
 								currency: primaryCurrency(account) ?? "BRL",
 								id: account.id,
 								institutionName: account.institution?.name ?? null,
 								name: account.name,
-								type: account.type as "CHECKING" | "CASH" | "SAVINGS" | "INVESTMENT",
+								type: account.type as
+									"CHECKING" | "CASH" | "SAVINGS" | "INVESTMENT" | "CRYPTO",
 							})),
 						balanceBreakdown: null,
 						consolidation: error.consolidation

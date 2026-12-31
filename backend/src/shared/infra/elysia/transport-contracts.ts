@@ -1035,6 +1035,7 @@ export type CreditCardStatementPageReturn = typeof CreditCardStatementPageReturn
 export const DashboardPeriodReturn = t.Object({
 	accountBalance: t.Number(),
 	cardExpenses: t.Optional(t.Number()),
+	cryptoBalance: t.Number(),
 	endDate: t.String(),
 	endingBalance: t.Number(),
 	expenses: t.Number(),
@@ -1089,6 +1090,7 @@ export const DashboardReturn = t.Object({
 		t.Null(),
 		t.Object({
 			accountBalance: t.Number(),
+			cryptoBalance: t.Number(),
 			fixedIncomeBalance: t.Number(),
 			savingsBalance: t.Number(),
 			variableIncomeBalance: t.Number(),

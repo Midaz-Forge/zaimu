@@ -24,6 +24,7 @@ export interface ForecastMovement {
 export interface ForecastDay {
 	accountBalance: number;
 	balances: Map<string, number>;
+	cryptoBalance: number;
 	date: string;
 	expenses: number;
 	fixedIncomeBalance: number;
@@ -64,11 +65,13 @@ export function forecastBreakdown(
 	const accountBalance = sum(["CHECKING", "CASH", "CASHBACK"]) + deficit;
 	const fixedIncomeBalance = sum(["SAVINGS"]);
 	const variableIncomeBalance = sum(["INVESTMENT"]);
+	const cryptoBalance = sum(["CRYPTO"]);
 	return {
 		accountBalance,
+		cryptoBalance,
 		fixedIncomeBalance,
 		savingsBalance: fixedIncomeBalance,
-		totalBalance: accountBalance + fixedIncomeBalance + variableIncomeBalance,
+		totalBalance: accountBalance + fixedIncomeBalance + variableIncomeBalance + cryptoBalance,
 		variableIncomeBalance,
 	};
 }
@@ -87,7 +90,7 @@ export function dailyForecast(input: {
 	through: string;
 }) {
 	const accounts = input.accounts.filter(account =>
-		["CHECKING", "CASH", "SAVINGS", "INVESTMENT", "CASHBACK"].includes(account.type),
+		["CHECKING", "CASH", "SAVINGS", "INVESTMENT", "CRYPTO", "CASHBACK"].includes(account.type),
 	);
 	const currency = input.currency ?? accounts[0]?.currency ?? "BRL";
 	const factor = (source: string, date: string) => {
@@ -198,7 +201,13 @@ export function dailyForecast(input: {
 				if (a.id === origin?.id) return -1;
 				if (b.id === origin?.id) return 1;
 				const group = (account: ForecastAccount) =>
-					account.type === "SAVINGS" ? 1 : account.type === "INVESTMENT" ? 2 : 0;
+					account.type === "SAVINGS"
+						? 1
+						: account.type === "INVESTMENT"
+							? 2
+							: account.type === "CRYPTO"
+								? 3
+								: 0;
 				return group(a) - group(b) || rateOf(a) - rateOf(b) || a.id.localeCompare(b.id);
 			});
 			let remaining = consolidatedAmount;

@@ -359,6 +359,7 @@ export function dashboardFinancialContext(
 		if (projected)
 			return {
 				accountBalance: projected.accountBalance,
+				cryptoBalance: projected.cryptoBalance,
 				fixedIncomeBalance: projected.fixedIncomeBalance,
 				savingsBalance: projected.savingsBalance,
 				variableIncomeBalance: projected.variableIncomeBalance,
@@ -379,7 +380,7 @@ export function dashboardFinancialContext(
 			: accountShortfalls({
 					accounts: monetaryAccounts
 						.filter(account =>
-							["CASH", "CHECKING", "INVESTMENT", "SAVINGS"].includes(account.type),
+							["CASH", "CHECKING", "CRYPTO", "INVESTMENT", "SAVINGS"].includes(account.type),
 						)
 						.map(account => ({
 							balance:

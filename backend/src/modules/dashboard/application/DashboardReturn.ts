@@ -58,6 +58,7 @@ export const DashboardReturn = t.Object({
 	balanceBreakdown: t.Nullable(
 		t.Object({
 			accountBalance: t.Number(),
+			cryptoBalance: t.Number(),
 			fixedIncomeBalance: t.Number(),
 			savingsBalance: t.Number(),
 			variableIncomeBalance: t.Number(),

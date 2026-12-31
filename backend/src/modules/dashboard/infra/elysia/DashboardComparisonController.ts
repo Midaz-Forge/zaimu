@@ -43,7 +43,7 @@ export const DashboardComparisonController = new Elysia().get(
 					resource: "comparison",
 					...query,
 					locationCurrency,
-					view: "currency-context-v3",
+					view: "currency-context-v4",
 				}),
 				async (): Promise<DashboardComparisonReturn> => {
 					const { inputs, periods } = await compareInWorker({

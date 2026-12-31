@@ -807,6 +807,7 @@ export async function getGuestDashboardFinancialContext(
 			);
 		return {
 			accountBalance: breakdown.accountBalance,
+			cryptoBalance: breakdown.cryptoBalance,
 			endingBalance: breakdown.totalBalance,
 			fixedIncomeBalance: breakdown.fixedIncomeBalance,
 			savingsBalance: breakdown.savingsBalance,

@@ -3,6 +3,7 @@ import type { ChartPoint, DashboardChartPeriod } from "./types";
 export const chartColors = {
 	assinaturas: "#e879f9",
 	conta: "#38bdf8",
+	cripto: "#f472b6",
 	faturas: "#ff9f2e",
 	fixa: "#ffd23f",
 	outrasEntradas: "#7cf5c4",
@@ -22,6 +23,7 @@ export function toChartPoint(period: DashboardChartPeriod): ChartPoint {
 	return {
 		assinaturas: recurringCard,
 		conta: period.accountBalance,
+		cripto: period.cryptoBalance,
 		endDate: period.endDate,
 		faturas: cardExpenses - recurringCard,
 		fixa: period.fixedIncomeBalance,
@@ -57,7 +59,7 @@ export function smoothPath(points: [number, number][]) {
 	}, "");
 }
 
-export type BalanceSeriesKey = "conta" | "fixa" | "variavel";
+export type BalanceSeriesKey = "conta" | "cripto" | "fixa" | "variavel";
 export type FlowSeriesKey =
 	"assinaturas" | "faturas" | "outrasEntradas" | "outrasSaidas" | "recorrentes" | "renda";
 
@@ -65,6 +67,7 @@ export const balanceSeries: { key: BalanceSeriesKey; label: string }[] = [
 	{ key: "conta", label: "Em conta" },
 	{ key: "fixa", label: "Renda fixa" },
 	{ key: "variavel", label: "Renda variável" },
+	{ key: "cripto", label: "Criptomoedas" },
 ];
 
 /** Bottom-to-top segments of each flow bar. */

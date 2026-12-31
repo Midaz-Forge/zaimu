@@ -93,6 +93,7 @@ test("all forecast account balances and chart totals consume reserves consistent
 	expect(context.balanceAt(through)).toBe(15);
 	expect(context.balanceBreakdownAt(through)).toEqual({
 		accountBalance: 0,
+		cryptoBalance: 0,
 		fixedIncomeBalance: 0,
 		savingsBalance: 0,
 		variableIncomeBalance: 15,
@@ -100,6 +101,34 @@ test("all forecast account balances and chart totals consume reserves consistent
 	expect([...context.balancesAtRangeEnd.values()].reduce((sum, balance) => sum + balance, 0)).toBe(15);
 	expect(context.comparisonTransactions).toHaveLength(1);
 });
+test("crypto balances form their own category in historical and projected breakdowns", () => {
+	const data = loaded();
+	data.accounts.push({
+		id: "wallet",
+		institutionId: null,
+		institutionName: null,
+		name: "Carteira",
+		type: "CRYPTO",
+	});
+	data.balanceRows.push({ accountId: "wallet", balance: 15, date: "2026-10-03" });
+	const context = dashboardFinancialContext(data, { end: through, start: from }, today, from, through);
+	expect(context.balanceAt(today)).toBe(75);
+	expect(context.balanceBreakdownAt(today)).toEqual({
+		accountBalance: 10,
+		cryptoBalance: 15,
+		fixedIncomeBalance: 30,
+		savingsBalance: 30,
+		variableIncomeBalance: 20,
+	});
+	expect(context.balanceBreakdownAt(through)).toEqual({
+		accountBalance: 10,
+		cryptoBalance: 15,
+		fixedIncomeBalance: 30,
+		savingsBalance: 30,
+		variableIncomeBalance: 20,
+	});
+});
+
 test("historical checkpoints change balance without fictitious income or expense", () => {
 	const data = loaded();
 	data.balanceRows.push({ accountId: "cash", balance: 1000, date: "2026-10-02" });

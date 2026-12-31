@@ -17,6 +17,7 @@ export type FlowKey = "in" | "out";
 export interface ChartPoint {
 	assinaturas: number;
 	conta: number;
+	cripto: number;
 	faturas: number;
 	fixa: number;
 	label: string;

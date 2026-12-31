@@ -3,6 +3,7 @@ import { t } from "elysia";
 export const PeriodReturn = t.Object({
 	accountBalance: t.Number(),
 	cardExpenses: t.Number(),
+	cryptoBalance: t.Number(),
 	endDate: t.String(),
 	endingBalance: t.Number(),
 	expenses: t.Number(),
