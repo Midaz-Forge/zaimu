@@ -1,8 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
 	activeLoanVersion,
-	contractedLoanTerms,
-	loanContractSummary,
 	loanReceiptHistory,
 	loanReceiptInstallments,
 	loanReceiptIsPartial,
@@ -28,8 +26,8 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { loanContractService } from "@/lib/loan-contract-service";
 import { queryKeys, useCacheIdentity } from "@/lib/query-cache";
 import { showToast } from "@/stores";
-import { formatCurrency } from "./loan-format";
 import { LoanContractEditor } from "./LoanContractEditor";
+import { LoanContractRules } from "./LoanContractRules";
 import { LoanInstallmentRow } from "./LoanInstallmentRow";
 import { LoanOperationForm } from "./LoanOperationForm";
 import { LoanPortabilityEditor } from "./LoanPortabilityEditor";
@@ -66,7 +64,6 @@ export function LoanContractDialog({
 	};
 	const readOnly = isReadOnly(loan);
 	const version = book.data ? activeLoanVersion(book.data) : null;
-	const contracted = book.data ? contractedLoanTerms(book.data) : null;
 	const rows = book.data ? outstandingLoanSchedule(book.data) : [];
 	const receipts = book.data ? loanReceiptHistory(book.data) : [];
 	const remove = async (receiptId: string) => {
@@ -112,13 +109,9 @@ export function LoanContractDialog({
 									Tentar novamente
 								</Button>
 							</div>
-						) : book.data && version && contracted ? (
+						) : book.data && version ? (
 							<div className="space-y-4">
-								<p>
-									{formatCurrency(contracted.principalAmount, contracted.currency)} |{" "}
-									{version.terms.amortization} |{" "}
-									{loanContractSummary(book.data).totalInstallments} parcelas
-								</p>
+								<LoanContractRules book={book.data} />
 								{!book.data.institutionId && !loan?.storeName && (
 									<p className="text-muted-foreground">
 										Credor legado preservado. Associe instituição em Editar contrato.

@@ -46,6 +46,7 @@ import { PercentageField } from "@/components/ui/PercentageField";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { TimeField } from "@/components/ui/TimeField";
 import { CatSpinner } from "@/components/ui/ZaimuLoader";
+import { useBankLoans } from "@/hooks/use-bank-sync";
 import { useDebouncedInput } from "@/hooks/use-debounced-input";
 import { primaryCurrency } from "@/lib/account-assets";
 import { ownerView } from "@/lib/api";
@@ -85,6 +86,9 @@ export function LoanContractEditor({
 	const identity = useCacheIdentity();
 	const client = useQueryClient();
 	const currency = useCurrencyStore(s => s.currency);
+	const bankLoans = useBankLoans();
+	// A bank contract confirms the conditions and the installments still due, so only registration data stays editable.
+	const bankSynced = !!book && (bankLoans.data ?? []).some(row => row.loanId === book.loanId);
 	// Nothing left to schedule: the conditions are history and only the registration data can change.
 	const settled = !!book && !restructure && !outstandingLoanSchedule(book).length;
 	const [draft, setDraft] = useState<LoanContractTerms>(() =>
@@ -104,7 +108,12 @@ export function LoanContractEditor({
 							: restructure || book.receipts.length
 								? outstandingLoanSchedule(book).reduce((sum, row) => sum + row.principal, 0)
 								: activeLoanVersion(book).terms.principalAmount,
-					startDate: restructure ? getLocalDateKey() : activeLoanVersion(book).terms.startDate,
+					// What is still due starts one period before its first due date instead of the original contract start.
+					startDate: restructure
+						? getLocalDateKey()
+						: book.receipts.length
+							? shiftMonths(outstandingLoanSchedule(book)[0]?.dueDate ?? getLocalDateKey(), -1)
+							: activeLoanVersion(book).terms.startDate,
 					totalInstallments: Math.max(1, outstandingLoanSchedule(book).length),
 				}
 			: initialTerms
@@ -287,7 +296,7 @@ export function LoanContractEditor({
 						try {
 							let backfilled: number | undefined;
 							const terms = submittedLoanTerms(event.currentTarget, effectiveDraft);
-							if (!settled) validateLoanTerms(terms);
+							if (!settled && !bankSynced) validateLoanTerms(terms);
 							if (!institutionId && !storeCredit)
 								throw new Error("Selecione instituição financeira");
 							if (!institutionId && !shownStore.trim()) throw new Error("Informe a loja");
@@ -318,7 +327,7 @@ export function LoanContractEditor({
 									...(storeCredit || paymentAccountChoice === undefined
 										? {}
 										: { paymentAccountId: paymentAccountId || null }),
-									...(settled ? {} : { terms }),
+									...(settled || bankSynced ? {} : { terms }),
 								});
 								if (storeCredit && purchaseChanged)
 									await loanContractService.setPurchase(book.loanId, {
@@ -689,6 +698,14 @@ export function LoanContractEditor({
 									<p className="text-muted-foreground text-xs">
 										Empréstimo quitado: as condições contratadas fazem parte do histórico.
 										Para corrigi-las, exclua o último pagamento.
+									</p>
+								</div>
+							) : bankSynced ? (
+								<div className="bg-muted/30 space-y-1 rounded-xl border p-4">
+									<p className="font-medium">Empréstimo sincronizado com o banco</p>
+									<p className="text-muted-foreground text-xs">
+										As condições e as parcelas restantes são confirmadas pela instituição
+										e não podem ser alteradas aqui.
 									</p>
 								</div>
 							) : (

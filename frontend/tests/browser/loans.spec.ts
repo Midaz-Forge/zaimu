@@ -184,6 +184,9 @@ test("A payoff far below the debt needs confirmation and keeps what was contract
 	await page.goto(`${baseURL}/loans`, { waitUntil: "commit" });
 	await page.getByRole("button", { name: "Ver parcelas e pagamentos" }).click();
 	await expect(page.getByText(/600,00 \| PRICE \| 18 parcelas/)).toBeVisible();
+	await page.getByText("Regras do contrato").click();
+	await expect(page.getByText("PRICE - prestação fixa")).toBeVisible();
+	await page.getByText("Regras do contrato").click();
 	await page.getByRole("button", { name: "Ações da tela" }).last().click();
 	await page.getByText("Antecipar ou pagar", { exact: true }).last().click();
 	await page.getByRole("button", { name: "Todas (18)" }).click();

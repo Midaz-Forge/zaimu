@@ -4,10 +4,11 @@ import {
 	activeLoanVersion,
 	applyLoanSimulation,
 	assertLoanQuoteAccepted,
-	buildContractSchedule,
 	contractedLoanTerms,
 	createLoanContract,
+	editLoanContractTerms,
 	type LoanContractBook,
+	loanContractEditChanges,
 	loanContractSummary,
 	type LoanContractTerms,
 	type LoanReference,
@@ -339,7 +340,7 @@ export const loanContractService = {
 	) {
 		if (!useAuthStore.getState().isGuestMode) return loanContractsApi.update(id, input);
 		const identity = owner();
-		const book = await this.get(id);
+		let book = await this.get(id);
 		if (book.revision !== input.expectedRevision) throw new Error("Contrato mudou");
 		book.institutionId = input.institutionId;
 		if (input.terms) {
@@ -356,14 +357,8 @@ export const loanContractService = {
 			const reference = input.terms.rate.indicator
 				? loanReference(await loanIndicatorContext())
 				: undefined;
-			book.revision++;
-			book.versions.push({
-				effectiveDate: getLocalDateKey(),
-				reason: "EDIT",
-				revision: book.revision,
-				schedule: buildContractSchedule(input.terms, book.revision, reference),
-				terms: input.terms,
-			});
+			if (loanContractEditChanges(book, input.terms, reference))
+				book = editLoanContractTerms(book, input.terms, getLocalDateKey(), reference);
 		}
 		return storeBook(
 			book,
