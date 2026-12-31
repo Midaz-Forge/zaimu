@@ -1,7 +1,5 @@
 import { expect, test } from "@playwright/test";
 
-covers({ modals: ["EditDebtShareDialog"] });
-
 for (const width of [1280, 390]) {
 	test(`edits only the viewer's own account and tags of a mirrored debt at ${width}px`, async ({
 		baseURL,
