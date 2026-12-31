@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { shiftMonths } from "./financial-indicators";
+import { bankLoanSchedule } from "./loan-bank";
 import {
 	activeLoanVersion,
 	applyLoanSimulation,
@@ -451,6 +452,35 @@ test("discounts an advance over 30-day months when the contract accrues by elaps
 		[93.13, 3.41],
 		[137.21, 7.6],
 	]);
+});
+
+test("monthly contracts discount by due-date periods like the lender", () => {
+	const count = 85;
+	const schedule = bankLoanSchedule({
+		amortization: "PRICE",
+		currency: "BRL",
+		dueDates: Array.from({ length: count }, (_, index) => shiftMonths("2026-05-10", index)),
+		installment: 428.67,
+		monthlyRate: 1.4,
+		principal: 21171.9543,
+	})!;
+	const book = createLoanContract(
+		"loan",
+		"bank",
+		terms({
+			firstDueDate: "2026-05-10",
+			principalAmount: 21171.9543,
+			rate: { fixedPeriod: "MONTHLY", fixedRate: 1.4 },
+			startDate: "2026-04-06",
+			totalInstallments: count,
+		}),
+	);
+	// Eight installments already paid; the 21 elapsed days of the 31-day cycle count as a fraction.
+	book.versions[0]!.schedule = schedule.slice(8);
+	const last = (n: number) =>
+		simulateLoanOperation(book, { count: n, date: "2026-12-31", mode: "BACK" }).amount;
+	expect([1, 2, 3, 4, 5].map(last)).toEqual([148.35, 298.78, 451.31, 605.98, 762.81]);
+	expect(simulateLoanOperation(book, { date: "2026-12-31", mode: "PAYOFF" }).amount).toBe(20312.51);
 });
 
 describe("a payoff registered with the wrong amount", () => {

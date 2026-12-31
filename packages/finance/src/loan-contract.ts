@@ -435,6 +435,29 @@ export function loanScheduleTotal(rows: ContractInstallment[], currency: string)
 		currency,
 	);
 }
+/**
+ * Monthly discount periods from `date` to each installment. Whole-month contracts accrue one period per
+ * due date, so only the elapsed share of the current period (between two due dates) is fractional.
+ */
+function monthlyDiscountCycle(
+	terms: LoanContractTerms,
+	date: string,
+): { dueDates: string[]; end: number; elapsed: number } | null {
+	const dueDates =
+		terms.amortization === "MANUAL"
+			? (terms.manualSchedule ?? []).map(row => row.dueDate)
+			: Array.from({ length: terms.totalInstallments }, (_, index) => {
+					const nominal = shiftMonths(terms.firstDueDate, index);
+					return terms.workingDueDate ? nextWeekday(nominal) : nominal;
+				});
+	const end = dueDates.findIndex(dueDate => dueDate > date);
+	if (end < 0) return null;
+	const start = end > 0 ? dueDates[end - 1]! : terms.startDate;
+	const span = Math.max(1, civilDays(start, dueDates[end]!));
+	const elapsed = Math.min(1, Math.max(0, civilDays(start, date) / span));
+	return { dueDates, elapsed, end };
+}
+
 export function simulateLoanOperation(
 	book: LoanContractBook,
 	input: LoanSimulationInput,
@@ -536,12 +559,26 @@ export function simulateLoanOperation(
 				throw new Error("Quantidade inválida");
 			selected = (input.mode === "BACK" ? rows.toReversed() : rows).slice(0, input.count);
 		}
+		const cycle = terms.dayCount === "ACTUAL_30" ? null : monthlyDiscountCycle(terms, input.date);
 		for (const row of selected) {
 			const rate =
 				row.dueDate <= input.date ? 0 : monthlyLoanRate(terms, input.date, row.dueDate, reference);
-			// Lenders that accrue by elapsed days discount over the same 30-day month.
-			const monthDays = terms.dayCount === "ACTUAL_30" ? 30 : 365 / 12;
-			const months = Math.max(0, civilDays(input.date, row.dueDate) / monthDays);
+			let months = 0;
+			if (row.dueDate > input.date) {
+				if (terms.dayCount === "ACTUAL_30")
+					// Lenders that accrue by elapsed days discount over the same 30-day month.
+					months = civilDays(input.date, row.dueDate) / 30;
+				else if (cycle) {
+					const index =
+						cycle.dueDates[row.number - 1] === row.dueDate
+							? row.number - 1
+							: cycle.dueDates.indexOf(row.dueDate);
+					months =
+						index < 0
+							? civilDays(input.date, row.dueDate) / (365 / 12)
+							: Math.max(0, 1 + index - cycle.end - cycle.elapsed);
+				} else months = civilDays(input.date, row.dueDate) / (365 / 12);
+			}
 			const nominal = row.principal + row.interest + row.charges;
 			// Charges are contractual: discounts apply to principal/interest only unless creditor quote overrides.
 			const present =
