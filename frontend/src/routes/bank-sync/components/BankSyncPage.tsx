@@ -16,6 +16,7 @@ import {
 	ConnectBankForm,
 	ConnectionsList,
 	SyncPendenciesCard,
+	SyncSearchActions,
 } from "@/routes/bank-sync/components";
 import type { PendingAuthorization } from "@/routes/bank-sync/components/types";
 import { showToast, useAuthStore } from "@/stores";
@@ -113,7 +114,7 @@ export function BankSyncPage() {
 			</BankSyncLayout>
 		);
 	return (
-		<BankSyncLayout>
+		<BankSyncLayout controls={data.connections.length > 0 ? <SyncSearchActions /> : undefined}>
 			<div className="space-y-6">
 				{/* As pendências ficam no topo, acessíveis sem rolar por conexões e lojas. */}
 				{data.connections.length > 0 && (

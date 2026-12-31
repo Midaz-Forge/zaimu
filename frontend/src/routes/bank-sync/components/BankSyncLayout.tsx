@@ -7,15 +7,16 @@ import { useMediaQuery } from "@/hooks/use-media-query";
 export function BankSyncLayout({
 	backTo = "/more",
 	children,
+	controls,
 	description = "Conecte seus bancos e importe seu histórico automaticamente.",
 	title = "Sincronização bancária",
 }: { children: ReactNode } & Partial<
-	Pick<ComponentProps<typeof PageHeader>, "backTo" | "description" | "title">
+	Pick<ComponentProps<typeof PageHeader>, "backTo" | "controls" | "description" | "title">
 >) {
 	const isMobile = useMediaQuery("(max-width: 1023px)");
 	const content = (
 		<PageContainer className="space-y-6">
-			<PageHeader backTo={backTo} description={description} title={title} />
+			<PageHeader backTo={backTo} controls={controls} description={description} title={title} />
 			{children}
 		</PageContainer>
 	);

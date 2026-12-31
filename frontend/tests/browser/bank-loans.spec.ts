@@ -215,9 +215,16 @@ test("Pending bank contracts are imported, ported and paid from the bank sync sc
 		page.getByRole("dialog").filter({ hasText: "Pendências da sincronização" });
 	const openPendencies = async () => {
 		const dialog = pendenciesDialog();
-		if (await dialog.isVisible()) return dialog;
-		await page.getByRole("button", { name: "Ver pendências da sincronização" }).click();
-		await expect(dialog).toBeVisible();
+		if (!(await dialog.isVisible())) {
+			await page.getByRole("button", { name: "Ver pendências da sincronização" }).click();
+			await expect(dialog).toBeVisible();
+		}
+		// Each bank's pending contracts live in their own collapsible section.
+		const bank = dialog
+			.locator("section")
+			.filter({ has: page.getByRole("heading", { exact: true, name: "Banco simulado" }) });
+		const expand = bank.getByRole("button", { exact: true, name: "Expandir" });
+		if (await expand.isVisible()) await expand.click();
 		return dialog;
 	};
 	const open = async () => {

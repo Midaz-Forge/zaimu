@@ -12,13 +12,13 @@ import { FormSection } from "@/components/ui/FormSection";
 import { glassDialogBody, GlassDialogContent, GlassDialogHeader } from "@/components/ui/GlassDialog";
 import type { BankLoan, BankSyncProvider, BankSyncStatus } from "@/lib/api";
 import { bankSyncStatusLabel, isPendingAuthorization } from "@/lib/bank-sync-status";
+import { formatLocalDate, formatLocalTime } from "@/lib/date";
 import { sortByLabel } from "@/lib/sort-by-label";
 import { cn } from "@/lib/utils";
 import {
 	connectionAwaitsUser,
 	loanAwaitsUser,
 	type SyncPendencySummary,
-	syncRunCounters,
 	syncRunStatusLabel,
 } from "./bank-sync-pendencies";
 import { BankLoanRow } from "./BankLoanRow";
@@ -30,6 +30,13 @@ import type { BankSyncConnectionSummary, PendingAuthorization } from "./types";
 
 const plural = (value: number, one: string, other: string) =>
 	`${value.toLocaleString("pt-BR")} ${value === 1 ? one : other}`;
+
+const runSubtitle = (run: NonNullable<BankSyncStatus["run"]>) => {
+	const status = syncRunStatusLabel(run.status);
+	if (!run.finishedAt) return status;
+	const time = formatLocalTime(run.finishedAt);
+	return `${status} em ${formatLocalDate(run.finishedAt)}${time ? ` às ${time}` : ""}`;
+};
 
 /** Every sync item waiting on the user: import reviews, bank contracts and payments, connections and stores. */
 export function SyncPendenciesDialog({
@@ -111,6 +118,67 @@ export function SyncPendenciesDialog({
 				/>
 				<DialogBody className="m-0 min-h-0 flex-1">
 					<div className={cn(glassDialogBody, "gap-4")}>
+						<section className="space-y-3">
+							<div>
+								<h3 className="text-sm font-semibold">Última busca</h3>
+								<p className="text-muted-foreground text-sm">
+									{run ? runSubtitle(run) : "Nenhuma busca realizada ainda."}
+								</p>
+							</div>
+							{run && (
+								<dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+									{[
+										{ label: "Registros consultados", value: run.processed },
+										{ label: "Importados", value: run.imported },
+										{ label: "Vinculados", value: run.linked },
+										{ label: "Pendências nesta busca", value: run.pending },
+										{
+											// Records already up to date: what makes the four counts add up to the consulted total.
+											label: "Sem alterações",
+											value: Math.max(
+												0,
+												run.processed - run.imported - run.linked - run.pending,
+											),
+										},
+									].map(({ label, value }) => (
+										<div
+											className="bg-muted/30 rounded-lg border px-3 py-2.5 last:col-span-2 sm:last:col-span-1"
+											key={label}
+										>
+											<dt className="text-muted-foreground text-xs">{label}</dt>
+											<dd className="mt-1 text-lg font-semibold tabular-nums">
+												{value.toLocaleString("pt-BR")}
+											</dd>
+										</div>
+									))}
+								</dl>
+							)}
+						</section>
+
+						{missingStores > 0 && (
+							<FormSection collapsible={false} title="Lojas não identificadas">
+								<p className="text-muted-foreground text-sm">
+									{plural(
+										missingStores,
+										"loja sem identificação",
+										"lojas sem identificação",
+									)}
+								</p>
+								<p className="text-muted-foreground text-sm">
+									Dê uma loja às compras em que o banco não informou nenhuma e crie regras
+									para as próximas.
+								</p>
+								<ActionGroup>
+									<Button asChild size="sm" variant="outline">
+										<Link to="/bank-sync/stores">
+											<LuStore />
+											Identificar lojas
+										</Link>
+									</Button>
+								</ActionGroup>
+							</FormSection>
+						)}
+
 						{summary.total === 0 && (
 							<Callout tone="info">
 								Nenhuma pendência agora. Tudo o que a sincronização trouxe já foi resolvido.
@@ -169,30 +237,34 @@ export function SyncPendenciesDialog({
 								}`}
 								title="Empréstimos e financiamentos"
 							>
-								<div className="space-y-4">
-									{loanGroups.map(([connectionId, group]) => {
-										const connection = connectionId
-											? connections.find(item => item.id === connectionId)
-											: undefined;
-										return (
-											<div
-												className="space-y-3"
-												key={connectionId ?? "without-connection"}
-											>
-												<h4 className="font-medium">
-													{connection?.bankName ?? "Outros contratos"}
-												</h4>
-												{group.map(loan => (
-													<BankLoanRow
-														key={loan.id}
-														loan={loan}
-														loans={allLoansOf(connectionId)}
-													/>
-												))}
-											</div>
-										);
-									})}
-								</div>
+								{loanGroups.map(([connectionId, group]) => {
+									const connection = connectionId
+										? connections.find(item => item.id === connectionId)
+										: undefined;
+									const payments = group.reduce(
+										(sum, loan) => sum + loan.payments.length,
+										0,
+									);
+									return (
+										<FormSection
+											key={connectionId ?? "without-connection"}
+											summary={`${plural(group.length, "contrato", "contratos")}${
+												payments
+													? ` · ${plural(payments, "pagamento", "pagamentos")} sem saída`
+													: ""
+											}`}
+											title={connection?.bankName ?? "Outros contratos"}
+										>
+											{group.map(loan => (
+												<BankLoanRow
+													key={loan.id}
+													loan={loan}
+													loans={allLoansOf(connectionId)}
+												/>
+											))}
+										</FormSection>
+									);
+								})}
 							</FormSection>
 						)}
 
@@ -280,65 +352,6 @@ export function SyncPendenciesDialog({
 										);
 									})}
 								</ul>
-							</FormSection>
-						)}
-
-						{missingStores > 0 && (
-							<FormSection
-								defaultExpanded
-								summary={plural(
-									missingStores,
-									"loja sem identificação",
-									"lojas sem identificação",
-								)}
-								title="Lojas não identificadas"
-							>
-								<p className="text-muted-foreground text-sm">
-									Dê uma loja às compras em que o banco não informou nenhuma e crie regras
-									para as próximas.
-								</p>
-								<ActionGroup>
-									<Button asChild size="sm" variant="outline">
-										<Link to="/bank-sync/stores">
-											<LuStore />
-											Identificar lojas
-										</Link>
-									</Button>
-								</ActionGroup>
-							</FormSection>
-						)}
-
-						{run && (
-							<FormSection
-								summary={`${syncRunStatusLabel(run.status)} · ${syncRunCounters(run)}`}
-								title="Última busca"
-							>
-								<dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-									{[
-										{ label: "Registros consultados", value: run.processed },
-										{ label: "Importados", value: run.imported },
-										{ label: "Vinculados", value: run.linked },
-										{ label: "Pendências nesta busca", value: run.pending },
-										{
-											// Records already up to date: what makes the four counts add up to the consulted total.
-											label: "Sem alterações",
-											value: Math.max(
-												0,
-												run.processed - run.imported - run.linked - run.pending,
-											),
-										},
-									].map(({ label, value }) => (
-										<div
-											className="bg-muted/30 rounded-lg border px-3 py-2.5 last:col-span-2 sm:last:col-span-1"
-											key={label}
-										>
-											<dt className="text-muted-foreground text-xs">{label}</dt>
-											<dd className="mt-1 text-lg font-semibold tabular-nums">
-												{value.toLocaleString("pt-BR")}
-											</dd>
-										</div>
-									))}
-								</dl>
 							</FormSection>
 						)}
 					</div>

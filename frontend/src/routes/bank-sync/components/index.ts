@@ -7,3 +7,4 @@ export { InstitutionPicker } from "./InstitutionPicker";
 export { PendingAuthorizationNotice } from "./PendingAuthorizationNotice";
 export { ReauthorizeConnection } from "./ReauthorizeConnection";
 export { SyncPendenciesCard } from "./SyncPendenciesCard";
+export { SyncSearchActions } from "./SyncSearchActions";
