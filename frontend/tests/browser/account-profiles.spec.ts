@@ -2,9 +2,30 @@ import { expect, type Page, test } from "@playwright/test";
 
 const saved: { body: unknown; method: string; path: string }[] = [];
 
+const rates = {
+	yieldFixedRate: null,
+	yieldPeriod: null,
+	yieldReferencePercentage: 121,
+	yieldReferenceType: "CDI",
+	yieldTaxIds: [],
+	yieldTaxModes: null,
+	yieldTaxRate: null,
+};
+
 async function serveApi(page: Page) {
 	saved.length = 0;
-	const profiles: Record<string, unknown>[] = [];
+	const proposals: Record<string, unknown>[] = [];
+	const profiles = [
+		{
+			id: "generic",
+			institutionId: null,
+			name: "Poupança Plus",
+			version: 1,
+			...rates,
+			yieldReferencePercentage: 110,
+		},
+		{ id: "turbo", institutionId: "picpay", name: "Cofrinho Turbinado", version: 1, ...rates },
+	];
 	await page.route(
 		url => url.port === "55452" || !["127.0.0.1", "localhost"].includes(url.hostname),
 		async route => {
@@ -20,10 +41,19 @@ async function serveApi(page: Page) {
 			if (["POST", "PUT"].includes(request.method())) {
 				const body = request.postDataJSON();
 				saved.push({ body, method: request.method(), path });
-				if (path.endsWith("/yield-profiles")) {
-					const profile = { id: "turbo", ...body };
-					profiles.push(profile);
-					return route.fulfill({ headers, json: profile });
+				if (path.endsWith("/yield-profile-proposals")) {
+					const proposal = {
+						createdAt: "2026-01-01T00:00:00.000Z",
+						id: "proposal",
+						kind: body.kind,
+						payload: body,
+						reason: null,
+						reviewedAt: null,
+						status: "PENDING",
+						yieldProfileId: body.yieldProfileId ?? null,
+					};
+					proposals.push(proposal);
+					return route.fulfill({ headers, json: { id: proposal.id, status: "PENDING" } });
 				}
 				return route.fulfill({ headers, json: { success: true } });
 			}
@@ -40,7 +70,10 @@ async function serveApi(page: Page) {
 						{ id: "epic", institutionId: "picpay", isDefault: false, name: "Epic" },
 					],
 				});
-			if (path.endsWith("/yield-profiles")) return route.fulfill({ headers, json: profiles });
+			if (path.endsWith("/financial-accounts/yield-profile-proposals"))
+				return route.fulfill({ headers, json: proposals });
+			if (path.endsWith("/financial-accounts/yield-profiles"))
+				return route.fulfill({ headers, json: profiles });
 			if (path.endsWith("/financial-accounts/pig/profiles"))
 				return route.fulfill({
 					headers,
@@ -48,12 +81,18 @@ async function serveApi(page: Page) {
 						history: [],
 						profiles: [
 							{ id: "default", isDefault: true, kind: "DEFAULT", name: "Padrão" },
-							...profiles.map(profile => ({
-								id: profile.id,
-								isDefault: false,
-								kind: "PERSONAL",
-								name: profile.name,
-							})),
+							{ id: "epic", isDefault: false, kind: "INSTITUTION", name: "Epic" },
+							...profiles
+								.filter(
+									profile =>
+										profile.institutionId === null || profile.institutionId === "picpay",
+								)
+								.map(profile => ({
+									id: profile.id,
+									isDefault: false,
+									kind: "YIELD",
+									name: profile.name,
+								})),
 						],
 					},
 				});
@@ -62,67 +101,71 @@ async function serveApi(page: Page) {
 	);
 }
 
-async function createTurbo(page: Page) {
-	await page.getByRole("button", { name: "Novo perfil" }).click();
-	const dialog = page.getByRole("dialog", { name: "Novo perfil de conta" });
-	await dialog.getByLabel("Nome do perfil").fill("Cofrinho Turbinado");
-	await dialog.getByText("Selecione indicador").click();
-	await page.getByRole("option", { name: "CDI" }).click();
+async function suggestProfile(page: Page, name: string) {
+	await page.getByRole("button", { name: "Sugerir perfil" }).click();
+	const dialog = page.getByRole("dialog", { name: "Sugerir perfil de conta" });
+	await dialog.getByLabel("Nome do perfil").fill(name);
 	const percentage = dialog.getByLabel("Percentual da referência");
 	await percentage.click();
 	for (let index = 0; index < 6; index++) await percentage.press("Backspace");
-	await percentage.pressSequentially("12100");
+	await percentage.pressSequentially("11200");
 	return dialog;
 }
 
 for (const width of [1280, 390]) {
-	test(`a new account starts with a profile created in the form at ${width}px`, async ({ page }) => {
+	test(`a new account starts with a catalog profile and suggests another at ${width}px`, async ({
+		page,
+	}) => {
 		await page.setViewportSize({ height: 900, width });
 		await serveApi(page);
 		await page.goto("/tests/browser/fixtures/account-profiles.html");
-		const dialog = await createTurbo(page);
+		await page.getByRole("combobox", { name: "Perfil da conta" }).click();
+		await page.getByRole("option", { name: "Cofrinho Turbinado (121% do CDI)" }).click();
 		await page.screenshot({ path: `/tmp/zaimu-account-profile-new-${width}.png` });
-		await dialog.getByRole("button", { name: "Salvar" }).click();
+		const dialog = await suggestProfile(page, "Cofrinho Plus");
+		await page.screenshot({ path: `/tmp/zaimu-account-profile-suggestion-${width}.png` });
+		await dialog.getByRole("button", { name: "Enviar sugestão" }).click();
 		await expect(dialog).toBeHidden();
-		// Saving the nested form must not submit the account behind it.
+		// Submitting the nested suggestion must not submit the account behind it.
 		expect(await page.evaluate(() => "submittedAccount" in window)).toBe(false);
-		await expect(page.getByText("Cofrinho Turbinado (121% do CDI)")).toBeVisible();
-		await page.screenshot({ path: `/tmp/zaimu-account-profile-create-${width}.png` });
+		expect(saved).toMatchObject([
+			{
+				body: {
+					institutionId: "picpay",
+					kind: "CREATE",
+					name: "Cofrinho Plus",
+					yieldReferencePercentage: 112,
+					yieldReferenceType: "CDI",
+				},
+				method: "POST",
+				path: expect.stringMatching(/\/financial-accounts\/yield-profile-proposals$/),
+			},
+		]);
 		await page.getByRole("button", { exact: true, name: "Salvar" }).click();
 		await expect
 			.poll(() =>
 				page.evaluate(() => (window as unknown as { submittedAccount?: unknown }).submittedAccount),
 			)
 			.toMatchObject({ accountProfileId: "turbo", institutionId: "picpay" });
-		expect(saved).toMatchObject([
-			{
-				body: {
-					institutionId: "picpay",
-					name: "Cofrinho Turbinado",
-					yieldReferencePercentage: 121,
-					yieldReferenceType: "CDI",
-				},
-				method: "POST",
-			},
-		]);
 	});
 
-	test(`periods use a profile created in the same dialog at ${width}px`, async ({ page }) => {
+	test(`periods use a profile chosen in the timeline dialog at ${width}px`, async ({ page }) => {
 		await page.setViewportSize({ height: 900, width });
 		await serveApi(page);
 		await page.goto("/tests/browser/fixtures/account-profiles.html?screen=timeline");
-		await expect(page.getByRole("button", { name: "Adicionar período" })).toBeDisabled();
+		await expect(page.getByText(/Sugira um perfil para um rendimento/)).toBeVisible();
 		await page.screenshot({ path: `/tmp/zaimu-account-profile-empty-${width}.png` });
-		const dialog = await createTurbo(page);
-		await dialog.getByRole("button", { name: "Salvar" }).click();
+		const dialog = await suggestProfile(page, "Cofrinho Plus");
+		await dialog.getByRole("button", { name: "Enviar sugestão" }).click();
 		await expect(dialog).toBeHidden();
+		await expect(page.getByText("Cofrinho Plus - Aguardando revisão")).toBeVisible();
 		await page.getByRole("button", { name: "Adicionar período" }).click();
 		await page.screenshot({ path: `/tmp/zaimu-account-profile-periods-${width}.png` });
 		await page.getByRole("button", { exact: true, name: "Salvar" }).click();
 		await expect
 			.poll(() => saved.at(-1))
 			.toMatchObject({
-				body: { periods: [{ profileId: "turbo" }] },
+				body: { periods: [{ profileId: "epic" }] },
 				method: "PUT",
 				path: expect.stringMatching(/\/financial-accounts\/pig\/profile-periods$/),
 			});

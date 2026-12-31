@@ -53,6 +53,10 @@ export function notificationText(type: string, payload: NotificationPayload) {
 			return "Sugestão de alteração de loja aguarda revisão";
 		case "STORE_REVIEW_RESULT":
 			return `Resultado da sugestão de loja: ${result}`;
+		case "YIELD_PROFILE_REVIEW":
+			return "Sugestão de perfil de conta aguarda revisão";
+		case "YIELD_PROFILE_REVIEW_RESULT":
+			return `Resultado da sugestão de perfil de conta: ${result}`;
 		case "INSTITUTION_REVIEW_RESULT":
 			return `Resultado da proposta: ${result}`;
 		case "DATA_SHARE":

@@ -36,6 +36,7 @@ import { Route as PreferencesIndexRouteImport } from './routes/preferences/index
 import { Route as SharingIndexRouteImport } from './routes/sharing/index'
 import { Route as ToolsIndexRouteImport } from './routes/tools/index'
 import { Route as ToolsLoanComparisonRouteImport } from './routes/tools/loan-comparison'
+import { Route as AdminAccountProfilesIndexRouteImport } from './routes/admin/account-profiles/index'
 import { Route as AdminCryptoAssetsIndexRouteImport } from './routes/admin/crypto-assets/index'
 import { Route as AdminHistoryIndexRouteImport } from './routes/admin/history/index'
 import { Route as AdminInstitutionsIndexRouteImport } from './routes/admin/institutions/index'
@@ -180,6 +181,12 @@ const ToolsLoanComparisonRoute = ToolsLoanComparisonRouteImport.update({
   path: '/tools/loan-comparison',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AdminAccountProfilesIndexRoute =
+  AdminAccountProfilesIndexRouteImport.update({
+    id: '/admin/account-profiles/',
+    path: '/admin/account-profiles/',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const AdminCryptoAssetsIndexRoute = AdminCryptoAssetsIndexRouteImport.update({
   id: '/admin/crypto-assets/',
   path: '/admin/crypto-assets/',
@@ -249,6 +256,7 @@ export interface FileRoutesByFullPath {
   '/preferences/': typeof PreferencesIndexRoute
   '/sharing/': typeof SharingIndexRoute
   '/tools/': typeof ToolsIndexRoute
+  '/admin/account-profiles/': typeof AdminAccountProfilesIndexRoute
   '/admin/crypto-assets/': typeof AdminCryptoAssetsIndexRoute
   '/admin/history/': typeof AdminHistoryIndexRoute
   '/admin/institutions/': typeof AdminInstitutionsIndexRoute
@@ -285,6 +293,7 @@ export interface FileRoutesByTo {
   '/preferences': typeof PreferencesIndexRoute
   '/sharing': typeof SharingIndexRoute
   '/tools': typeof ToolsIndexRoute
+  '/admin/account-profiles': typeof AdminAccountProfilesIndexRoute
   '/admin/crypto-assets': typeof AdminCryptoAssetsIndexRoute
   '/admin/history': typeof AdminHistoryIndexRoute
   '/admin/institutions': typeof AdminInstitutionsIndexRoute
@@ -323,6 +332,7 @@ export interface FileRoutesById {
   '/preferences/': typeof PreferencesIndexRoute
   '/sharing/': typeof SharingIndexRoute
   '/tools/': typeof ToolsIndexRoute
+  '/admin/account-profiles/': typeof AdminAccountProfilesIndexRoute
   '/admin/crypto-assets/': typeof AdminCryptoAssetsIndexRoute
   '/admin/history/': typeof AdminHistoryIndexRoute
   '/admin/institutions/': typeof AdminInstitutionsIndexRoute
@@ -362,6 +372,7 @@ export interface FileRouteTypes {
     | '/preferences/'
     | '/sharing/'
     | '/tools/'
+    | '/admin/account-profiles/'
     | '/admin/crypto-assets/'
     | '/admin/history/'
     | '/admin/institutions/'
@@ -398,6 +409,7 @@ export interface FileRouteTypes {
     | '/preferences'
     | '/sharing'
     | '/tools'
+    | '/admin/account-profiles'
     | '/admin/crypto-assets'
     | '/admin/history'
     | '/admin/institutions'
@@ -435,6 +447,7 @@ export interface FileRouteTypes {
     | '/preferences/'
     | '/sharing/'
     | '/tools/'
+    | '/admin/account-profiles/'
     | '/admin/crypto-assets/'
     | '/admin/history/'
     | '/admin/institutions/'
@@ -468,6 +481,7 @@ export interface RootRouteChildren {
   PreferencesIndexRoute: typeof PreferencesIndexRoute
   SharingIndexRoute: typeof SharingIndexRoute
   ToolsIndexRoute: typeof ToolsIndexRoute
+  AdminAccountProfilesIndexRoute: typeof AdminAccountProfilesIndexRoute
   AdminCryptoAssetsIndexRoute: typeof AdminCryptoAssetsIndexRoute
   AdminHistoryIndexRoute: typeof AdminHistoryIndexRoute
   AdminInstitutionsIndexRoute: typeof AdminInstitutionsIndexRoute
@@ -669,6 +683,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ToolsLoanComparisonRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/admin/account-profiles/': {
+      id: '/admin/account-profiles/'
+      path: '/admin/account-profiles'
+      fullPath: '/admin/account-profiles/'
+      preLoaderRoute: typeof AdminAccountProfilesIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/admin/crypto-assets/': {
       id: '/admin/crypto-assets/'
       path: '/admin/crypto-assets'
@@ -769,6 +790,7 @@ const rootRouteChildren: RootRouteChildren = {
   PreferencesIndexRoute: PreferencesIndexRoute,
   SharingIndexRoute: SharingIndexRoute,
   ToolsIndexRoute: ToolsIndexRoute,
+  AdminAccountProfilesIndexRoute: AdminAccountProfilesIndexRoute,
   AdminCryptoAssetsIndexRoute: AdminCryptoAssetsIndexRoute,
   AdminHistoryIndexRoute: AdminHistoryIndexRoute,
   AdminInstitutionsIndexRoute: AdminInstitutionsIndexRoute,

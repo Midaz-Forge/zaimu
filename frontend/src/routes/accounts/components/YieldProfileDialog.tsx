@@ -1,8 +1,8 @@
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { pickTaxModes, resolveTaxModes } from "@zaimu/finance/yield-tax";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { CheckboxField } from "@/components/ui/CheckboxField";
+import { CustomSelect } from "@/components/ui/CustomSelect";
 import {
 	Dialog,
 	DialogBody,
@@ -16,31 +16,35 @@ import { FormField } from "@/components/ui/FormField";
 import { CatSpinner } from "@/components/ui/ZaimuLoader";
 import {
 	type GetFinancialAccountsYieldProfilesResponse,
+	getFinancialInstitutions,
 	postFinancialAccountsYieldProfiles,
 	putFinancialAccountsYieldProfilesById,
 } from "@/lib/api";
 import { showToast } from "@/stores";
+import { useAuthStore } from "@/stores/auth";
 import { YieldRateFields } from "./YieldRateFields";
 
 export type YieldProfile = GetFinancialAccountsYieldProfilesResponse[number];
 
-/** Creates or edits one of the user's account profiles. */
+const ANY_INSTITUTION = "any";
+
+/** Admin dialog that creates or edits one profile of the global catalog. */
 export function YieldProfileDialog({
-	institution,
 	onClose,
 	onSaved,
 	profile,
 }: {
-	/** Institution the profile may be restricted to. */
-	institution?: { id: string; name: string };
 	onClose: () => void;
 	onSaved?: (profile: YieldProfile) => void;
 	profile?: YieldProfile;
 }) {
+	const userId = useAuthStore(state => state.user?.id);
+	const institutions = useQuery({
+		queryFn: () => getFinancialInstitutions({}).then(result => result.data),
+		queryKey: ["institutions", userId],
+	});
 	const [name, setName] = useState(profile?.name ?? "");
-	const [restricted, setRestricted] = useState(
-		profile ? profile.institutionId !== null : Boolean(institution),
-	);
+	const [institutionId, setInstitutionId] = useState(profile?.institutionId ?? ANY_INSTITUTION);
 	const [fixedRate, setFixedRate] = useState(String(profile?.yieldFixedRate ?? ""));
 	const [period, setPeriod] = useState<"MONTHLY" | "YEARLY">(profile?.yieldPeriod ?? "MONTHLY");
 	const [referenceType, setReferenceType] = useState<"" | "CDI" | "SELIC" | "IPCA" | "TR">(
@@ -61,7 +65,7 @@ export function YieldProfileDialog({
 		meta: { cacheOperations: ["account"] },
 		mutationFn: async () => {
 			const body = {
-				institutionId: restricted ? (institution?.id ?? profile?.institutionId ?? null) : null,
+				institutionId: institutionId === ANY_INSTITUTION ? null : institutionId,
 				name: name.trim(),
 				yieldFixedRate: fixedRate ? Number(fixedRate) : null,
 				yieldPeriod: fixedRate ? period : null,
@@ -119,17 +123,20 @@ export function YieldProfileDialog({
 							type="text"
 							value={name}
 						/>
-						{institution && (
-							<CheckboxField
-								checkboxProps={{
-									checked: restricted,
-									id: "yield-profile-restricted",
-									onCheckedChange: checked => setRestricted(checked === true),
-								}}
-							>
-								<span>Usar somente em contas de {institution.name}</span>
-							</CheckboxField>
-						)}
+						<CustomSelect
+							isLoading={institutions.isPending}
+							label="Instituição"
+							onValueChange={setInstitutionId}
+							options={[
+								{ label: "Qualquer instituição", value: ANY_INSTITUTION },
+								...(institutions.data ?? []).map(institution => ({
+									label: institution.name,
+									value: institution.id,
+								})),
+							]}
+							placeholder="Qualquer instituição"
+							value={institutionId}
+						/>
 						<YieldRateFields
 							allowReference
 							fixedRate={fixedRate}

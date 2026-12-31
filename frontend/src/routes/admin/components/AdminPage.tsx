@@ -5,6 +5,7 @@ import {
 	LuCoins,
 	LuLandmark,
 	LuNetwork,
+	LuPercent,
 	LuReceiptText,
 	LuStore,
 	LuUsers,
@@ -29,6 +30,12 @@ const sections = [
 		icon: LuNetwork,
 		title: "Redes cripto",
 		to: "/admin/networks",
+	},
+	{
+		description: "Cadastre perfis de rendimento globais e revise as sugestões dos usuários.",
+		icon: LuPercent,
+		title: "Perfis de conta",
+		to: "/admin/account-profiles",
 	},
 	{
 		description: "Consulte as lojas globais e revise sugestões de correção e junção.",

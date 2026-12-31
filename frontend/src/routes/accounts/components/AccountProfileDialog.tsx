@@ -17,8 +17,8 @@ import { runBackgroundModalAction } from "@/lib/background-modal-actions";
 import { getFinancialAccountDisplayName } from "@/lib/financial-account";
 import { queryKeys, useCacheIdentity } from "@/lib/query-cache";
 import { useAuthStore } from "@/stores/auth";
+import { AccountProfileSuggestions } from "./AccountProfileSuggestions";
 import { ProfilePeriodsEditor } from "./ProfilePeriodsEditor";
-import { YieldProfileList } from "./YieldProfileList";
 
 /** Periods in which an account follows a profile instead of its default yield rule. */
 export function AccountProfileDialog({
@@ -94,7 +94,9 @@ export function AccountProfileDialog({
 						}
 						profiles={timeline.data.profiles}
 					>
-						{owned && <YieldProfileList institution={account.institution ?? undefined} />}
+						{owned && (
+							<AccountProfileSuggestions institution={account.institution ?? undefined} />
+						)}
 						<h3 className="font-medium">Períodos</h3>
 					</ProfilePeriodsEditor>
 				)}

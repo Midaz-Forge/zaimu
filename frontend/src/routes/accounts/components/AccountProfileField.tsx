@@ -8,7 +8,7 @@ import { useCacheIdentity } from "@/lib/query-cache";
 import { useAuthStore } from "@/stores/auth";
 import { yieldProfileSummary } from "./yield-profile-summary";
 import { yieldProfilesQuery } from "./yield-profiles";
-import { YieldProfileDialog } from "./YieldProfileDialog";
+import { YieldProfileSuggestionDialog } from "./YieldProfileSuggestionDialog";
 
 const DEFAULT = "default";
 
@@ -24,8 +24,8 @@ export function AccountProfileField({
 }) {
 	const identity = useCacheIdentity();
 	const userId = useAuthStore(state => state.user?.id);
-	const [creating, setCreating] = useState(false);
-	const personal = useQuery(yieldProfilesQuery(identity!));
+	const [suggesting, setSuggesting] = useState(false);
+	const catalog = useQuery(yieldProfilesQuery(identity!));
 	const institutional = useQuery({
 		enabled: Boolean(institution),
 		queryFn: () =>
@@ -34,15 +34,15 @@ export function AccountProfileField({
 			),
 		queryKey: ["institution-profiles", userId, institution?.id],
 	});
-	const failed = personal.isError || institutional.isError;
+	const failed = catalog.isError || institutional.isError;
 	return (
 		<div className="grid gap-3">
 			<CustomSelect
 				error={failed ? "Não foi possível carregar os perfis. Tente novamente." : undefined}
-				isLoading={personal.isPending || (Boolean(institution) && institutional.isPending)}
+				isLoading={catalog.isPending || (Boolean(institution) && institutional.isPending)}
 				label="Perfil da conta"
 				onRetry={() => {
-					void personal.refetch();
+					void catalog.refetch();
 					if (institution) void institutional.refetch();
 				}}
 				onValueChange={next => onValueChange(next === DEFAULT ? "" : next)}
@@ -51,7 +51,7 @@ export function AccountProfileField({
 					...(institutional.data ?? [])
 						.filter(profile => !profile.isDefault)
 						.map(profile => ({ label: profile.name, value: profile.id })),
-					...(personal.data ?? [])
+					...(catalog.data ?? [])
 						.filter(
 							profile =>
 								profile.institutionId === null || profile.institutionId === institution?.id,
@@ -69,15 +69,14 @@ export function AccountProfileField({
 					Vale a partir de hoje e pode mudar por período depois. O padrão segue a regra abaixo ou a
 					da instituição.
 				</p>
-				<Button onClick={() => setCreating(true)} size="sm" type="button" variant="outline">
-					<LuPlus /> Novo perfil
+				<Button onClick={() => setSuggesting(true)} size="sm" type="button" variant="outline">
+					<LuPlus /> Sugerir perfil
 				</Button>
 			</div>
-			{creating && (
-				<YieldProfileDialog
+			{suggesting && (
+				<YieldProfileSuggestionDialog
 					institution={institution}
-					onClose={() => setCreating(false)}
-					onSaved={profile => onValueChange(profile.id)}
+					onClose={() => setSuggesting(false)}
 				/>
 			)}
 		</div>
