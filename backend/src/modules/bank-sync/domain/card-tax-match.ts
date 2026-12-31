@@ -79,7 +79,13 @@ function matchesCardTaxPatterns(
 	return !(rule.exclusionPattern && matchesPattern(rule.exclusionPattern, text, rule.exclusionPosition));
 }
 /** A charge or refund line of this rule. Parcelamento, rotativo and other non-1:1 lines are excluded. */
-export function matchesCardTaxDescription(description: string, rule: CardTaxRuleConfig) {
+export function matchesCardTaxDescription(
+	description: string,
+	rule: Pick<
+		CardTaxRuleConfig,
+		"descriptionPattern" | "descriptionPosition" | "exclusionPattern" | "exclusionPosition" | "isActive"
+	>,
+) {
 	return rule.isActive && matchesCardTaxPatterns(description, rule);
 }
 /**

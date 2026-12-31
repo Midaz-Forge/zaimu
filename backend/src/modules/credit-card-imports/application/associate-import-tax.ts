@@ -1,6 +1,7 @@
 import { creditBookEntries, moneyCents } from "@zaimu/finance/credit-book";
 import { currencyScale } from "@zaimu/finance/money";
 import { mutateCreditBook } from "~/modules/creditCards/application/normalized-credit-book";
+import { resolveCardTaxFeeName } from "~/modules/taxes/card-tax-rules";
 import { HttpException } from "~/shared/errors";
 import { withRawTransaction } from "~/shared/infra/sql";
 import { associateImportTax, readImportTaxes } from "../domain/import-purchase-taxes";
@@ -13,6 +14,22 @@ type RawQuery = Parameters<Parameters<typeof withRawTransaction>[0]>[0];
 function readMetadataMissing(value: unknown): string[] {
 	const parsed = typeof value === "string" ? (JSON.parse(value) as unknown) : value;
 	return Array.isArray(parsed) ? (parsed as string[]) : [];
+}
+
+function readExternalIds(value: unknown): string[] {
+	const parsed = typeof value === "string" ? (JSON.parse(value) as unknown) : value;
+	return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === "string") : [];
+}
+
+/**
+ * The absorbed line becomes part of the target purchase's fees: its bank record must never be reprocessed (nor
+ * forgotten, which would let the next sync collect the line again as a new review item).
+ */
+async function discardTaxReviewRecords(query: RawQuery, userId: string, itemId: string) {
+	await query(
+		`UPDATE "BankSyncRecord" SET "state"='DISCARDED', "localKind"=NULL, "localId"=NULL, "appliedSnapshot"=NULL, "reviewItemId"=NULL, "importId"=NULL, "updatedAt"=now() WHERE "userId"=$1 AND "reviewItemId"=$2`,
+		[userId, itemId],
+	);
 }
 
 export async function associateImportedTax(
@@ -35,7 +52,7 @@ export async function associateImportedTax(
 			description: string;
 			externalId: string;
 			taxes: unknown;
-			taxSourceExternalIds: string[];
+			taxSourceExternalIds: unknown;
 			totalAmount: string;
 			installmentAmount: string;
 			isStatementCharge: boolean;
@@ -58,6 +75,7 @@ export async function associateImportedTax(
 				unresolvedTaxMetadata.length
 			)
 				throw new HttpException("Selecione um lançamento positivo à vista sem impostos", 400);
+			const name = await resolveCardTaxFeeName(batch.creditCardId, tax.description, reviewed?.name);
 			await mutateCreditBook(userId, batch.creditCardId, book => {
 				const target = book.purchases.find(p => p.id === purchaseId);
 				const row = creditBookEntries(book).find(
@@ -75,7 +93,6 @@ export async function associateImportedTax(
 				);
 				if (!target || !row || (target.fees?.length ?? 0) >= 20)
 					throw new HttpException("Selecione uma compra da mesma fatura", 400);
-				const name = (reviewed?.name ?? tax.description).trim().slice(0, 100);
 				const amount = reviewed?.amount ?? Number(tax.installmentAmount);
 				if (!name || !Number.isFinite(amount) || amount <= 0)
 					throw new HttpException("Informe um imposto válido", 400);
@@ -95,6 +112,7 @@ export async function associateImportedTax(
 				target.updatedAt = new Date().toISOString();
 			});
 			await rememberImportIdentity(query, tax.externalId, purchaseId);
+			await discardTaxReviewRecords(query, userId, tax.id);
 			await cleanupItemTags([tax.id]);
 			await query(`DELETE FROM "CreditCardImportItem" WHERE "id"=$1`, [tax.id]);
 			return finishWhenEmpty(query, importId, batch);
@@ -121,7 +139,7 @@ export async function associateImportedTax(
 			},
 			{
 				amount: reviewed?.amount ?? Number(tax.installmentAmount),
-				name: (reviewed?.name ?? tax.description).slice(0, 100),
+				name: await resolveCardTaxFeeName(batch.creditCardId, tax.description, reviewed?.name),
 			},
 		);
 		await query(
@@ -131,9 +149,12 @@ export async function associateImportedTax(
 				result.totalAmount,
 				result.installmentAmount,
 				JSON.stringify(result.taxes),
-				JSON.stringify([...purchase.taxSourceExternalIds, tax.externalId]),
+				JSON.stringify([
+					...new Set([...readExternalIds(purchase.taxSourceExternalIds), tax.externalId]),
+				]),
 			],
 		);
+		await discardTaxReviewRecords(query, userId, tax.id);
 		await cleanupItemTags([tax.id]);
 		await query(`DELETE FROM "CreditCardImportItem" WHERE "id"=$1`, [tax.id]);
 		return finishWhenEmpty(query, importId, batch);

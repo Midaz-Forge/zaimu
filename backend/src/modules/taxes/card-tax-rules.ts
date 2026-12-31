@@ -78,6 +78,46 @@ export async function getCardTaxRuleForCard(creditCardId: string, code = IOF_INT
 		: null;
 }
 
+/** A rule that can name a fee, without needing the matching rate. */
+type CardTaxNameRule = Pick<
+	CardTaxRuleConfig,
+	| "descriptionPattern"
+	| "descriptionPosition"
+	| "exclusionPattern"
+	| "exclusionPosition"
+	| "feeName"
+	| "isActive"
+>;
+
+/**
+ * The name a fee receives when associated by hand: an explicit title chosen by the user stays; an untouched title
+ * (or none) follows the active card tax rule when the source line matches it, as automatic association does.
+ */
+export function cardTaxFeeName(
+	description: string,
+	requestedName: string | undefined,
+	rule: CardTaxNameRule | null,
+) {
+	const descriptionName = description.trim();
+	const requested = requestedName?.trim();
+	const fallback = (requestedName ?? description).trim().slice(0, 100);
+	if (!fallback) return fallback;
+	if (requestedName !== undefined && requested !== descriptionName) return fallback;
+	return rule?.feeName && matchesCardTaxDescription(description, rule)
+		? rule.feeName.slice(0, 100)
+		: fallback;
+}
+
+export async function resolveCardTaxFeeName(
+	creditCardId: string,
+	description: string,
+	requestedName?: string,
+) {
+	const untouched = requestedName === undefined || requestedName.trim() === description.trim();
+	const rule = untouched ? await getCardTaxRuleForCard(creditCardId) : null;
+	return cardTaxFeeName(description, requestedName, rule);
+}
+
 export async function listCardTaxRules() {
 	const rows = await queryRaw<CardTaxRuleRow>(
 		`SELECT ${ruleColumns} FROM "CardTaxRule" ORDER BY "countryCode","currency","code"`,

@@ -9,6 +9,7 @@ import {
 	mutateCreditBook,
 	resolveBookPurchase,
 } from "~/modules/creditCards/application/normalized-credit-book";
+import { resolveCardTaxFeeName } from "~/modules/taxes/card-tax-rules";
 import { HttpException } from "~/shared/errors";
 import { rememberImportIdentity } from "./import-identities";
 
@@ -90,7 +91,7 @@ export async function associatePurchaseAsFee(
 			);
 		const cents = source.cents;
 		const amount = cents / currencyScale(book.card.currency);
-		const name = (reviewed?.name ?? source.description).trim().slice(0, 100);
+		const name = await resolveCardTaxFeeName(cardId, source.description, reviewed?.name);
 		if (!name || cents <= 0) throw new HttpException("Informe uma taxa válida", 400);
 		const added = moneyCents(amount, 1, book.card.currency);
 

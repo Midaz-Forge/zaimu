@@ -266,6 +266,7 @@
 		"backend/src/modules/sync/sync-events.test.ts",
 		"backend/src/modules/sync/sync-tax-settings.test.ts",
 		"backend/src/modules/taxes/admin-access.test.ts",
+		"backend/src/modules/taxes/card-tax-rules.test.ts",
 		"backend/src/modules/transaction-imports/application/duplicate-candidate-index.test.ts",
 		"backend/src/modules/transaction-imports/application/imported-money.test.ts",
 		"backend/src/modules/transaction-imports/domain/banco-do-brasil.test.ts",

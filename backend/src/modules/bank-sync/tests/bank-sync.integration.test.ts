@@ -3115,4 +3115,87 @@ describe("bank sync local integration", () => {
 			{ description: "LOJA A", total: 103.5 },
 		]);
 	});
+	test("a bank IOF manually associated as a fee takes the rule name, binds its identity and never returns to review", async () => {
+		const { line, target } = await ruleCard("manual-iof-card");
+		await sql.executeRaw(
+			`UPDATE "FinancialAccount" SET "countryCode"='BR' WHERE "id"='manual-iof-card-account'`,
+		);
+		const missingBill = { billId: undefined, date: "2026-04-04", purchaseDate: "2026-04-04" };
+		expect(await processRemote(line("purchase", 38.39, "STARY PTE. LTD.", missingBill), target)).toBe(
+			"pending",
+		);
+		const iof = line("iof", 1.34, "IOF de compra internacional", missingBill);
+		expect(await processRemote(iof, target)).toBe("pending");
+		const pending = await sql.queryRaw<{
+			creditCardImportId: string;
+			description: string;
+			externalId: string;
+			id: string;
+		}>(
+			`SELECT i."id", i."creditCardImportId", i."externalId", i."description" FROM "CreditCardImportItem" i JOIN "CreditCardImport" b ON b."id"=i."creditCardImportId" WHERE b."creditCardId"='manual-iof-card' AND b."status"='PENDING' ORDER BY i."description"`,
+		);
+		expect(pending.map(item => item.description)).toEqual([
+			"IOF de compra internacional",
+			"STARY PTE. LTD.",
+		]);
+		const feeItem = pending[0]!;
+		const purchaseItem = pending[1]!;
+		await sql.executeRaw(`UPDATE "CreditCardImportItem" SET "metadataMissing"='[]'::json WHERE "id"=$1`, [
+			purchaseItem.id,
+		]);
+		const { associateImportedTax } =
+			await import("~/modules/credit-card-imports/application/associate-import-tax");
+		await associateImportedTax("owner", feeItem.creditCardImportId, feeItem.id, purchaseItem.id, {
+			name: "IOF de compra internacional",
+			resolvedMetadata: ["calendar"],
+		});
+		const { approveItems } = await import("~/modules/credit-card-imports/application/import-service");
+		await approveItems("owner", purchaseItem.creditCardImportId, purchaseItem.id);
+		const [purchase] = await sql.queryRaw<{
+			fees: { amount: number; name: string; type: string }[];
+			id: string;
+			totalAmount: string;
+		}>(
+			`SELECT "id","fees","totalAmount"::text AS "totalAmount" FROM "CreditPurchaseRecord" WHERE "creditCardId"='manual-iof-card'`,
+		);
+		expect(purchase?.fees).toEqual([{ amount: 1.34, name: "IOF", type: "FIXED" }]);
+		expect(Number(purchase?.totalAmount)).toBe(39.73);
+		expect(
+			await sql.queryRaw(
+				`SELECT "externalId","purchaseId" FROM "CreditPurchaseImportIdentity" WHERE "externalId"=ANY($1::text[]) ORDER BY "externalId"`,
+				[[feeItem.externalId, purchaseItem.externalId]],
+			),
+		).toEqual(
+			[
+				{ externalId: feeItem.externalId, purchaseId: purchase!.id },
+				{ externalId: purchaseItem.externalId, purchaseId: purchase!.id },
+			].toSorted((a, b) => a.externalId.localeCompare(b.externalId)),
+		);
+		const records = await sql.queryRaw<{
+			description: string;
+			localId: string | null;
+			reviewItemId: string | null;
+			state: string;
+		}>(
+			`SELECT "state","localId","reviewItemId","snapshot"->>'description' AS "description" FROM "BankSyncRecord" WHERE "userId"='owner' AND "remoteAccountId"=$1 ORDER BY "snapshot"->>'description'`,
+			[target.remoteAccountId],
+		);
+		expect(records).toEqual([
+			{
+				description: "IOF de compra internacional",
+				localId: null,
+				reviewItemId: null,
+				state: "DISCARDED",
+			},
+			{ description: "STARY PTE. LTD.", localId: purchase!.id, reviewItemId: null, state: "APPLIED" },
+		]);
+		expect(await pendingItems("manual-iof-card")).toEqual([]);
+		expect(await processRemote(iof, target)).toBe("unchanged");
+		expect(await pendingItems("manual-iof-card")).toEqual([]);
+		expect(
+			await sql.queryRaw<{ fees: unknown }>(`SELECT "fees" FROM "CreditPurchaseRecord" WHERE "id"=$1`, [
+				purchase!.id,
+			]),
+		).toEqual([{ fees: [{ amount: 1.34, name: "IOF", type: "FIXED" }] }]);
+	});
 });
