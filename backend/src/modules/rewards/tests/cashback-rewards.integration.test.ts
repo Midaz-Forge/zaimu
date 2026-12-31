@@ -21,6 +21,8 @@ const { deleteTransactionsById } =
 const { getAccountBalancesAtDates } =
 	await import("~/modules/accounts/application/get-monetary-balances-at-dates");
 const { assertInstitutionCardRules } = await import("~/modules/accounts/application/institution-card-rules");
+const { ownView } = await import("~/modules/auth/view-context");
+const { listTransactionsPage } = await import("~/modules/transactions/application/list-transactions-page");
 const actions = await import("../application/cashback-actions");
 const { refreshCashback } = await import("../application/reconcile-cashback");
 const { remindDueCashback, settleCashback } = await import("../application/settle-cashback");
@@ -142,6 +144,11 @@ const balance = async (accountId: string, assetCode: string, date = "2026-12-31"
 			row => row.accountId === accountId && row.assetCode === assetCode,
 		)?.balance ?? 0,
 	);
+const statement = async (accountId: string) =>
+	(
+		await listTransactionsPage(OWNER, { financialAccountId: accountId, limit: 100 }, ownView(OWNER))
+	).days.flatMap(day => day.transactions) as Array<Record<string, unknown> & { id: string }>;
+const dateOf = (value: unknown) => (value instanceof Date ? value.toISOString() : String(value)).slice(0, 10);
 const asOwner = (creditPurchaseId: string, program: Partial<CashbackProgramInput>) =>
 	withRawTransaction(query =>
 		actions.addCashbackPrograms(query, OWNER, { creditPurchaseId }, [
@@ -176,6 +183,7 @@ beforeEach(async () => {
 	await setRules([]);
 	await setProfileRules("mp-default", []);
 	await sql.executeRaw(`DELETE FROM "CashbackReward"; DELETE FROM "CashbackRefresh"; DELETE FROM "AppNotification"; DELETE FROM "CreditPurchaseRecord"; DELETE FROM "Transaction";
+	DELETE FROM "Loan"; DELETE FROM "DetachedRewardCredit";
 	DELETE FROM "FinancialAccount" WHERE "id" NOT IN ('mp-card-account','nu-card-account','mp-checking','nu-checking','meliuz')`);
 });
 afterAll(async () => {
@@ -344,6 +352,104 @@ describe("institution rules", () => {
 			p.description = "Outro nome";
 		});
 		expect(await balance("mp-checking", "BRL")).toBe(3);
+	});
+});
+
+describe("account statement", () => {
+	const cashbackAccountOf = async (purchaseId: string) =>
+		(
+			await queryRaw<{ cashbackAccountId: string }>(
+				`SELECT "cashbackAccountId" FROM "CreditPurchaseRecord" WHERE "id"=$1`,
+				[purchaseId],
+			)
+		)[0]!.cashbackAccountId;
+
+	test("lists the card's own cashback and its refund reversals as read-only entries", async () => {
+		const purchaseId = await buy();
+		const accountId = await cashbackAccountOf(purchaseId);
+		expect(await cardCashback(purchaseId)).toBe(0.5);
+		let items = await statement(accountId);
+		expect(items).toHaveLength(1);
+		expect(items[0]).toMatchObject({
+			description: "Cashback - Mercado Livre",
+			destinationFinancialAccountId: accountId,
+			id: `cashback:card:${purchaseId}`,
+			rewardKind: "CARD",
+			source: "FINANCIAL_ACCOUNT",
+			type: "INCOME",
+		});
+		expect(Number(items[0]!.amount)).toBe(0.5);
+		expect(dateOf(items[0]!.date)).toBe("2026-03-02");
+
+		const refund = await createNormalizedRefund(
+			{ cardId: "mp-card", purchaseId, userId: OWNER },
+			{ amount: 50, creditDate: "2026-03-08" },
+		);
+		items = await statement(accountId);
+		expect(items.map(row => [row.id, row.rewardKind, row.type])).toEqual([
+			[`cashback:reversal:${refund.id}`, "REVERSAL", "EXPENSE"],
+			[`cashback:card:${purchaseId}`, "CARD", "INCOME"],
+		]);
+		expect(Number(items[0]!.amount)).toBe(0.25);
+		expect(items[0]).toMatchObject({
+			description: "Estorno de cashback - Mercado Livre",
+			originFinancialAccountId: accountId,
+		});
+		expect(dateOf(items[0]!.date)).toBe("2026-03-08");
+		expect(await balance(accountId, "BRL")).toBe(0.25);
+	});
+
+	test("lists loan cashback and detached reward credits in the same statement", async () => {
+		const accountId = await cashbackAccountOf(await buy());
+		await queryRaw(
+			`INSERT INTO "Loan" ("id","userId","lender","principalAmount","interestRate","totalInstallments","installmentAmount","dueDay","startDate","firstDueDate","cashbackAccountId","cashbackAmount","cashbackCurrency")
+			 VALUES ('loan-cashback',$1,'Shopee',100,0,1,100,10,'2026-03-05','2026-04-10',$2,2,'BRL')`,
+			[OWNER, accountId],
+		);
+		await queryRaw(
+			`INSERT INTO "DetachedRewardCredit" ("id","financialAccountId","amount","date","assetCode") VALUES ('detached-credit',$1,4,'2026-03-06','BRL'),('detached-reversal',$1,-1,'2026-03-07','BRL')`,
+			[accountId],
+		);
+		const items = await statement(accountId);
+		const loan = items.find(row => row.id === "cashback:loan:loan-cashback");
+		expect(loan).toMatchObject({
+			description: "Cashback - Shopee",
+			destinationFinancialAccountId: accountId,
+			rewardKind: "LOAN",
+			type: "INCOME",
+		});
+		expect(Number(loan?.amount)).toBe(2);
+		const detachedCredit = items.find(row => row.id === "cashback:detached:detached-credit");
+		expect(detachedCredit).toMatchObject({
+			description: "Cashback",
+			destinationFinancialAccountId: accountId,
+			rewardKind: "DETACHED",
+			type: "INCOME",
+		});
+		expect(Number(detachedCredit?.amount)).toBe(4);
+		const detachedReversal = items.find(row => row.id === "cashback:detached:detached-reversal");
+		expect(detachedReversal).toMatchObject({
+			description: "Estorno de cashback",
+			originFinancialAccountId: accountId,
+			rewardKind: "DETACHED",
+			type: "EXPENSE",
+		});
+		expect(Number(detachedReversal?.amount)).toBe(1);
+	});
+
+	test("a competing rule replaces the card cashback instead of listing two credits", async () => {
+		await setRules([rule({ destinationType: "CHECKING" })]);
+		const purchaseId = await buy();
+		const [reward] = await rewardsOf(purchaseId);
+		expect(await cardCashback(purchaseId)).toBeNull();
+		const items = await statement(reward!.destinationAccountId);
+		expect(items).toHaveLength(1);
+		expect(Number(items[0]!.amount)).toBe(3);
+		expect(items[0]).toMatchObject({
+			id: reward!.creditTransactionId,
+			type: "INCOME",
+		});
+		expect(items[0]).not.toHaveProperty("rewardKind");
 	});
 });
 

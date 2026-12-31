@@ -501,6 +501,21 @@ describe("normalized credit book", () => {
 			["2025-02-01", -0.75],
 			["2025-03-01", -0.25],
 		]);
+		expect(creditBookRewards(book).map(({ createdAt: _createdAt, ...row }) => row)).toMatchObject([
+			{
+				cashbackAccountId: "rewards",
+				cashbackAmount: 3,
+				currency: "BRL",
+				description: "Compra",
+				id: purchase.id,
+				kind: "CREDIT",
+				purchaseDate: "2025-01-01",
+				purchaseId: purchase.id,
+				storeName: null,
+			},
+			{ id: first.id, kind: "REVERSAL", purchaseDate: "2025-02-01", purchaseId: purchase.id },
+			{ id: second.id, kind: "REVERSAL", purchaseDate: "2025-03-01", purchaseId: purchase.id },
+		]);
 		updateBookRefund(book, purchase.id, first.id, { amount: 100 });
 		removeBookRefund(book, purchase.id, second.id);
 		expect(creditBookRewards(book).map(row => row.cashbackAmount)).toEqual([3, -1]);

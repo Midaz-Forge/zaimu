@@ -12,5 +12,3 @@ export { InstitutionMergeProposal } from "./InstitutionMergeProposal";
 export { InstitutionProfileDialog } from "./InstitutionProfileDialog";
 export * from "./RecalculateAccountYieldButton";
 export { YieldTaxFields } from "./YieldTaxFields";
-
-export { DetachedRewardHistory } from "./DetachedRewardHistory";

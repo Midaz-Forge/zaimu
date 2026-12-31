@@ -7,7 +7,6 @@ import {
 	previewAccountTransfer,
 	respondAccountTransfer,
 } from "../application/account-transfers";
-import { detachedRewardHistory } from "../application/detached-reward-history";
 import { relatedTransferAccounts } from "../application/related-transfer-accounts";
 import {
 	AccountTransferPreviewReturn,
@@ -43,20 +42,6 @@ export const AccountTransfersController = new Elysia({ prefix: "/account-transfe
 			detail: { operationId: "getAccountTransfersRelatedAccounts", tags: ["Account transfers"] },
 			query: RelatedTransferAccountsQuery,
 			response: t.Array(RelatedTransferAccountReturn),
-		},
-	)
-	.get(
-		"/rewards/:accountId",
-		async ({ request, params, query }) =>
-			detachedRewardHistory(await requireUserId(request), params.accountId, query.cursor),
-		{
-			detail: { operationId: "getAccountTransfersRewardsByAccountId" },
-			params: t.Object({ accountId: t.String({ maxLength: 36 }) }),
-			query: t.Object({ cursor: t.Optional(t.String({ maxLength: 512 })) }),
-			response: t.Object({
-				items: t.Array(t.Object({ amount: t.Number(), date: t.String(), id: t.String() })),
-				nextCursor: t.Nullable(t.String()),
-			}),
 		},
 	)
 	.get("/", async ({ request }) => listAccountTransfers(await requireUserId(request)), {

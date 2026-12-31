@@ -281,6 +281,7 @@ import {
 	getFinancialInstitutions as getLocalFinancialInstitutions,
 	normalizeInstitutionName,
 } from "./financial-institution";
+import { guestRewardTransactions } from "./guest-reward-transactions";
 import { resolveGuestTransactionMoneySides as resolveTransactionMoneySides } from "./guest-transaction-money";
 import { guestTransactionPage } from "./guest-transaction-page";
 /**
@@ -4905,22 +4906,28 @@ export const dataService = {
 		}> {
 			if (isGuestMode()) {
 				const { cursor: _cursor, limit: _limit, ...filters } = params;
-				const [accounts, transactions, loans, loanPayments] = await Promise.all([
+				const [accounts, transactions, loans, loanPayments, creditBooks] = await Promise.all([
 					localAccounts.getAll(),
 					localTransactions.getAll(),
 					localLoans.getAll(),
 					localLoanPayments.getAll(),
+					localCreditBooks.getAll(),
 				]);
 				const loanMovements = loanAccountMovements(
 					loanPayments.map(row => row.data),
 					new Map(loans.map(row => [row.data.id, row.data.lender])),
 				);
+				const rewardMovements = guestRewardTransactions(
+					creditBooks.map(row => row.data),
+					new Set(accounts.map(row => row.data.id)),
+				).map(data => ({ data }));
 				// Payments debiting an account are listed like any other movement of it.
 				const listed = [
 					...transactions,
 					...loanMovements
 						.filter(row => row.originFinancialAccountId || row.destinationFinancialAccountId)
 						.map(data => ({ data })),
+					...rewardMovements,
 				];
 				const page = guestTransactionPage(
 					await this.getAll(filters, { accounts, transactions: listed }),
@@ -4941,7 +4948,7 @@ export const dataService = {
 						const balances = calculateFinancialAccountBalances(
 							accounts.map(row => row.data),
 							movements,
-							[],
+							creditBooks.flatMap(row => creditBookRewards(row.data)),
 							holidays,
 							new Date(`${date}T12:00:00`),
 							(yields ?? []) as FinancialAccountYield[],

@@ -53,7 +53,6 @@ import {
 } from "./AccountStatementFilters";
 import { BalanceAdjustmentsDialog } from "./BalanceAdjustmentsDialog";
 import { CreateFinancialAccountDialog } from "./CreateFinancialAccountDialog";
-import { DetachedRewardHistory } from "./DetachedRewardHistory";
 import { EditFinancialAccountYieldDialog } from "./EditFinancialAccountYieldDialog";
 import { ExportStatementDialog } from "./ExportStatementDialog";
 import { useRecalculateAccountYield } from "./RecalculateAccountYieldButton";
@@ -184,6 +183,7 @@ export function FinancialAccountStatementDialog({
 	const pendingActions = useModalRecoveryStore(state => state.pending);
 	useBackgroundModalRecovery(`account-statement-delete:${account.id}`, () => onOpenChange(true));
 	const removeTransaction = (transaction: Transaction) => {
+		if (transaction.rewardKind) return Promise.resolve();
 		runBackgroundModalAction({
 			cache: { client: queryClient, operations: ["transaction"] },
 			close: () => {}, // exclusão ocorre em segundo plano; o extrato permanece aberto
@@ -220,7 +220,9 @@ export function FinancialAccountStatementDialog({
 		});
 		return Promise.resolve();
 	};
-	const editTransaction = (transaction: Transaction) => setEditingTransaction(transaction);
+	const editTransaction = (transaction: Transaction) => {
+		if (!transaction.rewardKind) setEditingTransaction(transaction);
+	};
 	const readOnly = account.access === "VIEW";
 	const foreign = isForeign(account);
 	const earnsYield = account.type !== "CREDIT_CARD" && account.type !== "CRYPTO";
@@ -262,13 +264,6 @@ export function FinancialAccountStatementDialog({
 				</DialogHeader>
 				<DialogBody>
 					<div className="space-y-5 pb-20">
-						{account.type === "REWARDS" && (
-							<DetachedRewardHistory
-								accountId={account.id}
-								currency={primaryCurrency(account) ?? "BRL"}
-								points={account.rewardsAccount?.kind === "POINTS"}
-							/>
-						)}
 						<AccountStatementFilters
 							filters={filters}
 							onChange={setFilters}

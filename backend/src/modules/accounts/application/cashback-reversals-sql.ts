@@ -1,6 +1,6 @@
 /** Cumulative asset-unit rounding conserves the booked reward across multiple refunds. */
 export const cashbackReversalsSql = `
-SELECT purchase."cashbackAccountId", purchase."cashbackCurrency" AS "assetCode", purchase."id" AS "purchaseId", refund."creditDate" AS "date",
+SELECT purchase."cashbackAccountId", purchase."cashbackCurrency" AS "assetCode", purchase."id" AS "purchaseId", refund."id" AS "refundId", refund."createdAt" AS "createdAt", refund."creditDate" AS "date",
  -(round(purchase."cashbackAmount" * refund.cumulative / purchase."totalAmount", precision.digits)
  -round(purchase."cashbackAmount" * (refund.cumulative-refund."amount") / purchase."totalAmount", precision.digits)) AS amount
 FROM (

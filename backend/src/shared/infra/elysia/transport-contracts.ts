@@ -983,6 +983,10 @@ export const TransactionReturn = t.Object({
 		}),
 	),
 	refundOfPurchaseId: t.Optional(t.Union([t.Null(), t.String()])),
+	/** Read-only entry derived from a reward ledger credit, not an editable transaction. */
+	rewardKind: t.Optional(
+		t.Union([t.Literal("CARD"), t.Literal("DETACHED"), t.Literal("LOAN"), t.Literal("REVERSAL")]),
+	),
 	source: t.Optional(
 		t.Union([t.Literal("CREDIT_CARD"), t.Literal("FINANCIAL_ACCOUNT"), t.Literal("LOAN")]),
 	),

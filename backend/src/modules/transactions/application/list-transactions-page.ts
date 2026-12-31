@@ -1,4 +1,5 @@
 import { transactionPageDates } from "@zaimu/finance/transaction-page-dates";
+import { cashbackReversalsSql } from "~/modules/accounts/application/cashback-reversals-sql";
 import { getAccountBalancesAtDates } from "~/modules/accounts/application/get-monetary-balances-at-dates";
 import { dailyBalanceSummary } from "~/modules/accounts/domain/daily-balance-summary";
 import { ownView, type ViewContext } from "~/modules/auth/view-context";
@@ -10,6 +11,7 @@ import { ensureCurrencyRates } from "~/modules/currencies/infra/currency-exchang
 import { getDebtSplitReturns } from "~/modules/debts/application/debt-splits";
 import {
 	accessSql,
+	accountIdScopeSql,
 	accountScopeSql,
 	linkedTwinHiddenSql,
 	loanScopeSql,
@@ -96,6 +98,7 @@ interface TransactionSummaryRow {
 	parentId: null | string;
 	recurrenceId: null | string;
 	refundOfPurchaseId: null | string;
+	rewardKind: "CARD" | "DETACHED" | "LOAN" | "REVERSAL" | null;
 	source: "CREDIT_CARD" | "FINANCIAL_ACCOUNT" | "LOAN";
 	sourceName: null | string;
 	sourceRank: number;
@@ -241,6 +244,11 @@ const buildListSql = (view: ViewContext) => {
 		"account",
 		`COALESCE(account."name", institution."name", 'Cartão de crédito')`,
 	);
+	const rewardAccountName = maskedAccount(
+		view,
+		"reward_account",
+		`COALESCE(reward_account."name", reward_account."institutionAlias", reward_institution."name")`,
+	);
 	const access = (alias: string, entity: string) =>
 		view.includeShared ? accessSql(alias, entity, scopeParams) : `'OWNER'`;
 	const nullable = (alias: string, expression: string) => maskedAccount(view, alias, expression, "NULL");
@@ -307,7 +315,8 @@ WITH combined AS (
        JOIN "DebtPerson" person ON person."id" = participant."debtPersonId"
        WHERE participant."debtSplitId" = debt_split."id"),
       (SELECT string_agg(assignment."tag", ' ') FROM "TagAssignment" assignment
-       WHERE assignment."entityType" = 'TRANSACTION' AND assignment."entityId" = t."id")) AS search_text
+       WHERE assignment."entityType" = 'TRANSACTION' AND assignment."entityId" = t."id")) AS search_text,
+    NULL::text AS "rewardKind"
   FROM "Transaction" t
   LEFT JOIN "FinancialAccount" origin ON origin."id" = t."originFinancialAccountId"
   LEFT JOIN "FinancialInstitution" origin_institution ON origin_institution."id" = origin."institutionId"
@@ -370,7 +379,8 @@ WITH combined AS (
        JOIN "DebtPerson" person ON person."id" = participant."debtPersonId"
        WHERE participant."debtSplitId" = debt_split."id"),
       (SELECT string_agg(assignment."tag", ' ') FROM "TagAssignment" assignment
-       WHERE assignment."entityType" = 'CREDIT_PURCHASE' AND assignment."entityId" = purchase."purchaseId")) AS search_text
+       WHERE assignment."entityType" = 'CREDIT_PURCHASE' AND assignment."entityId" = purchase."purchaseId")) AS search_text,
+    NULL::text AS "rewardKind"
   FROM "CreditConsumption" purchase
   LEFT JOIN "CreditPurchaseRecord" purchase_record ON purchase_record."id"=purchase."purchaseId"
   LEFT JOIN "CreditRefundRecord" refund_record ON purchase."isRefund" AND refund_record."id"=purchase."id"
@@ -413,7 +423,8 @@ WITH combined AS (
       concat(loan_total."installments", 'x'), loan_total."installmentAmount"::text,
       CASE WHEN loan_debt."personName" IS NOT NULL THEN concat('Dívida ', loan_debt."personName") END,
       (SELECT string_agg(assignment."tag", ' ') FROM "TagAssignment" assignment
-       WHERE assignment."entityType" = 'LOAN' AND assignment."entityId" = loan."id")) AS search_text
+       WHERE assignment."entityType" = 'LOAN' AND assignment."entityId" = loan."id")) AS search_text,
+    NULL::text AS "rewardKind"
   FROM "Loan" loan
   LEFT JOIN LATERAL (${contractedLoanSql}) contracted ON loan."contractBook" IS NOT NULL
   CROSS JOIN LATERAL (
@@ -423,6 +434,92 @@ WITH combined AS (
   ) loan_total
   LEFT JOIN LATERAL (${loanDebtSql}) loan_debt ON true
   WHERE ${loanPurchaseSql(view, "loan")}
+
+  UNION ALL
+
+  SELECT
+    ledger."id", ledger."amount", ledger."currency", ledger."currency" AS "bookingCurrency", NULL::numeric AS "destinationAmount", NULL::text AS "destinationCurrency", NULL::text AS "conversionSource", NULL::numeric AS "originalAmount", '[]'::json AS "fees", NULL::numeric AS "exchangeRate", ledger."currency" AS "targetCurrency", ledger."date",
+    NULL::text AS "time", ledger."description", NULL::text AS "storeName", false AS "isHidden",
+    ledger."type",
+    ledger."createdAt", NULL::text AS "createdByUserId", NULL::text AS "createdByName", reward_account."userId" AS "ownerId", ${access("reward_account", "FinancialAccount")} AS "access",
+    CASE WHEN ledger."type" = 'EXPENSE' THEN ledger."accountId" END AS "originFinancialAccountId",
+    CASE WHEN ledger."type" = 'INCOME' THEN ledger."accountId" END AS "destinationFinancialAccountId",
+    NULL::text AS "originNetworkId", NULL::text AS "destinationNetworkId",
+    CASE WHEN ledger."type" = 'EXPENSE' THEN reward_account."type"::text END AS "originAccountType",
+    CASE WHEN ledger."type" = 'INCOME' THEN reward_account."type"::text END AS "destinationAccountType",
+    CASE WHEN ledger."type" = 'EXPENSE' THEN reward_kind."kind"::text END AS "originAccountRewardsKind",
+    CASE WHEN ledger."type" = 'INCOME' THEN reward_kind."kind"::text END AS "destinationAccountRewardsKind",
+    CASE WHEN ledger."type" = 'EXPENSE' THEN ${rewardAccountName} END AS "originName",
+    CASE WHEN ledger."type" = 'INCOME' THEN ${rewardAccountName} END AS "destinationName",
+    NULL::text AS "counterpartFinancialAccountId", NULL::text AS "counterpartTransactionId", NULL::text AS "linkedByUserId", NULL::text AS "counterpartAccountType", NULL::text AS "counterpartAccountName", NULL::text AS "counterpartUserId", NULL::text AS "awaitingAccountSide", NULL::text AS "counterpartOwnerId",
+    NULL::text AS "counterpartOwnerName", NULL::text AS "counterpartOwnerImage",
+    NULL::text AS "recurrenceId", NULL::text AS "paymentCreditCardId",
+    NULL::text AS "debtSourceId", NULL::text AS "debtSourceAmount",
+    NULL::text AS "loanDebtPersonName", NULL::text AS "loanDebtAmount",
+    NULL::date AS "creditCardStatementDate", NULL::text AS "creditCardId",
+    NULL::text AS "creditCardName",
+    'FINANCIAL_ACCOUNT' AS "source", ${rewardAccountName} AS "sourceName",
+    NULL::boolean AS "isRefund", NULL::boolean AS "hasRefund",
+    NULL::text AS "refundOfPurchaseId", NULL::smallint AS "currentInstallment", NULL::smallint AS "installments",
+    NULL::numeric AS "installmentAmount", NULL::text AS "parentId", NULL::text AS "statementId", 3 AS "sourceRank",
+    concat_ws(' ', ledger."amount"::text,
+      concat('R$ ', translate(to_char(ledger."amount", 'FM999,999,999,990.00'), ',.', '.,')),
+      to_char(ledger."date", 'DD/MM/YYYY'), to_char(ledger."date", 'YYYY-MM-DD'),
+      ledger."description", CASE ledger."type" WHEN 'INCOME' THEN 'Entrada' ELSE 'Saída' END, 'Visível',
+      ${nullable("reward_account", `reward_account."name"`)}, ${nullable("reward_account", `reward_account."institutionAlias"`)}, ${nullable("reward_account", `reward_institution."name"`)},
+      ${nickname("reward_account")}) AS search_text,
+    ledger."rewardKind" AS "rewardKind"
+  FROM (
+    SELECT 'cashback:card:' || purchase."id" AS "id", purchase."cashbackAmount"::numeric AS "amount",
+      COALESCE(purchase."cashbackCurrency", reward."assetCode", 'BRL') AS "currency",
+      purchase."purchaseDate" AS "date", purchase."createdAt" AS "createdAt", 'INCOME' AS "type", 'CARD' AS "rewardKind",
+      'Cashback - ' || COALESCE(NULLIF(btrim(purchase."storeName"), ''), NULLIF(btrim(purchase."description"), ''), 'compra') AS "description",
+      purchase."cashbackAccountId" AS "accountId"
+    FROM "CreditPurchaseRecord" purchase
+    LEFT JOIN "RewardsAccount" reward ON reward."financialAccountId" = purchase."cashbackAccountId"
+    WHERE purchase."cashbackAccountId" IS NOT NULL AND purchase."cashbackAmount" > 0
+      AND ${accountIdScopeSql(view, 'purchase."cashbackAccountId"', scopeParams)}
+
+    UNION ALL
+
+    SELECT 'cashback:reversal:' || reversal."refundId", abs(reversal.amount)::numeric,
+      reversal."assetCode",
+      reversal."date", reversal."createdAt", 'EXPENSE', 'REVERSAL',
+      'Estorno de cashback - ' || COALESCE(NULLIF(btrim(purchase."storeName"), ''), NULLIF(btrim(purchase."description"), ''), 'compra'),
+      reversal."cashbackAccountId"
+    FROM (${cashbackReversalsSql}) reversal
+    JOIN "CreditPurchaseRecord" purchase ON purchase."id" = reversal."purchaseId"
+    WHERE reversal.amount < 0
+      AND ${accountIdScopeSql(view, 'reversal."cashbackAccountId"', scopeParams)}
+
+    UNION ALL
+
+    SELECT 'cashback:loan:' || loan."id", loan."cashbackAmount"::numeric,
+      COALESCE(loan."cashbackCurrency", reward."assetCode", 'BRL'),
+      loan."startDate", loan."createdAt", 'INCOME', 'LOAN',
+      'Cashback - ' || COALESCE(NULLIF(btrim(loan."storeName"), ''), NULLIF(btrim(loan."description"), ''), loan."lender"),
+      loan."cashbackAccountId"
+    FROM "Loan" loan
+    LEFT JOIN "RewardsAccount" reward ON reward."financialAccountId" = loan."cashbackAccountId"
+    WHERE loan."cashbackAccountId" IS NOT NULL AND loan."cashbackAmount" > 0
+      AND ${accountIdScopeSql(view, 'loan."cashbackAccountId"', scopeParams)}
+
+    UNION ALL
+
+    SELECT 'cashback:detached:' || credit."id", abs(credit."amount")::numeric,
+      credit."assetCode",
+      credit."date", credit."createdAt",
+      CASE WHEN credit."amount" < 0 THEN 'EXPENSE' ELSE 'INCOME' END, 'DETACHED',
+      CASE WHEN credit."amount" < 0 THEN 'Estorno de cashback' ELSE 'Cashback' END,
+      credit."financialAccountId"
+    FROM "DetachedRewardCredit" credit
+    WHERE credit."amount" <> 0
+      AND ${accountIdScopeSql(view, 'credit."financialAccountId"', scopeParams)}
+  ) ledger
+  JOIN "FinancialAccount" reward_account ON reward_account."id" = ledger."accountId"
+  LEFT JOIN "FinancialInstitution" reward_institution ON reward_institution."id" = reward_account."institutionId"
+  LEFT JOIN "RewardsAccount" reward_kind ON reward_kind."financialAccountId" = reward_account."id"
+  WHERE ${accountScopeSql(view, "reward_account", scopeParams)}
 )
 -- Preserve the database's timestamp without time zone for the next page boundary.
 SELECT combined.*, to_char("date", 'YYYY-MM-DD') AS "cursorDate",

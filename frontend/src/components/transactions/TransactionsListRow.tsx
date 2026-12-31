@@ -35,6 +35,7 @@ export const TransactionsListRow = memo(function TransactionsListRow({
 	const isSyncedLoanPayment = useLoanPaymentTransactionIds().has(transaction.id) && isSynced;
 	const time = formatLocalTime(transaction.time);
 	const isLedgerEntry = isLoanLedgerEntry(transaction.id);
+	const isRewardEntry = Boolean(transaction.rewardKind);
 	return (
 		<TransactionListItem
 			className="transition-colors hover:bg-white/[.03]"
@@ -45,13 +46,14 @@ export const TransactionsListRow = memo(function TransactionsListRow({
 				transactionMetadata?.(transaction) ??
 				(time ? <StatementTime>{time}</StatementTime> : undefined)
 			}
-			// The loan contract owns its disbursement credit, and the bank vouches for a synced loan payment.
+			// The loan contract owns its disbursement credit, the bank vouches for a synced loan payment,
+			// and reward ledger entries follow their purchase or loan instead of being edited directly.
 			onDelete={
-				isLoanCredit || isLedgerEntry || isSyncedLoanPayment
+				isLoanCredit || isLedgerEntry || isRewardEntry || isSyncedLoanPayment
 					? undefined
 					: () => onDeleteTransaction(transaction)
 			}
-			onEdit={isLedgerEntry ? undefined : () => onEditTransaction(transaction)}
+			onEdit={isLedgerEntry || isRewardEntry ? undefined : () => onEditTransaction(transaction)}
 			perspectiveAccountId={perspectiveAccountId}
 			showOwner={showOwner}
 			transaction={transaction}

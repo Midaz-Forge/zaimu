@@ -390,18 +390,40 @@ export function resizePurchaseCashback(purchase: BookPurchase, previousTotal: nu
 		: Number(amount.toFixed(4));
 }
 
+export interface CreditBookRewardMovement {
+	cashbackAccountId: string;
+	cashbackAmount: number | string;
+	cashbackYieldPeriod: "MONTHLY" | "YEARLY" | null;
+	cashbackYieldReferencePercentage: number | null;
+	cashbackYieldReferenceRate: number | null;
+	createdAt: string;
+	currency: string;
+	description: string | null;
+	id: string;
+	kind: "CREDIT" | "REVERSAL";
+	purchaseDate: string;
+	purchaseId: string;
+	storeName: string | null;
+}
+
 /** Reward reversals happen on the effective refund date, including canceled principal. */
-export function creditBookRewards(book: CreditBook) {
+export function creditBookRewards(book: CreditBook): CreditBookRewardMovement[] {
 	return book.purchases.flatMap(purchase => {
 		if (!purchase.cashbackAccountId || !purchase.cashbackAmount) return [];
-		const award = {
+		const award: CreditBookRewardMovement = {
 			cashbackAccountId: purchase.cashbackAccountId,
 			cashbackAmount: purchase.cashbackAmount,
 			cashbackYieldPeriod: purchase.cashbackYieldPeriod,
 			cashbackYieldReferencePercentage: purchase.cashbackYieldReferencePercentage,
 			cashbackYieldReferenceRate: purchase.cashbackYieldReferenceRate,
+			createdAt: purchase.createdAt,
 			currency: purchase.cashbackCurrency ?? book.card.currency ?? "BRL",
+			description: purchase.description ?? null,
+			id: purchase.id,
+			kind: "CREDIT",
 			purchaseDate: purchase.purchaseDate,
+			purchaseId: purchase.id,
+			storeName: purchase.storeName ?? null,
 		};
 		if (typeof purchase.cashbackAmount === "string") {
 			if (!purchase.cashbackCurrency || purchase.totalAmountCents <= 0)
@@ -426,6 +448,9 @@ export function creditBookRewards(book: CreditBook) {
 						return {
 							...award,
 							cashbackAmount: unitsToDecimal(before - after, currency),
+							createdAt: refund.createdAt,
+							id: refund.id,
+							kind: "REVERSAL" as const,
 							purchaseDate: refund.creditDate,
 						};
 					}),
@@ -454,6 +479,9 @@ export function creditBookRewards(book: CreditBook) {
 					return {
 						...award,
 						cashbackAmount: -(after - before) / rewardScale,
+						createdAt: refund.createdAt,
+						id: refund.id,
+						kind: "REVERSAL" as const,
 						purchaseDate: refund.creditDate,
 					};
 				}),

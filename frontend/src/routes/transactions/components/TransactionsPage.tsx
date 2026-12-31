@@ -353,6 +353,7 @@ export function TransactionsPage() {
 	const { mutate: removeLoanPurchase } = removeLoan;
 	const handleDeleteTransaction = useCallback(
 		(transaction: Transaction) => {
+			if (transaction.rewardKind) return;
 			if (transaction.source === "CREDIT_CARD") removePurchaseTransaction(transaction);
 			else if (transaction.source === "LOAN") removeLoanPurchase(transaction.id);
 			else removeTransaction(transaction.id);
@@ -361,6 +362,7 @@ export function TransactionsPage() {
 	);
 	const handleEditTransaction = useCallback(
 		(transaction: Transaction) => {
+			if (transaction.rewardKind) return;
 			if (transaction.source === "LOAN") setEditingLoanId(transaction.id);
 			else if (transaction.source !== "CREDIT_CARD") setEditingTransaction(transaction);
 			else if (transaction.isRefund) setRefundingPurchase(transaction);
