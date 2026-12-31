@@ -32,6 +32,13 @@ const base = "https://api.trongrid.io";
 const native: ChainToken = { contract: null, decimals: 6, name: "TRON", symbol: "TRX" };
 /** Kept behind the solidified block, because the event index follows the transactions. */
 const indexingMarginMs = 60_000;
+/** Without a key, the listings exhaust the shared credit quota about once a second. */
+const keylessSpacingMs = 1000;
+/** TronGrid answers 429 without Retry-After; the suspension length is in the body. */
+const suspensionMs = (text: string) => {
+	const match = /suspended for (\d+) s/.exec(text);
+	return match ? Number(match[1]) * 1000 : undefined;
+};
 
 const party = (value: unknown) => (typeof value === "string" ? (tronAddress(value) ?? "") : "");
 const optionalUnits = (value: unknown) => (value === undefined || value === null ? 0n : units(value));
@@ -94,7 +101,8 @@ export class TronExplorer implements ChainExplorer {
 		return this.http.json(`${base}${path}`, {
 			body,
 			headers: key ? { "TRON-PRO-API-KEY": key } : undefined,
-			spacingMs: key ? 100 : 400,
+			retryAfterMs: suspensionMs,
+			spacingMs: key ? 100 : keylessSpacingMs,
 		});
 	}
 

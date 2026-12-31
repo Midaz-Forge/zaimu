@@ -200,3 +200,26 @@ test("balances include staked TRX and read each contract", async () => {
 	const call = requests.find(({ body }) => body?.function_selector === "balanceOf(address)");
 	expect(call?.body.parameter).toBe(meHex.slice(2).padStart(64, "0"));
 });
+
+test("a suspension notice sets the wait and keyless requests stay a second apart", async () => {
+	let refused = true;
+	const fake = fakeHttp(
+		request => {
+			if (refused && request.url.pathname.endsWith("/transactions")) {
+				refused = false;
+				return new Response(
+					'{"Error":"request credit rate exceeded; the query server is suspended for 5 s."}',
+					{ status: 429 },
+				);
+			}
+			if (request.url.pathname.endsWith("/getnowblock"))
+				return { block_header: { raw_data: { timestamp: now } } };
+			return { data: [], meta: {}, success: true };
+		},
+		{ now: () => 1_000 },
+	);
+	const tron = new TronExplorer(fake.http, {});
+	expect((await collect(tron, network, me)).activities).toEqual([]);
+	expect(fake.sleeps[0]).toBe(1000);
+	expect(fake.sleeps).toContain(5000);
+});

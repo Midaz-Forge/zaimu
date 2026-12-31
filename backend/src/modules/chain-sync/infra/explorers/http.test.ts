@@ -31,6 +31,31 @@ test("temporary failures are retried, honoring Retry-After", async () => {
 	expect(requests[0]!.headers.get("user-agent")).toBe("zaimu");
 });
 
+test("the body hint sets the wait when Retry-After is missing, capped at 30s", async () => {
+	const answers = [
+		new Response("suspended for 120 s", { status: 429 }),
+		new Response("suspended for 5 s", { status: 429 }),
+		{ ok: true },
+	];
+	const { http, sleeps } = fakeHttp(() => answers.shift());
+	const retryAfterMs = (text: string) => {
+		const match = /suspended for (\d+) s/.exec(text);
+		return match ? Number(match[1]) * 1000 : undefined;
+	};
+	expect(await http.json(url, { retryAfterMs, spacingMs: 0 })).toEqual({ ok: true });
+	expect(sleeps).toEqual([30_000, 5000]);
+});
+
+test("Retry-After wins over the body hint", async () => {
+	const answers = [
+		new Response("suspended for 5 s", { headers: { "retry-after": "2" }, status: 429 }),
+		{ ok: true },
+	];
+	const { http, sleeps } = fakeHttp(() => answers.shift());
+	expect(await http.json(url, { retryAfterMs: () => 5000, spacingMs: 0 })).toEqual({ ok: true });
+	expect(sleeps).toEqual([2000]);
+});
+
 test("retries are bounded and neither the URL nor the key leaks", async () => {
 	const { http, requests } = fakeHttp(() => {
 		throw new Error(`failed ${url}`);

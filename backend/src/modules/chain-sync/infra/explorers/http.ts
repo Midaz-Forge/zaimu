@@ -21,6 +21,8 @@ export interface ExplorerRequest {
 	busy?: (body: unknown) => boolean;
 	/** Recognizes an answer sent with a 5xx status; accepted only when every retry repeats it. */
 	settled?: (body: unknown) => boolean;
+	/** Wait the answer asks for when the Retry-After header is missing, such as a suspension notice in the body. */
+	retryAfterMs?: (text: string) => number | undefined;
 }
 
 const unavailableMessage = "Explorador da rede temporariamente indisponível. Tente novamente.";
@@ -102,10 +104,9 @@ export class ExplorerHttp {
 			return { limited: false, retryAfterMs: 0 };
 		}
 		if (response.status === 429 || response.status >= 500) {
-			const seconds = Number(response.headers.get("retry-after"));
 			return {
 				limited: response.status === 429,
-				retryAfterMs: seconds > 0 ? Math.min(seconds, 30) * 1000 : 0,
+				retryAfterMs: retryAfter(response, text, request),
 				settled: request.settled && settledBody(text, request.settled),
 			};
 		}
@@ -141,6 +142,12 @@ export class ExplorerHttp {
 		}
 		return text + decoder.decode();
 	}
+}
+
+function retryAfter(response: Response, text: string, request: ExplorerRequest): number {
+	const seconds = Number(response.headers.get("retry-after"));
+	const waitMs = seconds > 0 ? seconds * 1000 : (request.retryAfterMs?.(text) ?? 0);
+	return Number.isFinite(waitMs) && waitMs > 0 ? Math.min(waitMs, 30_000) : 0;
 }
 
 function settledBody(text: string, settled: (body: unknown) => boolean): unknown {
