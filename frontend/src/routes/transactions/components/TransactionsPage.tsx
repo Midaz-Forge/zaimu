@@ -10,7 +10,7 @@ import { LuArrowLeftRight, LuEye, LuFileUp } from "react-icons/lu";
 import { CashbackDrafts } from "@/components/cashback";
 import { PendingNotices } from "@/components/pending-notices";
 import { ImportTransactionsDialog, TransactionImportReviewDialog } from "@/components/transaction-imports";
-import { EditTransactionDialog, TransactionsList } from "@/components/transactions";
+import { EditDebtShareDialog, EditTransactionDialog, TransactionsList } from "@/components/transactions";
 import { StatementTime } from "@/components/transactions/StatementRow";
 import { ActionNotice, ActionNoticeRail } from "@/components/ui/ActionNotice";
 import { Button } from "@/components/ui/Button";
@@ -76,6 +76,7 @@ export function TransactionsPage() {
 	const [isImportOpen, setIsImportOpen] = useState(false);
 	const [reviewingImportId, setReviewingImportId] = useState<string | null>(null);
 	const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
+	const [editingDebtShare, setEditingDebtShare] = useState<Transaction | null>(null);
 	const [editingYield, setEditingYield] = useState<FinancialAccountYieldEntry | null>(null);
 	const [editingPurchase, setEditingPurchase] = useState<Transaction | null>(null);
 	const [pendingPurchaseUpdateIds, setPendingPurchaseUpdateIds] = useState<Set<string>>(new Set());
@@ -353,7 +354,7 @@ export function TransactionsPage() {
 	const { mutate: removeLoanPurchase } = removeLoan;
 	const handleDeleteTransaction = useCallback(
 		(transaction: Transaction) => {
-			if (transaction.rewardKind) return;
+			if (transaction.rewardKind || transaction.debtShare?.mirror) return;
 			if (transaction.source === "CREDIT_CARD") removePurchaseTransaction(transaction);
 			else if (transaction.source === "LOAN") removeLoanPurchase(transaction.id);
 			else removeTransaction(transaction.id);
@@ -363,6 +364,10 @@ export function TransactionsPage() {
 	const handleEditTransaction = useCallback(
 		(transaction: Transaction) => {
 			if (transaction.rewardKind) return;
+			if (transaction.debtShare?.mirror) {
+				setEditingDebtShare(transaction);
+				return;
+			}
 			if (transaction.source === "LOAN") setEditingLoanId(transaction.id);
 			else if (transaction.source !== "CREDIT_CARD") setEditingTransaction(transaction);
 			else if (transaction.isRefund) setRefundingPurchase(transaction);
@@ -373,7 +378,8 @@ export function TransactionsPage() {
 	const editingLoan = editingLoanId
 		? transactions.find(row => row.source === "LOAN" && row.id === editingLoanId)
 		: undefined;
-	const isDeletingTransaction = ({ id, source }: Transaction) => {
+	const isDeletingTransaction = ({ id, source, debtShare }: Transaction) => {
+		if (debtShare?.mirror) return false;
 		if (source === "LOAN") return removeLoan.isPending && removeLoan.variables === id;
 		if (source === "CREDIT_CARD") return removePurchase.isPending && removePurchase.variables?.id === id;
 		return remove.isPending && remove.variables === id;
@@ -532,6 +538,11 @@ export function TransactionsPage() {
 				onOpenChange={open => !open && setEditingTransaction(null)}
 				open={editingTransaction !== null}
 				transaction={editingTransaction}
+			/>
+			<EditDebtShareDialog
+				onOpenChange={open => !open && setEditingDebtShare(null)}
+				open={editingDebtShare !== null}
+				transaction={editingDebtShare}
 			/>
 			{editingLoan ? (
 				<Suspense fallback={null}>

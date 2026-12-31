@@ -120,6 +120,7 @@ import {
 	patchStoresById,
 	patchTransactionImportsByIdItemsByItemId,
 	patchTransactionsById,
+	patchTransactionsDebtSharesByEventId,
 	postBalanceAdjustments,
 	postCreditCardImportsByIdApprove,
 	postCreditCardImportsByIdItemsByItemIdApprove,
@@ -5107,6 +5108,17 @@ export const dataService = {
 			}).then(result => result.data);
 			cacheRemoteData(localTransactions.put(transaction, transaction.id));
 			return transaction;
+		},
+
+		/** Saves the viewer's own tags and reference account on another user's debt mirrored in their list. */
+		async updateDebtShare(
+			eventId: string,
+			data: { financialAccountId?: string | null; tags: string[] },
+		): Promise<void> {
+			if (isGuestMode()) throw new Error("Conecte sua conta para editar esta dívida.");
+			await patchTransactionsDebtSharesByEventId({ body: data, path: { eventId } }).then(
+				result => result.data,
+			);
 		},
 	},
 };

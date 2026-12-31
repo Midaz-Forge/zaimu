@@ -10,6 +10,23 @@ export function useTransactionBadges(transaction: Transaction) {
 	const nicknames = useAccountNicknames();
 	const sharedOwnerName = useOwnerName(transaction.counterpartOwnerId ?? "");
 	const isCreditCard = transaction.source === "CREDIT_CARD";
+	if (transaction.debtShare?.mirror) {
+		const accountId = transaction.debtShare.accountId ?? undefined;
+		const name = transaction.type === "INCOME" ? transaction.destinationName : transaction.originName;
+		const accountType =
+			transaction.type === "INCOME"
+				? transaction.destinationAccountType
+				: transaction.originAccountType;
+		return {
+			accounts: accountId
+				? [{ id: accountId, name: name || "Minha conta", type: accountType ?? undefined }]
+				: [],
+			creditCardPayment: undefined,
+			creditorName: undefined,
+			detachedLabel: undefined,
+			tags: transaction.tags,
+		};
+	}
 	const originName =
 		(transaction.originFinancialAccountId
 			? nicknames.get(transaction.originFinancialAccountId)

@@ -1,3 +1,4 @@
+export * from "./EditDebtShareDialog";
 export * from "./EditStatementPaymentDialog";
 export * from "./EditTransactionDialog";
 export * from "./ImportItemDateTime";

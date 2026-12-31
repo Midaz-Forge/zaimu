@@ -45,3 +45,34 @@ test("ordinary transactions keep their edit and delete actions", () => {
 	expect(html).toContain('aria-label="Editar"');
 	expect(html).toContain('aria-label="Excluir"');
 });
+
+test("a mirrored debt share row offers edit but never delete", () => {
+	const html = renderRow({
+		...transaction,
+		amount: 40,
+		createdByName: "Ana Souza",
+		createdByUserId: "ana",
+		debtShare: {
+			amount: 40,
+			eventId: "event",
+			mirror: true,
+			ownerId: "ana",
+			ownerName: "Ana Souza",
+			sourceId: "source",
+			sourceType: "TRANSACTION",
+			tags: ["Painho"],
+		},
+		debtSplitSummary: { ownerAmount: 0, participants: [{ amount: 40, debtPersonName: "Ana Souza" }] },
+		description: "Compra rateada",
+		id: "event",
+		rewardKind: undefined,
+		source: "FINANCIAL_ACCOUNT",
+		tags: ["Painho"],
+		type: "EXPENSE",
+	});
+	expect(html).toContain("Compra rateada");
+	expect(html).toContain("Dívida");
+	expect(html).toContain("Ana Souza");
+	expect(html).toContain('aria-label="Editar"');
+	expect(html).not.toContain('aria-label="Excluir"');
+});

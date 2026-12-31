@@ -49,7 +49,11 @@ export const TransactionsListRow = memo(function TransactionsListRow({
 			// The loan contract owns its disbursement credit, the bank vouches for a synced loan payment,
 			// and reward ledger entries follow their purchase or loan instead of being edited directly.
 			onDelete={
-				isLoanCredit || isLedgerEntry || isRewardEntry || isSyncedLoanPayment
+				isLoanCredit ||
+				isLedgerEntry ||
+				isRewardEntry ||
+				isSyncedLoanPayment ||
+				transaction.debtShare?.mirror
 					? undefined
 					: () => onDeleteTransaction(transaction)
 			}

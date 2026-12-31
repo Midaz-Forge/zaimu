@@ -73,8 +73,10 @@ export function TransactionListItem({
 		createCurrencyFormatter(currencyCode, undefined, { exact: transaction.type === "TRANSFER" }).format(
 			value,
 		);
+	const isDebtMirror = Boolean(transaction.debtShare?.mirror);
 	/** Card or store credit: neither moves money from an account on the purchase date. */
-	const isPurchase = transaction.source === "CREDIT_CARD" || transaction.source === "LOAN";
+	const isPurchase =
+		!isDebtMirror && (transaction.source === "CREDIT_CARD" || transaction.source === "LOAN");
 	const transferDirection = getTransferDirection(transaction, perspectiveAccountId, viewerId);
 	const displayType = transferDirection ?? transaction.type;
 	const amountPrefix =
@@ -114,7 +116,7 @@ export function TransactionListItem({
 					},
 				]
 			: []),
-		...(onDelete
+		...(onDelete && !isDebtMirror
 			? [
 					{
 						color: "destructive" as const,
