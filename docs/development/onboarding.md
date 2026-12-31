@@ -10,16 +10,16 @@ bun run onboard status   # only reports what is missing
 Every step checks the current state first, so stop and repeat the command whenever you like. Name steps to run only those, even when
 they look done: `bun run onboard aws secrets`. Outside the full walk, pass `--owner` where the role matters (`access`, `status`).
 
-| Step        | Who      | Does                                                                                                                   |
-| ----------- | -------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `tools`     | everyone | lists the programs to install                                                                                          |
-| `key`       | everyone | creates your age key, or uses the one you have, and puts it where `sops` looks                                         |
-| `access`    | everyone | checks that your key opens the encrypted files; otherwise prints the command to send to someone who has access         |
-| `env`       | everyone | creates an encrypted `local.enc.env` per package from its `.env.example`, asking for your database, Redis and RabbitMQ |
-| `github`    | owner    | signs in to `gh`                                                                                                       |
-| `aws`       | owner    | creates or renews the `tofu` AWS profile and shows the account it reaches                                              |
-| `secrets`   | owner    | asks for the bootstrap credentials and, if you want, the development, CI and production secrets                        |
-| `bootstrap` | owner    | creates the GitHub Apps, then runs `infra:bootstrap apply` or `adopt`                                                  |
+| Step        | Who      | Does                                                                                                                                                   |
+| ----------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `tools`     | everyone | lists the programs to install                                                                                                                          |
+| `key`       | everyone | creates your age key, or uses the one you have, and puts it where `sops` looks                                                                         |
+| `access`    | everyone | checks that your key opens the encrypted files; otherwise prints the command to send to someone who has access                                         |
+| `env`       | everyone | creates an encrypted `local.enc.env` per package with the personal addresses listed in its `dev.enc.env`, asking for your database, Redis and RabbitMQ |
+| `github`    | owner    | signs in to `gh`                                                                                                                                       |
+| `aws`       | owner    | creates or renews the `tofu` AWS profile and shows the account it reaches                                                                              |
+| `secrets`   | owner    | asks for the bootstrap credentials and, if you want, the development, CI and production secrets                                                        |
+| `bootstrap` | owner    | creates the GitHub Apps, then runs `infra:bootstrap apply` or `adopt`                                                                                  |
 
 `env` goes variable by variable: it only adds the ones missing from a package's `local.enc.env` and `.env`, and never changes a
 filled one. An address already filled in another package or in the machine environment is reused without asking.

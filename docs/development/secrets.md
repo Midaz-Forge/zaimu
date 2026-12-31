@@ -87,12 +87,13 @@ resolves on its own, first match wins (change it with `--order`, see `sops-run -
 A missing file, a missing `sops` or a failed decryption (no key) only skips step 1, with a one-line warning, so contributors and
 CI without the key keep working with their own environment or `.env`.
 
-`dev.enc.env` also serves as the package's `.env.example`: it lists every variable the package reads, in alphabetical order, each
-with a comment explaining it, even when its value is empty (per-person or optional variables). The same holds for every committed
-env file — SOPS-encrypted `.github/secrets/<environment>.enc.yaml`, `*.enc.env`, the Kubernetes `SopsSecret`s and plain
-`.github/vars/<environment>.env` — and new variables are added there, with their comment, in the same change that reads them.
-Sensitive and contributor-shared values are set only in SOPS files; `.env` / `.env.example` keep only per-person values. SOPS keeps
-comments (encrypted) across edits made through `sops`.
+`dev.enc.env` also serves as the package's `.env.example`; there are no `.env.example` files: it lists every variable the package
+reads, in alphabetical order, each with a comment explaining it, even when its value is empty (per-person or optional variables).
+Non-sensitive development defaults stay filled there; per-person values live in the gitignored `.env` or `local.enc.env`. The same
+holds for every committed env file — SOPS-encrypted `.github/secrets/<environment>.enc.yaml`, `*.enc.env`, the Kubernetes
+`SopsSecret`s and plain `.github/vars/<environment>.env` — and new variables are added there, with their comment, in the same
+change that reads them. Sensitive and contributor-shared values are set only in SOPS files. SOPS keeps comments (encrypted) across
+edits made through `sops`.
 
 The per-person variables (database, Redis and RabbitMQ URLs, ports, local flags) that used to live in `.env` can be encrypted too, in
 an untracked `local.enc.env` beside each `dev.enc.env` (`backend`, `frontend`, `packages/sql`; gitignored, same personal key), so no
@@ -112,7 +113,7 @@ for pkg in backend frontend packages/sql; do
     sops encrypt --filename-override "$pkg/local.enc.env" --input-type dotenv --output-type dotenv /dev/stdin > "$pkg/local.enc.env"
 done
 shred -u backend/.env frontend/.env packages/sql/.env
-sops backend/local.enc.env   # edit later; keep each .env.example in sync with the variable names
+sops backend/local.enc.env   # edit later; keep the variables in dev.enc.env in sync
 ```
 
 Shared values (`dev.enc.env`) migrate the same way with `--filename-override <pkg>/dev.enc.env`.

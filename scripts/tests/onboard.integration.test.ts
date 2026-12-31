@@ -11,7 +11,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { emptyDocument, emptyKeys, missingVariables, STEP_ORDER, STEPS } from "../onboard";
+import { emptyDocument, emptyKeys, missingPersonal, STEP_ORDER, STEPS } from "../onboard";
 
 const available = Boolean(Bun.which("sops") && Bun.which("age-keygen") && Bun.which("git"));
 const scripts = join(import.meta.dir, "..");
@@ -80,12 +80,11 @@ test("empty names are listed without decrypting, and filled documents are recogn
 	expect(emptyDocument("s.enc.yaml", secret("ENC[x]", "ENC[y]"))).toBeUndefined();
 });
 
-test("only absent variables and empty addresses are missing", () => {
-	const example = "# note\nB='two'\nEMPTY=\nA=1\nREDIS_URL=redis://example\n";
-	expect(missingVariables(example, "")).toEqual({ A: "1", B: "two", REDIS_URL: "redis://example" });
-	expect(missingVariables(example, "A=\nexport B = x\nREDIS_URL=\n")).toEqual({
-		REDIS_URL: "redis://example",
-	});
+test("only personal addresses listed in dev.enc.env and absent locally are missing", () => {
+	const dev = "DATABASE_URL=ENC[x]\nPORT=3333\nREDIS_URL=\n";
+	expect(missingPersonal(dev, "")).toEqual({ DATABASE_URL: "", REDIS_URL: "" });
+	expect(missingPersonal(dev, "DATABASE_URL=ENC[y]\n")).toEqual({ REDIS_URL: "" });
+	expect(missingPersonal(dev, "DATABASE_URL=postgres://mine\nREDIS_URL=redis://mine\n")).toEqual({});
 });
 
 test("key creates a private key sops can use and is repeatable", () => {
@@ -132,35 +131,30 @@ test("someone without access gets the command to send and changes nothing", () =
 
 test("local variables are encrypted for the person alone, before anyone grants access", () => {
 	if (!available) return;
-	const other = project({ "backend/dev.enc.env": "A=\n" });
-	write("backend/.env.example", "DATABASE_URL='postgresql://localhost/example'\nPORT=3333\n");
+	const other = project({ "backend/dev.enc.env": "DATABASE_URL=\nPORT=3333\n" });
 	onboard("key");
 	expect(onboard("env").code).toBe(0);
 	const file = read("backend/local.enc.env");
-	expect(file).not.toContain("postgresql");
 	expect(file).not.toContain(other);
-	expect(run(["sops", "decrypt", "backend/local.enc.env"]).out).toBe(
-		"DATABASE_URL=postgresql://localhost/example\nPORT=3333\n",
-	);
+	expect(run(["sops", "decrypt", "backend/local.enc.env"]).out).toBe("DATABASE_URL=\n");
 	onboard("env");
 	expect(read("backend/local.enc.env")).toBe(file);
 });
 
 test("filled local variables are kept and reused, and only the missing ones are added", () => {
 	if (!available) return;
-	project({});
+	project({
+		"backend/dev.enc.env": "DATABASE_URL=\nREDIS_URL=\nPORT=3333\n",
+		"packages/sql/dev.enc.env": "DATABASE_URL=\n",
+	});
 	onboard("key");
-	write("backend/.env.example", "DATABASE_URL=example\nPORT=3333\nREDIS_URL=example\n");
-	write("frontend/.env.example", "VITE_API_URL=example\nVITE_APP_URL=example\n");
-	write("packages/sql/.env.example", "DATABASE_URL=example\n");
 	const args = ["--age", publicKey(personal()), "--input-type", "dotenv", "--output-type", "dotenv"];
 	write(
 		"backend/local.enc.env",
 		run(["sops", "encrypt", ...args, "/dev/stdin"], {}, "DATABASE_URL=mine\nZ=kept\n").out,
 	);
-	write("frontend/.env", "VITE_API_URL='plain'\n");
 	expect(onboard("status").text).toContain(
-		"Your local variables: 2 missing in backend, 1 missing in frontend, 1 missing in packages/sql\n",
+		"Your local variables: 1 missing in backend, 1 missing in packages/sql\n",
 	);
 	const { code, text } = run([process.execPath, join(root, "scripts/onboard.ts"), "env"], {
 		REDIS_URL: "machine",
@@ -169,8 +163,7 @@ test("filled local variables are kept and reused, and only the missing ones are 
 	expect(text).toContain("DATABASE_URL: already filled");
 	expect(text).not.toContain("mine");
 	const decrypt = (name: string) => run(["sops", "decrypt", `${name}/local.enc.env`]).out;
-	expect(decrypt("backend")).toBe("DATABASE_URL=mine\nPORT=3333\nREDIS_URL=machine\nZ=kept\n");
-	expect(decrypt("frontend")).toBe("VITE_APP_URL=example\n");
+	expect(decrypt("backend")).toBe("DATABASE_URL=mine\nREDIS_URL=machine\nZ=kept\n");
 	expect(decrypt("packages/sql")).toBe("DATABASE_URL=mine\n");
 	const before = read("backend/local.enc.env");
 	expect(onboard("env").text).toContain("All filled");
@@ -269,11 +262,10 @@ test("every step has a place in the order, with the values before the bootstrap"
 
 test("a full run creates the key before the steps that need it", () => {
 	if (!available) return;
-	project({ "backend/dev.enc.env": "A=\n" });
-	write("backend/.env.example", "PORT=3333\n");
+	project({ "backend/dev.enc.env": "DATABASE_URL=\nPORT=3333\n" });
 	const { text } = onboard("--member");
 	expect(text).toContain(`bun run sops:add ${publicKey(personal())} --to dev`);
-	expect(run(["sops", "decrypt", "backend/local.enc.env"]).out).toBe("PORT=3333\n");
+	expect(run(["sops", "decrypt", "backend/local.enc.env"]).out).toBe("DATABASE_URL=\n");
 });
 
 /** Answers `ask` in a 20-column terminal, once its prompt is on screen. Returns what was drawn, one entry per redraw. */
@@ -386,8 +378,8 @@ test("every question says where its value is stored", async () => {
 	expect(decrypt(".github/secrets/staging.enc.yaml")).toBe("GRAFANA_TOKEN: three\n");
 	expect(decrypt(".github/secrets/prod.enc.yaml")).toBe("GRAFANA_TOKEN: four\n");
 
-	write("backend/.env.example", "DATABASE_URL=example\n");
-	write("packages/sql/.env.example", "DATABASE_URL=example\n");
+	write("backend/dev.enc.env", "DATABASE_URL=\n");
+	write("packages/sql/dev.enc.env", "DATABASE_URL=\n");
 	const env = await converse("env", [["[local: backend, packages/sql] DATABASE_URL:", "mine"]]);
 	expect(env.unasked).toEqual([]);
 	expect(decrypt("packages/sql/local.enc.env")).toBe("DATABASE_URL=mine\n");

@@ -6,7 +6,7 @@ Rules: [business rules](../business-rules.md#assistência-por-ia), [engineering 
 
 `backend/src/modules/ai/`: `domain/` (`llm-provider.ts` port, `ai-tasks.ts`, `redact.ts`), `application/` (`ai-gateway.ts`, `ai-usage.ts`, `ai-settings.ts`, `ai-cache.ts` and one file per task), `infra/` (`openai/OpenAiProvider.ts`, `FakeProvider.ts`, `provider-registry.ts`, `AiController.ts`), `tests/`.
 
-## Configuration (`backend/.env.example`)
+## Configuration (`backend/dev.enc.env`)
 
 | Variable                 | Purpose                                                       |
 | ------------------------ | ------------------------------------------------------------- |

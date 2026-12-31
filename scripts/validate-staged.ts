@@ -27,9 +27,10 @@ if (
 	if (check.exitCode !== 0) process.exit(check.exitCode);
 }
 // SOPS secrets: only ciphertext may be committed (see docs/development/secrets.md).
+const indexed = new Set(Bun.spawnSync(["git", "ls-files"]).stdout.toString().split("\n"));
 const secretProblems = paths.filter(Boolean).flatMap(path => {
-	if (/(^|\/)\.env(\.[^/]*)?$/.test(path) && !path.endsWith(".example"))
-		return [`${path}: plaintext env file`];
+	if (!indexed.has(path)) return []; // deleted, nothing to commit
+	if (/(^|\/)\.env(\.[^/]*)?$/.test(path)) return [`${path}: plaintext env file`];
 	if (/\.dec\.[^/]+$/.test(path)) return [`${path}: decrypted secret`];
 	if (!/\.enc\.[^/]+$/.test(path)) return [];
 	const blob = Bun.spawnSync(["git", "show", `:${path}`]);

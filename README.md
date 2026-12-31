@@ -415,9 +415,13 @@ git clone git@github.com:Midaz-Forge/zaimu.git
 cd zaimu
 bun install
 
-cp backend/.env.example backend/.env
-cp frontend/.env.example frontend/.env
-cp packages/sql/.env.example packages/sql/.env
+# Each package's dev.enc.env carries the shared development defaults; .env holds your personal addresses.
+cat > backend/.env <<'EOF'
+DATABASE_URL=postgresql://postgres:postgres@localhost:5432/zaimu
+REDIS_URL=redis://localhost:6379
+RABBITMQ_URL=amqp://guest:guest@localhost:5672
+EOF
+cp backend/.env packages/sql/.env
 echo "BETTER_AUTH_SECRETS=1:$(openssl rand -hex 32)" >> backend/.env
 ```
 

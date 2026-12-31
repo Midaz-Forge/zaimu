@@ -4,7 +4,7 @@ Módulo `backend/src/modules/bank-sync`. Um provedor de sincronização é uma i
 
 ## Configuração (Polp)
 
-Credenciais pertencem à instância, não ao usuário. Defina no backend e no worker (`backend/.env.example`):
+Credenciais pertencem à instância, não ao usuário. Defina no backend e no worker (`backend/dev.enc.env`):
 
 | Variável                              | Uso                                                                                                       |
 | ------------------------------------- | --------------------------------------------------------------------------------------------------------- |

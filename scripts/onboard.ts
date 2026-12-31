@@ -26,7 +26,7 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { Writable } from "node:stream";
-import { unquoteDotenv, unquoteValue } from "./dotenv-unquote";
+import { unquoteValue } from "./dotenv-unquote";
 import { storeVariables, upsertSortedDotenv } from "./github-apps";
 
 type Role = "member" | "owner";
@@ -342,26 +342,25 @@ const rawValue = (text: string, name: string) =>
 	new RegExp(`^[ \\t]*(?:export[ \\t]+)?${name}[ \\t]*=(.*)$`, "m").exec(text)?.[1]?.trim();
 
 /**
- * Variables of an `.env.example` that `existing` lacks, with the example's value. It is unquoted because SOPS keeps dotenv values
- * verbatim. A name left empty was emptied on purpose, except for the addresses nothing runs without.
+ * Personal addresses (`PERSONAL_URLS`) that the package's `dev.enc.env` lists and `existing` lacks. Only the key names are read:
+ * SOPS keeps dotenv names in plaintext, so this works before anyone grants access to the file.
  */
-export function missingVariables(example: string, existing: string) {
+export function missingPersonal(dev: string, existing: string) {
 	const missing: Record<string, string> = {};
-	for (const line of unquoteDotenv(example).split("\n")) {
-		const [, name, value] = /^([A-Za-z_]\w*)=(.+)$/.exec(line) ?? [];
-		if (!name || !value) continue;
-		const current = rawValue(existing, name);
-		if (current === undefined || (!current && PERSONAL_URLS.includes(name))) missing[name] = value;
+	for (const name of PERSONAL_URLS) {
+		if (!new RegExp(`^[ \\t]*${name}[ \\t]*=`, "m").test(dev)) continue;
+		if (rawValue(existing, name)) continue;
+		missing[name] = "";
 	}
 	return missing;
 }
 
 const missingLocal = () =>
-	PACKAGES.filter(name => has(`${name}/.env.example`)).flatMap(name => {
+	PACKAGES.filter(name => has(`${name}/dev.enc.env`)).flatMap(name => {
 		const existing = LOCAL_FILES.map(file => readIfAny(`${name}/${file}`));
 		// Per file, so an empty value in one does not hide a filled one in the other.
 		const missing = existing
-			.map(text => missingVariables(read(`${name}/.env.example`), text))
+			.map(text => missingPersonal(read(`${name}/dev.enc.env`), text))
 			.reduce((left, right) =>
 				Object.fromEntries(Object.entries(left).filter(([key]) => Object.hasOwn(right, key))),
 			);
@@ -398,18 +397,17 @@ async function setUpEnv() {
 	const answers: Record<string, string> = {};
 	const questions: { example: string; name: string; packages: string[] }[] = [];
 	for (const name of PERSONAL_URLS) {
-		const targets = packages.filter(({ missing }) => missing[name]);
-		const example = targets[0]?.missing[name];
-		if (!example) continue;
+		const targets = packages.filter(({ missing }) => name in missing);
+		if (!targets.length) continue;
 		const known = knownAddress(name, decrypted);
 		if (known) {
 			answers[name] = known;
 			console.log(`${name}: already filled, reusing it.`);
-		} else questions.push({ example, name, packages: targets.map(target => target.name) });
+		} else questions.push({ example: "", name, packages: targets.map(target => target.name) });
 	}
 	if (questions.length)
 		console.log(
-			"Addresses of your own local services, stored in the local.enc.env of each package shown (encrypted, only on this machine).\nEnter keeps the example's value; what you type is erased afterwards.",
+			"Addresses of your own local services, stored in the local.enc.env of each package shown (encrypted, only on this machine).\nEnter leaves it empty; what you type is erased afterwards.",
 		);
 	for (const { example, name, packages: targets } of questions)
 		answers[name] = (await ask(`[local: ${targets.join(", ")}] ${name}:`, { erase: true })) || example;

@@ -468,7 +468,7 @@ Never commit to `staging` directly. After editing an `Application`, apply it wit
 `kubectl apply -f infra/kubernetes/argocd/staging.yaml`.
 Migrations are an Argo CD `PreSync` Job (`zaimu-migrate`) running `bun run migrate:deploy`, equivalent to
 the compose `migrate` service. Both environments read one Secret, `zaimu-env`, with the variables of
-`backend/.env.example` (`DATABASE_URL`, `BETTER_AUTH_*`, `REDIS_URL`, `RABBITMQ_URL`, ...); it is committed only encrypted
+`backend/dev.enc.env` (`DATABASE_URL`, `BETTER_AUTH_*`, `REDIS_URL`, `RABBITMQ_URL`, ...); it is committed only encrypted
 (`infra/secrets/<environment>.enc.yaml`, a `SopsSecret` turned into the Secret by sops-secrets-operator and applied
 by a second Argo CD source): see [Secrets](secrets.md). From a clone, `bun run deploy:kubernetes --env <staging|prod>`
 creates the namespace, applies the encrypted SopsSecret and the overlay with `kubectl`.
