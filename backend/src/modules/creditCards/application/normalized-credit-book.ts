@@ -5,6 +5,7 @@ import {
 	bookRefinancingLinks,
 	changeBookCalendar,
 	chargeCents,
+	correctBookCalendar,
 	type CreditBook,
 	creditBookEntries,
 	materializeBookInstallments,
@@ -17,7 +18,7 @@ import {
 	resolveBookInstallment,
 	synchronizeBookRefinancing,
 } from "@zaimu/finance/credit-book";
-import { currentDateKey, recalculateStatementDueDate } from "@zaimu/finance/credit-card";
+import { currentDateKey } from "@zaimu/finance/credit-card";
 import { assertPurchase, distributePurchaseCents } from "@zaimu/finance/credit-purchase";
 import { currencyScale } from "@zaimu/finance/money";
 import { purchaseFeeTotal } from "@zaimu/finance/purchase-fees";
@@ -1072,13 +1073,7 @@ export async function recalculateCreditCardDueDates(
 			changeBookCalendar(book, previousCard, period);
 			return;
 		}
-		for (const statement of book.statements)
-			statement.dueDate = recalculateStatementDueDate(
-				book.card,
-				statement.statementDate,
-				statement.dueDate,
-				previousCard,
-			);
+		correctBookCalendar(book, previousCard, book.card);
 	});
 }
 

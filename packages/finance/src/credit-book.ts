@@ -13,6 +13,7 @@ import {
 	type CardCalendarPeriod,
 	currentDateKey,
 	paymentStatementDates,
+	recalculateStatementDueDate,
 	statementCycles,
 	statementDueDate,
 	statementEntryKind,
@@ -822,6 +823,97 @@ export function changeBookCalendar(
 			).id;
 		}
 	}
+}
+
+function monthDayKey(year: number, month: number, day: number) {
+	const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+	return new Date(Date.UTC(year, month, Math.min(day, lastDay))).toISOString().slice(0, 10);
+}
+
+/**
+ * Fix the card's entered days as information correction: recorded cycles, payments and links
+ * stay untouched, no transition period is appended and no new cycle is opened.
+ */
+export function correctBookCalendar(
+	book: CreditBook,
+	previous: Pick<CreditBook["card"], "statementDay" | "dueDay" | "workingDueDate">,
+	next: Pick<CreditBook["card"], "statementDay" | "dueDay">,
+	asOf = currentDateKey(),
+) {
+	if (![next.statementDay, next.dueDay].every(day => Number.isInteger(day) && day >= 1 && day <= 31))
+		throw new RangeError("Calendário do cartão inválido");
+	if (isUnusedBook(book)) {
+		book.card.calendarHistory = null;
+		book.card.statementDay = next.statementDay;
+		book.card.dueDay = next.dueDay;
+		book.statements = [];
+		return;
+	}
+	const history = book.card.calendarHistory ?? [];
+	const latest = history.at(-1);
+	const nextCard = { ...book.card, dueDay: next.dueDay, statementDay: next.statementDay };
+	if (latest) {
+		let firstStatementDate = latest.firstStatementDate;
+		let firstDueDate = latest.firstDueDate;
+		// An unconfirmed future transition follows the corrected cycle instead of coexisting with it.
+		if (
+			latest.firstStatementDate > asOf &&
+			!book.statements.some(statement => statement.statementDate === latest.firstStatementDate)
+		) {
+			const floor = Math.max(latest.effectiveDate, asOf);
+			const month = new Date(`${floor.slice(0, 7)}-01T12:00:00Z`);
+			let closing = monthDayKey(month.getUTCFullYear(), month.getUTCMonth(), next.statementDay);
+			if (closing < floor) {
+				const nextMonth = new Date(Date.UTC(month.getUTCFullYear(), month.getUTCMonth() + 1, 1));
+				closing = monthDayKey(nextMonth.getUTCFullYear(), nextMonth.getUTCMonth(), next.statementDay);
+			}
+			firstStatementDate = closing;
+		}
+		if (firstStatementDate !== "0001-01-01")
+			firstDueDate = statementDueDate(nextCard, firstStatementDate);
+		book.card.calendarHistory = [
+			...history.slice(0, -1),
+			{
+				...latest,
+				dueDay: next.dueDay,
+				firstDueDate,
+				firstStatementDate,
+				statementDay: next.statementDay,
+			},
+		];
+	}
+	const activeFrom =
+		latest && latest.firstStatementDate !== "0001-01-01" ? latest.firstStatementDate : undefined;
+	book.card.statementDay = next.statementDay;
+	book.card.dueDay = next.dueDay;
+	for (const statement of book.statements) {
+		if (activeFrom && statement.statementDate < activeFrom) continue;
+		statement.dueDate = recalculateStatementDueDate(
+			nextCard,
+			statement.statementDate,
+			statement.dueDate,
+			previous,
+		);
+	}
+	const dueByStatementDate = new Map(
+		book.statements.map(statement => [statement.statementDate, statement.dueDate]),
+	);
+	for (const purchase of book.purchases)
+		for (const dates of purchase.installmentStatementDates ?? []) {
+			if (!dates || (activeFrom && dates.statementDate < activeFrom)) continue;
+			const dueDate =
+				dueByStatementDate.get(dates.statementDate) ??
+				recalculateStatementDueDate(nextCard, dates.statementDate, dates.dueDate, previous);
+			dates.dueDate = dueDate;
+		}
+	for (const anticipation of book.anticipations ?? [])
+		for (const moved of anticipation.installments) {
+			if (activeFrom && moved.statementDate < activeFrom) continue;
+			const dueDate =
+				dueByStatementDate.get(moved.statementDate) ??
+				recalculateStatementDueDate(nextCard, moved.statementDate, moved.dueDate, previous);
+			moved.dueDate = dueDate;
+		}
 }
 
 /** Complete invoice plan for calculations. Projections are never persisted as occurrences. */

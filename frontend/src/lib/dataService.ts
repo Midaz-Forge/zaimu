@@ -8,6 +8,7 @@ import {
 	bookPurchase,
 	bookRefinancingLinks,
 	changeBookCalendar,
+	correctBookCalendar,
 	type CreditBook,
 	creditBookConsumption,
 	creditBookEntries,
@@ -33,12 +34,7 @@ import {
 	updateBookPurchaseDate,
 	updateBookRefund,
 } from "@zaimu/finance/credit-book";
-import {
-	normalizeCardCalendar,
-	paymentStatement,
-	recalculateStatementDueDate,
-	statementCutoffAfter,
-} from "@zaimu/finance/credit-card";
+import { paymentStatement, statementCutoffAfter } from "@zaimu/finance/credit-card";
 import {
 	assertImportedPurchaseEdit,
 	confirmedPurchaseValue,
@@ -1006,15 +1002,6 @@ export const dataService = {
 					updated.yieldCurrency = existing.data.yieldCurrency;
 				if (data.yieldCurrency && updated.creditCard)
 					updated.creditCard = { ...updated.creditCard, currency: data.yieldCurrency };
-				if (
-					updated.creditCard &&
-					data.creditCard &&
-					existing.data.creditCard &&
-					(updated.creditCard.dueDay !== existing.data.creditCard.dueDay ||
-						updated.creditCard.statementDay !== existing.data.creditCard.statementDay) &&
-					!data.creditCard.calendarTransition
-				)
-					throw new Error("Informe a vigência e as datas da transição");
 				updated = await saveLocalAccountDefaults(updated, {
 					isDefaultCard: data.isDefaultCard,
 					isDefaultForStatements: data.isDefaultForStatements,
@@ -1037,13 +1024,7 @@ export const dataService = {
 								);
 								return;
 							}
-							for (const statement of book.statements)
-								statement.dueDate = recalculateStatementDueDate(
-									book.card,
-									statement.statementDate,
-									statement.dueDate,
-									normalizeCardCalendar(existing.data.creditCard!),
-								);
+							correctBookCalendar(book, existing.data.creditCard!, book.card);
 						});
 				}
 				if (updated.creditCard)

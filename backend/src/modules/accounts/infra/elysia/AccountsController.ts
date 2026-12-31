@@ -1381,13 +1381,6 @@ export const AccountsController = new Elysia({ prefix: "/financial-accounts" })
 							.build(),
 					);
 					if (!existingCreditCard) throw new HttpException("CreditCard not found", 404);
-					const calendarChanged =
-						(body.creditCard.statementDay !== undefined &&
-							body.creditCard.statementDay !== existingCreditCard.statementDay) ||
-						(body.creditCard.dueDay !== undefined &&
-							body.creditCard.dueDay !== existingCreditCard.dueDay);
-					if (calendarChanged && !body.creditCard.calendarTransition)
-						throw new HttpException("Informe a vigência e as datas da transição", 400);
 					if (
 						body.creditCard.calendarTransition &&
 						(body.creditCard.calendarTransition.statementDay !==
@@ -1511,14 +1504,13 @@ export const AccountsController = new Elysia({ prefix: "/financial-accounts" })
 						creditCard.dueDay !== existingCreditCard.dueDay ||
 						creditCard.statementDay !== existingCreditCard.statementDay ||
 						creditCard.workingDueDate !== existingCreditCard.workingDueDate
-					)
+					) {
 						await recalculateCreditCardDueDates(
 							userId,
 							creditCard.id,
 							existingCreditCard,
 							body.creditCard.calendarTransition,
 						);
-					if (body.creditCard.calendarTransition) {
 						const [saved] = await queryRaw<{
 							calendarHistory: import("@zaimu/finance/credit-card").CardCalendarPeriod[] | null;
 						}>(`SELECT "calendarHistory" FROM "CreditCard" WHERE id=$1`, [creditCard.id]);

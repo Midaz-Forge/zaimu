@@ -610,6 +610,12 @@ transição (ciclo extra ou próximo ciclo mensal) e parcelas (por ciclo ou por 
 Nubank admite ciclo extra com próxima parcela nesse ciclo. Edição exige vigência,
 primeiro fechamento e primeiro vencimento; usuário pode ajustar padrão nessa troca.
 Histórico salva regras utilizadas e preserva ciclos confirmados, pagamentos e ajustes.
+A troca também pode ser aplicada como correção de informação: os dias informados
+substituem o calendário nominal sem registrar transição nem abrir novo ciclo.
+Ciclos registrados, compras, parcelas, pagamentos e vínculos permanecem iguais;
+o vencimento de faturas e parcelas futuras acompanha o dia corrigido e os próximos
+ciclos usam os novos dias. Cartão sem nada lançado apenas corrige os dias e descarta
+projeções, mantendo histórico vazio.
 Importação confirma calendário próprio e parcelas informadas, sem alterar dias nominais
 do cartão. Correção sem correspondência por datas exige escolher fatura explicitamente;
 compartilhar mês não autoriza substituir outra fatura. Previsão antiga de próximo

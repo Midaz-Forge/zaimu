@@ -60,7 +60,7 @@ import { useCurrencyStore } from "@/stores/currency";
 import { AccountProfileField } from "./AccountProfileField";
 import { AccountYieldFields } from "./AccountYieldFields";
 import { BankIdentityFields } from "./BankIdentityFields";
-import { CardCalendarTransitionFields } from "./CardCalendarTransitionFields";
+import { type CardCalendarChangeMode, CardCalendarTransitionFields } from "./CardCalendarTransitionFields";
 import { CardIdentityFields } from "./CardIdentityFields";
 import { CardPayerFields } from "./CardPayerFields";
 import { RecalculateCurrentDayYieldDialog } from "./RecalculateCurrentDayYieldDialog";
@@ -185,6 +185,7 @@ export function CreateFinancialAccountDialog({
 	const [statementDay, setStatementDay] = useState(String(account?.creditCard?.statementDay ?? 10));
 	const [dueDay, setDueDay] = useState(String(account?.creditCard?.dueDay ?? 17));
 	const [transitionOverride, setTransitionOverride] = useState<CardCalendarPeriod | null>(null);
+	const [calendarCorrection, setCalendarCorrection] = useState(false);
 	const calendarChanged =
 		!!account?.creditCard &&
 		(Number(statementDay) !== account.creditCard.statementDay ||
@@ -202,7 +203,8 @@ export function CreateFinancialAccountDialog({
 		chosenNetwork ??
 		resolveInstitutionCardRules(institution, institution?.cardRulesProfiles).cardNetwork ??
 		"";
-	const calendarTransition =
+	const baseTransitionMode = rules.transitionMode ?? "NEXT_CYCLE";
+	const transitionPeriod =
 		calendarChanged && account?.creditCard
 			? {
 					...previewCalendarTransition(
@@ -213,7 +215,7 @@ export function CreateFinancialAccountDialog({
 							workingDueDate: rules.workingDueDate,
 						},
 						transitionOverride?.effectiveDate ?? currentDateKey(),
-						transitionOverride?.transitionMode ?? rules.transitionMode ?? "NEXT_CYCLE",
+						transitionOverride?.transitionMode ?? baseTransitionMode,
 						transitionOverride?.installmentMode ?? rules.installmentMode ?? "PER_MONTH",
 					),
 					...transitionOverride,
@@ -221,6 +223,41 @@ export function CreateFinancialAccountDialog({
 					statementDay: Number(statementDay),
 				}
 			: undefined;
+	const calendarTransition = calendarCorrection ? undefined : transitionPeriod;
+	const calendarMode: CardCalendarChangeMode = calendarCorrection
+		? "CORRECTION"
+		: (transitionOverride?.transitionMode ?? baseTransitionMode);
+	const changeTransition = (value: CardCalendarPeriod) => {
+		if (!transitionPeriod) return;
+		setTransitionOverride(
+			value.effectiveDate === transitionPeriod.effectiveDate &&
+				value.transitionMode === transitionPeriod.transitionMode
+				? value
+				: {
+						...previewCalendarTransition(
+							normalizeCardCalendar(account!.creditCard!),
+							{
+								dueDay: Number(dueDay),
+								statementDay: Number(statementDay),
+								workingDueDate: rules.workingDueDate,
+							},
+							value.effectiveDate,
+							value.transitionMode,
+							value.installmentMode,
+						),
+						dueDay: Number(dueDay),
+						statementDay: Number(statementDay),
+					},
+		);
+	};
+	const changeCalendarMode = (mode: CardCalendarChangeMode) => {
+		if (mode === "CORRECTION") {
+			setCalendarCorrection(true);
+			return;
+		}
+		setCalendarCorrection(false);
+		if (transitionPeriod) changeTransition({ ...transitionPeriod, transitionMode: mode });
+	};
 
 	const [accountProfileId, setAccountProfileId] = useState("");
 	const [yieldEnabled, setYieldEnabled] = useState(
@@ -285,6 +322,7 @@ export function CreateFinancialAccountDialog({
 		setStatementDay(String(account?.creditCard?.statementDay ?? 10));
 		setDueDay(String(account?.creditCard?.dueDay ?? 17));
 		setTransitionOverride(null);
+		setCalendarCorrection(false);
 		setOwnerId("");
 		setAccountProfileId("");
 		setPaymentAccountId(account?.creditCard?.paymentAccountId ?? null);
@@ -780,25 +818,12 @@ export function CreateFinancialAccountDialog({
 										value={dueDay}
 									/>
 								</div>
-								{calendarTransition && (
+								{transitionPeriod && (
 									<CardCalendarTransitionFields
-										onChange={value =>
-											setTransitionOverride(
-												value.effectiveDate !== calendarTransition.effectiveDate ||
-													value.transitionMode !== calendarTransition.transitionMode
-													? {
-															...previewCalendarTransition(
-																normalizeCardCalendar(account!.creditCard!),
-																value,
-																value.effectiveDate,
-																value.transitionMode,
-																value.installmentMode,
-															),
-														}
-													: value,
-											)
-										}
-										value={calendarTransition}
+										mode={calendarMode}
+										onChange={changeTransition}
+										onModeChange={changeCalendarMode}
+										value={transitionPeriod}
 									/>
 								)}
 							</FormSection>
