@@ -232,7 +232,7 @@
 		"hot": 0
 	},
 	"GET /loans/planner/context": {
-		"cold": 53,
+		"cold": 38,
 		"hot": 0
 	},
 	"GET /loans/scenarios": {

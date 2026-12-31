@@ -18,7 +18,7 @@ Rota nova também reprova: precisa de orçamento, de um cenário ou de entrar em
 PERFORMANCE_RECORD=1 bunx turbo run test:performance --filter=backend
 ```
 
-Acima da meta hoje, com teto próprio nos testes (`knownSlowColdMs`, `knownSlowMs`): `GET /dashboard/comparison`, `GET /loans/planner/context` e a aprovação de fatura importada com mil compras. Os testes não substituem o aceite oficial abaixo (percentis, cargas 1/5/20, fixtures maiores).
+Acima da meta hoje, com teto próprio nos testes (`knownSlowColdMs`, `knownSlowMs`): `GET /dashboard/comparison` e a aprovação de fatura importada com mil compras. Os testes não substituem o aceite oficial abaixo (percentis, cargas 1/5/20, fixtures maiores).
 
 ## Aceite oficial
 

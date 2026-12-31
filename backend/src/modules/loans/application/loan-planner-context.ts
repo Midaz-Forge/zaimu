@@ -13,6 +13,28 @@ import { ensureProjectedCoverage } from "~/modules/yield-calendar/ensure-project
 import { userFinancialDate } from "~/shared/application/financial-date";
 import { queryRaw } from "~/shared/infra/sql";
 import { loadLoanBooks, loanReferenceContext } from "./loan-contracts";
+/**
+ * The dashboard load already replayed the owner's accounts for the same period. They are replayed again
+ * only when the forecast has an account that load did not include.
+ */
+async function plannerYields(
+	loaded: Awaited<ReturnType<typeof loadDashboardData>>,
+	forecastIds: ReadonlySet<string>,
+	years: number[],
+) {
+	const projected = loaded.projectedYields;
+	const replayed = new Set(projected?.accounts.map(row => row.id));
+	// Forecast positions of other assets have no stored account behind them.
+	const stored = loaded.accounts.filter(row => forecastIds.has(row.id));
+	if (projected && stored.every(row => replayed.has(row.id)))
+		return {
+			coverage: projected.coverage,
+			yieldAccounts: projected.accounts.filter(row => forecastIds.has(row.id)),
+		};
+	const yieldAccounts = await loadYieldAccounts([...forecastIds]);
+	return { coverage: await ensureProjectedCoverage(yieldAccounts, years), yieldAccounts };
+}
+
 export async function loanPlannerContext(
 	userId: string,
 	currency: string,
@@ -83,8 +105,12 @@ export async function loanPlannerContext(
 	});
 	input.movements = compactPlannerMovementIds(context.plannerMovements);
 	if (!money.forecastAvailable) input.dataIssues.push("Cotações necessárias indisponíveis");
-	const [yieldAccounts, rates, taxes] = await Promise.all([
-		loadYieldAccounts(input.accounts.map(row => row.id)),
+	const years = Array.from(
+		{ length: end.getFullYear() - today.getFullYear() + 1 },
+		(_, index) => today.getFullYear() + index,
+	);
+	const [{ coverage, yieldAccounts }, rates, taxes] = await Promise.all([
+		plannerYields(loaded, forecastIds, years),
 		loanReferenceContext(from),
 		loadTaxCatalog(),
 	]);
@@ -92,11 +118,6 @@ export async function loanPlannerContext(
 		...row,
 		yieldLots: yieldAccounts.find(account => account.id === row.id)?.yieldLots,
 	}));
-	const years = Array.from(
-		{ length: end.getFullYear() - today.getFullYear() + 1 },
-		(_, index) => today.getFullYear() + index,
-	);
-	const coverage = await ensureProjectedCoverage(yieldAccounts, years);
 	for (const account of yieldAccounts)
 		if (!coverage.get(account.id)) input.dataIssues.push("Calendário financeiro incompleto");
 	const holidays = Object.fromEntries(

@@ -414,7 +414,9 @@ async function viewProjectedYields(
 	const contextFor = (account: { id: string }) =>
 		(contexts.find(entry => entry.ids.has(account.id)) ?? contexts[0]!).context;
 	return {
+		accounts: contexts.flatMap(entry => entry.context.accounts),
 		available: contexts.every(entry => entry.context.available),
+		coverage: new Map(contexts.flatMap(entry => [...entry.context.coverage])),
 		lots: new Map(contexts.flatMap(entry => [...entry.context.lots])),
 		netYield: (account, balance, day, ledger) =>
 			contextFor(account).netYield(account, balance, day, ledger),

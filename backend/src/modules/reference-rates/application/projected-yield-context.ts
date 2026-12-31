@@ -69,7 +69,10 @@ export async function projectedYieldContext(
 		}
 	}
 	return {
+		/** The replayed accounts and their calendar coverage, so callers do not replay them again. */
+		accounts,
 		available: unavailableAccountIds.size === 0,
+		coverage,
 		lots: new Map(accounts.map(account => [account.id, account.yieldLots ?? []])),
 		netYield: (account: { id: string }, balance: number, day: string, ledger?: YieldTaxLedger) => {
 			const settings = accountMap.get(account.id);

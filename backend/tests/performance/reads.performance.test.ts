@@ -21,7 +21,6 @@ const SAMPLES = 5;
  */
 const knownSlowColdMs: Record<string, number> = {
 	"GET /dashboard/comparison": 2500,
-	"GET /loans/planner/context": 2500,
 };
 interface Budget {
 	cold: number;
