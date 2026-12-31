@@ -161,7 +161,9 @@ stable): `.github/vars/staging.env` and `.github/vars/prod.env`. They are review
 (for example `VITE_API_URL`). Format: `KEY=value`, `#` comments, optional quotes, and an empty value means unset.
 `.github/actions/sops-env` runs `.github/scripts/load-vars.py` first (a missing file is skipped) and then decrypts the SOPS
 file, so a secret wins over a setting of the same name. A job that reads one of these keys needs a checkout and the
-`sops-env` step before its first use, and no `if:` may depend on them (conditions are evaluated before any step runs).
+`sops-env` step before its first use, and no `if:` may depend on them (conditions are evaluated before any step runs). The files
+are their own example: every variable stays listed in alphabetical order with a comment explaining it, even when its value is empty
+([the secrets guide](secrets.md)).
 
 | Key                                          | Used by                                                                                     |
 | -------------------------------------------- | ------------------------------------------------------------------------------------------- |

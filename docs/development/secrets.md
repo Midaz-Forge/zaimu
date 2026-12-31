@@ -87,6 +87,13 @@ resolves on its own, first match wins (change it with `--order`, see `sops-run -
 A missing file, a missing `sops` or a failed decryption (no key) only skips step 1, with a one-line warning, so contributors and
 CI without the key keep working with their own environment or `.env`.
 
+`dev.enc.env` also serves as the package's `.env.example`: it lists every variable the package reads, in alphabetical order, each
+with a comment explaining it, even when its value is empty (per-person or optional variables). The same holds for every committed
+env file — SOPS-encrypted `.github/secrets/<environment>.enc.yaml`, `*.enc.env`, the Kubernetes `SopsSecret`s and plain
+`.github/vars/<environment>.env` — and new variables are added there, with their comment, in the same change that reads them.
+Sensitive and contributor-shared values are set only in SOPS files; `.env` / `.env.example` keep only per-person values. SOPS keeps
+comments (encrypted) across edits made through `sops`.
+
 The per-person variables (database, Redis and RabbitMQ URLs, ports, local flags) that used to live in `.env` can be encrypted too, in
 an untracked `local.enc.env` beside each `dev.enc.env` (`backend`, `frontend`, `packages/sql`; gitignored, same personal key), so no
 plaintext env file has to exist. `sops-run` (1.1.0+) loads `local.enc.env` from the working directory automatically when present
