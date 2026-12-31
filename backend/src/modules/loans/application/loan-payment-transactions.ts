@@ -8,7 +8,10 @@ import {
 import { roundMoney } from "@zaimu/finance/money";
 import { requireEditableOwner } from "~/modules/auth/ownership";
 import { getCurrencyRate } from "~/modules/currencies/infra/currency-exchange";
-import { enqueueAccountYieldRecalculation } from "~/modules/reference-rates/application/reference-rate-jobs";
+import {
+	enqueueAccountYieldRecalculation,
+	enqueueAccountYieldRecalculationBatch,
+} from "~/modules/reference-rates/application/reference-rate-jobs";
 import { userFinancialTime } from "~/shared/application/financial-date";
 import { HttpException } from "~/shared/errors";
 import { db, executeStatement, queryRaw } from "~/shared/infra/sql";
@@ -25,32 +28,40 @@ interface PaymentTransactionInput {
 	lender: string;
 }
 
-/** Cash movement of a loan payment: an EXPENSE listed with every other movement. */
-export async function createLoanPaymentTransaction(input: PaymentTransactionInput) {
-	const id = crypto.randomUUID();
+/** Cash movements of loan payments: one EXPENSE each, listed with every other movement. */
+async function createLoanPaymentTransactions(inputs: readonly PaymentTransactionInput[]) {
+	if (!inputs.length) return [];
+	const movements = inputs.map(input => ({ ...input, id: crypto.randomUUID() }));
 	await executeStatement(
-		db.sql.public.Transaction.insert([
-			{
-				amount: String(input.amount),
-				bookingCurrency: input.currency,
-				currency: input.currency,
-				date: input.date,
-				description: `Pagamento de empréstimo - ${input.lender}`,
-				id,
-				originFinancialAccountId: input.accountId,
-				time: input.time ?? null,
-				type: "EXPENSE",
+		db.sql.public.Transaction.insert(
+			movements.map(movement => ({
+				amount: String(movement.amount),
+				bookingCurrency: movement.currency,
+				currency: movement.currency,
+				date: movement.date,
+				description: `Pagamento de empréstimo - ${movement.lender}`,
+				id: movement.id,
+				originFinancialAccountId: movement.accountId,
+				time: movement.time ?? null,
+				type: "EXPENSE" as const,
 				updatedAt: new Date(),
-				userId: input.userId,
-			},
-		]).build(),
+				userId: movement.userId,
+			})),
+		).build(),
 	);
-	await enqueueAccountYieldRecalculation(
-		input.accountId,
-		new Date(`${input.date}T12:00:00`),
-		`transaction:${id}`,
+	await enqueueAccountYieldRecalculationBatch(
+		movements.map(movement => ({
+			accountId: movement.accountId,
+			cause: `transaction:${movement.id}`,
+			fromDate: new Date(`${movement.date}T12:00:00`),
+		})),
 	);
-	return id;
+	return movements.map(movement => movement.id);
+}
+
+export async function createLoanPaymentTransaction(input: PaymentTransactionInput) {
+	const [id] = await createLoanPaymentTransactions([input]);
+	return id!;
 }
 
 /**
@@ -64,11 +75,11 @@ export async function createReceiptTransactions(
 	receiptIds: ReadonlySet<string> = new Set(book.receipts.map(receipt => receipt.id)),
 ) {
 	const reversed = new Set(book.receipts.map(receipt => receipt.reversesId));
-	for (const receipt of book.receipts) {
+	const pending = book.receipts.flatMap(receipt => {
 		const { accountAmount, accountCurrency, accountId } = receipt;
-		if (!receiptIds.has(receipt.id) || receipt.transactionId || reversed.has(receipt.id)) continue;
-		if (!accountId || !accountCurrency || !accountAmount || accountAmount <= 0) continue;
-		receipt.transactionId = await createLoanPaymentTransaction({
+		if (!receiptIds.has(receipt.id) || receipt.transactionId || reversed.has(receipt.id)) return [];
+		if (!accountId || !accountCurrency || !accountAmount || accountAmount <= 0) return [];
+		const input = {
 			accountId,
 			amount: accountAmount,
 			currency: accountCurrency,
@@ -76,8 +87,11 @@ export async function createReceiptTransactions(
 			lender,
 			time: receipt.time,
 			userId,
-		});
-	}
+		};
+		return [{ input, receipt }];
+	});
+	const ids = await createLoanPaymentTransactions(pending.map(entry => entry.input));
+	for (const [index, { receipt }] of pending.entries()) receipt.transactionId = ids[index]!;
 }
 
 /** Same as `createReceiptTransactions`, for loans that still keep payments only as ledger rows. */
@@ -102,8 +116,8 @@ export async function createPaymentRowTransactions(userId: string, paymentIds: r
 	);
 	if (!rows.length) return;
 	const time = await userFinancialTime(userId);
-	for (const row of rows) {
-		const transactionId = await createLoanPaymentTransaction({
+	const ids = await createLoanPaymentTransactions(
+		rows.map(row => ({
 			accountId: row.financialAccountId,
 			amount: Number(row.amount),
 			currency: row.currency,
@@ -111,9 +125,13 @@ export async function createPaymentRowTransactions(userId: string, paymentIds: r
 			lender: row.lender,
 			time,
 			userId,
-		});
-		await queryRaw('UPDATE "LoanPayment" SET "transactionId"=$1 WHERE "id"=$2', [transactionId, row.id]);
-	}
+		})),
+	);
+	await queryRaw(
+		`UPDATE "LoanPayment" payment SET "transactionId"=link."transactionId"
+ FROM unnest($1::text[],$2::text[]) AS link("paymentId","transactionId") WHERE payment."id"=link."paymentId"`,
+		[rows.map(row => row.id), ids],
+	);
 }
 
 /** The newest receipt is the one just produced by a payment/advance operation. */

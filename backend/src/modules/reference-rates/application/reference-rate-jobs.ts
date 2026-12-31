@@ -58,25 +58,25 @@ const commandId = (key: string) => {
 	return `${value.slice(0, 8)}-${value.slice(8, 12)}-${value.slice(12, 16)}-${value.slice(16, 20)}-${value.slice(20)}`;
 };
 
-async function appendCommand(
+function commandEvent(
 	routingKey: "account-yield-recalculation" | "reference-rate-fetch",
 	deduplicationKey: string,
 	aggregateId: string,
 	payload: Record<string, unknown>,
 ) {
 	const id = commandId(`${routingKey}:${deduplicationKey}`);
-	await outbox.append(
-		createEventEnvelope({
-			aggregateId,
-			aggregateType: "referenceRate",
-			correlationId: id,
-			eventId: id,
-			eventType: `command.${routingKey}`,
-			payload,
-			userIds: [],
-		}),
-	);
+	return createEventEnvelope({
+		aggregateId,
+		aggregateType: "referenceRate",
+		correlationId: id,
+		eventId: id,
+		eventType: `command.${routingKey}`,
+		payload,
+		userIds: [],
+	});
 }
+const appendCommand = (...command: Parameters<typeof commandEvent>) =>
+	outbox.append(commandEvent(...command));
 
 export async function enqueueReferenceRateFetch(
 	type: ReferenceRateType,
@@ -103,19 +103,37 @@ export async function accountFirstBalanceDate(accountId: string) {
 	);
 	return row?.date ?? null;
 }
+function recalculationCommand(accountId: string, fromDate: Date, cause: string, throughDate?: string) {
+	const deduplicationKey = `account:${accountId}:${dateKey(fromDate)}:${cause}`;
+	return [
+		"account-yield-recalculation",
+		deduplicationKey,
+		accountId,
+		{
+			deduplicationKey,
+			financialAccountId: accountId,
+			fromDate: dateKey(fromDate),
+			...(throughDate ? { throughDate } : {}),
+		},
+	] as const;
+}
 export async function enqueueAccountYieldRecalculation(
 	accountId: string,
 	fromDate: Date,
 	cause: string,
 	throughDate?: string,
 ) {
-	const deduplicationKey = `account:${accountId}:${dateKey(fromDate)}:${cause}`;
-	await appendCommand("account-yield-recalculation", deduplicationKey, accountId, {
-		deduplicationKey,
-		financialAccountId: accountId,
-		fromDate: dateKey(fromDate),
-		...(throughDate ? { throughDate } : {}),
-	});
+	await appendCommand(...recalculationCommand(accountId, fromDate, cause, throughDate));
+}
+/** The same commands as one call per movement, written in a single statement. */
+export async function enqueueAccountYieldRecalculationBatch(
+	requests: readonly { accountId: string; fromDate: Date; cause: string }[],
+) {
+	await outbox.appendMany(
+		requests.map(({ accountId, fromDate, cause }) =>
+			commandEvent(...recalculationCommand(accountId, fromDate, cause)),
+		),
+	);
 }
 export async function enqueueUserYieldRecalculations(userId: string, fromDate: Date, cause: string) {
 	const accounts = await queryRows(

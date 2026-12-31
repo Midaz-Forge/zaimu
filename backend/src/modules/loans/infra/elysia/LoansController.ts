@@ -809,20 +809,20 @@ const LegacyLoansController = new Elysia({ detail: { tags: ["Loans"] }, prefix: 
 					body.accountAmount,
 					(from, to) => getCurrencyRate(paidDateKey, from, to),
 				);
-				for (const [index, payment] of unpaidPayments.entries())
-					await executeStatement(
-						db.sql.public.LoanPayment.update({
-							accountAmount: nullableNumeric(amounts[index]),
-							accountCurrency,
-							advanceType: body.advanceType,
-							financialAccountId: body.financialAccountId,
-							isAdvanced: true,
-							paidDate: paidDateKey,
-							updatedAt: new Date(),
-						})
-							.where((fields, functions) => functions.eq(fields.id, payment.id))
-							.build(),
-					);
+				// One statement for every installment; only the debited amount differs between them.
+				await queryRaw(
+					`UPDATE "LoanPayment" payment SET "accountAmount"=advanced."amount"::numeric,"accountCurrency"=$3,
+ "advanceType"=$4,"financialAccountId"=COALESCE($5,payment."financialAccountId"),"isAdvanced"=true,"paidDate"=$6,
+ "updatedAt"=now() FROM unnest($1::text[],$2::text[]) AS advanced("id","amount") WHERE payment."id"=advanced."id"`,
+					[
+						unpaidPayments.map(payment => payment.id),
+						amounts.map(nullableNumeric),
+						accountCurrency,
+						body.advanceType,
+						body.financialAccountId ?? null,
+						paidDateKey,
+					],
+				);
 
 				if (body.financialAccountId)
 					await createPaymentRowTransactions(
