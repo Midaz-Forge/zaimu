@@ -32,8 +32,25 @@ const base = "https://api.trongrid.io";
 const native: ChainToken = { contract: null, decimals: 6, name: "TRON", symbol: "TRX" };
 /** Kept behind the solidified block, because the event index follows the transactions. */
 const indexingMarginMs = 60_000;
-/** Without a key, the listings exhaust the shared credit quota about once a second. */
-const keylessSpacingMs = 1000;
+/** TronGrid limits usage in credits per second: 300 without a key and 500 on a free keyed account. */
+const keylessBudget = 300;
+const keyedBudget = 500;
+/** Largest single request, from `/v1/accounts/{address}`. */
+const largestCost = 255;
+/** Credits each endpoint charges per request (https://www.trongrid.io/creditCosts). */
+function credits(path: string): number {
+	const pathname = path.split("?")[0]!;
+	if (pathname === "/walletsolidity/getnowblock" || pathname === "/wallet/triggerconstantcontract")
+		return 80;
+	if (pathname.endsWith("/transactions/trc20")) return 200;
+	if (pathname.endsWith("/internal-transactions") || pathname.endsWith("/transactions")) return 160;
+	return largestCost;
+}
+/** Two requests fit in one second only if even pairing this one with the costliest endpoint stays in budget. */
+function pacingMs(path: string, budget: number): number {
+	const cost = credits(path);
+	return cost * 2 > budget || cost + largestCost > budget ? 1000 : 500;
+}
 /** TronGrid answers 429 without Retry-After; the suspension length is in the body. */
 const suspensionMs = (text: string) => {
 	const match = /suspended for (\d+) s/.exec(text);
@@ -102,7 +119,7 @@ export class TronExplorer implements ChainExplorer {
 			body,
 			headers: key ? { "TRON-PRO-API-KEY": key } : undefined,
 			retryAfterMs: suspensionMs,
-			spacingMs: key ? 100 : keylessSpacingMs,
+			spacingMs: pacingMs(path, key ? keyedBudget : keylessBudget),
 		});
 	}
 

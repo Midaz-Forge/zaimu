@@ -223,3 +223,31 @@ test("a suspension notice sets the wait and keyless requests stay a second apart
 	expect(fake.sleeps[0]).toBe(1000);
 	expect(fake.sleeps).toContain(5000);
 });
+
+test("a keyed account spends its 500 credits/s at half-second pacing, keeping the costly balance call at a second", async () => {
+	const compute = `0x${"0".repeat(63)}6`;
+	const fake = fakeHttp(
+		request => {
+			const pathname = request.url.pathname;
+			if (pathname.endsWith("/getnowblock")) return { block_header: { raw_data: { timestamp: now } } };
+			if (pathname.endsWith("/triggerconstantcontract")) return { constant_result: [compute.slice(2)] };
+			if (pathname === `/v1/accounts/${me}`) return { data: [], success: true };
+			return { data: [], meta: {}, success: true };
+		},
+		{ now: () => 1_000 },
+	);
+	const tron = new TronExplorer(fake.http, { TRONGRID_API_KEY: "key" });
+	await collect(tron, network, me);
+	expect(fake.sleeps[0]).toBe(500);
+	expect(fake.requests.every(({ headers }) => headers.get("TRON-PRO-API-KEY") === "key")).toBe(true);
+
+	const balances = fakeHttp(
+		request =>
+			request.url.pathname.endsWith("/triggerconstantcontract")
+				? { constant_result: [compute.slice(2)] }
+				: { data: [], success: true },
+		{ now: () => 1_000 },
+	);
+	await new TronExplorer(balances.http, { TRONGRID_API_KEY: "key" }).balances(network, me, [usdt]);
+	expect(balances.sleeps[0]).toBe(1000);
+});
