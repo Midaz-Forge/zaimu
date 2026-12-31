@@ -10,14 +10,17 @@
  * For each app without TF_VAR_<app>_app_id in infra/cloud/bootstrap.enc.env: opens a local page that sends the manifest to GitHub,
  * exchanges the one-time code for the app's id and private key, stores both through `sops set` (the key as base64, from stdin, never
  * printed) and waits until the app is installed on the repository. Rerun it if the installation was missed. Needs `sops` with a
- * current recipient key and an owner of the GitHub account.
+ * current recipient key and an owner of the GitHub account. The logo is the one thing left to a person: neither the manifest nor the
+ * API accepts it, so the script ends each app by printing where to upload it.
  */
 import { createSign, randomBytes } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { parseRepository } from "./sops-keys";
 
 const SECRETS = resolve(import.meta.dir, "../infra/cloud/bootstrap.enc.env");
+// The iOS one: square and opaque, without the rounded transparent corners of icon.png.
+const ICON = resolve(import.meta.dir, "../frontend/src-tauri/icons/ios/AppIcon-512@2x.png");
 const WAIT_MS = 15 * 60_000;
 
 export const APPS = {
@@ -162,6 +165,14 @@ async function confirmInBrowser(app: AppName, repository: Repository, action: st
 	return code;
 }
 
+/** What to do by hand to give an app the project's icon; `newAppUrl` is the page where the account creates its apps. */
+export const logoInstructions = (newAppUrl: string, slug: string, icon?: string) =>
+	[
+		`Optional: give it the project's icon at ${newAppUrl.replace(/\/new$/, "")}/${slug} (Display information > Upload a logo).`,
+		`  Logo: ${icon ?? "a square PNG of the project's icon, at least 200x200"}`,
+		"  Badge background color: #4F53B7, exactly the icon's own; any other shade shows its outline.",
+	].join("\n");
+
 async function waitForInstallation(
 	repository: Repository,
 	created: { html_url: string; id: number; pem: string },
@@ -212,11 +223,17 @@ async function main() {
 		const code = await confirmInBrowser(app, repository, settings);
 		const response = await github(`/app-manifests/${code}/conversions`, { method: "POST" });
 		if (!response.ok) throw new Error(`GitHub refused the app code (${response.status})`);
-		const created = (await response.json()) as { html_url: string; id: number; pem: string };
+		const created = (await response.json()) as {
+			html_url: string;
+			id: number;
+			pem: string;
+			slug: string;
+		};
 		storeVariables({ [id]: String(created.id), [key]: Buffer.from(created.pem).toString("base64") });
 		console.log(`${app}: stored ${id} and ${key} in infra/cloud/bootstrap.enc.env.`);
 		if (!(await waitForInstallation(repository, created)))
 			console.warn(`${app}: not installed yet; its token will not work until you open the link above.`);
+		console.log(logoInstructions(settings, created.slug, existsSync(ICON) ? ICON : undefined));
 	}
 	if (!ifMissing)
 		console.log("Now run `bun run infra:bootstrap apply`, then commit bootstrap.enc.env and the state.");

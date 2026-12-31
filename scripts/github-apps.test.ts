@@ -5,6 +5,7 @@ import {
 	APPS,
 	appToken,
 	hasVariable,
+	logoInstructions,
 	manifestFor,
 	missingApps,
 	variablesOf,
@@ -47,4 +48,20 @@ test("the app token is a valid RS256 JWT within GitHub's ten minutes", () => {
 	expect(
 		createVerify("RSA-SHA256").update(`${header}.${payload}`).verify(publicKey, signature, "base64url"),
 	).toBe(true);
+});
+
+test("the logo is uploaded on the settings page of the app, in the account that owns it", () => {
+	const personal = logoInstructions(
+		"https://github.com/settings/apps/new",
+		"example-release",
+		"/repo/icon.png",
+	);
+	expect(personal).toContain("https://github.com/settings/apps/example-release ");
+	expect(personal).toContain("Logo: /repo/icon.png");
+	const organization = logoInstructions(
+		"https://github.com/organizations/Acme/settings/apps/new",
+		"example-workflows",
+	);
+	expect(organization).toContain("https://github.com/organizations/Acme/settings/apps/example-workflows ");
+	expect(organization).toContain("Logo: a square PNG");
 });
