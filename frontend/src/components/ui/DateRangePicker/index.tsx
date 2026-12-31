@@ -2,19 +2,29 @@ import { format, parseISO } from "date-fns";
 import { useState } from "react";
 import { LuCalendarDays, LuChevronDown, LuChevronLeft, LuChevronRight } from "react-icons/lu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/Popover";
+import { ScrollArea } from "@/components/ui/ScrollArea";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { cn } from "@/lib/utils";
 import { calendarShimmer } from "./calendar-skeleton";
 import { formatDateRange } from "./date-range-label";
-import { type CalendarRange, dayKey, makeDate, MONTHS, pickDate } from "./range-calendar";
+import {
+	type Boundary,
+	type CalendarRange,
+	dayKey,
+	makeDate,
+	MONTHS,
+	pickBoundary,
+	pickDate,
+} from "./range-calendar";
+import { RangeBoundaries } from "./RangeBoundaries";
 import { RangeFooter } from "./RangeFooter";
 import { RangeMonthGrid } from "./RangeMonthGrid";
 import { RangePresets } from "./RangePresets";
 import type { DateRangeValue } from "./types";
 
 interface DateRangePickerProps {
-	/** Lets a start date be applied on its own, for periods without an end. */
-	allowOpenEnd?: boolean;
+	/** Lets each side be edited or left empty on its own, for periods without a start or an end. */
+	allowOpenBounds?: boolean;
 	className?: string;
 	/** Renders the calendar placeholders (presets, month and footer) instead of its content. */
 	loading?: boolean;
@@ -45,7 +55,7 @@ const navButtonStyle = {
 } as const;
 
 export function DateRangePicker({
-	allowOpenEnd = false,
+	allowOpenBounds = false,
 	className,
 	loading = false,
 	onChange,
@@ -56,8 +66,10 @@ export function DateRangePicker({
 	const [open, setOpen] = useState(false);
 	const [range, setRange] = useState<CalendarRange>(() => toRange(value));
 	const [hover, setHover] = useState<Date | null>(null);
+	const [boundary, setBoundary] = useState<Boundary>("start");
 	const [view, setView] = useState(() => {
-		const base = toRange(value).start ?? new Date();
+		const { end, start } = toRange(value);
+		const base = start ?? end ?? new Date();
 		return { month: base.getMonth(), year: base.getFullYear() };
 	});
 	const [slide, setSlide] = useState({ count: 0, direction: "Next" as "Next" | "Prev" });
@@ -70,7 +82,8 @@ export function DateRangePicker({
 	const handleOpenChange = (next: boolean) => {
 		if (next) {
 			const draft = toRange(value);
-			const base = draft.start ?? new Date();
+			const base = draft.start ?? draft.end ?? new Date();
+			setBoundary("start");
 			setRange(draft);
 			setView({ month: base.getMonth(), year: base.getFullYear() });
 			setSlide({ count: 0, direction: "Next" });
@@ -96,7 +109,10 @@ export function DateRangePicker({
 		}));
 	};
 	const handlePick = (date: Date) => {
-		setRange(current => pickDate(current, date));
+		if (allowOpenBounds) {
+			setRange(current => pickBoundary(current, boundary, date));
+			setBoundary("end");
+		} else setRange(current => pickDate(current, date));
 		setHover(null);
 		setPop(current => ({ count: current.count + 1, key: dayKey(date) }));
 	};
@@ -106,8 +122,11 @@ export function DateRangePicker({
 		jumpTo(preset.end);
 	};
 	const handleApply = () => {
-		if (!range.start || (!range.end && !allowOpenEnd)) return;
-		onChange({ endDate: range.end ? toIso(range.end) : undefined, startDate: toIso(range.start) });
+		if (allowOpenBounds ? !range.start && !range.end : !range.start || !range.end) return;
+		onChange({
+			endDate: range.end ? toIso(range.end) : undefined,
+			startDate: range.start ? toIso(range.start) : undefined,
+		});
 		setOpen(false);
 	};
 	const hasValue = !!(value.startDate || value.endDate);
@@ -142,7 +161,7 @@ export function DateRangePicker({
 			<PopoverContent
 				align="start"
 				aria-label="Selecionar período"
-				className="zc-panel w-auto gap-0 rounded-3xl border border-white/10 p-0 ring-0"
+				className="zc-panel w-auto gap-0 overflow-hidden rounded-3xl border border-white/10 p-0 ring-0"
 				onOpenAutoFocus={event => event.preventDefault()}
 				sideOffset={10}
 				style={{
@@ -150,102 +169,131 @@ export function DateRangePicker({
 					boxShadow: "inset 0 1px 0 rgba(255,255,255,.08), 0 30px 60px -20px rgba(0,0,0,.85)",
 					fontFamily: '"Figtree",ui-sans-serif,system-ui,sans-serif',
 					width: mobile ? "calc(100vw - 2rem)" : undefined,
+					["--popup-max-height" as string]: "var(--popover-side-height)",
 				}}
 			>
-				<div
-					style={{
-						display: "flex",
-						flexDirection: mobile ? "column" : "row",
-						gap: mobile ? 14 : 18,
-						padding: mobile ? 16 : 20,
-					}}
-				>
-					<RangePresets
-						loading={loading}
-						mobile={mobile}
-						onSelect={handlePreset}
-						range={range}
-						today={today}
-					/>
+				{/* The calendar scrolls inside the room left beside the trigger; the footer stays in sight. */}
+				<ScrollArea className="grid min-h-0 shrink grid-rows-[minmax(0,1fr)] [&>[data-slot=scroll-area-viewport]]:h-auto [&>[data-slot=scroll-area-viewport]]:min-h-0 [&>[data-slot=scroll-area-viewport]>div]:!block">
 					<div
 						style={{
-							alignSelf: "stretch",
-							background: "rgba(255,255,255,.07)",
-							display: mobile ? "none" : "block",
-							width: 1,
+							display: "flex",
+							flexDirection: mobile ? "column" : "row",
+							gap: mobile ? 14 : 18,
+							padding: mobile ? 16 : 20,
 						}}
-					/>
-					<div style={{ display: "flex", flex: 1, flexDirection: "column", gap: 12, minWidth: 0 }}>
-						<div
-							style={{
-								alignItems: "center",
-								display: "flex",
-								gap: 8,
-								justifyContent: "space-between",
-							}}
-						>
-							<button
-								aria-label="Mês anterior"
-								className="zc-nav"
-								onClick={() => go(-1)}
-								style={navButtonStyle}
-								type="button"
-							>
-								<LuChevronLeft className="size-4" strokeWidth={2.2} />
-							</button>
-							{loading ? (
-								<span
-									style={{
-										...calendarShimmer,
-										borderRadius: 6,
-										display: "block",
-										height: 16,
-										width: 120,
-									}}
-								/>
-							) : (
-								<p
-									key={`${view.year}-${view.month}`}
-									style={{
-										animation: slideAnimation,
-										color: "#f4f4f8",
-										fontSize: 15,
-										fontWeight: 700,
-										letterSpacing: "-0.01em",
-										margin: 0,
-									}}
-								>
-									{MONTHS[view.month]} {view.year}
-								</p>
-							)}
-							<button
-								aria-label="Próximo mês"
-								className="zc-nav"
-								onClick={() => go(1)}
-								style={navButtonStyle}
-								type="button"
-							>
-								<LuChevronRight className="size-4" strokeWidth={2.2} />
-							</button>
-						</div>
-						<RangeMonthGrid
-							animation={slideAnimation}
-							hover={hover}
+					>
+						<RangePresets
 							loading={loading}
 							mobile={mobile}
-							month={view.month}
-							onHover={setHover}
-							onPick={handlePick}
-							pop={pop.key}
-							popCount={pop.count}
+							onSelect={handlePreset}
 							range={range}
 							today={today}
-							year={view.year}
 						/>
+						<div
+							style={{
+								alignSelf: "stretch",
+								background: "rgba(255,255,255,.07)",
+								display: mobile ? "none" : "block",
+								width: 1,
+							}}
+						/>
+						<div
+							style={{
+								display: "flex",
+								flex: 1,
+								flexDirection: "column",
+								gap: 12,
+								minWidth: 0,
+							}}
+						>
+							{allowOpenBounds && !loading && (
+								<RangeBoundaries
+									active={boundary}
+									onClear={side => {
+										setRange(current => ({ ...current, [side]: null }));
+										setBoundary(side);
+									}}
+									onSelect={side => {
+										setBoundary(side);
+										setHover(null);
+										const date = range[side];
+										if (date) jumpTo(date);
+									}}
+									range={range}
+								/>
+							)}
+							<div
+								style={{
+									alignItems: "center",
+									display: "flex",
+									gap: 8,
+									justifyContent: "space-between",
+								}}
+							>
+								<button
+									aria-label="Mês anterior"
+									className="zc-nav"
+									onClick={() => go(-1)}
+									style={navButtonStyle}
+									type="button"
+								>
+									<LuChevronLeft className="size-4" strokeWidth={2.2} />
+								</button>
+								{loading ? (
+									<span
+										style={{
+											...calendarShimmer,
+											borderRadius: 6,
+											display: "block",
+											height: 16,
+											width: 120,
+										}}
+									/>
+								) : (
+									<p
+										key={`${view.year}-${view.month}`}
+										style={{
+											animation: slideAnimation,
+											color: "#f4f4f8",
+											fontSize: 15,
+											fontWeight: 700,
+											letterSpacing: "-0.01em",
+											margin: 0,
+										}}
+									>
+										{MONTHS[view.month]} {view.year}
+									</p>
+								)}
+								<button
+									aria-label="Próximo mês"
+									className="zc-nav"
+									onClick={() => go(1)}
+									style={navButtonStyle}
+									type="button"
+								>
+									<LuChevronRight className="size-4" strokeWidth={2.2} />
+								</button>
+							</div>
+							<RangeMonthGrid
+								animation={slideAnimation}
+								hover={hover}
+								loading={loading}
+								mobile={mobile}
+								month={view.month}
+								// A click would replace the start, so previewing a band up to the pointer would mislead.
+								onHover={allowOpenBounds && boundary === "start" ? () => {} : setHover}
+								onPick={handlePick}
+								pop={pop.key}
+								popCount={pop.count}
+								range={range}
+								today={today}
+								year={view.year}
+							/>
+						</div>
 					</div>
-				</div>
+				</ScrollArea>
 				<RangeFooter
-					allowOpenEnd={allowOpenEnd}
+					allowOpenBounds={allowOpenBounds}
 					loading={loading}
 					mobile={mobile}
 					onApply={handleApply}

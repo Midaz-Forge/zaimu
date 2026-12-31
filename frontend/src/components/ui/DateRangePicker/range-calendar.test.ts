@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { dayKey, makeDate, pickDate, presetRanges, summarizeRange } from "./range-calendar";
+import { dayKey, makeDate, pickBoundary, pickDate, presetRanges, summarizeRange } from "./range-calendar";
 
 describe("pickDate", () => {
 	test("starts then ends a range", () => {
@@ -18,7 +18,38 @@ describe("pickDate", () => {
 	});
 });
 
+describe("pickBoundary", () => {
+	const early = makeDate(2026, 11, 5);
+	const late = makeDate(2026, 11, 20);
+
+	test("changes the start of an open-ended period without ending it", () => {
+		expect(pickBoundary({ end: null, start: late }, "start", early)).toEqual({ end: null, start: early });
+		expect(pickBoundary({ end: null, start: early }, "start", late)).toEqual({ end: null, start: late });
+	});
+
+	test("sets an end without a start", () => {
+		expect(pickBoundary({ end: null, start: null }, "end", late)).toEqual({ end: late, start: null });
+	});
+
+	test("never leaves the start after the end", () => {
+		expect(pickBoundary({ end: early, start: null }, "start", late)).toEqual({ end: null, start: late });
+		expect(pickBoundary({ end: null, start: late }, "end", early)).toEqual({ end: late, start: early });
+	});
+});
+
 describe("summarizeRange", () => {
+	test("accepts a single side when bounds may be open", () => {
+		const date = makeDate(2026, 11, 5);
+		expect(summarizeRange({ end: date, start: null }, true)).toMatchObject({
+			complete: true,
+			hint: "Sem início",
+			label: "Até 5 dez 2026",
+		});
+		expect(summarizeRange({ end: null, start: date }, true).label).toBe("A partir de 5 dez 2026");
+		expect(summarizeRange({ end: null, start: null }, true).complete).toBe(false);
+		expect(summarizeRange({ end: date, start: null }).complete).toBe(false);
+	});
+
 	test("describes empty, partial and complete ranges", () => {
 		expect(summarizeRange({ end: null, start: null }).label).toBe("Nenhum período");
 		expect(summarizeRange({ end: null, start: makeDate(2026, 11, 5) }).hint).toBe(

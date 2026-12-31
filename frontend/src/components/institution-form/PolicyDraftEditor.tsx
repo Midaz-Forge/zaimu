@@ -210,7 +210,7 @@ export function PolicyDraftEditor({
 			<div className="grid gap-2">
 				<span className="text-sm font-medium">Período de vigência</span>
 				<DateRangePicker
-					allowOpenEnd
+					allowOpenBounds
 					onChange={({ endDate, startDate }) => {
 						setDate(startDate ?? "");
 						setUntil(endDate ?? "");

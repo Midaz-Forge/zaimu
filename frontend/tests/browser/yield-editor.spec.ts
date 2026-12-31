@@ -45,12 +45,8 @@ for (const width of [1280, 390]) {
 			const periodTrigger = page.getByText("Período de vigência").locator("..").getByRole("button");
 			const calendar = page.getByRole("dialog", { name: "Selecionar período" });
 			await periodTrigger.click();
-			if (editing) {
-				await calendar.getByRole("button", { name: "Limpar" }).click();
-				await expect(calendar).toBeHidden();
-				await periodTrigger.click();
-			}
-			for (let index = 0; index < 13; index++)
+			// An existing period opens on its own start month; a new one opens on the current month.
+			for (let index = 0; index < (editing ? 12 : 13); index++)
 				await calendar.getByRole("button", { name: "Mês anterior" }).click();
 			await expect(calendar.getByText("Janeiro 2025")).toBeVisible();
 			await calendar.getByRole("button", { exact: true, name: "1 de Janeiro" }).click();
@@ -64,6 +60,25 @@ for (const width of [1280, 390]) {
 				String(editing),
 			);
 			await page.screenshot({ fullPage: true, path: `/tmp/zaimu-yield-editor-${width}.png` });
+
+			// Give the period an end and no start.
+			await periodTrigger.click();
+			await calendar.getByRole("button", { name: "Remover início" }).click();
+			await expect(calendar.getByRole("button", { name: "Aplicar" })).toBeDisabled();
+			await calendar.getByRole("button", { name: /^Fim/ }).click();
+			for (let index = 0; index < 13; index++)
+				await calendar.getByRole("button", { name: "Próximo mês" }).click();
+			await calendar.getByRole("button", { exact: true, name: "20 de Fevereiro" }).click();
+			await expect(calendar.getByText("Até 20 fev 2026")).toBeVisible();
+			// The panel fits sideways: neither the start side nor the next month falls off a phone screen.
+			await expect(calendar.getByRole("button", { name: /^Início/ })).toBeInViewport({ ratio: 1 });
+			await expect(calendar.getByRole("button", { name: "Próximo mês" })).toBeInViewport({ ratio: 1 });
+			await expect(calendar.getByRole("button", { name: "Aplicar" })).toBeInViewport({ ratio: 1 });
+			await page.screenshot({
+				path: `/tmp/zaimu-yield-period-${width}-${editing ? "existing" : "new"}.png`,
+			});
+			await calendar.getByRole("button", { name: "Aplicar" }).click();
+			await expect(periodTrigger).toContainText("Até 20/02/2026");
 			await page.getByRole("button", { exact: true, name: "Salvar" }).click();
 			await expect
 				.poll(() =>
@@ -72,9 +87,10 @@ for (const width of [1280, 390]) {
 				.toMatchObject([
 					{
 						policy: {
-							effectiveUntil: undefined,
+							// The open start is stored as the first day of the epoch.
+							effectiveUntil: "2026-02-20",
 							replacesEffectiveDate: editing ? "2026-01-01" : undefined,
-							requestedEffectiveDate: "2025-01-01",
+							requestedEffectiveDate: "1970-01-01",
 							rules: [{ yieldFixedRate: 2.5 }],
 							yieldTaxRate: 17,
 						},

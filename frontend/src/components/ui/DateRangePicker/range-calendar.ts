@@ -32,6 +32,19 @@ export function pickDate(range: CalendarRange, date: Date): CalendarRange {
 	return { end: date, start: range.start };
 }
 
+export type Boundary = keyof CalendarRange;
+
+/**
+ * Rule for periods whose sides are edited one at a time: the click sets the chosen boundary. A start past
+ * the end drops the end; an end before the start swaps them, as a second click does in `pickDate`.
+ */
+export function pickBoundary(range: CalendarRange, boundary: Boundary, date: Date): CalendarRange {
+	if (boundary === "start")
+		return { end: range.end && dayKey(range.end) < dayKey(date) ? null : range.end, start: date };
+	if (range.start && dayKey(date) < dayKey(range.start)) return { end: range.start, start: date };
+	return { end: date, start: range.start };
+}
+
 export function presetRanges(today: Date) {
 	const year = today.getFullYear();
 	const month = today.getMonth();
@@ -47,7 +60,7 @@ export function presetRanges(today: Date) {
 	];
 }
 
-export function summarizeRange({ end, start }: CalendarRange) {
+export function summarizeRange({ end, start }: CalendarRange, openBounds = false) {
 	if (start && end) {
 		const days = Math.round((end.getTime() - start.getTime()) / 864e5) + 1;
 		const sameYear = start.getFullYear() === end.getFullYear();
@@ -61,6 +74,13 @@ export function summarizeRange({ end, start }: CalendarRange) {
 					: `${formatShort(start, !sameYear)} – ${formatShort(end, true)}`,
 		};
 	}
+	if (openBounds && (start || end))
+		return {
+			complete: true,
+			days: 0,
+			hint: start ? "Sem fim" : "Sem início",
+			label: start ? `A partir de ${formatShort(start, true)}` : `Até ${formatShort(end!, true)}`,
+		};
 	return {
 		complete: false,
 		days: 0,
