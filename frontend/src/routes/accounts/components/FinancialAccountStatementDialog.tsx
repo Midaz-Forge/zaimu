@@ -9,6 +9,8 @@ import {
 	LuRefreshCw,
 	LuScale,
 	LuSend,
+	LuTrendingUp,
+	LuWallet,
 } from "react-icons/lu";
 import { AccountTransferDialog } from "@/components/account-transfers";
 import { PreferredMoneyAmount } from "@/components/currency/PreferredMoneyAmount";
@@ -38,7 +40,9 @@ import type { MoneyPosition } from "@/lib/consolidated-money";
 import { dataService } from "@/lib/dataService";
 import { type FinancialAccountYieldEntry, getFinancialAccountDisplayName } from "@/lib/financial-account";
 import { queryKeys, useCacheIdentity } from "@/lib/query-cache";
+import { AccountAddressesDialogHost } from "./AccountAddresses";
 import { AccountAssetBreakdown } from "./AccountAssetBreakdown";
+import { AccountProfileDialog } from "./AccountProfileDialog";
 import {
 	accountStatementFilterParameters,
 	AccountStatementFilters,
@@ -133,6 +137,8 @@ export function FinancialAccountStatementDialog({
 	const [creatingTransaction, setCreatingTransaction] = useState(false);
 	const [adjustingBalance, setAdjustingBalance] = useState(false);
 	const [editingAccount, setEditingAccount] = useState(false);
+	const [addressesOpen, setAddressesOpen] = useState(false);
+	const [profileOpen, setProfileOpen] = useState(false);
 	const [importOpen, setImportOpen] = useState(false);
 	const [exportOpen, setExportOpen] = useState(false);
 	const [transferOpen, setTransferOpen] = useState(false);
@@ -215,6 +221,11 @@ export function FinancialAccountStatementDialog({
 		return Promise.resolve();
 	};
 	const editTransaction = (transaction: Transaction) => setEditingTransaction(transaction);
+	const readOnly = account.access === "VIEW";
+	const foreign = isForeign(account);
+	const earnsYield = account.type !== "CREDIT_CARD" && account.type !== "CRYPTO";
+	const canImport =
+		!foreign && account.type !== "CREDIT_CARD" && account.type !== "CRYPTO" && account.type !== "REWARDS";
 
 	return (
 		<Dialog
@@ -321,7 +332,7 @@ export function FinancialAccountStatementDialog({
 				<ActionGroup className="absolute right-6 bottom-6 z-10">
 					<FloatingActionMenu
 						actions={
-							account.access === "VIEW"
+							readOnly
 								? [
 										{
 											icon: LuDownload,
@@ -335,7 +346,7 @@ export function FinancialAccountStatementDialog({
 											label: "Nova transação",
 											onClick: () => setCreatingTransaction(true),
 										},
-										...(isForeign(account)
+										...(foreign
 											? []
 											: [
 													{
@@ -355,11 +366,29 @@ export function FinancialAccountStatementDialog({
 													},
 												]
 											: []),
+										...(account.type === "CRYPTO" && !foreign
+											? [
+													{
+														icon: LuWallet,
+														label: "Endereços",
+														onClick: () => setAddressesOpen(true),
+													},
+												]
+											: []),
+										...(earnsYield
+											? [
+													{
+														icon: LuTrendingUp,
+														label: "Perfil da conta",
+														onClick: () => setProfileOpen(true),
+													},
+												]
+											: []),
 										{
 											icon: LuDatabase,
 											label: "Dados",
 											submenu: [
-												...(account.type !== "REWARDS" && !isForeign(account)
+												...(canImport
 													? [
 															{
 																disabled: !supportsTransactionImport(account),
@@ -374,7 +403,7 @@ export function FinancialAccountStatementDialog({
 													label: "Exportar CSV",
 													onClick: () => setExportOpen(true),
 												},
-												...(account.type !== "CREDIT_CARD"
+												...(earnsYield
 													? [
 															{
 																disabled: recalculateYield.isPending,
@@ -399,7 +428,21 @@ export function FinancialAccountStatementDialog({
 						}
 					/>
 				</ActionGroup>
-				{account.type !== "REWARDS" && account.type !== "CRYPTO" && (
+				{!readOnly && !foreign && account.type === "CRYPTO" && (
+					<AccountAddressesDialogHost
+						account={account}
+						onOpenChange={setAddressesOpen}
+						open={addressesOpen}
+					/>
+				)}
+				{!readOnly && earnsYield && (
+					<AccountProfileDialog
+						account={account}
+						onOpenChange={setProfileOpen}
+						open={profileOpen}
+					/>
+				)}
+				{canImport && (
 					<>
 						<ImportTransactionsDialog
 							defaultFinancialAccountId={account.id}

@@ -27,6 +27,11 @@ async function serveApi(page: Page) {
 				}
 				return route.fulfill({ headers, json: { success: true } });
 			}
+			if (path.replace(/\/$/, "").endsWith("/transactions"))
+				return route.fulfill({
+					headers,
+					json: { days: [], hasMore: false, nextCursor: null },
+				});
 			if (path.endsWith("/financial-institutions/picpay/profiles"))
 				return route.fulfill({
 					headers,
@@ -137,4 +142,17 @@ test("the card names the profile in force and opens its periods", async ({ page 
 	await expect(page.getByText(/está em vigor/)).toBeVisible();
 	await page.getByText(/está em vigor/).scrollIntoViewIfNeeded();
 	await page.screenshot({ path: "/tmp/zaimu-account-profile-edit.png" });
+});
+
+test("the statement actions open the account profile", async ({ page }) => {
+	await serveApi(page);
+	await page.goto("/tests/browser/fixtures/account-profiles.html?screen=card");
+	await page.addStyleTag({
+		content: "*, *::before, *::after { animation: none !important; transition: none !important; }",
+	});
+	await page.getByRole("button", { name: /^Extrato/ }).click();
+	await expect(page.getByRole("dialog", { name: /Extrato · Cofrinho/ })).toBeVisible();
+	await page.getByRole("button", { name: "Ações da tela" }).click();
+	await page.getByRole("button", { name: "Perfil da conta" }).click();
+	await expect(page.getByRole("dialog", { name: /Perfil de Cofrinho/ })).toBeVisible();
 });

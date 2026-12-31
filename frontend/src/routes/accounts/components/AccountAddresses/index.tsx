@@ -11,14 +11,23 @@ import { reviewsOf } from "./reviews-of";
 
 const MAX_ICONS = 4;
 
+/** Addresses and pending reviews of one crypto account, once the chain sync has settled. */
+function useAccountAddressData(account: FinancialAccount) {
+	const sync = useChainSync();
+	if (!sync.data) return undefined;
+	return {
+		addresses: sync.data.addresses.filter(row => row.financialAccountId === account.id),
+		reviews: reviewsOf(sync.data, account.id),
+	};
+}
+
 /** Public addresses of a crypto account: the networks at a glance, everything else in the dialog. */
 export function AccountAddresses({ account }: { account: FinancialAccount }) {
 	const [open, setOpen] = useState(false);
-	const sync = useChainSync();
 	const networks = useNetworks().data;
-	if (!sync.data) return null;
-	const addresses = sync.data.addresses.filter(row => row.financialAccountId === account.id);
-	const reviews = reviewsOf(sync.data, account.id);
+	const data = useAccountAddressData(account);
+	if (!data) return null;
+	const { addresses, reviews } = data;
 	const pending = reviews.duplicates.length + reviews.tokens.length;
 	const distinct = new Set(addresses.map(row => row.address)).size;
 	return (
@@ -59,5 +68,28 @@ export function AccountAddresses({ account }: { account: FinancialAccount }) {
 				reviews={reviews}
 			/>
 		</div>
+	);
+}
+
+/** The addresses dialog alone, for entry points that open it from a menu instead of the card button. */
+export function AccountAddressesDialogHost({
+	account,
+	onOpenChange,
+	open,
+}: {
+	account: FinancialAccount;
+	onOpenChange: (open: boolean) => void;
+	open: boolean;
+}) {
+	const data = useAccountAddressData(account);
+	if (!data) return null;
+	return (
+		<AccountAddressesDialog
+			account={account}
+			addresses={data.addresses}
+			onOpenChange={onOpenChange}
+			open={open}
+			reviews={data.reviews}
+		/>
 	);
 }

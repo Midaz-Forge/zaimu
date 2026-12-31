@@ -44,6 +44,11 @@ async function serveApi(page: Page) {
 				saved.push({ body: request.postDataJSON(), method: request.method(), path: pathname });
 				return route.fulfill({ headers, json: { queued: 1, success: true } });
 			}
+			if (pathname.replace(/\/$/, "").endsWith("/transactions"))
+				return route.fulfill({
+					headers,
+					json: { days: [], hasMore: false, nextCursor: null },
+				});
 			if (pathname.replace(/\/$/, "").endsWith("/crypto-networks"))
 				return route.fulfill({
 					headers,
@@ -147,6 +152,31 @@ for (const width of [1280, 390]) {
 				method: "POST",
 				path: "/chain-sync/addresses",
 			});
+		expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+			true,
+		);
+	});
+
+	test(`opens the account addresses from the statement actions at ${width}px`, async ({ page }) => {
+		await page.setViewportSize({ height: 900, width });
+		await serveApi(page);
+		await page.goto("/tests/browser/fixtures/account-addresses.html");
+		await page.addStyleTag({
+			content: "*, *::before, *::after { animation: none !important; transition: none !important; }",
+		});
+		await page
+			.getByRole("button", { name: /^Extrato/ })
+			.first()
+			.click();
+		await expect(page.getByRole("dialog", { name: /Extrato · Phantom/ })).toBeVisible();
+		await page.getByRole("button", { name: "Ações da tela" }).click();
+		await expect(page.getByRole("button", { exact: true, name: "Endereços" })).toBeVisible();
+		await page.screenshot({ path: `/tmp/zaimu-statement-actions-${width}.png` });
+		await page.getByRole("button", { exact: true, name: "Endereços" }).click();
+		const dialog = page.getByRole("dialog", { name: /Endereços de Phantom/ });
+		await expect(dialog).toBeVisible();
+		await expect(dialog.getByText("Sem busca automática nesta rede")).toBeVisible();
+		await page.screenshot({ path: `/tmp/zaimu-statement-addresses-${width}.png` });
 		expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
 			true,
 		);
