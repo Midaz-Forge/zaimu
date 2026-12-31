@@ -476,10 +476,23 @@ export function outstandingLoanSchedule(book: LoanContractBook): ContractInstall
 		})
 		.filter(row => Math.abs(row.principal + row.interest + row.charges) > 0.0000001);
 }
-export function loanScheduleTotal(rows: ContractInstallment[], currency: string): number {
+/**
+ * Principal and interest of an installment as the lender counts them: its unrounded installment when the row is
+ * that installment in cents, otherwise (partly paid, SAC, manual) the row itself.
+ */
+function installmentFace(row: ContractInstallment, terms: LoanContractTerms): number {
+	const face = row.principal + row.interest;
+	return terms.amortization === "PRICE" &&
+		terms.nominalInstallment !== undefined &&
+		Math.abs(face - roundMoney(terms.nominalInstallment, terms.currency)) <= 0.01
+		? terms.nominalInstallment
+		: face;
+}
+/** Total still due under the contract: only the sum is rounded, never each installment. */
+export function loanScheduleTotal(rows: ContractInstallment[], terms: LoanContractTerms): number {
 	return roundMoney(
-		rows.reduce((sum, row) => sum + row.principal + row.interest + row.charges, 0),
-		currency,
+		rows.reduce((sum, row) => sum + installmentFace(row, terms) + row.charges, 0),
+		terms.currency,
 	);
 }
 /**
@@ -521,7 +534,7 @@ export function simulateLoanOperation(
 	// Advancing every remaining installment is the payoff, wherever it was chosen from.
 	if ((input.mode === "FRONT" || input.mode === "BACK") && input.count === rows.length)
 		input = { ...input, mode: "PAYOFF" };
-	const beforeTotal = loanScheduleTotal(rows, currency);
+	const beforeTotal = loanScheduleTotal(rows, terms);
 	let selected: ContractInstallment[] = [];
 	let schedule = structuredClone(rows);
 	let allocations: LoanAllocation[] = [];
@@ -597,7 +610,7 @@ export function simulateLoanOperation(
 			interest: row.interest,
 			principal: row.principal,
 		}));
-		discount = round(beforeTotal - amount - loanScheduleTotal(schedule, currency));
+		discount = round(beforeTotal - amount - loanScheduleTotal(schedule, terms));
 	} else {
 		if (input.mode === "PAYOFF") selected = rows;
 		else if (input.mode === "SELECTED") {
@@ -630,14 +643,6 @@ export function simulateLoanOperation(
 							: Math.max(0, 1 + index - cycle.end - cycle.elapsed);
 				} else months = civilDays(input.date, row.dueDate) / (365 / 12);
 			}
-			const scheduledFace = row.principal + row.interest;
-			// The lender quotes present values from its unrounded installment, displayed rounded to cents.
-			const quotedFace =
-				terms.amortization === "PRICE" &&
-				terms.nominalInstallment !== undefined &&
-				Math.abs(scheduledFace - round(terms.nominalInstallment)) <= 0.01
-					? terms.nominalInstallment
-					: scheduledFace;
 			const nominal = row.principal + row.interest + row.charges;
 			// Charges are contractual: discounts apply to principal/interest only unless creditor quote overrides.
 			const wholeContractBalance =
@@ -648,7 +653,7 @@ export function simulateLoanOperation(
 					: wholeContractBalance
 						? // Whole-month contracts settle the outstanding balance, not future interest.
 							row.principal + row.charges
-						: quotedFace / (1 + rate) ** months + row.charges;
+						: installmentFace(row, terms) / (1 + rate) ** months + row.charges;
 			const saved = Math.max(
 				0,
 				quoteRounding === "TOTAL" ? nominal - present : round(nominal - present),
@@ -684,7 +689,7 @@ export function simulateLoanOperation(
 		discount = round(discount + delta);
 		if (allocations[0]) allocations[0].discount = round(allocations[0].discount + delta);
 	}
-	const afterTotal = loanScheduleTotal(schedule, currency);
+	const afterTotal = loanScheduleTotal(schedule, terms);
 	return {
 		afterMaturity: schedule.at(-1)?.dueDate ?? input.date,
 		afterTotal,
@@ -1299,7 +1304,8 @@ function installmentsBeforeTerms(book: LoanContractBook): number {
 /**
  * What the contract costs its holder in total: net payments made (reversals cancel, the REFINANCE
  * settlement is excluded because its successor carries that balance) plus the schedule still due.
- * Paying an installment on time moves value from "due" to "paid" and leaves this unchanged; discounted
+ * Paying an installment on time moves value from "due" to "paid" and leaves this unchanged, except for the
+ * fraction of a cent between the amount debited and the lender's unrounded installment; discounted
  * advances, payoffs, reversals and edited terms change it.
  */
 export function loanContractCost(book: LoanContractBook): number {
@@ -1321,7 +1327,7 @@ export function loanContractSummary(book: LoanContractBook) {
 			rows.reduce((sum, row) => sum + row.principal, 0),
 			terms.currency,
 		),
-		remainingTotal: loanScheduleTotal(rows, terms.currency),
+		remainingTotal: loanScheduleTotal(rows, terms),
 		totalInstallments,
 		totalPaid: roundMoney(
 			book.receipts.filter(row => row.kind !== "REFINANCE").reduce((sum, row) => sum + row.amount, 0),

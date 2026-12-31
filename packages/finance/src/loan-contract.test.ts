@@ -61,7 +61,7 @@ describe("versioned loan contract", () => {
 		const zero = buildContractSchedule(
 			terms({ principalAmount: 100, rate: { fixedRate: 0 }, totalInstallments: 3 }),
 		);
-		expect(loanScheduleTotal(zero, "BRL")).toBe(100);
+		expect(loanScheduleTotal(zero, terms())).toBe(100);
 		const grace = buildContractSchedule(terms({ graceMonths: 2 }));
 		expect(grace[0]!.principal).toBe(0);
 		expect(grace[0]!.interest).toBe(0);
@@ -95,12 +95,12 @@ describe("versioned loan contract", () => {
 		expect(JSON.stringify(book)).toBe(original);
 		expect(next.receipts[0]!.allocations[0]!.interest).toBe(first.interest);
 		expect(next.receipts[0]!.allocations[0]!.principal).toBe(first.principal);
-		expect(loanScheduleTotal(outstandingLoanSchedule(next), "BRL")).toBeCloseTo(
-			loanScheduleTotal(outstandingLoanSchedule(book), "BRL") - amount,
+		expect(loanScheduleTotal(outstandingLoanSchedule(next), terms())).toBeCloseTo(
+			loanScheduleTotal(outstandingLoanSchedule(book), terms()) - amount,
 		);
 		const restored = reverseLoanReceipt(next, "p1", "r1", "2026-02-02", 2);
-		expect(loanScheduleTotal(outstandingLoanSchedule(restored), "BRL")).toBe(
-			loanScheduleTotal(outstandingLoanSchedule(book), "BRL"),
+		expect(loanScheduleTotal(outstandingLoanSchedule(restored), terms())).toBe(
+			loanScheduleTotal(outstandingLoanSchedule(book), terms()),
 		);
 	});
 	test("payments must settle whole installments", () => {
@@ -269,8 +269,8 @@ test("sequential reversals restore earlier snapshots without losing audit receip
 	});
 	const reversedSecond = reverseLoanReceipt(second, "two", "reverse-two", "2026-02-01", 3);
 	const reversedFirst = reverseLoanReceipt(reversedSecond, "one", "reverse-one", "2026-02-01", 4);
-	expect(loanScheduleTotal(outstandingLoanSchedule(reversedFirst), "BRL")).toBe(
-		loanScheduleTotal(outstandingLoanSchedule(original), "BRL"),
+	expect(loanScheduleTotal(outstandingLoanSchedule(reversedFirst), terms())).toBe(
+		loanScheduleTotal(outstandingLoanSchedule(original), terms()),
 	);
 	expect(reversedFirst.receipts).toHaveLength(4);
 	expect(reversedFirst.receipts.reduce((sum, row) => sum + row.amount, 0)).toBe(0);
@@ -287,8 +287,8 @@ test("a deleted payment leaves the ledger and does not hold back the next paymen
 	const next = removeLoanReceipt(paid, "p1", "gone", paid.revision);
 	expect(standingLoanReceipts(next)).toEqual([]);
 	expect(loanBookPaymentRows(next).filter(row => row.paidDate)).toEqual([]);
-	expect(loanScheduleTotal(outstandingLoanSchedule(next), "BRL")).toBe(
-		loanScheduleTotal(outstandingLoanSchedule(book), "BRL"),
+	expect(loanScheduleTotal(outstandingLoanSchedule(next), terms())).toBe(
+		loanScheduleTotal(outstandingLoanSchedule(book), terms()),
 	);
 	const again = {
 		...payment,
@@ -526,7 +526,45 @@ test("the lender's unrounded installment and total rounding reproduce its long q
 	const last = (n: number) =>
 		simulateLoanOperation(book, { count: n, date: "2026-12-31", mode: "BACK" }).amount;
 	// Figures quoted by the lender's app; only the total is rounded.
-	expect([7, 72, 73, 74].map(last)).toEqual([1083.09, 18236.69, 18640.35, 19049.66]);
+	const quotes: Record<number, number> = {
+		1: 148.35,
+		2: 298.78,
+		3: 451.31,
+		4: 605.98,
+		5: 762.81,
+		6: 921.84,
+		7: 1083.09,
+		8: 1246.61,
+		9: 1412.41,
+		10: 1580.53,
+		11: 1751.01,
+		12: 1923.87,
+		13: 2099.16,
+		14: 2276.9,
+		15: 2457.12,
+		16: 2639.87,
+		17: 2825.18,
+		18: 3013.08,
+		19: 3203.61,
+		20: 3396.81,
+		21: 3592.72,
+		22: 3791.37,
+		23: 3992.79,
+		24: 4197.04,
+		25: 4404.15,
+		72: 18236.69,
+		73: 18640.35,
+		75: 19464.71,
+		76: 19885.56,
+		77: 20312.31,
+	};
+	expect(Object.fromEntries(Object.keys(quotes).map(n => [n, last(Number(n))]))).toEqual(quotes);
+	// What is still due is 77 unrounded installments, not 77 times the 428.67 debited (33007.59).
+	expect(loanContractSummary(book)).toMatchObject({ installmentAmount: 428.67, remainingTotal: 33007.26 });
+	expect(simulateLoanOperation(book, { count: 1, date: "2026-12-31", mode: "BACK" })).toMatchObject({
+		afterTotal: 32578.59,
+		beforeTotal: 33007.26,
+	});
 	expect(simulateLoanOperation(book, { date: "2026-12-31", mode: "PAYOFF" }).amount).toBe(20312.31);
 });
 
@@ -582,13 +620,13 @@ test("correcting a regular payment allocates it again, only while it is the last
 	const fixed = correctLoanReceiptAmount(paid, "p1", { accountAmount: fixedAmount, amount: fixedAmount });
 	const right = recordLoanPayment(book, { ...input, accountAmount: fixedAmount, amount: fixedAmount });
 	expect(fixed.receipts).toEqual(right.receipts);
-	expect(loanScheduleTotal(outstandingLoanSchedule(fixed), "BRL")).toBe(
-		loanScheduleTotal(outstandingLoanSchedule(right), "BRL"),
+	expect(loanScheduleTotal(outstandingLoanSchedule(fixed), terms())).toBe(
+		loanScheduleTotal(outstandingLoanSchedule(right), terms()),
 	);
 	expect(fixed.revision).toBe(paid.revision + 1);
 	const reversed = reverseLoanReceipt(fixed, "p1", "r1", "2026-02-02", fixed.revision);
-	expect(loanScheduleTotal(outstandingLoanSchedule(reversed), "BRL")).toBe(
-		loanScheduleTotal(outstandingLoanSchedule(book), "BRL"),
+	expect(loanScheduleTotal(outstandingLoanSchedule(reversed), terms())).toBe(
+		loanScheduleTotal(outstandingLoanSchedule(book), terms()),
 	);
 	const later = recordLoanPayment(paid, {
 		...input,

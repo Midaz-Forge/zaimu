@@ -1,10 +1,5 @@
 import { loanAccountAmounts, loanInstallments } from "@zaimu/finance/loan";
-import {
-	type LoanContractBook,
-	loanContractSummary,
-	loanScheduleTotal,
-	outstandingLoanSchedule,
-} from "@zaimu/finance/loan-contract";
+import { type LoanContractBook, loanContractSummary } from "@zaimu/finance/loan-contract";
 import { roundMoney } from "@zaimu/finance/money";
 import { businessNow } from "@zaimu/finance/time-zone";
 import { differenceInMonths } from "date-fns";
@@ -224,7 +219,7 @@ const LegacyLoansController = new Elysia({ detail: { tags: ["Loans"] }, prefix: 
 			const cached = await distributedCache.remember(
 				userId,
 				"loans:list",
-				viewCacheParameters(view, { version: 7 }),
+				viewCacheParameters(view, { version: 8 }),
 				async () => {
 					const loans = await queryRaw<LoanListRow>(
 						`SELECT loan."institutionId", loan."recurrenceId", loan."debtPersonId", loan."paymentAccountId", loan."contractBook", loan."currency", loan."id", loan."userId", loan."lender", loan."principalAmount", loan."interestRate", loan."totalInstallments", loan."installmentAmount", loan."dueDay", loan."startDate", loan."firstDueDate", loan."description", loan."amortization", loan."storeName", loan."time"::text AS "time", loan."cashbackAmount", loan."cashbackCurrency", loan."deductCashbackFromDebt", loan."userId" AS "ownerId", ${accessSql("loan", "Loan", scope)} AS "access", COALESCE((SELECT array_agg(assignment."tag" ORDER BY assignment."tag" COLLATE "C") FROM "TagAssignment" assignment WHERE assignment."entityType"='LOAN' AND assignment."entityId"=loan."id"), '{}') AS "tags", COUNT(payment."id") FILTER (WHERE payment."paidDate" IS NOT NULL) AS "paidInstallments",
@@ -240,9 +235,6 @@ const LegacyLoansController = new Elysia({ detail: { tags: ["Loans"] }, prefix: 
 						[...scopeValues(view)],
 					);
 					return loans.map(loan => {
-						const outstanding = loan.contractBook
-							? outstandingLoanSchedule(loan.contractBook)
-							: undefined;
 						return {
 							...loan,
 							cashbackAmount: loan.cashbackAmount === null ? null : Number(loan.cashbackAmount),
@@ -250,14 +242,11 @@ const LegacyLoansController = new Elysia({ detail: { tags: ["Loans"] }, prefix: 
 							interestRate: Number(loan.interestRate),
 							paidInstallments: Number(loan.paidInstallments),
 							principalAmount: Number(loan.principalAmount),
-							remainingInstallments: outstanding
-								? outstanding.length
-								: Number(loan.remainingInstallments),
+							remainingInstallments: Number(loan.remainingInstallments),
 							remainingPrincipal: Number(loan.remainingPrincipal),
-							remainingTotal: outstanding
-								? loanScheduleTotal(outstanding, String(loan.currency ?? "BRL"))
-								: Number(loan.remainingTotal),
+							remainingTotal: Number(loan.remainingTotal),
 							totalPaid: Number(loan.totalPaid),
+							// The contract, when there is one, replaces the totals of the payment rows.
 							...(loan.contractBook ? loanContractSummary(loan.contractBook) : {}),
 						};
 					});
