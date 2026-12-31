@@ -164,11 +164,10 @@ jobs:
       # Continuing an open pull request may create a merge commit, so the identity comes first.
       - name: Check and stage the fix
         env:
-          APP: ${{ steps.app-token.outputs.app-slug }}
           PR_HEAD: ${{ needs.find.outputs.head }}
         run: |
-          git config user.name "$APP[bot]"
-          git config user.email "$APP[bot]@users.noreply.github.com"
+          git config user.name "Claude"
+          git config user.email "noreply@anthropic.com"
           bun scripts/fix-ci.ts apply "$RUNNER_TEMP/fix"
       - name: Push the fix to a new pull request or the open one
         env:
@@ -177,7 +176,7 @@ jobs:
           PR_HEAD: ${{ needs.find.outputs.head }}
         run: |
           title="fix: repair the checks that fail on main"
-          git commit -m "$title" -m "Co-authored-by: Claude <noreply@anthropic.com>"
+          git commit -m "$title"
           gh auth setup-git
           if [ -z "$PR_HEAD" ]; then
             # Forced: an earlier attempt for the same run may have left its branch behind.
