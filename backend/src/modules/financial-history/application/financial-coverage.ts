@@ -92,14 +92,14 @@ export async function getFinancialCoverage(
 			institutionId: string;
 			profileId: string;
 			name: string;
-			startDate: string;
+			startDate: string | null;
 			endDate: string | null;
 			userId: string;
 		}>(
 			`WITH history AS (
 SELECT c."id",l."institutionId",c."profileId",p."name",l."userId",c."effectiveDate" AS "fromDate",lead(c."effectiveDate") OVER (PARTITION BY c."linkId" ORDER BY c."effectiveDate")-1 AS "toDate" FROM "UserInstitutionProfileChange" c JOIN "UserFinancialInstitution" l ON l."id"=c."linkId" JOIN "FinancialInstitutionProfile" p ON p."id"=c."profileId" WHERE ($1::boolean OR l."userId"=$2)
-UNION ALL SELECT l."id" || ':default',l."institutionId",p."id",p."name",l."userId",DATE '0001-01-01',(SELECT min(c."effectiveDate")-1 FROM "UserInstitutionProfileChange" c WHERE c."linkId"=l."id") FROM "UserFinancialInstitution" l JOIN "FinancialInstitutionProfile" p ON p."institutionId"=l."institutionId" AND p."isDefault" WHERE ($1::boolean OR l."userId"=$2)
-) SELECT "id","institutionId","profileId","name","userId",to_char("fromDate",'YYYY-MM-DD') AS "startDate",to_char("toDate",'YYYY-MM-DD') AS "endDate" FROM history ORDER BY "institutionId","fromDate"`,
+UNION ALL SELECT l."id" || ':default',l."institutionId",p."id",p."name",l."userId",DATE '0001-01-01',(SELECT min(c."effectiveDate")-1 FROM "UserInstitutionProfileChange" c WHERE c."linkId"=l."id") FROM "UserFinancialInstitution" l JOIN "FinancialInstitutionProfile" p ON p."institutionId"=l."institutionId" AND p."isDefault" WHERE ($1::boolean OR l."userId"=$2) AND (SELECT min(c."effectiveDate") FROM "UserInstitutionProfileChange" c WHERE c."linkId"=l."id") IS DISTINCT FROM DATE '0001-01-01'
+) SELECT "id","institutionId","profileId","name","userId",CASE WHEN "fromDate"=DATE '0001-01-01' THEN NULL ELSE to_char("fromDate",'YYYY-MM-DD') END AS "startDate",to_char("toDate",'YYYY-MM-DD') AS "endDate" FROM history ORDER BY "institutionId","fromDate"`,
 			[admin, userId],
 		),
 	]);

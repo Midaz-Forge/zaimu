@@ -7,6 +7,7 @@ import { assertFinancialAccountYieldSettings } from "../domain/assert-financial-
 import {
 	firstProfileDifference,
 	orderedProfilePeriods,
+	PROFILE_FROM_BEGINNING_DATE,
 	type ProfilePeriod,
 	profilePeriodChanges,
 } from "../domain/profile-periods";
@@ -66,7 +67,10 @@ export async function getAccountProfiles(accountId: string) {
 		storedChanges(accountId),
 	]);
 	return {
-		history: changes.map(change => ({ effectiveDate: change.date, profileId: change.profileId })),
+		history: changes.map(change => ({
+			effectiveDate: change.date === PROFILE_FROM_BEGINNING_DATE ? null : change.date,
+			profileId: change.profileId,
+		})),
 		profiles,
 	};
 }
@@ -74,8 +78,8 @@ export async function getAccountProfiles(accountId: string) {
 /** Replays from `date`; a frozen historical rule stops covering the days from then on. */
 async function replayAccountFrom(accountId: string, date: string) {
 	await queryRaw(
-		`UPDATE "FinancialAccount" SET "historicalYieldSettings" = jsonb_set("historicalYieldSettings"::jsonb, '{throughDate}', to_jsonb(($2::date - 1)::text)) WHERE "id" = $1 AND "historicalYieldSettings"->>'throughDate' >= $2::text`,
-		[accountId, date],
+		`UPDATE "FinancialAccount" SET "historicalYieldSettings" = CASE WHEN $2::text = $3 THEN NULL ELSE jsonb_set("historicalYieldSettings"::jsonb, '{throughDate}', to_jsonb(($2::date - 1)::text)) END WHERE "id" = $1 AND "historicalYieldSettings" IS NOT NULL AND ($2::text = $3 OR "historicalYieldSettings"->>'throughDate' >= $2::text)`,
+		[accountId, date, PROFILE_FROM_BEGINNING_DATE],
 	);
 	await enqueueAccountYieldRecalculation(
 		accountId,

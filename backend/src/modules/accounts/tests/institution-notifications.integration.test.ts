@@ -53,3 +53,32 @@ test("the list mixes review, sharing and transfer notifications without failing"
 	expect(body.find(item => item.id === "n-transfer")?.payload.transferId).toBe("t1");
 	expect(body.find(item => item.id === "n-share")?.payload.shareId).toBe("s1");
 });
+
+test("a profile period without a start date covers from the beginning", async () => {
+	await queryRaw(
+		`INSERT INTO "FinancialInstitution" ("id","name","normalizedName","status") VALUES ('hist-bank','Histórico','historico','APPROVED')`,
+	);
+	await queryRaw(
+		`INSERT INTO "FinancialInstitutionProfile" ("id","institutionId","name","isDefault") VALUES ('hist-default','hist-bank','Padrão',true),('hist-plus','hist-bank','Plus',false)`,
+	);
+	const response = await app.handle(
+		new Request("http://localhost/financial-institutions/hist-bank/profile-periods", {
+			body: JSON.stringify({ periods: [{ endDate: "2026-05-31", profileId: "hist-plus" }] }),
+			headers: { "content-type": "application/json" },
+			method: "PUT",
+		}),
+	);
+	expect(response.status).toBe(200);
+	const history = (await (await call("GET", "/hist-bank/profile-history")).json()) as {
+		effectiveDate: string | null;
+		profileId: string;
+	}[];
+	expect(history.map(change => [change.effectiveDate, change.profileId])).toEqual([
+		[null, "hist-plus"],
+		["2026-06-01", "hist-default"],
+	]);
+	const [link] = await queryRaw<{ globalRulesFrom: string }>(
+		`SELECT to_char("globalRulesFrom",'YYYY-MM-DD') AS "globalRulesFrom" FROM "UserFinancialInstitution" WHERE "userId"='notified' AND "institutionId"='hist-bank'`,
+	);
+	expect(link?.globalRulesFrom).toBe("0001-01-01");
+});

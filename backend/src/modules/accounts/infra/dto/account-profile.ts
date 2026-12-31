@@ -66,7 +66,13 @@ export const YieldProfileReviewProposalReturn = t.Object({
 export type YieldProfileReviewProposalReturn = typeof YieldProfileReviewProposalReturn.static;
 
 export const AccountProfilesReturn = t.Object({
-	history: t.Array(t.Object({ effectiveDate: t.String(), profileId: t.String() })),
+	history: t.Array(
+		t.Object({
+			/** Null means the change has been in force since the beginning of history. */
+			effectiveDate: t.Nullable(t.String()),
+			profileId: t.String(),
+		}),
+	),
 	profiles: t.Array(
 		t.Object({
 			id: t.String(),
@@ -82,7 +88,8 @@ export const ProfilePeriodsBody = t.Object({
 		t.Object({
 			endDate: t.Optional(t.Nullable(DateDTO)),
 			profileId: Id,
-			startDate: DateDTO,
+			/** Omitted or null starts the period from the beginning of history. */
+			startDate: t.Optional(t.Nullable(DateDTO)),
 		}),
 		{ maxItems: 100 },
 	),

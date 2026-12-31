@@ -24,7 +24,11 @@ import { FinancialInstitutionYieldPolicyReturn } from "~/shared/infra/elysia/tra
 import { PostgresOutbox } from "~/shared/infra/outbox";
 import { listProposalChanges } from "~/shared/infra/proposal-changes";
 import { queryRaw, withRawTransaction } from "~/shared/infra/sql";
-import { orderedProfilePeriods, profilePeriodChanges } from "../../domain/profile-periods";
+import {
+	orderedProfilePeriods,
+	PROFILE_FROM_BEGINNING_DATE,
+	profilePeriodChanges,
+} from "../../domain/profile-periods";
 import { ProfilePeriodsBody } from "../dto/account-profile";
 import { InstitutionCardRulesDTO, InstitutionProfileRulesDTO } from "../dto/institution-card-rules";
 import { InstitutionCatalogResult, ReservedInstitutionResult } from "../dto/institution-catalog";
@@ -94,7 +98,8 @@ const ProfileReturn = t.Object(
 );
 const ChangeReturn = t.Object(
 	{
-		effectiveDate: t.Union([t.Date(), t.String()]),
+		/** Null means the change has been in force since the beginning of history. */
+		effectiveDate: t.Nullable(t.Union([t.Date(), t.String()])),
 		id: t.String(),
 		linkId: t.String(),
 		name: t.Optional(t.String()),
@@ -362,7 +367,7 @@ export const InstitutionsController = new Elysia({ prefix: "/financial-instituti
 			const userId = await requireUserId(request);
 			await visibleInstitution(userId, params.id);
 			return queryRaw(
-				`SELECT c.*,p."name" FROM "UserInstitutionProfileChange" c JOIN "UserFinancialInstitution" l ON l."id"=c."linkId" JOIN "FinancialInstitutionProfile" p ON p."id"=c."profileId" WHERE l."userId"=$1 AND l."institutionId"=$2 ORDER BY c."effectiveDate"`,
+				`SELECT c."id",c."linkId",c."profileId",c."createdAt",c."updatedAt",CASE WHEN c."effectiveDate"=DATE '0001-01-01' THEN NULL ELSE c."effectiveDate"::text END AS "effectiveDate",p."name" FROM "UserInstitutionProfileChange" c JOIN "UserFinancialInstitution" l ON l."id"=c."linkId" JOIN "FinancialInstitutionProfile" p ON p."id"=c."profileId" WHERE l."userId"=$1 AND l."institutionId"=$2 ORDER BY c."effectiveDate"`,
 				[userId, params.id],
 			);
 		},
@@ -443,7 +448,7 @@ export const InstitutionsController = new Elysia({ prefix: "/financial-instituti
 				const changes = profilePeriodChanges(periods, defaultProfile?.id);
 				const [link] = await query<{ id: string }>(
 					`INSERT INTO "UserFinancialInstitution" ("id","userId","institutionId","globalRulesFrom","updatedAt") VALUES ($1,$2,$3,$4,NOW()) ON CONFLICT ("userId","institutionId") DO UPDATE SET "updatedAt"=NOW() RETURNING "id"`,
-					[crypto.randomUUID(), userId, params.id, periods[0]?.startDate ?? null],
+					[crypto.randomUUID(), userId, params.id, changes[0]?.date ?? null],
 				);
 				const [previous] = await query<{ date: string | null }>(
 					`SELECT MIN("effectiveDate")::text AS "date" FROM "UserInstitutionProfileChange" WHERE "linkId"=$1`,
@@ -466,7 +471,12 @@ export const InstitutionsController = new Elysia({ prefix: "/financial-instituti
 						aggregateType: "account",
 						correlationId: link.id,
 						eventType: "account.institution.profile.changed",
-						payload: { effectiveDate: changes[0]?.date ?? previous?.date },
+						payload: {
+							effectiveDate:
+								(changes[0]?.date ?? previous?.date) === PROFILE_FROM_BEGINNING_DATE
+									? null
+									: (changes[0]?.date ?? previous?.date),
+						},
 						userIds: [userId],
 					}),
 				);

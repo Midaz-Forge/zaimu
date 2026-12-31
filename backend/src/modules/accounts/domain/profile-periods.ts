@@ -1,9 +1,13 @@
 import { HttpException } from "~/shared/errors";
 
+/** Effective date stored for a period that starts from the beginning of history. */
+export const PROFILE_FROM_BEGINNING_DATE = "0001-01-01";
+
 export interface ProfilePeriod {
 	endDate?: null | string;
 	profileId: string;
-	startDate: string;
+	/** Missing or null means the period starts from the beginning of history. */
+	startDate?: null | string;
 }
 
 const dayAfter = (date: string) => {
@@ -14,12 +18,16 @@ const dayAfter = (date: string) => {
 
 /** Sorted periods; rejects inverted and overlapping ones. */
 export function orderedProfilePeriods<T extends ProfilePeriod>(periods: T[]): T[] {
-	const sorted = periods.toSorted((a, b) => a.startDate.localeCompare(b.startDate));
+	const sorted = periods.toSorted((a, b) =>
+		(a.startDate ?? PROFILE_FROM_BEGINNING_DATE).localeCompare(
+			b.startDate ?? PROFILE_FROM_BEGINNING_DATE,
+		),
+	);
 	for (const [index, period] of sorted.entries()) {
 		const next = sorted[index + 1];
-		if (period.endDate && period.endDate < period.startDate)
+		if (period.endDate && period.startDate && period.endDate < period.startDate)
 			throw new HttpException("Fim do período anterior ao início", 400);
-		if (next && (period.endDate ?? "9999-12-31") >= next.startDate)
+		if (next && (period.endDate ?? "9999-12-31") >= (next.startDate ?? PROFILE_FROM_BEGINNING_DATE))
 			throw new HttpException("Períodos de perfil não podem se sobrepor", 400);
 	}
 	return sorted;
@@ -28,11 +36,14 @@ export function orderedProfilePeriods<T extends ProfilePeriod>(periods: T[]): T[
 /** Dated changes equivalent to ordered periods: the default profile takes over wherever a period ends in a gap. */
 export function profilePeriodChanges(periods: ProfilePeriod[], defaultProfileId: string | undefined) {
 	return periods.flatMap((period, index) => {
-		const changes = [{ date: period.startDate, profileId: period.profileId }];
+		const changes = [
+			{ date: period.startDate ?? PROFILE_FROM_BEGINNING_DATE, profileId: period.profileId },
+		];
 		if (period.endDate && defaultProfileId) {
 			const after = dayAfter(period.endDate);
 			const next = periods[index + 1];
-			if (!next || next.startDate > after) changes.push({ date: after, profileId: defaultProfileId });
+			if (!next || (next.startDate ?? PROFILE_FROM_BEGINNING_DATE) > after)
+				changes.push({ date: after, profileId: defaultProfileId });
 		}
 		return changes;
 	});

@@ -8,7 +8,8 @@ import { FormFieldRow } from "@/components/ui/FormFieldRow";
 import { carvePeriods, dayBefore, defaultGaps } from "./institution-period-timeline";
 
 export interface ProfileChange {
-	effectiveDate: string;
+	/** Null means the change has been in force since the beginning of history. */
+	effectiveDate: string | null;
 	profileId: string;
 }
 export interface ProfileOption {
@@ -19,7 +20,8 @@ export interface ProfileOption {
 export interface ProfilePeriod {
 	endDate?: string | null;
 	profileId: string;
-	startDate: string;
+	/** Null means the period starts from the beginning of history. */
+	startDate: string | null;
 }
 type Row = ProfilePeriod & { key: string };
 
@@ -27,16 +29,16 @@ const formatDay = (date?: string | null) => (date ? date.split("-").reverse().jo
 
 /** Non-default stretches of the stored timeline; default fills every gap implicitly. */
 function periodsFromHistory(history: ProfileChange[], profiles: ProfileOption[]): Row[] {
-	const sorted = history.toSorted((a, b) => a.effectiveDate.localeCompare(b.effectiveDate));
+	const sorted = history.toSorted((a, b) => (a.effectiveDate ?? "").localeCompare(b.effectiveDate ?? ""));
 	return sorted.flatMap((change, index) => {
 		if (profiles.find(profile => profile.id === change.profileId)?.isDefault) return [];
 		const next = sorted[index + 1];
 		return [
 			{
-				endDate: next ? dayBefore(next.effectiveDate) : null,
+				endDate: next?.effectiveDate ? dayBefore(next.effectiveDate) : null,
 				key: crypto.randomUUID(),
 				profileId: change.profileId,
-				startDate: change.effectiveDate.slice(0, 10),
+				startDate: change.effectiveDate ? change.effectiveDate.slice(0, 10) : null,
 			},
 		];
 	});
@@ -75,10 +77,10 @@ export function ProfilePeriodsEditor({
 		});
 	const gaps = defaultGaps(rows);
 	const timeline = [
-		...rows.map(row => ({ kind: "period" as const, row, sortKey: row.startDate })),
+		...rows.map(row => ({ kind: "period" as const, row, sortKey: row.startDate ?? "" })),
 		...gaps.map(gap => ({ gap, kind: "default" as const, sortKey: gap.startDate ?? "" })),
 	].toSorted((a, b) => a.sortKey.localeCompare(b.sortKey));
-	const invalid = rows.some(row => !row.profileId || !row.startDate);
+	const invalid = rows.some(row => !row.profileId);
 	return (
 		<>
 			<DialogBody>
@@ -109,7 +111,7 @@ export function ProfilePeriodsEditor({
 									<div className="min-w-0">
 										<p className="truncate font-medium">{profileName}</p>
 										<p className="text-muted-foreground text-sm">
-											{formatDay(row.startDate)} -{" "}
+											{row.startDate ? formatDay(row.startDate) : "Desde o início"} -{" "}
 											{row.endDate ? formatDay(row.endDate) : "em diante"}
 										</p>
 									</div>
@@ -140,18 +142,20 @@ export function ProfilePeriodsEditor({
 										/>
 										<FormFieldRow>
 											<DateField
+												description="Vazio = desde o início"
 												id={`period-start-${row.key}`}
 												label="De"
 												name={`period-start-${row.key}`}
-												onValueChange={startDate => update(row.key, { startDate })}
-												required
-												value={row.startDate}
+												onValueChange={startDate =>
+													update(row.key, { startDate: startDate || null })
+												}
+												value={row.startDate ?? ""}
 											/>
 											<DateField
 												description="Vazio = até hoje e adiante"
 												id={`period-end-${row.key}`}
 												label="Até"
-												min={row.startDate}
+												min={row.startDate ?? undefined}
 												name={`period-end-${row.key}`}
 												onValueChange={endDate =>
 													update(row.key, { endDate: endDate || null })

@@ -161,11 +161,19 @@ for (const width of [1280, 390]) {
 		await expect(page.getByText("Cofrinho Plus - Aguardando revisão")).toBeVisible();
 		await page.getByRole("button", { name: "Adicionar período" }).click();
 		await page.screenshot({ path: `/tmp/zaimu-account-profile-periods-${width}.png` });
+		const periodCard = page
+			.locator("div.rounded-xl.border.p-4")
+			.filter({ has: page.getByText("Epic", { exact: true }) });
+		await page.getByRole("button", { name: "De" }).click();
+		await page.getByRole("button", { name: "Limpar seleção" }).click();
+		await expect(periodCard.getByText(/^Desde o início -/)).toBeVisible();
+		await page.mouse.move(0, 0);
+		await page.screenshot({ path: `/tmp/zaimu-account-profile-from-beginning-${width}.png` });
 		await page.getByRole("button", { exact: true, name: "Salvar" }).click();
 		await expect
 			.poll(() => saved.at(-1))
 			.toMatchObject({
-				body: { periods: [{ profileId: "epic" }] },
+				body: { periods: [{ profileId: "epic", startDate: null }] },
 				method: "PUT",
 				path: expect.stringMatching(/\/financial-accounts\/pig\/profile-periods$/),
 			});

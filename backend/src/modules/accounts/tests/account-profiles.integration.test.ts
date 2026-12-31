@@ -143,6 +143,31 @@ describe("account profiles", () => {
 		expect(replays).toEqual([{ accountId: "pig", from: "2026-05-01" }]);
 	});
 
+	test("a period without a start date applies from the beginning and clears frozen history", async () => {
+		const { id } = await createProfile();
+		await queryRaw(
+			`UPDATE "FinancialAccount" SET "historicalYieldSettings"='{"throughDate":"2026-08-10","settings":{}}' WHERE "id"='pig'`,
+		);
+		const saved = await call("PUT", "/pig/profile-periods", {
+			periods: [{ endDate: "2026-05-31", profileId: id }],
+		});
+		expect(saved.status).toBe(200);
+		expect(await percentageOn("2026-04-30")).toBe(121);
+		expect(await percentageOn("2026-05-31")).toBe(121);
+		expect(await percentageOn("2026-06-01")).toBe(100);
+		const { history } = (await (await call("GET", "/pig/profiles")).json()) as {
+			history: { effectiveDate: string | null; profileId: string }[];
+		};
+		expect(history).toEqual([
+			{ effectiveDate: null, profileId: id },
+			{ effectiveDate: "2026-06-01", profileId: "default" },
+		]);
+		const [account] = await queryRaw<{ settings: string | null }>(
+			`SELECT "historicalYieldSettings"::text AS "settings" FROM "FinancialAccount" WHERE "id"='pig'`,
+		);
+		expect(account).toEqual({ settings: null });
+	});
+
 	test("saving replays only from the first changed day and shortens a frozen history", async () => {
 		const { id } = await createProfile();
 		const first = { endDate: "2026-05-31", profileId: id, startDate: "2026-05-01" };
