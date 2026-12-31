@@ -581,10 +581,15 @@ export function simulateLoanOperation(
 			}
 			const nominal = row.principal + row.interest + row.charges;
 			// Charges are contractual: discounts apply to principal/interest only unless creditor quote overrides.
+			const wholeContractBalance =
+				input.mode === "PAYOFF" && terms.dayCount !== "ACTUAL_30" && row.dueDate > input.date;
 			const present =
 				terms.discount === "NO_DISCOUNT"
 					? nominal
-					: (row.principal + row.interest) / (1 + rate) ** months + row.charges;
+					: wholeContractBalance
+						? // Whole-month contracts settle the outstanding balance, not future interest.
+							row.principal + row.charges
+						: (row.principal + row.interest) / (1 + rate) ** months + row.charges;
 			const saved = Math.max(0, round(nominal - present));
 			allocations.push({
 				charges: row.charges,

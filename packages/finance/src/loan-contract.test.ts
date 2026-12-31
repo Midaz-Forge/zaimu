@@ -456,14 +456,7 @@ test("discounts an advance over 30-day months when the contract accrues by elaps
 
 test("monthly contracts discount by due-date periods like the lender", () => {
 	const count = 85;
-	const schedule = bankLoanSchedule({
-		amortization: "PRICE",
-		currency: "BRL",
-		dueDates: Array.from({ length: count }, (_, index) => shiftMonths("2026-05-10", index)),
-		installment: 428.67,
-		monthlyRate: 1.4,
-		principal: 21171.9543,
-	})!;
+	const dueDates = Array.from({ length: count }, (_, index) => shiftMonths("2026-05-10", index));
 	const book = createLoanContract(
 		"loan",
 		"bank",
@@ -475,12 +468,21 @@ test("monthly contracts discount by due-date periods like the lender", () => {
 			totalInstallments: count,
 		}),
 	);
-	// Eight installments already paid; the 21 elapsed days of the 31-day cycle count as a fraction.
-	book.versions[0]!.schedule = schedule.slice(8);
+	// Eight installments already paid; the remaining ones and the balance match the lender's app.
+	book.versions[0]!.schedule = bankLoanSchedule({
+		amortization: "PRICE",
+		currency: "BRL",
+		dueDates: dueDates.slice(8),
+		firstNumber: 9,
+		installment: 428.67,
+		monthlyRate: 1.4,
+		principal: 20312.31,
+	})!;
 	const last = (n: number) =>
 		simulateLoanOperation(book, { count: n, date: "2026-12-31", mode: "BACK" }).amount;
 	expect([1, 2, 3, 4, 5].map(last)).toEqual([148.35, 298.78, 451.31, 605.98, 762.81]);
-	expect(simulateLoanOperation(book, { date: "2026-12-31", mode: "PAYOFF" }).amount).toBe(20312.51);
+	// Settling everything pays the outstanding balance the lender quotes.
+	expect(simulateLoanOperation(book, { date: "2026-12-31", mode: "PAYOFF" }).amount).toBe(20312.31);
 });
 
 describe("a payoff registered with the wrong amount", () => {
