@@ -37,7 +37,10 @@ test("guest location, travel confirmation, persisted preference and direct mobil
 	await expect(
 		page.getByText("Moeda usada em novos cadastros e totais: BRL.", { exact: false }),
 	).toBeVisible();
-	await page.getByRole("link", { exact: true, name: "Visão geral" }).click();
+	await page
+		.getByRole("navigation", { name: "Navegação principal" })
+		.getByRole("link", { exact: true, name: "Visão geral" })
+		.click();
 	await page.getByRole("button", { exact: true, name: "Trocar moeda" }).click();
 	await page.getByRole("button", { exact: true, name: "Cancelar" }).click();
 	await expect(page.getByText("Sua preferência está em BRL.", { exact: false })).toBeVisible();
