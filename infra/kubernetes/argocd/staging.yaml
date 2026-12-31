@@ -10,7 +10,9 @@ spec:
     # consults the same file.
     - repoURL: https://github.com/Midaz-Forge/zaimu
       targetRevision: staging
-      path: infra/secrets/staging
+      path: infra/secrets
+      directory:
+        include: staging.enc.yaml
     - repoURL: https://github.com/Midaz-Forge/zaimu
       # Moved by nightly.yml after the images of a `main` commit are published.
       targetRevision: staging

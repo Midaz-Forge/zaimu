@@ -15,6 +15,8 @@
 		"check-types": "turbo check-types",
 		"ci:caches": "bun scripts/prune-caches.ts",
 		"commit": "git add . && bun committier ai",
+		"deploy:compose": "bun scripts/deploy-compose.ts",
+		"deploy:kubernetes": "bun scripts/deploy-kubernetes.ts",
 		"dev": "turbo dev",
 		"dev:down": "bun scripts/dev-up.ts down",
 		"dev:frontend": "turbo run tauri:dev --filter=frontend --env-mode=loose --",

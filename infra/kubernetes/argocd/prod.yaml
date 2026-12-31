@@ -13,7 +13,9 @@ spec:
     # consults the same file.
     - repoURL: https://github.com/Midaz-Forge/zaimu
       targetRevision: "*"
-      path: infra/secrets/prod
+      path: infra/secrets
+      directory:
+        include: prod.enc.yaml
     - repoURL: https://github.com/Midaz-Forge/zaimu
       targetRevision: "*"
       path: infra/kubernetes/overlays/prod

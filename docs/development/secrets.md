@@ -7,20 +7,20 @@ output, and agents cannot write `*.enc.*` or `*.dec.*` (`scripts/agent-hooks/blo
 
 ## Files
 
-| File                                            | Consumer                                                                                          | Decrypted by                                | age recipients    |
-| ----------------------------------------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------- | ----------------- |
-| `infra/secrets/staging/secret.enc.yaml`         | SopsSecret `zaimu-env`, namespace `zaimu-staging` (Argo CD) and the Compose deploy (consult/copy) | sops-secrets-operator; manually for Compose | personal, staging |
-| `infra/secrets/prod/secret.enc.yaml`            | SopsSecret `zaimu-env`, namespace `zaimu-prod` (Argo CD) and the Compose deploy (consult/copy)    | sops-secrets-operator; manually for Compose | personal, prod    |
-| `.github/secrets/staging.enc.yaml`              | nightly and CI workflows                                                                          | `.github/actions/sops-env`                  | personal, staging |
-| `.github/secrets/prod.enc.yaml`                 | stable workflows                                                                                  | `.github/actions/sops-env`                  | personal, prod    |
-| `backend/dev.enc.env`, `frontend/dev.enc.env`   | local `dev` (replaces `.env`)                                                                     | `sops-run`, `scripts/dev-up.ts`             | personal          |
-| `{backend,frontend,packages/sql}/local.enc.env` | per-person variables (replace `.env`); **untracked**                                              | same                                        | personal          |
-| `infra/cloud/bootstrap.enc.env`                 | OpenTofu bootstrap (`bootstrap`)                                                                  | `sops exec-env`                             | personal          |
+| File                                            | Consumer                                                                                           | Decrypted by                                      | age recipients    |
+| ----------------------------------------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------- | ----------------- |
+| `infra/secrets/staging.enc.yaml`                | SopsSecret `zaimu-env`, namespace `zaimu-staging` (Argo CD); consulted for Compose                 | sops-secrets-operator                             | personal, staging |
+| `infra/secrets/prod.enc.yaml`                   | SopsSecret `zaimu-env`, namespace `zaimu-prod` (Argo CD); `deploy:compose` decrypts it for Compose | sops-secrets-operator; `sops` in `deploy:compose` | personal, prod    |
+| `.github/secrets/staging.enc.yaml`              | nightly and CI workflows                                                                           | `.github/actions/sops-env`                        | personal, staging |
+| `.github/secrets/prod.enc.yaml`                 | stable workflows                                                                                   | `.github/actions/sops-env`                        | personal, prod    |
+| `backend/dev.enc.env`, `frontend/dev.enc.env`   | local `dev` (replaces `.env`)                                                                      | `sops-run`, `scripts/dev-up.ts`                   | personal          |
+| `{backend,frontend,packages/sql}/local.enc.env` | per-person variables (replace `.env`); **untracked**                                               | same                                              | personal          |
+| `infra/cloud/bootstrap.enc.env`                 | OpenTofu bootstrap (`bootstrap`)                                                                   | `sops exec-env`                                   | personal          |
 
-Each environment has **one** runtime file (`infra/secrets/<environment>/secret.enc.yaml`): the same SopsSecret is applied
-to Kubernetes and is the only source consulted/copied for the Compose deploy, so no variables are duplicated. Both files
-carry the same key set (the union of the runtime variables); a key whose production value is not known yet stays empty
-and is ignored by the operator and by compose.
+Each environment has **one** runtime file (`infra/secrets/<environment>.enc.yaml`): the same SopsSecret is applied
+to Kubernetes and is the only source for the Compose deploy, so no variables are duplicated. Both files carry the same
+key set (the union of the runtime variables); a key whose production value is not known yet stays empty and is ignored
+by the operator and by compose.
 
 `.sops.yaml` maps each path to its recipients. The private keys live **outside** the repository:
 `~/.config/sops/age/personal.txt` (shared by all your projects) and `<repo>-staging.txt`/`<repo>-prod.txt` per project, created by
@@ -30,7 +30,7 @@ Keys are classic X25519 (`age-keygen -pq=false`): the operator's embedded SOPS d
 ## Everyday use
 
 ```sh
-sops infra/secrets/staging/secret.enc.yaml   # edit in $EDITOR, re-encrypted on save
+sops infra/secrets/staging.enc.yaml   # edit in $EDITOR, re-encrypted on save
 sops decrypt .github/secrets/staging.enc.yaml | less          # read only; never redirect to a file in the repository
 sops set .github/secrets/staging.enc.yaml '["GRAFANA_TOKEN"]' '"value"'
 ```
@@ -129,9 +129,10 @@ key provider. `TF_SECRET` may also come from the machine environment (see `cd.md
 ## Kubernetes (sops-secrets-operator)
 
 `infra/kubernetes/argocd/sops-operator.yaml` installs the operator (Helm chart pinned) into namespace
-`sops-operator`. The `SopsSecret` lives in `infra/secrets/<environment>/secret.enc.yaml`, outside the Kubernetes tree:
-each Argo CD `Application` has a second source pointing at that directory, so Argo CD applies the `SopsSecret` (which
-carries `metadata.namespace`) and the operator creates `zaimu-env`. The Deployments, the worker and the PreSync migrate
+`sops-operator`. The `SopsSecret` lives in `infra/secrets/<environment>.enc.yaml`, outside the Kubernetes tree:
+each Argo CD `Application` has a second source pointing at `infra/secrets` filtered by `directory.include`
+(`staging.enc.yaml` or `prod.enc.yaml`), so Argo CD applies the `SopsSecret` (which carries `metadata.namespace`) and the
+operator creates `zaimu-env`. The Deployments, the worker and the PreSync migrate
 Job keep reading `envFrom: zaimu-env`.
 
 One-time bootstrap (by a person; nothing here is automated):
@@ -145,7 +146,7 @@ One-time bootstrap (by a person; nothing here is automated):
     ```
 
 2. `kubectl apply -f infra/kubernetes/argocd/project.yaml -f infra/kubernetes/argocd/sops-operator.yaml`.
-3. Fill the real values. When the environment already runs on a hand-made `zaimu-env`, `bun run sops:import-live <staging|prod>` rebuilds the environment's shared file from that live Secret (values piped to `sops encrypt`, never printed; it applies nothing). Otherwise: `sops infra/secrets/<env>/secret.enc.yaml`, commit, push.
+3. Fill the real values. When the environment already runs on a hand-made `zaimu-env`, `bun run sops:import-live <staging|prod>` rebuilds the environment's shared file from that live Secret (values piped to `sops encrypt`, never printed; it applies nothing). Otherwise: `sops infra/secrets/<env>.enc.yaml`, commit, push.
 4. Migrating from the hand-made Secret: delete `zaimu-env` right before the first sync (running pods keep their
    loaded environment). The PreSync migrate Job runs before the `SopsSecret` exists on the first sync, so create the
    Secret first with `argocd app sync zaimu-<env> --resource isindir.github.com:SopsSecret:zaimu-env`, then sync normally.
@@ -157,17 +158,18 @@ would replace the working Secret with them.
 
 ## Compose (production host)
 
-There is no separate Compose secret file: `compose.production.yaml` still reads `env_file: .env`, and the variables
-come from the same `infra/secrets/prod/secret.enc.yaml` applied to Kubernetes. The deploy is manual: consult the file
-(`sops decrypt infra/secrets/prod/secret.enc.yaml`, values under `spec.secretTemplates[0].stringData`) and copy the
-needed entries into the host's `.env` (gitignored), then:
+There is no separate Compose secret file: `compose.production.yaml` gets its variables from the same
+`infra/secrets/prod.enc.yaml` applied to Kubernetes. From a clone, run:
 
 ```sh
-docker compose -f compose.production.yaml pull && docker compose -f compose.production.yaml up -d
+bun run deploy:compose --env prod
 ```
 
-Remove `.env` after the deploy. The host (or your workstation) needs `sops` and the `prod` age key to read the file; no
-duplicate encrypted env is kept in `infra/compose/`.
+The script decrypts the SopsSecret in memory with `sops`, writes the variables to a temporary Compose override (mode 600,
+in `XDG_RUNTIME_DIR` when available) and removes it as it exits, then runs `docker compose pull` and `up -d`. The deploy
+machine needs `sops`, the `prod` age key (or `SOPS_AGE_KEY_FILE`) and `docker compose`; no plaintext `.env` remains. A
+manual deploy through `.env` (filled by consulting `sops decrypt infra/secrets/prod.enc.yaml`) still works because the
+compose `env_file` is optional.
 
 ## GitHub Actions
 

@@ -26,13 +26,13 @@ filled one. An address already filled in another package or in the machine envir
 
 Each question starts with where its value is stored:
 
-| Tag                                                   | File                                                                            |
-| ----------------------------------------------------- | ------------------------------------------------------------------------------- |
-| `[local: <packages>]`                                 | `local.enc.env` of those packages, only on your machine                         |
-| `[backend, dev]`, `[frontend, dev]`                   | `dev.enc.env` of the package, shared by the team                                |
-| `[.github secret, staging]`, `[.github secret, prod]` | `.github/secrets/<environment>.enc.yaml`, read by the GitHub workflows          |
-| `[bootstrap]`                                         | `infra/cloud/bootstrap.enc.env`, read by OpenTofu on the owner's machine        |
-| `[runtime, staging]`, `[runtime, prod]`               | `infra/secrets/<environment>/secret.enc.yaml`, shared by Kubernetes and Compose |
+| Tag                                                   | File                                                                     |
+| ----------------------------------------------------- | ------------------------------------------------------------------------ |
+| `[local: <packages>]`                                 | `local.enc.env` of those packages, only on your machine                  |
+| `[backend, dev]`, `[frontend, dev]`                   | `dev.enc.env` of the package, shared by the team                         |
+| `[.github secret, staging]`, `[.github secret, prod]` | `.github/secrets/<environment>.enc.yaml`, read by the GitHub workflows   |
+| `[bootstrap]`                                         | `infra/cloud/bootstrap.enc.env`, read by OpenTofu on the owner's machine |
+| `[runtime, staging]`, `[runtime, prod]`               | `infra/secrets/<environment>.enc.yaml`, shared by Kubernetes and Compose |
 
 GitHub variables (`.github/vars/<environment>.env`) are not secret and are edited by hand.
 

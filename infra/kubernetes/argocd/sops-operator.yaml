@@ -1,4 +1,4 @@
-# sops-secrets-operator: turns the committed SopsSecret objects (infra/secrets/*/secret.enc.yaml) into the `zaimu-env`
+# sops-secrets-operator: turns the committed SopsSecret objects (infra/secrets/*.enc.yaml) into the `zaimu-env`
 # Secret of each namespace. The age private keys come from the Secret `sops-age-keys`, created once by hand
 # (docs/development/secrets.md); it is never committed.
 apiVersion: argoproj.io/v1alpha1

@@ -9,7 +9,9 @@ x-after-migrate: &after-migrate
 services:
   migrate:
     image: *backend-image
-    env_file: .env
+    env_file:
+      - path: .env
+        required: false
     networks:
       - postgres
     restart: "no"
@@ -19,7 +21,9 @@ services:
   backend:
     <<: *after-migrate
     image: *backend-image
-    env_file: .env
+    env_file:
+      - path: .env
+        required: false
     environment:
       # Caddy reaches the API through a container network and sets X-Real-IP to the client address.
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-172.16.0.0/12,192.168.0.0/16,10.0.0.0/8}
@@ -37,7 +41,9 @@ services:
 
   frontend:
     image: ${FRONTEND_IMAGE:-ghcr.io/midaz-forge/zaimu_frontend:${IMAGE_TAG:-stable}}
-    env_file: .env
+    env_file:
+      - path: .env
+        required: false
     volumes:
       - ./infra/compose/frontend-config.js:/public/config.js:ro
     networks:
@@ -52,7 +58,9 @@ services:
   worker:
     <<: *after-migrate
     image: *backend-image
-    env_file: .env
+    env_file:
+      - path: .env
+        required: false
     networks:
       - postgres
       - rabbitmq

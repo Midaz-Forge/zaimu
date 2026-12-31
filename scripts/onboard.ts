@@ -47,15 +47,15 @@ const BOOTSTRAP = "infra/cloud/bootstrap.enc.env";
 const BOOTSTRAP_STATE = "infra/cloud/bootstrap/terraform.tfstate";
 const DEV_FILES = ["backend/dev.enc.env", "frontend/dev.enc.env"];
 const CI_FILES = [".github/secrets/staging.enc.yaml", ".github/secrets/prod.enc.yaml"];
-const ENV_FILES = ["staging", "prod"].map(name => `infra/secrets/${name}/secret.enc.yaml`);
+const ENV_FILES = ["staging", "prod"].map(name => `infra/secrets/${name}.enc.yaml`);
 /** Where a value ends up: `tag` goes before each question, `use` says who reads the file. */
 const DESTINATIONS: Record<string, { tag: string; use: string }> = {
 	[BOOTSTRAP]: { tag: "bootstrap", use: "bootstrap credentials, for OpenTofu on the owner's machine" },
-	"infra/secrets/prod/secret.enc.yaml": {
+	"infra/secrets/prod.enc.yaml": {
 		tag: "runtime, prod",
 		use: "production runtime env shared by Kubernetes and the Compose deploy",
 	},
-	"infra/secrets/staging/secret.enc.yaml": {
+	"infra/secrets/staging.enc.yaml": {
 		tag: "runtime, staging",
 		use: "staging runtime env shared by Kubernetes and the Compose deploy",
 	},

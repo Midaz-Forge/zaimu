@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * Rebuilds `infra/secrets/<env>/secret.enc.yaml` (the shared runtime env of the environment) from the live `zaimu-env`
+ * Rebuilds `infra/secrets/<env>.enc.yaml` (the shared runtime env of the environment) from the live `zaimu-env`
  * Secret of that environment, so the sops-secrets-operator takes over a hand-made Secret without dropping or blanking
  * any variable.
  *
@@ -95,7 +95,7 @@ async function main() {
 		throw new Error(`zaimu-${environment}/zaimu-env has no data`);
 	}
 
-	const target = `infra/secrets/${environment}/secret.enc.yaml`;
+	const target = `infra/secrets/${environment}.enc.yaml`;
 	const encrypted = await run(
 		["sops", "encrypt", "--filename-override", target, "--input-type", "yaml", "--output-type", "yaml"],
 		buildSopsSecret(data, `zaimu-${environment}`),

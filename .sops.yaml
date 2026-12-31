@@ -14,12 +14,12 @@ creation_rules:
     age: age1q33cpf8wj8l5guc76qwagpn7r828w5nd27hmw9s2t9ehzg2kzdkqxuvlvk
   # One shared runtime env per environment: the SopsSecret applied to Kubernetes and the source consulted/copied for
   # the Compose deploy (no duplicate .enc.env).
-  - path_regex: ^infra/secrets/staging/secret\.enc\.yaml$
+  - path_regex: ^infra/secrets/staging\.enc\.yaml$
     encrypted_suffix: Templates
     age: >-
       age1q33cpf8wj8l5guc76qwagpn7r828w5nd27hmw9s2t9ehzg2kzdkqxuvlvk,
       age1cy2q0mzj5dc0exzyfcneu8ura3f3lgwg9y0j2zt0sn42xmawmexsyjhqh5
-  - path_regex: ^infra/secrets/prod/secret\.enc\.yaml$
+  - path_regex: ^infra/secrets/prod\.enc\.yaml$
     encrypted_suffix: Templates
     age: >-
       age1q33cpf8wj8l5guc76qwagpn7r828w5nd27hmw9s2t9ehzg2kzdkqxuvlvk,
