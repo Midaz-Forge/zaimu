@@ -15,7 +15,7 @@ import { FinancialFeeFields } from "@/components/currency";
 import { DebtSplitEditor } from "@/components/debts";
 import { NetworkPicker } from "@/components/network-suggestions";
 import { RecurrenceLinkField } from "@/components/recurrences";
-import { ownerKey, sameOwnerRows, useOwnerLabel, writableRows } from "@/components/sharing";
+import { ownerKey, useOwnerLabel, writableRows } from "@/components/sharing";
 import { StorePicker, useStoreTags } from "@/components/stores";
 import { TagPicker } from "@/components/tags";
 import { Button } from "@/components/ui/Button";
@@ -42,6 +42,7 @@ import { toast } from "@/lib/toast";
 import { useAuthStore } from "@/stores/auth";
 import { useCurrencyStore } from "@/stores/currency";
 import { describeSides, isCryptoAccount, networkPayload, normalizeSides, sidesError } from "../crypto-sides";
+import { payableLoans } from "../loan-payment";
 import { TransactionConversionPreview } from "../TransactionConversionPreview";
 import { formatAmount } from "./amount-format";
 import { AmountBox } from "./AmountBox";
@@ -303,9 +304,8 @@ export function TransactionFlow({
 		queryFn: () => dataService.loans.getAll(),
 		queryKey: queryKeys.loans.list(identity!),
 	});
-	// The receipt is written on the loan, so only offer loans the user can edit, owned by the expense's owner.
-	const payableLoans = sameOwnerRows(
-		writableRows(loansQuery.data ?? []).filter(loan => (loan.remainingInstallments ?? 0) > 0),
+	const loanOptions = payableLoans(
+		loansQuery.data ?? [],
 		accounts?.find(item => item.id === (account?.id ?? draft.originFinancialAccountId)),
 	);
 	// Any card the user can edit may be paid, whoever owns it.
@@ -418,7 +418,7 @@ export function TransactionFlow({
 	];
 
 	const create = useMutation({
-		meta: { cacheOperations: ["yield", "transaction", "recurring"] },
+		meta: { cacheOperations: ["yield", "transaction", "recurring", "loan"] },
 		mutationFn: async ({
 			cashback,
 			debtSplit,
@@ -956,7 +956,7 @@ export function TransactionFlow({
 			!draft.paymentCreditCardId &&
 			!originIsCrypto &&
 			!isCryptoAsset(draft.currency) &&
-			payableLoans.length > 0 ? (
+			loanOptions.length > 0 ? (
 				<OptionPicker
 					id="transaction-loan"
 					label="Pagamento de empréstimo"
@@ -969,7 +969,7 @@ export function TransactionFlow({
 							special: true,
 							value: "",
 						},
-						...payableLoans.map(loan => ({
+						...loanOptions.map(loan => ({
 							avatar: {
 								color: "#fb923c",
 								initial: (loan.lender || "E").charAt(0).toUpperCase(),

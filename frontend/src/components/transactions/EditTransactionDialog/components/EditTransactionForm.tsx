@@ -34,6 +34,7 @@ import {
 	includeAccount,
 	withoutUnusedHiddenAccounts,
 } from "@/lib/financial-account";
+import { loanContractService } from "@/lib/loan-contract-service";
 import { queryKeys, useCacheIdentity } from "@/lib/query-cache";
 import { applyRecurrenceLink, type RecurrenceLinkChange } from "@/lib/recurrence-link";
 import { getUpdatedStoreName } from "@/lib/store-name";
@@ -48,8 +49,10 @@ import {
 	normalizeSides,
 	sidesError,
 } from "../../crypto-sides";
+import { laterLoanOperation, loanPaidBy, payableLoans } from "../../loan-payment";
 import { SwapAccountsButton } from "../../SwapAccountsButton";
 import { TransactionDetailsFields } from "../../TransactionDetailsFields";
+import { LoanPaymentField } from "./LoanPaymentField";
 
 function validAssetAmount(value: string, code: string) {
 	try {
@@ -104,9 +107,11 @@ export function EditTransactionForm({
 	}));
 	const [description, setDescription] = useDebouncedInput(transaction?.description ?? "", () => undefined);
 	const [recurrenceChange, setRecurrenceChange] = useState<RecurrenceLinkChange>(undefined);
+	const [selectedLoanId, setSelectedLoanId] = useState("");
 	const ownerLabel = useOwnerLabel();
 	const sharedOwnerName = useOwnerName(transaction?.counterpartOwnerId ?? "");
 	const currentUserId = useAuthStore(state => state.user?.id);
+	const isGuestMode = useAuthStore(state => state.isGuestMode);
 	// A loan's disbursement credit is controlled by the contract: only descriptive fields are editable.
 	const isLoanCredit = useLoanDisbursementIds().has(transaction?.id ?? "");
 	const accountsQuery = useQuery({
@@ -143,6 +148,12 @@ export function EditTransactionForm({
 		queryKey: queryKeys.creditCards.list(identity!),
 	});
 
+	const loansQuery = useQuery({
+		enabled: identity !== null && open && draft?.type === "EXPENSE" && !isGuestMode,
+		queryFn: () => dataService.loans.getAll(),
+		queryKey: queryKeys.loans.list(identity!),
+	});
+
 	const initializedTransaction = useRef<string | null>(null);
 	useEffect(() => {
 		if (!open) {
@@ -153,6 +164,7 @@ export function EditTransactionForm({
 		initializedTransaction.current = transaction.id;
 		setDraft(createDraft(transaction));
 		setRecurrenceChange(undefined);
+		setSelectedLoanId("");
 		setIsDebt(Boolean(transaction.debtSplit));
 		setDebtSplit({
 			...debtSplitToInput(transaction.debtSplit),
@@ -162,16 +174,10 @@ export function EditTransactionForm({
 	}, [open, setDescription, transaction]);
 
 	const update = useMutation({
-		meta: { cacheOperations: ["transaction", "recurring"] },
-		mutationFn: async ({
-			transaction,
-			draft,
-			isDebt,
-			debtSplit,
-			description,
-			editsLinkedDebt,
-			recurrenceChange,
-		}: {
+		meta: { cacheOperations: ["transaction", "recurring", "loan"] },
+		mutationFn: async (input: {
+			/** Loan the expense starts paying; cleared once associated. */
+			loanId?: string;
 			recurrenceChange: RecurrenceLinkChange;
 			transaction: Transaction;
 			draft: ReturnType<typeof createDraft>;
@@ -180,6 +186,8 @@ export function EditTransactionForm({
 			editsLinkedDebt: boolean;
 			description: string;
 		}) => {
+			const { transaction, draft, isDebt, debtSplit, description, editsLinkedDebt, recurrenceChange } =
+				input;
 			const storeName = getUpdatedStoreName(
 				transaction.storeName,
 				draft.type === "EXPENSE" ? draft.storeName : null,
@@ -231,6 +239,12 @@ export function EditTransactionForm({
 							type: draft.type,
 						},
 			);
+			// After the update, so the receipt takes the saved value, date and account.
+			if (input.loanId) {
+				await loanContractService.associateTransaction(input.loanId, transaction.id);
+				// "Tentar novamente" reuses these variables and must not pay the loan twice.
+				input.loanId = undefined;
+			}
 			if (!isLoanCredit)
 				await applyRecurrenceLink({
 					change: recurrenceChange,
@@ -264,6 +278,17 @@ export function EditTransactionForm({
 	const sides = describeSides(draft.type, originAccount, destinationAccount);
 	const sidesMessage = sidesError(draft, originAccount, destinationAccount);
 	const originIsCrypto = sides.originCrypto;
+	const paidLoan = loanPaidBy(loansQuery.data ?? [], transaction.id);
+	const loanOptions =
+		draft.type === "EXPENSE" &&
+		!paidLoan &&
+		!draft.paymentCreditCardId &&
+		!originIsCrypto &&
+		!isCryptoAsset(draft.currency)
+			? payableLoans(loansQuery.data ?? [], originAccount ?? transaction)
+			: [];
+	const selectedLoan = loanOptions.find(loan => loan.id === selectedLoanId);
+	const laterOperation = laterLoanOperation(selectedLoan, draft.date);
 	const writableAccounts = writableRows(accounts ?? []);
 	// A transfer may span accounts of two people: the backend keeps it as two linked rows, one per ledger.
 	const balanceDestinationAccounts = writableAccounts
@@ -554,6 +579,13 @@ export function EditTransactionForm({
 										variant="glass"
 									/>
 								) : null}
+								<LoanPaymentField
+									laterOperation={laterOperation}
+									linked={paidLoan}
+									loans={loanOptions}
+									onValueChange={setSelectedLoanId}
+									value={selectedLoan?.id ?? ""}
+								/>
 								{debtApplies && !isLoanCredit ? (
 									<div className="grid gap-3 p-3" data-slot="glass-group">
 										<CheckboxField
@@ -820,6 +852,7 @@ export function EditTransactionForm({
 							) ||
 							(!primaryAccountId && !partnerId) ||
 							sidesMessage !== null ||
+							laterOperation !== null ||
 							(isDebt && debtApplies && isCryptoAsset(draft.currency)) ||
 							(isDebt &&
 								debtApplies &&
@@ -859,6 +892,7 @@ export function EditTransactionForm({
 								draft: submittedDraft,
 								editsLinkedDebt: Boolean(linkedDebt),
 								isDebt: isDebt && debtApplies,
+								loanId: selectedLoan?.id,
 								recurrenceChange,
 								transaction,
 							});
