@@ -11,6 +11,7 @@ import {
 	contractedLoanTerms,
 	correctLoanReceiptAmount,
 	createLoanContract,
+	editableLoanTerms,
 	editLoanContractTerms,
 	loanContractEditChanges,
 	loanContractSummary,
@@ -21,6 +22,7 @@ import {
 	loanScheduleTotal,
 	outstandingLoanSchedule,
 	recordLoanPayment,
+	remainingLoanTerms,
 	removeLoanReceipt,
 	reverseLoanReceipt,
 	simulateLoanAnticipationByAmount,
@@ -849,5 +851,99 @@ describe("bank-synced contract conditions", () => {
 		expect(bankLoanEditableTermsChanged(book, terms({ lateFinePercent: 2 }))).toBe(true);
 		expect(bankLoanLockedFieldChange(book, terms({ lateFinePercent: 2 }))).toBeNull();
 		expect(bankLoanEditableTermsChanged(book, terms())).toBe(false);
+	});
+});
+
+describe("editing the contract as signed", () => {
+	const payFirst = (book: ReturnType<typeof createLoanContract>, count = 1) => {
+		let paid = book;
+		for (let index = 0; index < count; index++)
+			paid = recordLoanPayment(paid, {
+				...payment,
+				amount: installmentAmount(paid),
+				date: outstandingLoanSchedule(paid)[0]!.dueDate,
+				expectedRevision: paid.revision,
+				id: `p${index}`,
+			});
+		return paid;
+	};
+
+	test("shows the original conditions while the remainder comes from the payments", () => {
+		const paid = payFirst(createLoanContract("loan", "bank", terms()), 3);
+		const shown = editableLoanTerms(paid);
+		expect(shown).toEqual(terms());
+		const remaining = remainingLoanTerms(paid, shown);
+		expect(remaining).toMatchObject({ firstDueDate: "2026-05-01", totalInstallments: 9 });
+		expect(bankLoanLockedFieldChange(paid, remaining)).toBeNull();
+		expect(loanContractEditChanges(paid, remaining)).toBe(false);
+	});
+
+	test("counts installments advanced from the end as settled", () => {
+		const book = createLoanContract("loan", "bank", terms());
+		const input = { count: 2, date: "2026-01-10", mode: "BACK" as const };
+		const paid = applyLoanSimulation(book, simulateLoanOperation(book, input), payment);
+		expect(editableLoanTerms(paid).totalInstallments).toBe(12);
+		expect(remainingLoanTerms(paid, editableLoanTerms(paid))).toMatchObject({
+			firstDueDate: "2026-02-01",
+			totalInstallments: 10,
+		});
+	});
+
+	test("an edited total, due day and financed charge show again after saving and later payments", () => {
+		const paid = payFirst(createLoanContract("loan", "bank", terms()), 3);
+		const wanted = {
+			...editableLoanTerms(paid),
+			charges: [{ amount: 100, financed: true, name: "IOF", recurring: false }],
+			firstDueDate: "2026-02-10",
+			principalAmount: 9900,
+			totalInstallments: 15,
+		};
+		const edited = editLoanContractTerms(paid, remainingLoanTerms(paid, wanted), "2026-04-02");
+		expect(outstandingLoanSchedule(edited)).toHaveLength(12);
+		expect(outstandingLoanSchedule(edited)[0]!.dueDate).toBe("2026-05-10");
+		expect(editableLoanTerms(edited)).toEqual(wanted);
+		const later = recordLoanPayment(edited, {
+			...payment,
+			amount: installmentAmount(edited),
+			date: "2026-05-10",
+			expectedRevision: edited.revision,
+			id: "later",
+		});
+		expect(editableLoanTerms(later)).toEqual(wanted);
+	});
+
+	test("refuses fewer installments than were already paid", () => {
+		const paid = payFirst(createLoanContract("loan", "bank", terms()), 3);
+		expect(() => remainingLoanTerms(paid, { ...editableLoanTerms(paid), totalInstallments: 3 })).toThrow(
+			"já pagas",
+		);
+	});
+
+	test("a contract without payments is edited as it is, keeping its grace period", () => {
+		const book = createLoanContract("loan", "bank", terms({ graceMonths: 2 }));
+		expect(editableLoanTerms(book)).toEqual(terms({ graceMonths: 2 }));
+		const changed = terms({ graceMonths: 2, principalAmount: 9000 });
+		expect(remainingLoanTerms(book, changed)).toEqual(changed);
+	});
+
+	test("a manual schedule keeps its settled rows on screen and saves only the open ones", () => {
+		const manualSchedule = ["2026-02-01", "2026-03-01", "2026-04-01"].map(dueDate => ({
+			charges: 0,
+			dueDate,
+			interest: 10,
+			principal: 100,
+		}));
+		const manual = terms({
+			amortization: "MANUAL",
+			manualSchedule,
+			principalAmount: 300,
+			totalInstallments: 3,
+		});
+		const paid = payFirst(createLoanContract("loan", "bank", manual));
+		expect(editableLoanTerms(paid)).toEqual(manual);
+		const remaining = remainingLoanTerms(paid, editableLoanTerms(paid));
+		expect(remaining.manualSchedule).toEqual(manualSchedule.slice(1));
+		expect(bankLoanLockedFieldChange(paid, remaining)).toBeNull();
+		expect(loanContractEditChanges(paid, remaining)).toBe(false);
 	});
 });

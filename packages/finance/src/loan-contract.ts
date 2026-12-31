@@ -1154,12 +1154,26 @@ const loanRuleTerms = (terms: LoanContractTerms): LoanRuleTerms => ({
 	rate: terms.rate,
 	workingDueDate: terms.workingDueDate,
 });
+const financedChargesTotal = (charges: readonly LoanCharge[]) =>
+	charges.filter(row => row.financed).reduce((sum, row) => sum + row.amount, 0);
 function carryLoanRuleTerms(target: LoanContractTerms, source: LoanContractTerms): LoanContractTerms {
 	// A manual schedule validates against its own version's installment count, so it keeps both fields.
 	const manual = target.amortization === "MANUAL" || source.amortization === "MANUAL";
 	return {
 		...target,
-		...(manual ? {} : { amortization: source.amortization, charges: structuredClone(source.charges) }),
+		...(manual
+			? {}
+			: {
+					amortization: source.amortization,
+					charges: structuredClone(source.charges),
+					// Financed charges are part of the total contracted, which an edit never changes.
+					principalAmount: roundMoney(
+						target.principalAmount +
+							financedChargesTotal(target.charges) -
+							financedChargesTotal(source.charges),
+						target.currency,
+					),
+				}),
 		currency: source.currency,
 		dayCount: source.dayCount,
 		discount: source.discount,
@@ -1201,8 +1215,87 @@ export function loanContractEditChanges(
 		);
 	});
 }
-const financedChargesTotal = (charges: readonly LoanCharge[]) =>
-	charges.filter(row => row.financed).reduce((sum, row) => sum + row.amount, 0);
+const manualScheduleRows = (rows: readonly ContractInstallment[]) =>
+	rows.map(({ charges, dueDate, interest, principal }) => ({ charges, dueDate, interest, principal }));
+/**
+ * Whether part of the contract is already settled, by payments or by a schedule aligned to the bank. What is
+ * still due is then derived from the contract and the payments, never stated by whoever edits it.
+ */
+export function loanContractStarted(book: LoanContractBook): boolean {
+	if (book.receipts.length) return true;
+	const { schedule, terms } = activeLoanVersion(book);
+	if (schedule.length !== terms.totalInstallments || schedule[0]?.number !== 1) return true;
+	// Capitalized grace interest raises the scheduled principal by itself.
+	if (terms.graceMonths) return false;
+	const scheduled = schedule.reduce((sum, row) => sum + row.principal, 0);
+	return Math.abs(scheduled - terms.principalAmount - financedChargesTotal(terms.charges)) > 0.005;
+}
+/** Conditions shown for editing: the whole contract as signed, including the installments already settled. */
+export function editableLoanTerms(book: LoanContractBook): LoanContractTerms {
+	const active = structuredClone(activeLoanVersion(book).terms);
+	if (!loanContractStarted(book)) return active;
+	const contracted = contractedLoanTerms(book);
+	const open = outstandingLoanSchedule(book);
+	const { paidInstallments, totalInstallments } = loanContractSummary(book);
+	// An edit restates the first due date of the remainder: bring it back to the start of the contract.
+	const elapsed = monthsBetween(contracted.firstDueDate, active.firstDueDate);
+	return {
+		...active,
+		firstDueDate:
+			shiftMonths(contracted.firstDueDate, elapsed) === active.firstDueDate
+				? contracted.firstDueDate
+				: shiftMonths(active.firstDueDate, -elapsed),
+		graceMonths: 0,
+		...(active.amortization === "MANUAL" && {
+			manualSchedule: [
+				...(contracted.manualSchedule ?? []).slice(0, paidInstallments),
+				...manualScheduleRows(open),
+			],
+		}),
+		principalAmount: roundMoney(
+			contracted.principalAmount +
+				financedChargesTotal(contracted.charges) -
+				financedChargesTotal(active.charges),
+			active.currency,
+		),
+		startDate: contracted.startDate,
+		totalInstallments,
+	};
+}
+const monthsBetween = (from: string, through: string) => Math.round(civilDays(from, through) / (365.25 / 12));
+/**
+ * Terms of what is still due for a contract edited through `editableLoanTerms`: the settled installments and
+ * the principal already repaid come from the payments and are discounted from the contract.
+ */
+export function remainingLoanTerms(book: LoanContractBook, terms: LoanContractTerms): LoanContractTerms {
+	if (!loanContractStarted(book)) return terms;
+	const open = outstandingLoanSchedule(book);
+	const next = open[0];
+	if (!next) return terms;
+	const { paidInstallments } = loanContractSummary(book);
+	const totalInstallments = terms.totalInstallments - paidInstallments;
+	if (totalInstallments < 1)
+		throw new Error("Número de parcelas deve ser maior que o de parcelas já pagas");
+	const shown = editableLoanTerms(book);
+	return {
+		...terms,
+		firstDueDate:
+			terms.firstDueDate === shown.firstDueDate
+				? next.dueDate
+				: shiftMonths(terms.firstDueDate, monthsBetween(shown.firstDueDate, next.dueDate)),
+		...(terms.amortization === "MANUAL" && {
+			manualSchedule: terms.manualSchedule?.slice(paidInstallments),
+		}),
+		principalAmount: roundMoney(
+			open.reduce((sum, row) => sum + row.principal, 0) - financedChargesTotal(terms.charges),
+			terms.currency,
+		),
+		startDate: book.receipts.length
+			? shiftMonths(next.dueDate, -1)
+			: activeLoanVersion(book).terms.startDate,
+		totalInstallments,
+	};
+}
 /**
  * Conditions a bank contract confirmed, which an edit to a synced loan cannot change: principal (the total
  * financed, so embedded financed charges subtract from it), installments, amortization, dates, rate and
@@ -1227,7 +1320,7 @@ export function bankLoanLockedFieldChange(book: LoanContractBook, terms: LoanCon
 	if (terms.startDate !== startDate) return "início";
 	if (
 		active.amortization === "MANUAL" &&
-		canonicalJson(terms.manualSchedule) !== canonicalJson(active.manualSchedule)
+		canonicalJson(terms.manualSchedule) !== canonicalJson(manualScheduleRows(open))
 	)
 		return "cronograma manual";
 	return null;
