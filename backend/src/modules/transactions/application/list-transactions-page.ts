@@ -83,6 +83,16 @@ interface TransactionSummaryRow {
 	/** The editable sending row holding the debt of this receiving row. */
 	debtSourceId: null | string;
 	debtSourceAmount: null | string;
+	/** The viewer's own share of a debt another user registered with them (see DebtEventPreference). */
+	debtShareAccountId: null | string;
+	debtShareAmount: null | string;
+	debtShareEventId: null | string;
+	debtShareMirror: boolean | null;
+	debtShareOwnerId: null | string;
+	debtShareOwnerName: null | string;
+	debtShareSourceId: null | string;
+	debtShareSourceType: "TRANSACTION" | "CREDIT_PURCHASE" | "LOAN" | null;
+	debtShareTags: string[] | null;
 	hasRefund: boolean;
 	id: string;
 	installmentAmount: null | number;
@@ -223,7 +233,51 @@ const loanDebtSql = `WITH RECURSIVE chain AS (
     ORDER BY chain."depth" DESC
     LIMIT 1`;
 
-const buildListSql = (view: ViewContext) => {
+const mirrorDateSql = `COALESCE(mirror_event."date", mirror_src_tx."date", mirror_purchase."purchaseDate", mirror_loan."startDate")`;
+const mirrorSourceTypeSql = `CASE WHEN mirror_src_tx."id" IS NOT NULL THEN 'TRANSACTION' WHEN mirror_purchase."id" IS NOT NULL THEN 'CREDIT_PURCHASE' ELSE 'LOAN' END`;
+
+/**
+ * Another user's transaction, purchase or loan that carries a debt event of an accepted connection the actor takes
+ * part in. The viewer gets the record mirrored at their debt share without needing a data share; rows already in
+ * the selected view (or owned by the viewer as the other side of a transfer) are not repeated.
+ */
+const mirrorSourceSql = (view: ViewContext, candidatesJoin: string) => `
+  FROM "DebtConnection" mirror_conn
+  JOIN "DebtEvent" mirror_event ON mirror_event."connectionId"=mirror_conn."id"
+    AND mirror_event."deletedAt" IS NULL AND mirror_event."createdByUserId" <> $1 AND mirror_event."effect" <> 0
+  ${candidatesJoin}
+  JOIN "user" mirror_creator ON mirror_creator."id"=mirror_event."createdByUserId"
+  LEFT JOIN "DebtTransactionLink" mirror_tx_link ON mirror_tx_link."eventId"=mirror_event."id" AND mirror_tx_link."isCreator"=true AND mirror_tx_link."userId"=mirror_event."createdByUserId"
+  LEFT JOIN "Transaction" mirror_src_tx ON mirror_src_tx."id"=mirror_tx_link."transactionId" AND mirror_src_tx."userId"=mirror_event."createdByUserId"
+  LEFT JOIN "DebtPurchaseLink" mirror_pu_link ON mirror_pu_link."eventId"=mirror_event."id" AND mirror_pu_link."isCreator"=true AND mirror_pu_link."userId"=mirror_event."createdByUserId"
+  LEFT JOIN "CreditEntryReference" mirror_pu_ref ON mirror_pu_ref."id"=mirror_pu_link."creditPurchaseId"
+  LEFT JOIN "CreditRefundRecord" mirror_refund ON mirror_refund."id"=mirror_pu_ref."refundId"
+  LEFT JOIN "CreditPurchaseRecord" mirror_purchase ON mirror_purchase."id"=COALESCE(mirror_pu_ref."purchaseId", mirror_refund."purchaseId", mirror_pu_ref."id") AND mirror_purchase."userId"=mirror_event."createdByUserId"
+  LEFT JOIN "Loan" mirror_loan ON mirror_loan."debtEventId"=mirror_event."id" AND mirror_loan."userId"=mirror_event."createdByUserId"
+  LEFT JOIN "DebtEventPreference" mirror_pref ON mirror_pref."eventId"=mirror_event."id" AND mirror_pref."userId"=$1
+  LEFT JOIN "FinancialAccount" mirror_account ON mirror_account."id"=mirror_pref."financialAccountId" AND mirror_account."userId"=$1
+  LEFT JOIN "FinancialInstitution" mirror_institution ON mirror_institution."id"=mirror_account."institutionId"`;
+
+const mirrorWhereSql = (view: ViewContext) => `
+  mirror_conn."status"='ACCEPTED' AND (mirror_conn."requesterId"=$1 OR mirror_conn."recipientId"=$1)
+  AND (mirror_src_tx."id" IS NOT NULL OR mirror_purchase."id" IS NOT NULL OR mirror_loan."id" IS NOT NULL)
+  AND NOT (mirror_src_tx."id" IS NOT NULL AND EXISTS (
+    SELECT 1 FROM "Transaction" mirror_own WHERE mirror_own."userId"=$1 AND mirror_own."counterpartTransactionId"=mirror_src_tx."id"))
+  AND NOT (mirror_src_tx."id" IS NOT NULL AND ${movementScopeSql(view, "mirror_src_tx", scopeParams, "TRANSACTION")})
+  AND NOT (mirror_purchase."id" IS NOT NULL AND ${movementScopeSql(view, "mirror_purchase", scopeParams, "CREDIT_PURCHASE")})
+  AND NOT (mirror_loan."id" IS NOT NULL AND ${loanScopeSql(view, "mirror_loan", scopeParams)})`;
+
+const mirrorCandidatesSql = (view: ViewContext) => `
+    UNION ALL
+    SELECT mirror_event."id", ${mirrorDateSql} AS "date", mirror_event."createdAt", 4 AS "sourceRank"
+    ${mirrorSourceSql(view, "")}
+    WHERE ${mirrorWhereSql(view)}
+    AND ($2::date IS NULL OR ${mirrorDateSql}>=$2) AND ($3::date IS NULL OR ${mirrorDateSql}<=$3)
+    AND ($4::text IS NULL OR CASE WHEN -mirror_event."effect" > 0 THEN 'INCOME' ELSE 'EXPENSE' END=$4)
+    AND ($6::text IS NULL OR mirror_pref."financialAccountId"=$6)
+    AND ($7::text IS NULL OR $7='visible')`;
+
+const buildListSql = (view: ViewContext, useCandidates: boolean) => {
 	const originName = maskedAccount(
 		view,
 		"origin",
@@ -316,7 +370,16 @@ WITH combined AS (
        WHERE participant."debtSplitId" = debt_split."id"),
       (SELECT string_agg(assignment."tag", ' ') FROM "TagAssignment" assignment
        WHERE assignment."entityType" = 'TRANSACTION' AND assignment."entityId" = t."id")) AS search_text,
-    NULL::text AS "rewardKind"
+    NULL::text AS "rewardKind",
+    debt_reuse."eventId" AS "debtShareEventId",
+    CASE WHEN debt_reuse."eventId" IS NOT NULL THEN false END AS "debtShareMirror",
+    debt_reuse."ownerId" AS "debtShareOwnerId",
+    debt_reuse."ownerName" AS "debtShareOwnerName",
+    debt_reuse."sourceId" AS "debtShareSourceId",
+    CASE WHEN debt_reuse."eventId" IS NOT NULL THEN 'TRANSACTION' END AS "debtShareSourceType",
+    debt_reuse."amount" AS "debtShareAmount",
+    NULL::text AS "debtShareAccountId",
+    NULL::varchar[] AS "debtShareTags"
   FROM "Transaction" t
   LEFT JOIN "FinancialAccount" origin ON origin."id" = t."originFinancialAccountId"
   LEFT JOIN "FinancialInstitution" origin_institution ON origin_institution."id" = origin."institutionId"
@@ -329,6 +392,22 @@ WITH combined AS (
   LEFT JOIN "user" counterpart_owner ON counterpart_owner."id" = COALESCE(counterpart."userId", t."counterpartUserId")
   LEFT JOIN "Contact" contact_link ON (contact_link."requesterId"=t."userId" AND contact_link."recipientId"=COALESCE(counterpart."userId", t."counterpartUserId")) OR (contact_link."requesterId"=COALESCE(counterpart."userId", t."counterpartUserId") AND contact_link."recipientId"=t."userId")
   LEFT JOIN "user" creator ON creator."id" = t."createdByUserId"
+  LEFT JOIN LATERAL (
+    SELECT reuse_event."id" AS "eventId", abs(reuse_event."effect")::text AS "amount",
+      reuse_event."createdByUserId" AS "ownerId", reuse_creator."name" AS "ownerName",
+      reuse_src."id" AS "sourceId"
+    FROM "DebtTransactionLink" reuse_link
+    JOIN "DebtEvent" reuse_event ON reuse_event."id"=reuse_link."eventId" AND reuse_event."deletedAt" IS NULL
+      AND reuse_event."createdByUserId" <> $1 AND reuse_event."effect" <> 0
+    JOIN "DebtConnection" reuse_conn ON reuse_conn."id"=reuse_event."connectionId" AND reuse_conn."status"='ACCEPTED'
+      AND (reuse_conn."requesterId"=$1 OR reuse_conn."recipientId"=$1)
+    JOIN "Transaction" reuse_src ON reuse_src."id"=reuse_link."transactionId" AND reuse_src."userId"=reuse_event."createdByUserId"
+    JOIN "user" reuse_creator ON reuse_creator."id"=reuse_event."createdByUserId"
+    WHERE t."userId"=$1 AND t."counterpartTransactionId" IS NOT NULL
+      AND reuse_link."transactionId"=t."counterpartTransactionId" AND reuse_link."isCreator"=true AND reuse_link."userId"=reuse_event."createdByUserId"
+    ORDER BY reuse_event."id"
+    LIMIT 1
+  ) debt_reuse ON true
   LEFT JOIN "CreditCard" payment_card ON payment_card."id" = t."paymentCreditCardId"
   LEFT JOIN "FinancialAccount" payment_account ON payment_account."id" = payment_card."financialAccountId"
   LEFT JOIN "FinancialInstitution" payment_institution ON payment_institution."id" = payment_account."institutionId"
@@ -380,7 +459,16 @@ WITH combined AS (
        WHERE participant."debtSplitId" = debt_split."id"),
       (SELECT string_agg(assignment."tag", ' ') FROM "TagAssignment" assignment
        WHERE assignment."entityType" = 'CREDIT_PURCHASE' AND assignment."entityId" = purchase."purchaseId")) AS search_text,
-    NULL::text AS "rewardKind"
+    NULL::text AS "rewardKind",
+    NULL::text AS "debtShareEventId",
+    NULL::boolean AS "debtShareMirror",
+    NULL::text AS "debtShareOwnerId",
+    NULL::text AS "debtShareOwnerName",
+    NULL::text AS "debtShareSourceId",
+    NULL::text AS "debtShareSourceType",
+    NULL::text AS "debtShareAmount",
+    NULL::text AS "debtShareAccountId",
+    NULL::varchar[] AS "debtShareTags"
   FROM "CreditConsumption" purchase
   LEFT JOIN "CreditPurchaseRecord" purchase_record ON purchase_record."id"=purchase."purchaseId"
   LEFT JOIN "CreditRefundRecord" refund_record ON purchase."isRefund" AND refund_record."id"=purchase."id"
@@ -424,7 +512,16 @@ WITH combined AS (
       CASE WHEN loan_debt."personName" IS NOT NULL THEN concat('Dívida ', loan_debt."personName") END,
       (SELECT string_agg(assignment."tag", ' ') FROM "TagAssignment" assignment
        WHERE assignment."entityType" = 'LOAN' AND assignment."entityId" = loan."id")) AS search_text,
-    NULL::text AS "rewardKind"
+    NULL::text AS "rewardKind",
+    NULL::text AS "debtShareEventId",
+    NULL::boolean AS "debtShareMirror",
+    NULL::text AS "debtShareOwnerId",
+    NULL::text AS "debtShareOwnerName",
+    NULL::text AS "debtShareSourceId",
+    NULL::text AS "debtShareSourceType",
+    NULL::text AS "debtShareAmount",
+    NULL::text AS "debtShareAccountId",
+    NULL::varchar[] AS "debtShareTags"
   FROM "Loan" loan
   LEFT JOIN LATERAL (${contractedLoanSql}) contracted ON loan."contractBook" IS NOT NULL
   CROSS JOIN LATERAL (
@@ -468,7 +565,16 @@ WITH combined AS (
       ledger."description", CASE ledger."type" WHEN 'INCOME' THEN 'Entrada' ELSE 'Saída' END, 'Visível',
       ${nullable("reward_account", `reward_account."name"`)}, ${nullable("reward_account", `reward_account."institutionAlias"`)}, ${nullable("reward_account", `reward_institution."name"`)},
       ${nickname("reward_account")}) AS search_text,
-    ledger."rewardKind" AS "rewardKind"
+    ledger."rewardKind" AS "rewardKind",
+    NULL::text AS "debtShareEventId",
+    NULL::boolean AS "debtShareMirror",
+    NULL::text AS "debtShareOwnerId",
+    NULL::text AS "debtShareOwnerName",
+    NULL::text AS "debtShareSourceId",
+    NULL::text AS "debtShareSourceType",
+    NULL::text AS "debtShareAmount",
+    NULL::text AS "debtShareAccountId",
+    NULL::varchar[] AS "debtShareTags"
   FROM (
     SELECT 'cashback:card:' || purchase."id" AS "id", purchase."cashbackAmount"::numeric AS "amount",
       COALESCE(purchase."cashbackCurrency", reward."assetCode", 'BRL') AS "currency",
@@ -520,6 +626,72 @@ WITH combined AS (
   LEFT JOIN "FinancialInstitution" reward_institution ON reward_institution."id" = reward_account."institutionId"
   LEFT JOIN "RewardsAccount" reward_kind ON reward_kind."financialAccountId" = reward_account."id"
   WHERE ${accountScopeSql(view, "reward_account", scopeParams)}
+
+  UNION ALL
+
+  SELECT
+    mirror_event."id", abs(mirror_event."effect")::numeric AS "amount", mirror_event."currency", mirror_event."currency" AS "bookingCurrency",
+    NULL::numeric AS "destinationAmount", NULL::text AS "destinationCurrency", NULL::text AS "conversionSource",
+    abs(mirror_event."effect") AS "originalAmount", '[]'::json AS "fees", NULL::numeric AS "exchangeRate",
+    mirror_event."currency" AS "targetCurrency", ${mirrorDateSql} AS "date",
+    CASE WHEN mirror_src_tx."id" IS NOT NULL THEN mirror_src_tx."time"::text
+      WHEN mirror_purchase."id" IS NOT NULL THEN mirror_purchase."time"::text
+      ELSE mirror_loan."time"::text END AS "time",
+    COALESCE(NULLIF(btrim(mirror_event."description"), ''),
+      CASE WHEN mirror_src_tx."id" IS NOT NULL THEN COALESCE(mirror_src_tx."description", mirror_src_tx."storeName")
+        WHEN mirror_purchase."id" IS NOT NULL THEN COALESCE(mirror_purchase."description", mirror_purchase."storeName", 'Compra')
+        ELSE COALESCE(mirror_loan."description", mirror_loan."storeName", 'Empréstimo') END) AS "description",
+    NULL::text AS "storeName", false AS "isHidden",
+    CASE WHEN -mirror_event."effect" > 0 THEN 'INCOME' ELSE 'EXPENSE' END AS "type",
+    mirror_event."createdAt", mirror_event."createdByUserId", mirror_creator."name" AS "createdByName",
+    $1 AS "ownerId", 'OWNER' AS "access",
+    CASE WHEN -mirror_event."effect" < 0 THEN mirror_account."id" END AS "originFinancialAccountId",
+    CASE WHEN -mirror_event."effect" > 0 THEN mirror_account."id" END AS "destinationFinancialAccountId",
+    NULL::text AS "originNetworkId", NULL::text AS "destinationNetworkId",
+    CASE WHEN -mirror_event."effect" < 0 THEN mirror_account."type"::text END AS "originAccountType",
+    CASE WHEN -mirror_event."effect" > 0 THEN mirror_account."type"::text END AS "destinationAccountType",
+    NULL::text AS "originAccountRewardsKind", NULL::text AS "destinationAccountRewardsKind",
+    CASE WHEN -mirror_event."effect" < 0 THEN COALESCE(mirror_account."name", mirror_account."institutionAlias", mirror_institution."name") END AS "originName",
+    CASE WHEN -mirror_event."effect" > 0 THEN COALESCE(mirror_account."name", mirror_account."institutionAlias", mirror_institution."name") END AS "destinationName",
+    NULL::text AS "counterpartFinancialAccountId", NULL::text AS "counterpartTransactionId", NULL::text AS "linkedByUserId",
+    NULL::text AS "counterpartAccountType", NULL::text AS "counterpartAccountName",
+    NULL::text AS "counterpartUserId", NULL::text AS "awaitingAccountSide",
+    mirror_event."createdByUserId" AS "counterpartOwnerId", mirror_creator."name" AS "counterpartOwnerName", mirror_creator."image" AS "counterpartOwnerImage",
+    NULL::text AS "recurrenceId", NULL::text AS "paymentCreditCardId",
+    NULL::text AS "debtSourceId", NULL::text AS "debtSourceAmount",
+    NULL::text AS "loanDebtPersonName", NULL::text AS "loanDebtAmount",
+    NULL::date AS "creditCardStatementDate", NULL::text AS "creditCardId", NULL::text AS "creditCardName",
+    CASE WHEN mirror_purchase."id" IS NOT NULL THEN 'CREDIT_CARD' WHEN mirror_loan."id" IS NOT NULL THEN 'LOAN' ELSE 'FINANCIAL_ACCOUNT' END AS "source",
+    NULL::text AS "sourceName",
+    NULL::boolean AS "isRefund", NULL::boolean AS "hasRefund",
+    NULL::text AS "refundOfPurchaseId", NULL::smallint AS "currentInstallment", NULL::smallint AS "installments",
+    NULL::numeric AS "installmentAmount", NULL::text AS "parentId", NULL::text AS "statementId", 4 AS "sourceRank",
+    concat_ws(' ', abs(mirror_event."effect")::text,
+      concat('R$ ', translate(to_char(abs(mirror_event."effect"), 'FM999,999,999,990.00'), ',.', '.,')),
+      to_char(${mirrorDateSql}, 'DD/MM/YYYY'), to_char(${mirrorDateSql}, 'YYYY-MM-DD'),
+      mirror_event."description", mirror_creator."name",
+      CASE WHEN -mirror_event."effect" > 0 THEN 'Entrada' ELSE 'Saída' END,
+      'Dívida',
+      CASE WHEN mirror_src_tx."id" IS NOT NULL THEN 'Transação' WHEN mirror_purchase."id" IS NOT NULL THEN 'Compra' ELSE 'Empréstimo' END,
+      mirror_account."name", mirror_account."institutionAlias", mirror_institution."name",
+      array_to_string(mirror_pref."tags", ' ')) AS search_text,
+    NULL::text AS "rewardKind",
+    mirror_event."id" AS "debtShareEventId",
+    true AS "debtShareMirror",
+    mirror_event."createdByUserId" AS "debtShareOwnerId",
+    mirror_creator."name" AS "debtShareOwnerName",
+    COALESCE(mirror_src_tx."id", mirror_purchase."id", mirror_loan."id") AS "debtShareSourceId",
+    ${mirrorSourceTypeSql} AS "debtShareSourceType",
+    abs(mirror_event."effect")::text AS "debtShareAmount",
+    mirror_pref."financialAccountId" AS "debtShareAccountId",
+    mirror_pref."tags" AS "debtShareTags"
+  ${mirrorSourceSql(
+		view,
+		useCandidates
+			? 'JOIN candidates mirror_candidate ON mirror_candidate."id"=mirror_event."id" AND mirror_candidate."sourceRank"=4'
+			: "",
+  )}
+  WHERE ${mirrorWhereSql(view)}
 )
 -- Preserve the database's timestamp without time zone for the next page boundary.
 SELECT combined.*, to_char("date", 'YYYY-MM-DD') AS "cursorDate",
@@ -528,11 +700,12 @@ FROM combined
 WHERE ($2::date IS NULL OR "date" >= $2::date)
   AND ($3::date IS NULL OR "date" <= $3::date)
   AND ($4::text IS NULL OR "type" = $4::text)
-  AND ($5::text IS NULL OR EXISTS (
+  AND ($5::text IS NULL OR (combined."sourceRank" = 4 AND $5::text = ANY(COALESCE(combined."debtShareTags", ARRAY[]::varchar[])))
+    OR (combined."sourceRank" <> 4 AND EXISTS (
     SELECT 1 FROM "TagAssignment" assignment
     WHERE assignment."entityId" = CASE WHEN combined."sourceRank" IN (0,2) THEN combined."id" ELSE COALESCE((SELECT "purchaseId" FROM "CreditEntryReference" WHERE "id"=combined."id"),combined."id") END AND assignment."tag" = $5::text
       AND assignment."entityType" = CASE combined."sourceRank" WHEN 0 THEN 'TRANSACTION' WHEN 1 THEN 'CREDIT_PURCHASE' ELSE 'LOAN' END
-  ))
+  )))
   AND ($6::text IS NULL OR "originFinancialAccountId" = $6::text OR "destinationFinancialAccountId" = $6::text)
   AND ($7::text IS NULL OR ($7::text = 'hidden' AND "isHidden") OR ($7::text = 'visible' AND NOT "isHidden"))
   AND ($8::text IS NULL OR "source" = $8::text)
@@ -571,14 +744,15 @@ export async function listTransactionsPage(
 ) {
 	const limit = Math.min(input.limit ?? 50, 100);
 	const currentFilterHash = transactionPageFilterHash(input, userId, view);
-	const listSql = buildListSql(view);
+	const useCandidates = !input.search?.trim() && !input.tag && !input.source;
+	const listSql = buildListSql(view, useCandidates);
 	const cursor = decodeTransactionCursor(input.cursor, currentFilterHash);
 	// rc22's public SQL builder supports lateral joins, but exposes no UNION ALL API.
 	// Keep one combined query so both sources share stable keyset ordering and limit.
 	let sql = input.search?.trim()
 		? listSql
 		: listSql.replace(/ {4}concat_ws\(' ',[\s\S]*?\) AS search_text/g, "NULL::text AS search_text");
-	if (!input.search?.trim() && !input.tag && !input.source) {
+	if (useCandidates) {
 		const candidates = `WITH candidates AS MATERIALIZED (
 			SELECT * FROM (
 				SELECT t."id", t."date", t."createdAt", 0 AS "sourceRank"
@@ -601,7 +775,7 @@ export async function listTransactionsPage(
 				WHERE ${loanPurchaseSql(view, "l")}
 				AND ($2::date IS NULL OR l."startDate">=$2) AND ($3::date IS NULL OR l."startDate"<=$3)
 				AND ($4::text IS NULL OR $4='EXPENSE') AND $6::text IS NULL
-				AND ($7::text IS NULL OR $7='visible')
+				AND ($7::text IS NULL OR $7='visible')${mirrorCandidatesSql(view)}
 			) entries
 			WHERE ($10::date IS NULL OR ("date", "createdAt", "sourceRank", "id") < ($10::date, $11::timestamp, $12::integer, $13::text))
 			ORDER BY "date" DESC, "createdAt" DESC, "sourceRank" DESC, "id" DESC LIMIT $14
@@ -744,18 +918,46 @@ export async function listTransactionsPage(
 			cursorDate: _cursorDate,
 			search_text: _searchText,
 			targetCurrency: _targetCurrency,
+			debtShareAccountId,
+			debtShareAmount,
+			debtShareEventId,
+			debtShareMirror,
+			debtShareOwnerId,
+			debtShareOwnerName,
+			debtShareSourceId,
+			debtShareSourceType,
+			debtShareTags,
 			debtSourceId,
 			debtSourceAmount: _debtSourceAmount,
 			loanDebtAmount,
 			loanDebtPersonName,
 			...row
 		}) => {
-			const tags = [transactionTags, purchaseTags, loanTags][sourceRank]?.get(row.id) ?? [];
+			const mirrorTags = (debtShareTags ?? []).toSorted((left, right) =>
+				left < right ? -1 : left > right ? 1 : 0,
+			);
+			const tags = debtShareMirror
+				? mirrorTags
+				: ([transactionTags, purchaseTags, loanTags][sourceRank]?.get(row.id) ?? []);
 			const references = externalIds.get(row.id) ?? [];
+			const debtShare = debtShareEventId
+				? omitNullish({
+						accountId: debtShareAccountId,
+						amount: Number(debtShareAmount ?? 0),
+						eventId: debtShareEventId,
+						mirror: Boolean(debtShareMirror),
+						ownerId: debtShareOwnerId,
+						ownerName: debtShareOwnerName,
+						sourceId: debtShareSourceId,
+						sourceType: debtShareSourceType,
+						...(debtShareMirror ? { tags: mirrorTags } : {}),
+					})
+				: null;
 			return omitNullish({
 				...row,
 				...(detachedKinds.has(row.id) ? { detachedKind: detachedKinds.get(row.id) } : {}),
 				...(sourceRank === 1 ? purchaseSyncStatus.get(row.id) : {}),
+				...(debtShare ? { debtShare } : {}),
 				debtSplitSummary: (() => {
 					if (loanDebtPersonName)
 						return {
@@ -767,13 +969,20 @@ export async function listTransactionsPage(
 					const split = (sourceRank === 0 ? transactionDebtSplits : purchaseDebtSplits).get(
 						debtSourceId ?? row.id,
 					);
-					return split
+					if (split)
+						return {
+							ownerAmount: split.ownerAmount,
+							participants: split.participants.map(participant => ({
+								amount: participant.amount,
+								debtPersonName: participant.debtPersonName,
+							})),
+						};
+					return debtShare
 						? {
-								ownerAmount: split.ownerAmount,
-								participants: split.participants.map(participant => ({
-									amount: participant.amount,
-									debtPersonName: participant.debtPersonName,
-								})),
+								ownerAmount: 0,
+								participants: [
+									{ amount: debtShare.amount, debtPersonName: debtShare.ownerName },
+								],
 							}
 						: null;
 				})(),

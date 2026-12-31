@@ -26,6 +26,10 @@ export const listTagRows = (
   UNION ALL
   SELECT budget."tag", budget."userId" FROM "MonthlyBudget" budget
   WHERE budget."tag" IS NOT NULL AND budget."deletedAt" IS NULL AND ${budgetScopeSql(view, "budget", { actor: "$1", owners: "$2" })}
+  UNION ALL
+  SELECT pref_tag."tag", preference."userId" FROM "DebtEventPreference" preference
+  CROSS JOIN LATERAL unnest(preference."tags") AS pref_tag("tag")
+  WHERE preference."userId"=$1 AND cardinality($2::varchar[])>0 AND array_length(preference."tags", 1) > 0
  ) used
  WHERE strpos(public.normalize_search(used."tag"), public.normalize_search($3::text)) > 0
  AND ($4::text IS NULL OR used."tag" COLLATE "C" > $4::text COLLATE "C")

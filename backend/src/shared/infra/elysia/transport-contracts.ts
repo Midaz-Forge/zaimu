@@ -859,6 +859,27 @@ export const TransactionReturn = t.Object({
 	currency: t.Optional(t.String()),
 	currentInstallment: t.Optional(t.Nullable(t.Number())),
 	date: t.String(),
+	/** The viewer's share of a debt another user registered through an accepted connection. */
+	debtShare: t.Optional(
+		t.Union([
+			t.Null(),
+			t.Object({
+				accountId: t.Optional(t.Union([t.Null(), t.String()])),
+				amount: t.Number(),
+				eventId: t.String(),
+				mirror: t.Boolean(),
+				ownerId: t.String(),
+				ownerName: t.String(),
+				sourceId: t.String(),
+				sourceType: t.Union([
+					t.Literal("TRANSACTION"),
+					t.Literal("CREDIT_PURCHASE"),
+					t.Literal("LOAN"),
+				]),
+				tags: t.Optional(t.Array(t.String())),
+			}),
+		]),
+	),
 	debtSplit: t.Optional(
 		t.Union([
 			t.Null(),

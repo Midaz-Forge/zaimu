@@ -466,6 +466,9 @@ export const transportResponses = {
 	"patch /loans/{}": contracts.LoanReturn,
 	"patch /transaction-imports/{}/items/{}": contracts.TransactionImportItemsReturn,
 	"patch /transactions/{}": contracts.TransactionReturn,
+	"patch /transactions/debt-shares/{}": t.Object({
+		success: t.Literal(true),
+	}),
 	"post /balance-adjustments": t.Object({
 		assetCode: t.String(),
 		balance: t.String(),

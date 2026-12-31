@@ -73,6 +73,7 @@ import {
 	mirrorTransferEdit,
 	splitTransferRows,
 } from "~/modules/transactions/application/cross-owner-transfer";
+import { updateDebtShareMirror } from "~/modules/transactions/application/debt-share-mirror";
 import { listTransactionsPage } from "~/modules/transactions/application/list-transactions-page";
 import {
 	getImportedTransactionIds,
@@ -825,6 +826,29 @@ export const TransactionsController = new Elysia({
 			params: t.Object({
 				id: t.String({ maxLength: 36, minLength: 1 }),
 			}),
+		},
+	)
+	.patch(
+		"/debt-shares/:eventId",
+		async ({ body, params, request }) => {
+			const actorId = await requireUserId(request);
+			await updateDebtShareMirror({
+				actorId,
+				eventId: params.eventId,
+				financialAccountId: body.financialAccountId,
+				tags: body.tags,
+			});
+			return { success: true as const };
+		},
+		{
+			body: t.Object({
+				/** The viewer's own balance account for their share (origin when they owe, destination when owed). */
+				financialAccountId: t.Optional(t.Nullable(t.String({ maxLength: 36, minLength: 1 }))),
+				tags: t.Optional(TagList),
+			}),
+			detail: { operationId: "patchTransactionsDebtSharesByEventId", tags: ["Transactions"] },
+			params: t.Object({ eventId: t.String({ maxLength: 36, minLength: 1 }) }),
+			response: t.Object({ success: t.Literal(true) }),
 		},
 	)
 	.post(
