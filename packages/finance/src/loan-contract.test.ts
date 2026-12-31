@@ -10,6 +10,7 @@ import {
 	createLoanContract,
 	loanContractSummary,
 	type LoanContractTerms,
+	loanOperationFloor,
 	loanScheduleTotal,
 	outstandingLoanSchedule,
 	recordLoanPayment,
@@ -432,5 +433,45 @@ test("editing the terms after a payment keeps the contracted principal and the i
 		paidInstallments: 1,
 		remainingInstallments: 11,
 		totalInstallments: 12,
+	});
+});
+
+describe("loan operation floor", () => {
+	const duplicatedBook = () => {
+		const book = createLoanContract("loan", null, terms());
+		book.revision = 2;
+		const previous = book.versions[0]!;
+		book.versions.push({
+			...structuredClone(previous),
+			effectiveDate: "2026-01-20",
+			reason: "EDIT",
+			revision: 2,
+			schedule: previous.schedule.map(row => ({ ...row, id: `2:${row.number}` })),
+		});
+		return book;
+	};
+
+	test("ignores a trailing edit that repeated the conditions and schedule", () => {
+		const book = duplicatedBook();
+		expect(loanOperationFloor(book)).toEqual({ date: "2026-01-01", reason: "CREATE" });
+		const paid = recordLoanPayment(book, {
+			...payment,
+			amount: 900,
+			date: "2026-01-10",
+			expectedRevision: 2,
+		});
+		expect(paid.receipts).toHaveLength(1);
+		expect(
+			simulateLoanOperation(book, { date: "2026-01-10", mode: "PAYOFF" }).allocations.length,
+		).toBeGreaterThan(0);
+	});
+
+	test("keeps the date of a real alteration and refuses earlier payments", () => {
+		const book = duplicatedBook();
+		book.versions[1]!.terms = { ...book.versions[1]!.terms, principalAmount: 9000 };
+		expect(loanOperationFloor(book)).toEqual({ date: "2026-01-20", reason: "EDIT" });
+		expect(() =>
+			recordLoanPayment(book, { ...payment, amount: 900, date: "2026-01-10", expectedRevision: 2 }),
+		).toThrow("Contrato indisponível nesta data");
 	});
 });

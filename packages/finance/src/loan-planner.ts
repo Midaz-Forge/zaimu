@@ -11,6 +11,7 @@ import {
 	buildContractSchedule,
 	type LoanContractBook,
 	loanInstallmentLateCharges,
+	loanOperationFloor,
 	type LoanReference,
 	type LoanSimulationInput,
 	outstandingLoanSchedule,
@@ -339,10 +340,7 @@ export function evaluateLoanScenario(
 					accountCurrency: null,
 					accountId: null,
 					amount,
-					date:
-						paidDate < activeLoanVersion(book).effectiveDate
-							? activeLoanVersion(book).effectiveDate
-							: paidDate,
+					date: paidDate < loanOperationFloor(book).date ? loanOperationFloor(book).date : paidDate,
 					expectedRevision: book.revision,
 					id: `forecast:${book.revision}:${row.id}`,
 				});

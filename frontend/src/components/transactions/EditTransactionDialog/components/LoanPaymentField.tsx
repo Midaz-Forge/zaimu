@@ -1,3 +1,4 @@
+import type { LoanOperationFloor } from "@zaimu/finance/loan-contract";
 import { useOwnerLabel } from "@/components/sharing";
 import { CustomSelect } from "@/components/ui/CustomSelect";
 import type { Loan } from "@/lib/api";
@@ -11,8 +12,8 @@ export function LoanPaymentField({
 	onValueChange,
 	value,
 }: {
-	/** Date of a contract operation after the transaction, which prevents the association. */
-	laterOperation: string | null;
+	/** Contract operation after the transaction, which prevents the association. */
+	laterOperation: LoanOperationFloor | null;
 	linked?: Loan;
 	loans: readonly Loan[];
 	onValueChange: (loanId: string) => void;
@@ -49,8 +50,11 @@ export function LoanPaymentField({
 			/>
 			{laterOperation ? (
 				<p className="text-destructive text-xs" role="alert">
-					O contrato já tem uma operação em {formatLocalDate(laterOperation)}, posterior a esta
-					transação. Associe os pagamentos em ordem de data.
+					{laterOperation.reason === "CREATE"
+						? `O contrato começa em ${formatLocalDate(laterOperation.date)}, depois desta transação, e não aceita pagamentos anteriores.`
+						: laterOperation.reason === "EDIT"
+							? `O contrato foi alterado em ${formatLocalDate(laterOperation.date)}, depois desta transação. Associe os pagamentos em ordem de data.`
+							: `O contrato tem uma operação em ${formatLocalDate(laterOperation.date)}, depois desta transação. Associe os pagamentos em ordem de data.`}
 				</p>
 			) : null}
 		</div>

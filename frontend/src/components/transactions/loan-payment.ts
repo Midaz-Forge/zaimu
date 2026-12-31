@@ -1,4 +1,4 @@
-import type { LoanContractBook } from "@zaimu/finance/loan-contract";
+import { type LoanContractBook, loanOperationFloor } from "@zaimu/finance/loan-contract";
 import { sameOwnerRows, writableRows } from "@/components/sharing/ownership";
 
 interface PayableLoan {
@@ -25,8 +25,10 @@ export const loanPaidBy = <T extends PayableLoan>(loans: readonly T[], transacti
 		);
 	});
 
-/** Date of the contract's latest operation when it is after `date`: contracts only take operations in order. */
+/** Operation the contract starts from, when it is after `date`: contracts only take operations in order. */
 export const laterLoanOperation = (loan: PayableLoan | undefined, date: string) => {
-	const latest = loan?.contractBook?.versions.at(-1)?.effectiveDate;
-	return latest && date < latest ? latest : null;
+	const book = loan?.contractBook;
+	if (!book?.versions.length) return null;
+	const floor = loanOperationFloor(book);
+	return date < floor.date ? floor : null;
 };

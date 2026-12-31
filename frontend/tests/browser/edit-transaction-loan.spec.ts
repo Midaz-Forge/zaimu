@@ -22,7 +22,7 @@ for (const width of [1280, 390]) {
 
 		await select.click();
 		await page.getByRole("option", { name: /Reforma/ }).click();
-		const conflict = page.getByText(/operação em 15\/02\/2026/);
+		const conflict = page.getByText(/contrato começa em 15\/02\/2026/);
 		await expect(conflict).toBeVisible();
 		await conflict.scrollIntoViewIfNeeded();
 		await expect(save).toBeDisabled();

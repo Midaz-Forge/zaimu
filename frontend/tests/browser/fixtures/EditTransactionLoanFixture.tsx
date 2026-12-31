@@ -19,7 +19,12 @@ const account = {
 } as FinancialAccount;
 const loan = (id: string, description: string, effectiveDate: string, receipts: object[] = []) =>
 	({
-		contractBook: { loanId: id, receipts, revision: 1, versions: [{ effectiveDate, revision: 1 }] },
+		contractBook: {
+			loanId: id,
+			receipts,
+			revision: 1,
+			versions: [{ effectiveDate, reason: "CREATE", revision: 1 }],
+		},
 		currency: "BRL",
 		description,
 		id,

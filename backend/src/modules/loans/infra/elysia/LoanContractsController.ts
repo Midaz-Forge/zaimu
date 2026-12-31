@@ -9,6 +9,7 @@ import {
 	recordLoanPayment,
 	restructureLoanContract,
 	reverseLoanReceipt,
+	sameLoanConditions,
 	simulateLoanOperation,
 } from "@zaimu/finance/loan-contract";
 import { packLoanPlannerSnapshot } from "@zaimu/finance/loan-planner-runtime";
@@ -381,14 +382,19 @@ export const LoanContractsController = new Elysia({ detail: { tags: ["Loans"] },
 					]);
 				book.institutionId = body.institutionId;
 				if (body.terms) {
-					book.revision++;
-					book.versions.push({
-						effectiveDate,
-						reason: "EDIT",
-						revision: book.revision,
-						schedule: buildContractSchedule(body.terms, book.revision, context.reference),
-						terms: body.terms,
-					});
+					// The editor resends the conditions it was given; saving them unchanged must not add a version,
+					// which would date the contract today and lock out payments made before it.
+					const schedule = buildContractSchedule(body.terms, book.revision + 1, context.reference);
+					if (!sameLoanConditions(activeLoanVersion(book), { schedule, terms: body.terms })) {
+						book.revision++;
+						book.versions.push({
+							effectiveDate,
+							reason: "EDIT",
+							revision: book.revision,
+							schedule,
+							terms: body.terms,
+						});
+					}
 				}
 				await saveLoanBook(userId, book);
 				if (body.paymentAccountId !== undefined)

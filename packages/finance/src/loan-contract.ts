@@ -351,6 +351,48 @@ export function activeLoanVersion(book: LoanContractBook): LoanContractVersion {
 	if (!version || version.revision !== book.revision) throw new Error("Versão contratual inválida");
 	return version;
 }
+/** Object keys in a stable order, so equivalent records compare by text. */
+const canonicalJson = (value: unknown): string =>
+	JSON.stringify(value, (_key, item: unknown) =>
+		item && typeof item === "object" && !Array.isArray(item)
+			? Object.fromEntries(
+					Object.keys(item)
+						.sort()
+						.map(key => [key, (item as Record<string, unknown>)[key]]),
+				)
+			: item,
+	);
+/** Whether a version repeats the previous one's conditions and schedule, ignoring revision-scoped ids. */
+export function sameLoanConditions(
+	left: Pick<LoanContractVersion, "schedule" | "terms">,
+	right: Pick<LoanContractVersion, "schedule" | "terms">,
+): boolean {
+	const shape = ({ schedule, terms }: Pick<LoanContractVersion, "schedule" | "terms">) =>
+		canonicalJson({
+			schedule: schedule.map(({ id: _id, ...row }) => row),
+			terms,
+		});
+	return shape(left) === shape(right);
+}
+export interface LoanOperationFloor {
+	date: string;
+	/** What happened on `date`: the contract's creation, an alteration or another operation. */
+	reason: LoanContractVersion["reason"];
+}
+/**
+ * Date from which the contract takes new operations. An edit saved without changing anything (the editor resends
+ * the terms it was given) does not move it, so it never locks out payments dated before that day.
+ */
+export function loanOperationFloor(book: Pick<LoanContractBook, "versions">): LoanOperationFloor {
+	let index = book.versions.length - 1;
+	while (index > 0) {
+		const current = book.versions[index]!;
+		if (current.reason !== "EDIT" || !sameLoanConditions(book.versions[index - 1]!, current)) break;
+		index--;
+	}
+	const version = book.versions[Math.max(0, index)]!;
+	return { date: version.effectiveDate, reason: version.reason };
+}
 export function outstandingLoanSchedule(book: LoanContractBook): ContractInstallment[] {
 	const version = activeLoanVersion(book);
 	const reversed = new Set(book.receipts.filter(row => row.kind === "REVERSAL").map(row => row.reversesId));
@@ -398,7 +440,7 @@ export function simulateLoanOperation(
 ): LoanSimulation {
 	civilDate(input.date);
 	const { terms } = activeLoanVersion(book);
-	if (input.date < activeLoanVersion(book).effectiveDate || book.successorLoanId)
+	if (input.date < loanOperationFloor(book).date || book.successorLoanId)
 		throw new Error("Contrato indisponível nesta data");
 	const currency = terms.currency;
 	const round = (amount: number) => roundMoney(amount, currency);
@@ -668,7 +710,7 @@ export function recordLoanPayment(
 	if (input.expectedRevision !== book.revision || book.receipts.some(row => row.id === input.id))
 		throw new Error("Contrato mudou; revise pagamento");
 	const { terms } = activeLoanVersion(book);
-	if (input.date < activeLoanVersion(book).effectiveDate || book.successorLoanId)
+	if (input.date < loanOperationFloor(book).date || book.successorLoanId)
 		throw new Error("Contrato indisponível nesta data");
 	const round = (amount: number) => roundMoney(amount, terms.currency);
 	const rows = outstandingLoanSchedule(book).filter(
@@ -734,7 +776,7 @@ export function reverseLoanReceipt(
 	const receipt = book.receipts.findLast(row => row.kind !== "REVERSAL" && !reversed.has(row.id));
 	if (!receipt || receipt.id !== receiptId || receipt.kind === "REVERSAL" || receipt.kind === "REFINANCE")
 		throw new Error("Reverta operações posteriores primeiro");
-	if (date < receipt.date || date < activeLoanVersion(book).effectiveDate)
+	if (date < receipt.date || date < loanOperationFloor(book).date)
 		throw new Error("Estorno anterior ao pagamento");
 	if (activeLoanVersion(book).receiptId !== receiptId)
 		throw new Error("Reverta alterações posteriores ao pagamento primeiro");
