@@ -189,14 +189,17 @@ describe("release-notes.py", () => {
 		}
 	});
 
-	test("falls back gracefully when the connection breaks inside an error response", async () => {
+	test.each([
+		["an error", "503 Service Unavailable"],
+		["a successful", "200 OK"],
+	])("falls back gracefully when the connection breaks inside %s response", async (_, status) => {
 		const { dir, head } = createRepo();
 		const server = Bun.listen({
 			hostname: "127.0.0.1",
 			port: 0,
 			socket: {
 				data(socket) {
-					socket.end("HTTP/1.1 503 Service Unavailable\r\nContent-Length: 100\r\n\r\ngateway");
+					socket.end(`HTTP/1.1 ${status}\r\nContent-Length: 100\r\n\r\ngateway`);
 				},
 			},
 		});

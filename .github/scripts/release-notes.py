@@ -232,7 +232,7 @@ def main() -> int:
         detail = f" — {body[:500]}" if body else ""
         print(f"::warning::Failed to generate AI release notes: {exc}{detail}")
         return 0
-    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, KeyError, OSError) as exc:
+    except (http.client.HTTPException, json.JSONDecodeError, KeyError, OSError) as exc:
         print(f"::warning::Failed to generate AI release notes: {exc}")
         return 0
 
