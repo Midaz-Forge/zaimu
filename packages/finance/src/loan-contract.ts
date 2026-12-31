@@ -398,6 +398,26 @@ export function standingLoanReceipts(book: LoanContractBook): LoanReceipt[] {
 	const reversed = new Set(book.receipts.map(row => row.reversesId));
 	return book.receipts.filter(row => row.kind !== "REVERSAL" && !reversed.has(row.id));
 }
+/** Standing receipts newest first: latest date, then latest time of day. */
+export function loanReceiptHistory(book: LoanContractBook): LoanReceipt[] {
+	return standingLoanReceipts(book).sort(
+		(left, right) =>
+			right.date.localeCompare(left.date) || (right.time ?? "").localeCompare(left.time ?? ""),
+	);
+}
+/** Installment numbers a receipt settled, ascending; ids come from the contract version that issued them. */
+export function loanReceiptInstallments(book: LoanContractBook, receipt: LoanReceipt): number[] {
+	const numbers = receipt.allocations
+		.map(allocation => {
+			for (let index = book.versions.length - 1; index >= 0; index--) {
+				const row = book.versions[index]!.schedule.find(item => item.id === allocation.installmentId);
+				if (row) return row.number;
+			}
+			return null;
+		})
+		.filter((number): number is number => number !== null);
+	return [...new Set(numbers)].sort((left, right) => left - right);
+}
 export function outstandingLoanSchedule(book: LoanContractBook): ContractInstallment[] {
 	const version = activeLoanVersion(book);
 	const paid = standingLoanReceipts(book).flatMap(row => row.allocations);

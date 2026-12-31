@@ -12,6 +12,8 @@ import {
 	loanContractSummary,
 	type LoanContractTerms,
 	loanOperationFloor,
+	loanReceiptHistory,
+	loanReceiptInstallments,
 	loanScheduleTotal,
 	outstandingLoanSchedule,
 	recordLoanPayment,
@@ -615,6 +617,28 @@ describe("loan operation floor", () => {
 		expect(
 			simulateLoanOperation(book, { date: "2026-01-10", mode: "PAYOFF" }).allocations.length,
 		).toBeGreaterThan(0);
+	});
+
+	test("receipt history lists newest first with the installments each payment settled", () => {
+		const start = createLoanContract("loan", "bank", terms());
+		const [first, second] = outstandingLoanSchedule(start);
+		const initial = recordLoanPayment(start, {
+			...payment,
+			amount: first!.principal + first!.interest + first!.charges,
+			date: "2026-01-10",
+			expectedRevision: start.revision,
+		});
+		const paid = recordLoanPayment(initial, {
+			...payment,
+			amount: second!.principal + second!.interest + second!.charges,
+			date: "2026-01-20",
+			expectedRevision: initial.revision,
+			id: "p2",
+		});
+		const history = loanReceiptHistory(paid);
+		expect(history.map(row => row.id)).toEqual(["p2", "p1"]);
+		expect(loanReceiptInstallments(paid, history[0]!)).toEqual([2]);
+		expect(loanReceiptInstallments(paid, history[1]!)).toEqual([1]);
 	});
 
 	test("keeps the date of a real alteration and refuses earlier payments", () => {

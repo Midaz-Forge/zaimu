@@ -3,9 +3,10 @@ import {
 	activeLoanVersion,
 	contractedLoanTerms,
 	loanContractSummary,
+	loanReceiptHistory,
+	loanReceiptInstallments,
 	type LoanSimulationInput,
 	outstandingLoanSchedule,
-	standingLoanReceipts,
 } from "@zaimu/finance/loan-contract";
 import { useState } from "react";
 import { LuArrowRightLeft, LuFastForward, LuPencil } from "react-icons/lu";
@@ -66,7 +67,7 @@ export function LoanContractDialog({
 	const version = book.data ? activeLoanVersion(book.data) : null;
 	const contracted = book.data ? contractedLoanTerms(book.data) : null;
 	const rows = book.data ? outstandingLoanSchedule(book.data) : [];
-	const receipts = book.data ? standingLoanReceipts(book.data) : [];
+	const receipts = book.data ? loanReceiptHistory(book.data) : [];
 	const remove = async (receiptId: string) => {
 		setRemoving(true);
 		try {
@@ -140,6 +141,7 @@ export function LoanContractDialog({
 											<LoanReceiptRow
 												currency={version.terms.currency}
 												disabled={removing}
+												installments={loanReceiptInstallments(book.data, row)}
 												key={row.id}
 												onRemove={
 													!readOnly &&

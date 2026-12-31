@@ -199,6 +199,7 @@ test("A payoff far below the debt needs confirmation and keeps what was contract
 	await expect(page.getByText(/600,00 \| PRICE \| 18 parcelas/)).toBeVisible();
 	await page.getByText("Histórico de pagamentos").click();
 	await expect(page.getByText(/Desconto de .*464,83/)).toBeVisible();
+	await expect(page.getByText("Parcelas 1 a 18")).toBeVisible();
 	await shot("settled-contract");
 
 	await page.getByRole("button", { name: "Editar contrato" }).click();

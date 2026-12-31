@@ -127,6 +127,11 @@ test("The payment history deletes only payments without a transaction and never 
 	await mobile.page.close();
 	const { contract, page } = await open(1280, 900);
 	await expect(contract.getByText("10/10/2026 - Pagamento")).toBeVisible();
+	await expect(contract.getByText("Parcela 2", { exact: true })).toBeVisible();
+	await expect(contract.getByText("Parcela 1", { exact: true })).toBeVisible();
+	expect((await contract.getByText("10/11/2026 - Pagamento").boundingBox())!.y).toBeLessThan(
+		(await contract.getByText("10/10/2026 - Pagamento").boundingBox())!.y,
+	);
 	await expect(contract.getByText(/estorn/i)).toHaveCount(0);
 	await expect(contract.getByText("09/10/2026 - Pagamento")).toHaveCount(0);
 	const remove = contract.getByRole("button", { name: "Excluir pagamento" });
