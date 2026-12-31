@@ -12,21 +12,20 @@ import {
 } from "~/modules/debts/application";
 import { HttpException } from "~/shared/errors";
 import { queryRaw } from "~/shared/infra/sql";
+import { loanDebtName, type LoanDebtNameSource } from "./loan-debt-name";
 
 type LoadLoanBook = (userId: string, id: string) => Promise<LoanContractBook>;
 
-interface LoanDebtRow extends Record<string, unknown> {
+interface LoanDebtRow extends LoanDebtNameSource, Record<string, unknown> {
 	debtEventId: string | null;
 	debtPersonId: string | null;
 	cashbackCurrency: string | null;
 	cashbackSourceAmount: string | null;
-	description: string | null;
-	lender: string;
 }
 
 const selectLoanDebt = (userId: string, loanId: string) =>
 	queryRaw<LoanDebtRow>(
-		'SELECT "debtEventId","debtPersonId","description","lender","cashbackCurrency","cashbackSourceAmount" FROM "Loan" WHERE "id"=$1 AND "userId"=$2',
+		'SELECT "debtEventId","debtPersonId","description","lender","storeName","cashbackCurrency","cashbackSourceAmount" FROM "Loan" WHERE "id"=$1 AND "userId"=$2',
 		[loanId, userId],
 	);
 
@@ -50,9 +49,6 @@ async function loanChainCost(userId: string, book: LoanContractBook, loadLoanBoo
 /** Cashback paid in the contract currency lowers the cost; points or other assets do not. */
 const monetaryCashback = (loan: LoanDebtRow, currency: string) =>
 	loan.cashbackCurrency === currency ? Number(loan.cashbackSourceAmount ?? 0) : 0;
-
-const eventDescription = (loan: LoanDebtRow) =>
-	`Empréstimo ${loan.description?.trim() || loan.lender}`.slice(0, 1000);
 
 /**
  * Keeps the managed debt event of a linked loan equal to the contract cost. Called from every contract
@@ -84,7 +80,7 @@ export async function syncLoanDebtEvent(
 		),
 		terms.currency,
 	);
-	const description = eventDescription(loan);
+	const description = loanDebtName(loan);
 	if (loan.debtEventId) {
 		const connectionId = await resolveDebtPersonConnection(loan.debtPersonId, userId)
 			.then(result => result.connectionId ?? null)

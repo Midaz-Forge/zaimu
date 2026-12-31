@@ -424,9 +424,8 @@ export const LoanContractsController = new Elysia({ detail: { tags: ["Loans"] },
 					'UPDATE "Loan" SET "lender"=CASE WHEN "institutionId" IS NULL AND "storeName" IS NOT NULL THEN COALESCE($1,"lender") ELSE "lender" END,"storeName"=$1,"time"=$2,"updatedAt"=now() WHERE "id"=$3 AND "userId"=$4',
 					[body.storeName?.trim() || null, body.time || null, params.id, userId],
 				);
-				// The linked debt is named after the lender.
-				if (!book.institutionId)
-					await syncLoanDebtEvent(userId, book, (owner, id) => loadLoanBook(owner, id));
+				// The linked debt is named after the lender, and having a store drops its loan prefix.
+				await syncLoanDebtEvent(userId, book, (owner, id) => loadLoanBook(owner, id));
 				await replaceEntityTags({
 					entityIds: [params.id],
 					entityType: tagEntityType.loan,

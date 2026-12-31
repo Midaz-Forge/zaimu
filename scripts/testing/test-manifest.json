@@ -108,6 +108,7 @@
 		"backend/tests/performance/writes.performance.test.ts"
 	],
 	"backend:unit": [
+		"backend/src/modules/loans/application/loan-debt-name.test.ts",
 		"backend/src/modules/currencies/application/defillama-quotes.test.ts",
 		"backend/src/modules/bank-sync/infra/providers/polp/loan-mapping.test.ts",
 		"backend/src/modules/bank-sync/domain/loan-reconciliation.test.ts",

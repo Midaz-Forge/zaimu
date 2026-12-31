@@ -85,7 +85,7 @@ test("a store credit purchase is created with its debt, which follows a discount
 	const { loanId } = await create({ debtPersonId: "scd-friend" });
 	expect(await debt(loanId)).toMatchObject({
 		debtPersonId: "scd-friend",
-		description: "Empréstimo Shopee",
+		description: "Shopee",
 	});
 	expect(Number((await debt(loanId))?.amount)).toBe(300);
 
@@ -135,7 +135,7 @@ test("a saved store credit purchase is edited without an institution and can gai
 		book.loanId,
 	]);
 	expect(loan?.lender).toBe("Amazon");
-	expect((await debt(book.loanId))?.description).toBe("Empréstimo Amazon");
+	expect((await debt(book.loanId))?.description).toBe("Amazon");
 });
 
 test("a contract with an institution cannot lose it", async () => {
