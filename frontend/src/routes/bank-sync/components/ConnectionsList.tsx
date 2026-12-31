@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useBankSyncStatus } from "@/hooks/use-bank-sync";
+import { useUrlModalSelection } from "@/hooks/use-url-modal-selection";
 import type { BankSyncProvider } from "@/lib/api";
 import { dataService } from "@/lib/dataService";
 import { queryKeys, useCacheIdentity } from "@/lib/query-cache";
@@ -24,6 +25,7 @@ export function ConnectionsList({
 	providers: BankSyncProvider[];
 }) {
 	const identity = useCacheIdentity();
+	const [selectedId, setSelectedId] = useUrlModalSelection("connection");
 	const accounts = useQuery({
 		enabled: Boolean(identity),
 		queryFn: dataService.accounts.getAllIncludingHidden,
@@ -53,8 +55,10 @@ export function ConnectionsList({
 					destinations={accounts.data ?? []}
 					key={connection.id}
 					onCheckAuthorization={onCheckAuthorization}
+					onOpenChange={open => setSelectedId(open ? connection.id : null)}
 					onReauthorized={onReauthorized}
 					onSaved={onSaved}
+					open={selectedId === connection.id}
 					provider={providers.find(provider => provider.id === connection.provider)}
 					runErrors={runErrors}
 				/>

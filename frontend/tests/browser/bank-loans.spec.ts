@@ -197,8 +197,13 @@ test("Pending bank contracts are imported, ported and paid from the bank sync sc
 	});
 	const row = (name: string) =>
 		page.getByRole("article").filter({ has: page.getByText(name, { exact: true }) });
-	// The contracts live inside the connection card, which starts collapsed.
-	const expandConnection = () => page.getByRole("heading", { exact: true, name: "Banco simulado" }).click();
+	// The contracts live inside the connection dialog, opened from the connection card.
+	const expandConnection = async () => {
+		const dialog = page.getByRole("dialog");
+		if (await dialog.isVisible()) return;
+		await page.getByRole("heading", { exact: true, name: "Banco simulado" }).click();
+		await expect(dialog).toBeVisible();
+	};
 	const open = async () => {
 		await page.goto(`${baseURL}/bank-sync`, { waitUntil: "commit" });
 		await expandConnection();
@@ -227,6 +232,7 @@ test("Pending bank contracts are imported, ported and paid from the bank sync sc
 	await page.screenshot({ path: `${SHOTS}-portability.png` });
 	// Crossing the mobile breakpoint swaps the shell and remounts the screen, so the form is opened in each width.
 	await page.setViewportSize({ height: 844, width: 390 });
+	await expect(page.getByRole("navigation", { name: "Navegação móvel" })).toBeVisible();
 	await expandConnection();
 	await old.getByRole("button", { name: "Vincular portabilidade" }).click();
 	await old.getByRole("button", { exact: true, name: "Vincular" }).scrollIntoViewIfNeeded();

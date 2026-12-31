@@ -297,21 +297,25 @@ test("Bank sync connection flow, bindings, review, return triggers and disconnec
 		Reflect.deleteProperty(window, "__authorizeOpenCalls");
 	});
 	statusAfterRefresh = "AUTHORISED";
-	await page.locator("main").getByRole("button", { exact: true, name: "Expandir" }).first().click();
-	await page.getByRole("button", { name: "Verificar autorização" }).click();
-	await expect(page.getByText("Autorizada")).toBeVisible();
+	await page.locator("main").getByRole("button", { exact: true, name: "Abrir detalhes" }).first().click();
+	const connectionDialog = page.getByRole("dialog");
+	await expect(connectionDialog).toBeVisible();
+	await connectionDialog.getByRole("button", { name: "Verificar autorização" }).click();
+	await expect(connectionDialog.getByText("Autorizada")).toBeVisible();
 	// The bank may release the accounts only after the authorization: the empty connection can be refreshed.
-	await expect(page.getByText("Nenhuma conta recebida ainda", { exact: false })).toBeVisible();
+	await expect(connectionDialog.getByText("Nenhuma conta recebida ainda", { exact: false })).toBeVisible();
 	accountsReady = true;
-	await page.getByRole("button", { name: "Atualizar contas" }).click();
-	await expect(page.getByText("CPF •••• 789-09", { exact: true })).toBeVisible();
-	await expect(page.getByText("1 conta", { exact: true })).toBeVisible();
-	await page.getByRole("button", { name: "Salvar vínculo" }).click();
-	await expect(page.getByRole("button", { exact: true, name: "Pausar" })).toBeVisible();
-	await page.getByRole("button", { exact: true, name: "Pausar" }).click();
-	await expect(page.getByRole("button", { exact: true, name: "Retomar" })).toBeVisible();
-	await page.getByRole("button", { exact: true, name: "Retomar" }).click();
-	await expect(page.getByRole("button", { exact: true, name: "Pausar" })).toBeVisible();
+	await connectionDialog.getByRole("button", { name: "Atualizar contas" }).click();
+	await expect(connectionDialog.getByText("CPF •••• 789-09", { exact: false })).toBeVisible();
+	await expect(connectionDialog.getByText("1 conta", { exact: false })).toBeVisible();
+	await connectionDialog.getByRole("button", { name: "Salvar vínculo" }).click();
+	await expect(connectionDialog.getByRole("button", { exact: true, name: "Pausar" })).toBeVisible();
+	await connectionDialog.getByRole("button", { exact: true, name: "Pausar" }).click();
+	await expect(connectionDialog.getByRole("button", { exact: true, name: "Retomar" })).toBeVisible();
+	await connectionDialog.getByRole("button", { exact: true, name: "Retomar" }).click();
+	await expect(connectionDialog.getByRole("button", { exact: true, name: "Pausar" })).toBeVisible();
+	await page.keyboard.press("Escape");
+	await expect(connectionDialog).toHaveCount(0);
 	run = {
 		errors: [],
 		finishedAt: "2026-10-03T00:01:00Z",
