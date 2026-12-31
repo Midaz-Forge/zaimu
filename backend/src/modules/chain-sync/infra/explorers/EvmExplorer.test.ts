@@ -10,6 +10,7 @@ const router = "0x00000000000000000000000000000000000000cc";
 const usdc = "0x00000000000000000000000000000000000000dd";
 const ethereum = { chainId: "1", coingeckoId: "ethereum", id: "crypto-network-ethereum" };
 const base = { chainId: "8453", coingeckoId: "base", id: "crypto-network-base" };
+const henesys = { chainId: "68414", coingeckoId: "henesys", id: "crypto-network-henesys" };
 
 type Data = Record<string, string>;
 const common = (block: number, hash: string, data: Data) => ({
@@ -214,12 +215,22 @@ test("a page the source cannot serve is retried smaller", async () => {
 
 test("without a key only the chains of Routescan are supported", () => {
 	expect(explorer({}).explorer.supports(ethereum)).toBe(true);
+	expect(explorer({}).explorer.supports(henesys)).toBe(true);
 	expect(explorer({}).explorer.supports(base)).toBe(false);
 	expect(explorer({}, { ETHERSCAN_API_KEY: "k" }).explorer.supports(base)).toBe(false);
 	expect(explorer({}, { ETHERSCAN_API_KEY: "k", ETHERSCAN_PLAN: "lite" }).explorer.supports(base)).toBe(
 		true,
 	);
+	expect(explorer({}, { ETHERSCAN_API_KEY: "k" }).explorer.supports(henesys)).toBe(true);
 	expect(explorer({}).explorer.supports({ ...ethereum, chainId: null })).toBe(false);
+});
+
+test("a chain outside both Etherscan and Routescan is unsupported whatever the plan", () => {
+	const unknown = { ...ethereum, chainId: "999999" };
+	for (const plan of ["free", "lite", "standard", "advanced", "professional"])
+		expect(
+			explorer({}, { ETHERSCAN_API_KEY: "k", ETHERSCAN_PLAN: plan }).explorer.supports(unknown),
+		).toBe(false);
 });
 
 test("the free plan covers Polygon, Linea and Monad, not the chains sold on paid plans", () => {
@@ -278,17 +289,33 @@ test("Monad native movements use MON", async () => {
 	expect(summary(activities[0])).toEqual([`OUT 1 MON ${bob}`]);
 });
 
-test("the key goes to Etherscan only, and Avalanche stays on Routescan", async () => {
+test("the key goes to Etherscan only, and Avalanche and Henesys stay on Routescan", async () => {
 	const fake = explorer({}, { ETHERSCAN_API_KEY: "SECRET", ETHERSCAN_PLAN: "lite" });
 	await collect(fake.explorer, base, me);
 	expect(
 		fake.requests.every(({ query, url }) => url.host === "api.etherscan.io" && query.chainid === "8453"),
 	).toBe(true);
-	fake.requests.length = 0;
-	await collect(fake.explorer, { ...base, chainId: "43114" }, me);
-	expect(
-		fake.requests.every(({ url }) => url.host === "api.routescan.io" && !url.href.includes("SECRET")),
-	).toBe(true);
+	for (const chainId of ["43114", "68414"]) {
+		fake.requests.length = 0;
+		await collect(fake.explorer, { ...base, chainId }, me);
+		expect(
+			fake.requests.every(
+				({ url }) =>
+					url.host === "api.routescan.io" &&
+					url.pathname.includes(`/${chainId}/`) &&
+					!url.href.includes("SECRET"),
+			),
+		).toBe(true);
+	}
+});
+
+test("Henesys native movements use NXPC", async () => {
+	const { activities } = await collect(
+		explorer({ txlist: [tx(1, "0xa", { value: "1000000000000000000" })] }).explorer,
+		henesys,
+		me,
+	);
+	expect(summary(activities[0])).toEqual([`OUT 1 NXPC ${bob}`]);
 });
 
 test("failures reported with status 200 are told apart", async () => {

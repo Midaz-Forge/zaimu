@@ -32,7 +32,9 @@ interface Row extends Positioned {
 }
 
 /** Chains Routescan answers without a key. */
-const routescanChains = new Set(["1", "43114"]);
+const routescanChains = new Set(["1", "43114", "68414"]);
+/** Chains that stay on Routescan even with a key: Avalanche and the chains Etherscan V2 does not serve. */
+const routescanOnly = new Set(["43114", "68414"]);
 /** Calls per second allowed by each Etherscan V2 plan (https://etherscan.io/pricing). Unset means the free plan. */
 const plans = {
 	advanced: 20,
@@ -42,7 +44,54 @@ const plans = {
 	standard: 10,
 } as const;
 type Plan = keyof typeof plans;
-/** Chains that need a paid Etherscan plan, from GET https://api.etherscan.io/v2/chainlist. */
+/** Chains Etherscan V2 serves on the free plan, from GET https://api.etherscan.io/v2/chainlist. */
+const freeChains = new Set([
+	"1",
+	"50",
+	"51",
+	"130",
+	"1301",
+	"137",
+	"143",
+	"146",
+	"14601",
+	"199",
+	"252",
+	"2523",
+	"480",
+	"4801",
+	"988",
+	"1029",
+	"1328",
+	"1329",
+	"2201",
+	"2741",
+	"4326",
+	"4352",
+	"5000",
+	"5003",
+	"6343",
+	"9745",
+	"9746",
+	"10143",
+	"11155111",
+	"42161",
+	"421614",
+	"42220",
+	"43522",
+	"560048",
+	"59141",
+	"59144",
+	"737373",
+	"747474",
+	"80002",
+	"80069",
+	"80094",
+	"11142220",
+	"167000",
+	"167013",
+]);
+/** Chains Etherscan sells only on paid plans, from the same list. */
 const paidChains = new Set([
 	"10",
 	"56",
@@ -56,6 +105,7 @@ const paidChains = new Set([
 	"11155420",
 	"43114",
 ]);
+const etherscanChains = new Set([...freeChains, ...paidChains]);
 const planOf = (value: string | undefined): Plan => {
 	const plan = value?.trim().toLowerCase();
 	return plan && plan in plans ? (plan as Plan) : "free";
@@ -71,6 +121,7 @@ const nativeSymbols: Record<string, string> = {
 	"42161": "ETH",
 	"43114": "AVAX",
 	"59144": "ETH",
+	"68414": "NXPC",
 	"534352": "ETH",
 };
 /** Blocks left out until final; also covers the lag between the indexes of the explorer. */
@@ -120,7 +171,7 @@ export class EvmExplorer implements ChainExplorer {
 		const { chainId } = network;
 		if (!chainId) return false;
 		if (routescanChains.has(chainId)) return true;
-		if (!this.env.ETHERSCAN_API_KEY) return false;
+		if (!this.env.ETHERSCAN_API_KEY || !etherscanChains.has(chainId)) return false;
 		return this.plan !== "free" || !paidChains.has(chainId);
 	}
 
@@ -174,8 +225,8 @@ export class EvmExplorer implements ChainExplorer {
 
 	private request(chainId: string, params: Record<string, string>): Promise<unknown> {
 		const key = this.env.ETHERSCAN_API_KEY;
-		// Avalanche is outside the free tier of Etherscan, and Routescan is its main explorer.
-		const etherscan = key && chainId !== "43114";
+		// Avalanche is outside the free tier of Etherscan, and Henesys is outside its list: Routescan serves both.
+		const etherscan = key && !routescanOnly.has(chainId);
 		const query = new URLSearchParams(etherscan ? { ...params, apikey: key, chainid: chainId } : params);
 		const base = etherscan
 			? "https://api.etherscan.io/v2/api"
