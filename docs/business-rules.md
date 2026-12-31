@@ -709,7 +709,7 @@ No formulário de transferência, a conta de origem ou o conjunto da instituiç�
 
 ## Compartilhamento de dados entre usuários Zaimu
 
-Um usuário pode compartilhar seus dados com outro usuário Zaimu de e-mail verificado, por convite que o destinatário aceita ou recusa. Compartilhar não transfere titularidade: o dono continua dono, e qualquer um dos lados encerra o compartilhamento a qualquer momento, com efeito imediato. Há no máximo um compartilhamento ativo (pendente ou aceito) por par dono → destinatário; mudar o que é compartilhado edita as regras do existente. Remover a última regra encerra o compartilhamento. Visitantes não compartilham nem recebem compartilhamentos.
+Um usuário pode compartilhar seus dados com outro usuário Zaimu de e-mail verificado, por convite que o destinatário aceita ou recusa. Compartilhar não transfere titularidade: o dono continua dono, e qualquer um dos lados encerra o compartilhamento a qualquer momento, com efeito imediato. Há no máximo um compartilhamento ativo (pendente ou aceito) por par dono → destinatário; mudar o que é compartilhado edita as regras do existente. Remover a última regra encerra o compartilhamento. Compartilhamentos encerrados somem das listas dos dois lados. Visitantes não compartilham nem recebem compartilhamentos.
 
 Cada compartilhamento tem uma ou mais regras, cada uma com permissão **somente leitura** ou **pode editar**:
 

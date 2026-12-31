@@ -129,6 +129,8 @@ describe("data shares", () => {
 		const revoked = await revokeDataShare(recipient, share.id);
 		expect(revoked.status).toBe("REVOKED");
 		expect(revoked.revokedAt).not.toBeNull();
+		expect(await listDataShares(owner)).toEqual([]);
+		expect(await listDataShares(recipient)).toEqual([]);
 		expect(await shareAffectedUserIds(owner)).toEqual([]);
 		await expect(
 			replaceDataShareRules(owner, share.id, [{ permission: "VIEW", scope: "ALL" }]),

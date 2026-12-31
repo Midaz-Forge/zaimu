@@ -16,16 +16,20 @@ const timestamp = (column: string) => `to_char(${column},'YYYY-MM-DD"T"HH24:MI:S
 
 type ShareRow = Omit<DataShareReturn, "rules">;
 
-export async function listDataShares(userId: string): Promise<DataShareReturn[]> {
+async function selectDataShares(
+	userId: string,
+	condition: string,
+	values: readonly string[] = [],
+): Promise<DataShareReturn[]> {
 	const shares = await queryRaw<ShareRow>(
 		`SELECT share."id",share."ownerId",share."recipientId",share."status",
 			owner."name" AS "ownerName",owner."email" AS "ownerEmail",
 			recipient."name" AS "recipientName",share."recipientColor",recipient."email" AS "recipientEmail",
 			${timestamp('share."createdAt"')} AS "createdAt",${timestamp('share."respondedAt"')} AS "respondedAt",${timestamp('share."revokedAt"')} AS "revokedAt"
 		FROM "DataShare" share JOIN "user" owner ON owner."id"=share."ownerId" JOIN "user" recipient ON recipient."id"=share."recipientId"
-		WHERE share."ownerId"=$1 OR share."recipientId"=$1
-		ORDER BY CASE share."status" WHEN 'PENDING' THEN 0 WHEN 'ACCEPTED' THEN 1 ELSE 2 END,share."createdAt" DESC,share."id"`,
-		[userId],
+		WHERE (share."ownerId"=$1 OR share."recipientId"=$1) AND ${condition}
+		ORDER BY CASE share."status" WHEN 'PENDING' THEN 0 ELSE 1 END,share."createdAt" DESC,share."id"`,
+		[userId, ...values],
 	);
 	if (!shares.length) return [];
 	const rules = await queryRaw<DataShareRuleReturn & { shareId: string }>(
@@ -48,8 +52,13 @@ export async function listDataShares(userId: string): Promise<DataShareReturn[]>
 	}));
 }
 
+/** Pending and accepted shares the user sent or received; ended ones leave the list. */
+export const listDataShares = (userId: string) =>
+	selectDataShares(userId, `share."status" IN ('PENDING','ACCEPTED')`);
+
+/** One share in any status, so actions on an ended share can still explain why they are refused. */
 async function findShare(userId: string, id: string) {
-	const share = (await listDataShares(userId)).find(row => row.id === id);
+	const [share] = await selectDataShares(userId, `share."id"=$2`, [id]);
 	if (!share) throw new HttpException("Compartilhamento não encontrado", 404);
 	return share;
 }
