@@ -39,7 +39,7 @@
 	},
 	"dependencies": {
 		"@aws-sdk/client-sqs": "^3.1192.0",
-		"@better-auth/core": "1.7.31",
+		"@better-auth/core": "1.7.32",
 		"@elysiajs/bearer": "^1.4.4",
 		"@elysiajs/cors": "^1.4.3",
 		"@elysiajs/jwt": "^1.4.2",
@@ -49,7 +49,7 @@
 		"@zaimu/observability": "workspace:*",
 		"@zaimu/polp-api": "workspace:*",
 		"amqplib": "^2.0.1",
-		"better-auth": "1.7.31",
+		"better-auth": "1.7.32",
 		"cldr-core": "48.2.0",
 		"cron-validate": "^1.5.3",
 		"date-fns": "^4.4.0",

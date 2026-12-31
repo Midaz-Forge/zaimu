@@ -48,7 +48,7 @@
 		"onboard": "bun scripts/onboard.ts"
 	},
 	"devDependencies": {
-		"@biomejs/biome": "^2.6.11",
+		"@biomejs/biome": "^2.6.12",
 		"@commitlint/cli": "^20.5.3",
 		"@commitlint/config-conventional": "^20.5.3",
 		"@commitlint/types": "^20.5.0",
@@ -71,8 +71,8 @@
 		"@prisma/orm-framework": "8.0.0-rc.28"
 	},
 	"patchedDependencies": {
-		"better-auth@1.7.31": "patches/better-auth@1.7.31.patch",
-		"@better-auth/core@1.7.31": "patches/@better-auth%2Fcore@1.7.31.patch"
+		"better-auth@1.7.32": "patches/better-auth@1.7.32.patch",
+		"@better-auth/core@1.7.32": "patches/@better-auth%2Fcore@1.7.32.patch"
 	},
 	"trustedDependencies": [
 		"esbuild",
