@@ -7,6 +7,8 @@ export const ContactReturn = t.Object({
 	createdAt: t.String(),
 	direction: t.Union([t.Literal("RECEIVED"), t.Literal("SENT")]),
 	email: t.String(),
+	/** Both people accepted sharing a debt ledger. */
+	hasLinkedDebts: t.Boolean(),
 	id: t.String(),
 	image: t.Nullable(t.String()),
 	name: t.String(),

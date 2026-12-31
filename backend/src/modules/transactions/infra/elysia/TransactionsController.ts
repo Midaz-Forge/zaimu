@@ -2006,7 +2006,7 @@ async function assertContactTransfer(
 	},
 ) {
 	if (input.ownerId !== actor)
-		throw new HttpException("Transferências com pessoas associadas usam somente contas suas", 400);
+		throw new HttpException("Transferências com conhecidos usam somente contas suas", 400);
 	if (input.restricted)
 		throw new HttpException(
 			"Transferências entre pessoas não aceitam cartão, recorrência nem conciliação de dívida",
@@ -2024,7 +2024,7 @@ async function assertContactTransfer(
 
 function assertFiatContactTransfer(currency: string) {
 	if (isCryptoAsset(currency))
-		throw new HttpException("Transferências com pessoas associadas exigem moeda fiduciária", 400);
+		throw new HttpException("Transferências com conhecidos exigem moeda fiduciária", 400);
 }
 
 /** The row's own debt split, or the sending side's when this is the receiving row of a transfer between people. */

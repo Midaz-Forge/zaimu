@@ -27,7 +27,10 @@ const typeOf = { DESTINATION: "INCOME", ORIGIN: "EXPENSE" } as const;
 
 export async function requireContact(userId: string, personId: string) {
 	if (!(await isAcceptedContact(userId, personId)))
-		throw new HttpException("Associe-se a esta pessoa antes de registrar transferências com ela", 403);
+		throw new HttpException(
+			"Adicione esta pessoa aos conhecidos antes de registrar transferências com ela",
+			403,
+		);
 }
 
 /** Creates the other person's row for `row`, whose owner registered the transfer with their own side filled. */

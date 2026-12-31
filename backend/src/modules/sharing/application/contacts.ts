@@ -13,6 +13,7 @@ import { lockPair, revokeDataShare } from "./data-shares";
 interface ContactRow extends Record<string, unknown> {
 	createdAt: string;
 	email: string;
+	hasLinkedDebts: boolean;
 	id: string;
 	image: string | null;
 	name: string;
@@ -27,6 +28,7 @@ const pairSql = `(("requesterId"=$1 AND "recipientId"=$2) OR ("requesterId"=$2 A
 export async function listContacts(userId: string): Promise<ContactReturn[]> {
 	const rows = await queryRaw<ContactRow>(
 		`SELECT contact."id",contact."status",contact."requesterId",person."id" AS "personId",person."name",person."email",person."image",
+			EXISTS(SELECT 1 FROM "DebtConnection" debt WHERE debt."status"='ACCEPTED' AND ((debt."requesterId"=contact."requesterId" AND debt."recipientId"=contact."recipientId") OR (debt."requesterId"=contact."recipientId" AND debt."recipientId"=contact."requesterId"))) AS "hasLinkedDebts",
 			to_char(contact."createdAt",'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "createdAt"
 		FROM "Contact" contact
 		JOIN "user" person ON person."id"=CASE WHEN contact."requesterId"=$1 THEN contact."recipientId" ELSE contact."requesterId" END
@@ -69,7 +71,7 @@ const clearInvitationNotice = (userId: string, contactId: string) =>
 
 async function findContact(userId: string, id: string) {
 	const contact = (await listContacts(userId)).find(row => row.id === id);
-	if (!contact) throw new HttpException("Associação não encontrada", 404);
+	if (!contact) throw new HttpException("Conhecido não encontrado", 404);
 	return contact;
 }
 
@@ -88,13 +90,15 @@ export async function inviteContact(userId: string, email: string) {
 		);
 		if (!recipient)
 			throw new HttpException("Informe o e-mail verificado de uma conta Zaimu existente.", 400);
-		if (recipient.id === userId) throw new HttpException("Escolha outra conta Zaimu para associar.", 400);
+		if (recipient.id === userId)
+			throw new HttpException("Escolha outra conta Zaimu para adicionar.", 400);
 		await lockPair(userId, recipient.id);
 		const [existing] = await queryRaw<{ id: string; requesterId: string; status: string }>(
 			`SELECT "id","requesterId","status" FROM "Contact" WHERE ${pairSql} LIMIT 1`,
 			[userId, recipient.id],
 		);
-		if (existing?.status === "ACCEPTED") throw new HttpException("Vocês já estão associados.", 409);
+		if (existing?.status === "ACCEPTED")
+			throw new HttpException("Esta pessoa já está nos seus conhecidos.", 409);
 		if (existing && existing.requesterId === userId)
 			throw new HttpException("Você já convidou esta pessoa. Aguarde a resposta.", 409);
 		// Both want the association: the pending invitation from the other person is the consent.
@@ -113,8 +117,8 @@ export async function inviteContact(userId: string, email: string) {
 		const requesterName = requester?.name || "Uma pessoa no Zaimu";
 		await sendEmail({
 			actionLabel: "Ver convite",
-			preview: `${requesterName} quer se associar a você para registrar transferências entre vocês. Nenhum dado seu é compartilhado.`,
-			subject: "Você recebeu um convite de associação",
+			preview: `${requesterName} quer adicionar você aos conhecidos para registrar transferências entre vocês. Nenhum dado seu é compartilhado.`,
+			subject: "Você recebeu um convite no Zaimu",
 			to: recipient.email,
 			url: `${(process.env.APP_URL ?? "http://localhost:5173").replace(/\/$/, "")}/sharing`,
 		});
@@ -127,7 +131,7 @@ export async function respondContact(userId: string, id: string, action: "ACCEPT
 		const initial = await findContact(userId, id);
 		await lockPair(userId, initial.personId);
 		const contact = await findContact(userId, id);
-		if (contact.direction !== "RECEIVED") throw new HttpException("Associação não encontrada", 404);
+		if (contact.direction !== "RECEIVED") throw new HttpException("Conhecido não encontrado", 404);
 		if (contact.status === "ACCEPTED") {
 			if (action === "ACCEPTED") return contact;
 			throw new HttpException("Este convite já foi respondido.", 409);

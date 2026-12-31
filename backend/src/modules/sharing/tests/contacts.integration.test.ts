@@ -4,6 +4,7 @@ import { closeDatabase, queryRaw } from "~/shared/infra/sql";
 import { installContractFixture } from "../../../../../packages/sql/tests/contract-fixture";
 import { requireFixtureUrl } from "../../../../../scripts/testing/fixture";
 import {
+	ensureAcceptedContact,
 	inviteContact,
 	isAcceptedContact,
 	listContacts,
@@ -57,8 +58,8 @@ describe("associated people", () => {
 		expect(await isAcceptedContact(me, friend)).toBe(false);
 		expect(await notices(friend)).toEqual(["CONTACT_PENDING"]);
 		await expect(inviteContact(me, `${friend}@example.test`)).rejects.toThrow("já convidou");
-		await expect(respondContact(me, invitation.id, "ACCEPTED")).rejects.toThrow("não encontrada");
-		await expect(respondContact(stranger, invitation.id, "ACCEPTED")).rejects.toThrow("não encontrada");
+		await expect(respondContact(me, invitation.id, "ACCEPTED")).rejects.toThrow("não encontrado");
+		await expect(respondContact(stranger, invitation.id, "ACCEPTED")).rejects.toThrow("não encontrado");
 		await respondContact(friend, invitation.id, "ACCEPTED");
 		expect(await isAcceptedContact(friend, me)).toBe(true);
 		expect(await notices(friend)).toEqual([]);
@@ -92,5 +93,18 @@ describe("associated people", () => {
 		expect(await isAcceptedContact(friend, stranger)).toBe(false);
 		await respondDataShare(stranger, share.id, "ACCEPTED");
 		expect(await isAcceptedContact(friend, stranger)).toBe(true);
+	});
+
+	test("a debt accepted by both people makes them contacts and shows as linked", async () => {
+		await queryRaw(
+			`INSERT INTO "DebtConnection" ("id","requesterId","recipientId","status") VALUES ('ctc-debt',$1,$2,'ACCEPTED')`,
+			[friend, me],
+		);
+		await ensureAcceptedContact(friend, me);
+		await ensureAcceptedContact(me, friend);
+		const people = (await listContacts(me)).filter(contact => contact.personId === friend);
+		expect(people).toMatchObject([{ hasLinkedDebts: true, status: "ACCEPTED" }]);
+		const other = (await listContacts(me)).find(contact => contact.personId === stranger);
+		expect(other?.hasLinkedDebts).toBe(false);
 	});
 });
