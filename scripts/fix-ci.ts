@@ -1,10 +1,11 @@
 #!/usr/bin/env bun
 /**
- * Fixes a failed CI run of main with Claude Code; .github/workflows/fix-ci.yml runs the three commands in separate jobs.
+ * Fixes a failed CI run of main with Claude Code; .github/workflows/fix-ci.yml runs the commands in separate jobs.
  *
  *   bun scripts/fix-ci.ts find <report>        decide what to do with run RUN_ID (GITHUB_OUTPUT `action`: `fix`, `rerun` or empty)
  *   bun scripts/fix-ci.ts run <report> <out>   fix it, check the result and write the patch and the PR body to <out>
  *   bun scripts/fix-ci.ts apply <out>          check that patch again on a clean checkout and stage it
+ *   bun scripts/fix-ci.ts close                close the open fixes when main's checks pass again (ci.yml)
  *
  * <report> is the folder of the run's `ci-failures` artifact (scripts/ci-failures.ts); `find` downloads it there.
  * An open fix is continued: `find` also writes its `branch` and `head`, and `run` and `apply` take that commit as PR_HEAD.
@@ -28,9 +29,9 @@ import {
 import { type Failure, fenced, uniqueCommands } from "./testing/ci-failures";
 import { branchProblems, joinBranch } from "./testing/fix-branch";
 import { contentProblems, isTest, pathProblems } from "./testing/fix-check";
+import { FIX_BRANCH_PREFIX, fixPulls } from "./testing/fix-pulls";
 import { gh } from "./testing/published-durations";
 
-const BRANCH_PREFIX = "fix-ci/";
 const CORRECTIONS = 2;
 /** Last commit of the open pull request that this fix continues; empty for a new one. */
 const { PR_HEAD } = process.env;
@@ -84,13 +85,25 @@ async function decide(folder: string) {
 		return "rerun";
 	}
 	if (!(await agentsConfigured())) return;
-	const [open] = JSON.parse(
-		await gh(
-			...["pr", "list", "--state", "open", "--limit", "100"],
-			...["--json", "headRefName,headRefOid,isCrossRepository", "--jq"],
-			`[.[] | select((.isCrossRepository | not) and (.headRefName | startswith("${BRANCH_PREFIX}")))]`,
-		),
-	) as { headRefName: string; headRefOid: string }[];
+	const [open] = fixPulls(
+		JSON.parse(
+			await gh(
+				"pr",
+				"list",
+				"--state",
+				"open",
+				"--limit",
+				"100",
+				"--json",
+				"headRefName,headRefOid,isCrossRepository,author",
+			),
+		) as {
+			author: { login: string };
+			headRefName: string;
+			headRefOid: string;
+			isCrossRepository: boolean;
+		}[],
+	);
 	if (open) {
 		const problems = await branchProblems(open.headRefOid);
 		if (problems.length)
@@ -99,7 +112,7 @@ async function decide(folder: string) {
 			);
 		console.log(`Continuing ${open.headRefName}.`);
 	}
-	setOutput("branch", open?.headRefName ?? `${BRANCH_PREFIX}${run}`);
+	setOutput("branch", open?.headRefName ?? `${FIX_BRANCH_PREFIX}${run}`);
 	setOutput("head", open?.headRefOid ?? "");
 	return "fix";
 }
@@ -219,6 +232,39 @@ ${tests.length ? `\n**It changes tests**, so check that they still expect the ri
 	return true;
 }
 
+/** A passing main push repaired the failure an open fix was for, so the fix is no longer needed. */
+async function close() {
+	const head = await gh("api", "repos/{owner}/{repo}/git/ref/heads/main", "--jq", ".object.sha");
+	if (head !== process.env.GITHUB_SHA) return console.log("main has moved on; leaving the fixes open.");
+	const pulls = fixPulls(
+		JSON.parse(
+			await gh(
+				"pr",
+				"list",
+				"--state",
+				"open",
+				"--limit",
+				"100",
+				"--json",
+				"number,headRefName,isCrossRepository,author",
+			),
+		) as { author: { login: string }; headRefName: string; isCrossRepository: boolean; number: number }[],
+	);
+	if (!pulls.length) return console.log("There is no open fix.");
+	const { GITHUB_REPOSITORY: repo, GITHUB_RUN_ID: run, GITHUB_SERVER_URL: server } = process.env;
+	const source = server && repo && run ? ` ([run](${server}/${repo}/actions/runs/${run}))` : "";
+	for (const { headRefName, number } of pulls) {
+		await gh(
+			"pr",
+			"close",
+			String(number),
+			"--comment",
+			`CI on \`main\` passes again${source}, so this fix is no longer needed.`,
+		);
+		console.log(`Closed #${number} (${headRefName}).`);
+	}
+}
+
 /** Runs with write credentials nearby: the patch is data until its paths and content are checked, and nothing in it is executed. */
 async function apply(out: string) {
 	if (PR_HEAD) await joinBranch(PR_HEAD);
@@ -231,10 +277,14 @@ async function apply(out: string) {
 }
 
 const [command, folder, out] = process.argv.slice(2);
-if (command === "find" && folder) {
+if (command === "close") await close();
+else if (command === "find" && folder) {
 	const action = (await decide(folder)) ?? "";
 	console.log(`Action: ${action || "none"}`);
 	setOutput("action", action);
 } else if (command === "run" && folder && out) setOutput("fixed", String(await run(folder, out)));
 else if (command === "apply" && folder) await apply(folder);
-else throw new Error("Usage: bun scripts/fix-ci.ts <find <report> | run <report> <out> | apply <out>>");
+else
+	throw new Error(
+		"Usage: bun scripts/fix-ci.ts <find <report> | run <report> <out> | apply <out> | close>",
+	);
