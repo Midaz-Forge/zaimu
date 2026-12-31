@@ -318,6 +318,29 @@ test("Henesys native movements use NXPC", async () => {
 	expect(summary(activities[0])).toEqual([`OUT 1 NXPC ${bob}`]);
 });
 
+test("Routescan serves the chains Etherscan does not cover, with or without a key", async () => {
+	const hemi = { chainId: "43111", coingeckoId: "hemi", id: "crypto-network-hemi" };
+	const envs: Record<string, string>[] = [{}, { ETHERSCAN_API_KEY: "SECRET" }];
+	for (const env of envs) {
+		const fake = explorer({}, env);
+		expect(fake.explorer.supports(hemi)).toBe(true);
+		await collect(fake.explorer, hemi, me);
+		expect(
+			fake.requests.every(({ url }) => url.host === "api.routescan.io" && !url.href.includes("SECRET")),
+		).toBe(true);
+	}
+});
+
+test("Etherscan wins where the plan covers the chain and Routescan fills the rest", async () => {
+	const mantle = { chainId: "5000", coingeckoId: "mantle", id: "crypto-network-mantle" };
+	const keyed = explorer({}, { ETHERSCAN_API_KEY: "SECRET" });
+	await collect(keyed.explorer, mantle, me);
+	expect(keyed.requests.every(({ url }) => url.host === "api.etherscan.io")).toBe(true);
+	const keyless = explorer({});
+	await collect(keyless.explorer, mantle, me);
+	expect(keyless.requests.every(({ url }) => url.host === "api.routescan.io")).toBe(true);
+});
+
 test("failures reported with status 200 are told apart", async () => {
 	const attempt = async (result: string) => {
 		const fake = explorer({}, { ETHERSCAN_API_KEY: "SECRET", ETHERSCAN_PLAN: "lite" }, ({ query }) =>

@@ -31,10 +31,29 @@ interface Row extends Positioned {
 	data: Raw;
 }
 
-/** Chains Routescan answers without a key. */
-const routescanChains = new Set(["1", "43114", "68414"]);
-/** Chains that stay on Routescan even with a key: Avalanche and the chains Etherscan V2 does not serve. */
-const routescanOnly = new Set(["43114", "68414"]);
+/** Chains whose Etherscan-compatible API on Routescan answered on 2026-12-31; the others say "chain not supported". */
+const routescanChains = new Set([
+	"1",
+	"151",
+	"288",
+	"3011",
+	"4337",
+	"5000",
+	"5566",
+	"6900",
+	"8021",
+	"10507",
+	"13322",
+	"43111",
+	"43114",
+	"432204",
+	"43419",
+	"68414",
+	"84358",
+	"88888",
+]);
+/** Chains that stay on Routescan even with a key: Avalanche's main explorer is Routescan. */
+const routescanOnly = new Set(["43114"]);
 /** Calls per second allowed by each Etherscan V2 plan (https://etherscan.io/pricing). Unset means the free plan. */
 const plans = {
 	advanced: 20,
@@ -117,8 +136,11 @@ const nativeSymbols: Record<string, string> = {
 	"100": "xDAI",
 	"137": "POL",
 	"143": "MON",
+	"288": "ETH",
+	"5000": "MNT",
 	"8453": "ETH",
 	"42161": "ETH",
+	"43111": "ETH",
 	"43114": "AVAX",
 	"59144": "ETH",
 	"68414": "NXPC",
@@ -152,7 +174,7 @@ const busy = (body: unknown) =>
 		message(body),
 	);
 
-/** Etherscan V2 with a key; without one, the Etherscan-compatible API of Routescan where it exists. */
+/** Etherscan V2 while the configured plan covers the chain; otherwise the Etherscan-compatible API of Routescan where it answers. */
 export class EvmExplorer implements ChainExplorer {
 	readonly id = "evm";
 	private readonly decimals = new Map<string, number | null>();
@@ -170,9 +192,15 @@ export class EvmExplorer implements ChainExplorer {
 	supports(network: ChainNetwork): boolean {
 		const { chainId } = network;
 		if (!chainId) return false;
-		if (routescanChains.has(chainId)) return true;
-		if (!this.env.ETHERSCAN_API_KEY || !etherscanChains.has(chainId)) return false;
-		return this.plan !== "free" || !paidChains.has(chainId);
+		return this.etherscanKey(chainId) !== null || routescanChains.has(chainId);
+	}
+
+	/** The Etherscan key to use for the chain, or null when the service or the configured plan does not cover it. */
+	private etherscanKey(chainId: string): string | null {
+		const key = this.env.ETHERSCAN_API_KEY;
+		if (!key || !etherscanChains.has(chainId)) return null;
+		if (this.plan === "free" && paidChains.has(chainId)) return null;
+		return key;
 	}
 
 	async *activity(
@@ -224,17 +252,20 @@ export class EvmExplorer implements ChainExplorer {
 	}
 
 	private request(chainId: string, params: Record<string, string>): Promise<unknown> {
-		const key = this.env.ETHERSCAN_API_KEY;
-		// Avalanche is outside the free tier of Etherscan, and Henesys is outside its list: Routescan serves both.
-		const etherscan = key && !routescanOnly.has(chainId);
-		const query = new URLSearchParams(etherscan ? { ...params, apikey: key, chainid: chainId } : params);
-		const base = etherscan
-			? "https://api.etherscan.io/v2/api"
-			: `https://api.routescan.io/v2/network/mainnet/evm/${encodeURIComponent(chainId)}/etherscan/api`;
+		// Avalanche's main explorer is Routescan; elsewhere Etherscan wins when the configured plan covers
+		// the chain, and Routescan serves the chains Etherscan does not.
+		const key = routescanOnly.has(chainId) ? null : this.etherscanKey(chainId);
+		const query = new URLSearchParams(
+			key === null ? params : { ...params, apikey: key, chainid: chainId },
+		);
+		const base =
+			key === null
+				? `https://api.routescan.io/v2/network/mainnet/evm/${encodeURIComponent(chainId)}/etherscan/api`
+				: "https://api.etherscan.io/v2/api";
 		return this.http.json(`${base}?${query}`, {
 			busy,
 			settled: reverted,
-			spacingMs: etherscan ? this.etherscanSpacingMs : 500,
+			spacingMs: key === null ? 500 : this.etherscanSpacingMs,
 		});
 	}
 
