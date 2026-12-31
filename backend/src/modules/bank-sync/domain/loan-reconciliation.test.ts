@@ -3,6 +3,7 @@ import type { LoanReceipt } from "@zaimu/finance/loan-contract";
 import {
 	bankLoanContract,
 	divergentSchedule,
+	hasPartialPayments,
 	isAbandoned,
 	matchLocalLoans,
 	matchReceipts,
@@ -85,6 +86,28 @@ describe("contract from the bank", () => {
 		expect(divergentSchedule(abandoned, [])).toBeNull();
 		expect(
 			isAbandoned(loan({ outstandingBalance: 0, paidInstallments: 10, settledOn: "2026-11-10" })),
+		).toBe(false);
+	});
+	test("a partially paid installment is not replaced by a fresh schedule", () => {
+		const { schedule } = bankLoanContract(loan())!;
+		const partial = schedule.map((row, index) =>
+			index === 0 ? { ...row, interest: 0, principal: 80 } : row,
+		);
+		expect(divergentSchedule(loan({ outstandingBalance: 980, paidInstallments: 0 }), partial)).toBeNull();
+	});
+	test("more releases than settled installments mean partial payments", () => {
+		expect(
+			hasPartialPayments(
+				loan({ paidInstallments: 8, payments: Array(9).fill(payment("p", "2026-02-10")) }),
+			),
+		).toBe(true);
+		expect(
+			hasPartialPayments(
+				loan({ paidInstallments: 8, payments: Array(8).fill(payment("p", "2026-02-10")) }),
+			),
+		).toBe(false);
+		expect(
+			hasPartialPayments(loan({ paidInstallments: null, payments: [payment("p", "2026-02-10")] })),
 		).toBe(false);
 	});
 });

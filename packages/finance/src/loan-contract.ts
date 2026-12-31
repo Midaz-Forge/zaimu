@@ -418,6 +418,20 @@ export function loanReceiptInstallments(book: LoanContractBook, receipt: LoanRec
 		.filter((number): number is number => number !== null);
 	return [...new Set(numbers)].sort((left, right) => left - right);
 }
+/** Whether the receipt paid only part of an installment, leaving the rest for a later payment. */
+export function loanReceiptIsPartial(book: LoanContractBook, receipt: LoanReceipt): boolean {
+	return receipt.allocations.some(allocation => {
+		for (let index = book.versions.length - 1; index >= 0; index--) {
+			const row = book.versions[index]!.schedule.find(item => item.id === allocation.installmentId);
+			if (row)
+				return (
+					allocation.principal + allocation.interest + allocation.charges <
+					row.principal + row.interest + row.charges - 0.005
+				);
+		}
+		return false;
+	});
+}
 export function outstandingLoanSchedule(book: LoanContractBook): ContractInstallment[] {
 	const version = activeLoanVersion(book);
 	const paid = standingLoanReceipts(book).flatMap(row => row.allocations);

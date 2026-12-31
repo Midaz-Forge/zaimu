@@ -5,6 +5,7 @@ import {
 	loanContractSummary,
 	loanReceiptHistory,
 	loanReceiptInstallments,
+	loanReceiptIsPartial,
 	type LoanSimulationInput,
 	outstandingLoanSchedule,
 } from "@zaimu/finance/loan-contract";
@@ -151,6 +152,7 @@ export function LoanContractDialog({
 														? () => remove(row.id)
 														: undefined
 												}
+												partial={loanReceiptIsPartial(book.data, row)}
 												row={row}
 											/>
 										))}

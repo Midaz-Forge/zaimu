@@ -212,6 +212,45 @@ describe("bank loans", () => {
 		});
 	}, 60000);
 
+	test("an installment paid in two releases keeps the remainder due and records the late charge", async () => {
+		await expense("e1", "2026-02-10", 100);
+		await expense("e2", "2026-03-10", 100);
+		await expense("e3", "2026-04-10", 30);
+		await expense("e4", "2026-04-15", 75);
+		await expense("e5", "2026-05-10", 100);
+		bank = [
+			contract({
+				balance: 600,
+				id: "partial",
+				paid: 4,
+				releases: [
+					{ amount: 100, date: "2026-02-10", id: "p1" },
+					{ amount: 100, date: "2026-03-10", id: "p2" },
+					{ amount: 30, date: "2026-04-10", id: "p3" },
+					{ amount: 75, date: "2026-04-15", id: "p4" },
+					{ amount: 100, date: "2026-05-10", id: "p5" },
+				],
+			}),
+		];
+		expect(await run()).toMatchObject({ imported: 1 });
+		const imported = await row("partial");
+		expect(imported).toMatchObject({ reason: null, state: "LINKED" });
+		const receipts = (await book("partial")).receipts;
+		expect(receipts).toHaveLength(5);
+		const partial = receipts.find(receipt => receipt.amount === 30)!;
+		expect(partial).toMatchObject({ lateCharges: 0 });
+		expect(partial.allocations[0]).toMatchObject({ discount: 0, principal: 30 });
+		const rest = receipts.find(receipt => receipt.amount === 75)!;
+		expect(rest).toMatchObject({ lateCharges: 5 });
+		expect(rest.allocations[0]).toMatchObject({ discount: 0, principal: 70 });
+		expect(loanContractSummary(await book("partial"))).toMatchObject({
+			paidInstallments: 4,
+			remainingInstallments: 6,
+			remainingPrincipal: 600,
+			totalPaid: 405,
+		});
+	}, 60000);
+
 	test("two possible statement entries are never chosen between", async () => {
 		await expense("one", "2026-02-10", 100);
 		await expense("two", "2026-02-11", 100);

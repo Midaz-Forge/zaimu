@@ -12,6 +12,7 @@ import {
 	createLoanContract,
 	loanContractSummary,
 	type LoanContractTerms,
+	loanReceiptIsPartial,
 	outstandingLoanSchedule,
 } from "./loan-contract";
 
@@ -105,6 +106,50 @@ describe("bank loan payments", () => {
 		expect(outstandingLoanSchedule(late)).toHaveLength(8);
 		expect(late.receipts[1]!.lateCharges).toBe(3);
 		expect(loanContractSummary(late).totalPaid).toBe(198);
+	});
+	test("a bank that pays an installment in parts leaves the remainder due instead of a discount", () => {
+		const partial = settleBankPayment(contract(), {
+			...none,
+			allowPartial: true,
+			amount: 30,
+			date: "2026-02-10",
+			id: "a",
+			installments: 1,
+		});
+		expect(partial.receipts[0]).toMatchObject({
+			amount: 30,
+			kind: "PAYMENT",
+			lateCharges: 0,
+		});
+		expect(partial.receipts[0]!.allocations[0]).toMatchObject({
+			discount: 0,
+			interest: 0,
+			principal: 30,
+		});
+		expect(outstandingLoanSchedule(partial)).toHaveLength(10);
+		expect(outstandingLoanSchedule(partial)[0]!.principal).toBe(70);
+		expect(loanReceiptIsPartial(partial, partial.receipts[0]!)).toBe(true);
+		const completed = settleBankPayment(partial, {
+			...none,
+			allowPartial: true,
+			amount: 75,
+			date: "2026-02-15",
+			id: "b",
+			installments: 1,
+		});
+		expect(completed.receipts[1]).toMatchObject({
+			amount: 75,
+			kind: "PAYMENT",
+			lateCharges: 5,
+		});
+		expect(completed.receipts[1]!.allocations[0]).toMatchObject({
+			discount: 0,
+			interest: 0,
+			principal: 70,
+		});
+		expect(outstandingLoanSchedule(completed)).toHaveLength(9);
+		expect(outstandingLoanSchedule(completed)[0]!.principal).toBe(100);
+		expect(loanReceiptIsPartial(completed, completed.receipts[1]!)).toBe(false);
 	});
 	test("an amount that covers more installments than listed settles them", () => {
 		const paid = settleBankPayment(contract(), {

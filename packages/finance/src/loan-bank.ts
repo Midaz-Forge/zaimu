@@ -143,11 +143,41 @@ export interface BankPaymentInput extends Pick<
 > {
 	/** Installments the bank says this payment settled. */
 	installments: number;
+	/**
+	 * The bank debits some installments in more than one release (a partial payroll deduction, then the rest with
+	 * late charges). A payment short of an installment then leaves the remainder due instead of becoming a discount.
+	 */
+	allowPartial?: boolean;
+}
+
+/** Splits a partial payment across an installment's components in proportion to what it still owes. */
+function partialAllocation(row: ContractInstallment, amount: number, currency: string): LoanAllocation {
+	const total = roundMoney(nominal(row), currency);
+	const share = (part: number) => roundMoney((amount * part) / total, currency);
+	let charges = Math.min(row.charges, share(row.charges));
+	let interest = Math.min(row.interest, share(row.interest));
+	let principal = roundMoney(amount - charges - interest);
+	if (principal > row.principal) {
+		principal = row.principal;
+		interest = roundMoney(amount - charges - principal);
+		if (interest > row.interest) {
+			interest = row.interest;
+			charges = roundMoney(amount - principal - interest);
+		}
+	}
+	return {
+		charges: Math.max(0, charges),
+		discount: 0,
+		installmentId: row.id,
+		interest: Math.max(0, interest),
+		principal: Math.max(0, principal),
+	};
 }
 
 /**
- * Records a payment the bank confirmed. The bank already decided which installments it settled, so the difference
- * to their face value is a discount or a late charge, never a partial payment.
+ * Records a payment the bank confirmed. Normally the bank decided which installments it settled and the difference
+ * to their face value is a discount or a late charge; with `allowPartial`, a payment that does not reach an
+ * installment pays part of it and leaves the remainder due for the next release.
  */
 export function settleBankPayment(book: LoanContractBook, input: BankPaymentInput): LoanContractBook {
 	if (book.successorLoanId) throw new Error("Contrato já substituído por outro");
@@ -155,29 +185,59 @@ export function settleBankPayment(book: LoanContractBook, input: BankPaymentInpu
 	const { currency } = activeLoanVersion(book).terms;
 	const rows = outstandingLoanSchedule(book);
 	if (!rows.length) throw new Error("Empréstimo quitado");
+	const amount = roundMoney(input.amount, currency);
 	let count = Math.min(rows.length, Math.max(0, input.installments));
 	const total = (length: number) => rows.slice(0, length).reduce((sum, row) => sum + nominal(row), 0);
 	// Banks may list a payoff under a single installment: it covers every one its amount pays for.
-	while (count > 0 && count < rows.length && input.amount >= total(count + 1) * 0.98) count++;
+	while (count > 0 && count < rows.length && amount >= total(count + 1) * 0.98) count++;
 	const settled = rows.slice(0, count);
-	const difference = roundMoney(input.amount - total(count), currency);
-	const allocations: LoanAllocation[] = settled.map((row, index) => ({
-		charges: row.charges,
-		discount: index === 0 ? Math.max(0, -difference) : 0,
-		installmentId: row.id,
-		interest: row.interest,
-		principal: row.principal,
-	}));
+	const difference = roundMoney(amount - total(count), currency);
+	let allocations: LoanAllocation[];
+	let lateCharges = 0;
+	if (input.allowPartial && difference < 0) {
+		// Pay installments in order until the money runs out; the last one touched stays open.
+		let remaining = amount;
+		allocations = [];
+		for (const row of settled) {
+			const due = roundMoney(nominal(row), currency);
+			if (remaining >= due) {
+				allocations.push({
+					charges: row.charges,
+					discount: 0,
+					installmentId: row.id,
+					interest: row.interest,
+					principal: row.principal,
+				});
+				remaining = roundMoney(remaining - due);
+				continue;
+			}
+			if (remaining > 0) allocations.push(partialAllocation(row, remaining, currency));
+			remaining = 0;
+			break;
+		}
+	} else {
+		allocations = settled.map((row, index) => ({
+			charges: row.charges,
+			discount: index === 0 ? Math.max(0, -difference) : 0,
+			installmentId: row.id,
+			interest: row.interest,
+			principal: row.principal,
+		}));
+		lateCharges = Math.max(0, difference);
+	}
 	const next = structuredClone(book);
-	const { installments: _, ...receipt } = input;
-	next.receipts.push({
+	const { allowPartial: _, installments: __, ...receipt } = input;
+	const entry: LoanReceipt = {
 		...receipt,
 		allocations,
-		amount: roundMoney(input.amount, currency),
-		kind: count === rows.length && count > 1 ? "PAYOFF" : "PAYMENT",
-		lateCharges: Math.max(0, difference),
-	});
-	pushVersion(next, input.date, rows.slice(count), input.id);
+		amount,
+		kind: "PAYMENT",
+		lateCharges,
+	};
+	next.receipts.push(entry);
+	const open = outstandingLoanSchedule(next);
+	if (!open.length && rows.length > 1) entry.kind = "PAYOFF";
+	pushVersion(next, input.date, open, input.id);
 	return next;
 }
 

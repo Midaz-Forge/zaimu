@@ -15,6 +15,7 @@ import { executeRaw, queryRaw } from "~/shared/infra/sql";
 import {
 	bankLoanContract,
 	divergentSchedule,
+	hasPartialPayments,
 	isAbandoned,
 	type LenderIdentity,
 	type LocalLoan,
@@ -266,6 +267,7 @@ async function reconcile(userId: string, row: BankLoanRow, options: { historical
 		const id = receiptId(loanId, payment.id);
 		book = settleBankPayment(book, {
 			...(expense ? fromExpense(expense) : noAccount),
+			allowPartial: hasPartialPayments(remote),
 			amount: payment.amount,
 			date: payment.date,
 			id,
@@ -524,6 +526,7 @@ export async function resolveBankPayment(
 	const next = domain(() =>
 		settleBankPayment(book, {
 			...account,
+			allowPartial: hasPartialPayments(row.snapshot),
 			amount: payment.amount,
 			date: payment.date,
 			id: receipt,

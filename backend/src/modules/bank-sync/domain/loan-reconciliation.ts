@@ -17,6 +17,11 @@ export const remainingInstallments = (loan: RemoteLoan) =>
 export const isAbandoned = (loan: RemoteLoan) =>
 	!loan.settledOn && loan.outstandingBalance === 0 && (remainingInstallments(loan) ?? 0) > 0;
 
+/** More releases than installments the bank says are settled: at least one installment was paid in parts. */
+export const hasPartialPayments = (loan: RemoteLoan) =>
+	loan.paidInstallments !== null &&
+	loan.payments.reduce((sum, payment) => sum + payment.installments, 0) > loan.paidInstallments;
+
 const near = (a: number, b: number, tolerance: number) => Math.abs(a - b) <= Math.abs(b) * tolerance;
 const daysApart = (a: string, b: string) => Math.abs(civilDays(a, b));
 const paidTotal = (loan: RemoteLoan) => loan.payments.reduce((sum, payment) => sum + payment.amount, 0);
@@ -149,12 +154,15 @@ export function divergentSchedule(loan: RemoteLoan, local: ContractInstallment[]
 	const principal = local.reduce((sum, row) => sum + row.principal, 0);
 	const face = loan.amortization === "SAC" ? null : installmentValue(loan);
 	const first = local[0];
+	const countSame = local.length === remaining;
+	// Accrued interest moves the reported balance a little every day.
+	const balanceSame = balance === null || Math.abs(principal - balance) <= Math.max(1, balance * 0.01);
+	const firstFace = first ? first.principal + first.interest + first.charges : 0;
+	// A partially paid installment stays open with less than its face while the bank still reports the full one.
+	const partialFirst =
+		countSame && balanceSame && face !== null && firstFace > 0 && firstFace < face - 0.02;
 	const same =
-		local.length === remaining &&
-		// Accrued interest moves the reported balance a little every day.
-		(balance === null || Math.abs(principal - balance) <= Math.max(1, balance * 0.01)) &&
-		(face === null ||
-			Math.abs((first ? first.principal + first.interest + first.charges : 0) - face) <= 0.02);
+		countSame && balanceSame && (face === null || Math.abs(firstFace - face) <= 0.02 || partialFirst);
 	return same ? null : schedule(loan, balance ?? principal, loan.totalInstallments! - remaining);
 }
 

@@ -17,6 +17,7 @@ export function LoanReceiptRow({
 	disabled,
 	installments,
 	onRemove,
+	partial,
 	row,
 }: {
 	currency: string;
@@ -24,12 +25,15 @@ export function LoanReceiptRow({
 	/** Numbers of the installments the receipt settled. */
 	installments: number[];
 	onRemove?: () => void;
+	/** Paid part of an installment; the rest stays due in a later receipt. */
+	partial?: boolean;
 	row: LoanReceipt;
 }) {
 	const discount = row.allocations.reduce((sum, allocation) => sum + allocation.discount, 0);
 	const detail = [
-		installments.length ? formatInstallments(installments) : null,
+		installments.length ? `${formatInstallments(installments)}${partial ? " (parcial)" : ""}` : null,
 		discount > 0.005 ? `Desconto de ${formatCurrency(discount, currency)}` : null,
+		row.lateCharges > 0.005 ? `Multa de ${formatCurrency(row.lateCharges, currency)}` : null,
 	].filter(Boolean);
 	return (
 		<div className="col-span-3 grid grid-cols-subgrid items-center rounded-xl border p-3">
