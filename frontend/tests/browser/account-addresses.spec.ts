@@ -123,6 +123,10 @@ for (const width of [1280, 390]) {
 		await page.getByRole("button", { name: "Endereços da conta" }).click();
 		const dialog = page.getByRole("dialog", { name: /Endereços de/ });
 		await expect(dialog.getByText("Sem busca automática nesta rede")).toBeVisible();
+		await expect(dialog.getByRole("link", { name: "Powered by Routescan.io APIs" })).toHaveAttribute(
+			"href",
+			"https://routescan.io",
+		);
 		await expect(dialog.getByText("Sincronizando…")).toBeVisible();
 		await expect(dialog.getByText("O explorer está indisponível.")).toBeVisible();
 		await page.screenshot({ path: `/tmp/zaimu-addresses-dialog-${width}.png` });

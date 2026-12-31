@@ -112,6 +112,17 @@ export function AccountAddressesDialog({
 						)}
 					</div>
 				</DialogBody>
+				<p className="m-0 px-[22px] pb-2 text-[11px] text-[#8b8b9e]">
+					Dados de algumas redes:{" "}
+					<a
+						className="text-[#c4c4d2] underline underline-offset-2 hover:text-[#f4f4f8]"
+						href="https://routescan.io"
+						rel="noreferrer"
+						target="_blank"
+					>
+						Powered by Routescan.io APIs
+					</a>
+				</p>
 				{addresses.length > 0 && (
 					<GlassDialogFooter>
 						<Button
