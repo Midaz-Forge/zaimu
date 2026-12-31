@@ -33,12 +33,40 @@ interface Row extends Positioned {
 
 /** Chains Routescan answers without a key. */
 const routescanChains = new Set(["1", "43114"]);
+/** Calls per second allowed by each Etherscan V2 plan (https://etherscan.io/pricing). Unset means the free plan. */
+const plans = {
+	advanced: 20,
+	free: 3,
+	lite: 5,
+	professional: 30,
+	standard: 10,
+} as const;
+type Plan = keyof typeof plans;
+/** Chains that need a paid Etherscan plan, from GET https://api.etherscan.io/v2/chainlist. */
+const paidChains = new Set([
+	"10",
+	"56",
+	"97",
+	"100",
+	"999",
+	"4663",
+	"5042",
+	"8453",
+	"84532",
+	"11155420",
+	"43114",
+]);
+const planOf = (value: string | undefined): Plan => {
+	const plan = value?.trim().toLowerCase();
+	return plan && plan in plans ? (plan as Plan) : "free";
+};
 const nativeSymbols: Record<string, string> = {
 	"1": "ETH",
 	"10": "ETH",
 	"56": "BNB",
 	"100": "xDAI",
 	"137": "POL",
+	"143": "MON",
 	"8453": "ETH",
 	"42161": "ETH",
 	"43114": "AVAX",
@@ -77,16 +105,23 @@ const busy = (body: unknown) =>
 export class EvmExplorer implements ChainExplorer {
 	readonly id = "evm";
 	private readonly decimals = new Map<string, number | null>();
+	private readonly plan: Plan;
+	private readonly etherscanSpacingMs: number;
 
 	constructor(
 		private readonly http: ExplorerHttp,
 		private readonly env: Record<string, string | undefined> = process.env,
-	) {}
+	) {
+		this.plan = planOf(env.ETHERSCAN_PLAN);
+		this.etherscanSpacingMs = Math.ceil(1000 / plans[this.plan]);
+	}
 
 	supports(network: ChainNetwork): boolean {
-		return Boolean(
-			network.chainId && (this.env.ETHERSCAN_API_KEY || routescanChains.has(network.chainId)),
-		);
+		const { chainId } = network;
+		if (!chainId) return false;
+		if (routescanChains.has(chainId)) return true;
+		if (!this.env.ETHERSCAN_API_KEY) return false;
+		return this.plan !== "free" || !paidChains.has(chainId);
 	}
 
 	async *activity(
@@ -148,7 +183,7 @@ export class EvmExplorer implements ChainExplorer {
 		return this.http.json(`${base}?${query}`, {
 			busy,
 			settled: reverted,
-			spacingMs: etherscan ? 350 : 500,
+			spacingMs: etherscan ? this.etherscanSpacingMs : 500,
 		});
 	}
 

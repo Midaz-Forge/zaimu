@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import type { ExplorerError } from "../../domain/explorer";
 import { EvmExplorer } from "./EvmExplorer";
 import { collect, fakeHttp, type FakeRequest, summary } from "./fixtures";
+import type { ExplorerHttpOptions } from "./http";
 
 const me = "0x00000000000000000000000000000000000000aa";
 const bob = "0x00000000000000000000000000000000000000bb";
@@ -48,7 +49,12 @@ interface Chain {
 	tokentx?: Data[];
 }
 const word = (value: number) => `0x${value.toString(16).padStart(64, "0")}`;
-function explorer(chain: Chain, env: Record<string, string> = {}, override?: (r: FakeRequest) => unknown) {
+function explorer(
+	chain: Chain,
+	env: Record<string, string> = {},
+	override?: (r: FakeRequest) => unknown,
+	httpOptions?: ExplorerHttpOptions,
+) {
 	const fake = fakeHttp(request => {
 		const special = override?.(request);
 		if (special !== undefined) return special;
@@ -62,7 +68,7 @@ function explorer(chain: Chain, env: Record<string, string> = {}, override?: (r:
 		return result.length
 			? { message: "OK", result, status: "1" }
 			: { message: "No transactions found", result: [], status: "0" };
-	});
+	}, httpOptions);
 	return { ...fake, explorer: new EvmExplorer(fake.http, env) };
 }
 const first = async (chain: Chain) => (await collect(explorer(chain).explorer, ethereum, me)).activities[0];
@@ -209,12 +215,71 @@ test("a page the source cannot serve is retried smaller", async () => {
 test("without a key only the chains of Routescan are supported", () => {
 	expect(explorer({}).explorer.supports(ethereum)).toBe(true);
 	expect(explorer({}).explorer.supports(base)).toBe(false);
-	expect(explorer({}, { ETHERSCAN_API_KEY: "k" }).explorer.supports(base)).toBe(true);
+	expect(explorer({}, { ETHERSCAN_API_KEY: "k" }).explorer.supports(base)).toBe(false);
+	expect(explorer({}, { ETHERSCAN_API_KEY: "k", ETHERSCAN_PLAN: "lite" }).explorer.supports(base)).toBe(
+		true,
+	);
 	expect(explorer({}).explorer.supports({ ...ethereum, chainId: null })).toBe(false);
 });
 
+test("the free plan covers Polygon, Linea and Monad, not the chains sold on paid plans", () => {
+	const env = { ETHERSCAN_API_KEY: "k" };
+	const network = (chainId: string) => ({ ...ethereum, chainId });
+	for (const chainId of ["137", "59144", "143"])
+		expect(explorer({}, env).explorer.supports(network(chainId))).toBe(true);
+	for (const chainId of ["10", "56", "97", "100", "999", "4663", "5042", "8453", "84532", "11155420"])
+		expect(explorer({}, env).explorer.supports(network(chainId))).toBe(false);
+	expect(explorer({}, { ...env, ETHERSCAN_PLAN: "LITE" }).explorer.supports(network("8453"))).toBe(true);
+	expect(explorer({}, env).explorer.supports(network("43114"))).toBe(true);
+});
+
+test("the configured plan sets the Etherscan request spacing", async () => {
+	const spaced = async (plan?: string) => {
+		const slept: number[] = [];
+		let time = 0;
+		const fake = explorer(
+			{},
+			{ ETHERSCAN_API_KEY: "k", ...(plan ? { ETHERSCAN_PLAN: plan } : {}) },
+			undefined,
+			{
+				now: () => time,
+				sleep: async ms => {
+					slept.push(ms);
+					time += ms;
+				},
+			},
+		);
+		await collect(fake.explorer, ethereum, me);
+		return slept;
+	};
+	for (const [plan, spacing] of [
+		["free", 334],
+		["lite", 200],
+		["standard", 100],
+		["advanced", 50],
+		["professional", 34],
+	] as const) {
+		const slept = await spaced(plan);
+		expect(slept.length).toBeGreaterThan(1);
+		expect(new Set(slept)).toEqual(new Set([spacing]));
+	}
+	expect(new Set(await spaced())).toEqual(new Set([334]));
+	expect(new Set(await spaced("enterprise"))).toEqual(new Set([334]));
+});
+
+test("Monad native movements use MON", async () => {
+	const monad = { chainId: "143", coingeckoId: "monad", id: "crypto-network-monad" };
+	const { activities } = await collect(
+		explorer({ txlist: [tx(1, "0xa", { value: "1000000000000000000" })] }, { ETHERSCAN_API_KEY: "k" })
+			.explorer,
+		monad,
+		me,
+	);
+	expect(summary(activities[0])).toEqual([`OUT 1 MON ${bob}`]);
+});
+
 test("the key goes to Etherscan only, and Avalanche stays on Routescan", async () => {
-	const fake = explorer({}, { ETHERSCAN_API_KEY: "SECRET" });
+	const fake = explorer({}, { ETHERSCAN_API_KEY: "SECRET", ETHERSCAN_PLAN: "lite" });
 	await collect(fake.explorer, base, me);
 	expect(
 		fake.requests.every(({ query, url }) => url.host === "api.etherscan.io" && query.chainid === "8453"),
@@ -228,7 +293,7 @@ test("the key goes to Etherscan only, and Avalanche stays on Routescan", async (
 
 test("failures reported with status 200 are told apart", async () => {
 	const attempt = async (result: string) => {
-		const fake = explorer({}, { ETHERSCAN_API_KEY: "SECRET" }, ({ query }) =>
+		const fake = explorer({}, { ETHERSCAN_API_KEY: "SECRET", ETHERSCAN_PLAN: "lite" }, ({ query }) =>
 			query.action === "txlist" ? { message: "NOTOK", result, status: "0" } : undefined,
 		);
 		const error = await collect(fake.explorer, base, me).then(
