@@ -1784,7 +1784,8 @@ export function updateBookStatementDates(
 		statement.statementDate === dates.statementDate &&
 		statement.dueDate.slice(0, 7) === dates.dueDate.slice(0, 7);
 	const previousClosing = statement.statementDate;
-	const pinned = manuallyPlacedInstallments(book);
+	// Read before the dates change; only a new cycle recomposes, and finding placements clones the book.
+	const pinned = sameCycle ? undefined : manuallyPlacedInstallments(book);
 	for (const purchase of book.purchases)
 		for (const saved of purchase.installmentStatementDates ?? [])
 			if (saved?.statementDate === previousClosing) Object.assign(saved, dates);
@@ -1792,7 +1793,7 @@ export function updateBookStatementDates(
 		for (const moved of anticipation.installments)
 			if (moved.statementDate === previousClosing) Object.assign(moved, dates);
 	Object.assign(statement, dates);
-	if (sameCycle) {
+	if (!pinned) {
 		// A due-day correction does not change purchase cutoffs or imported assignments.
 		// Refresh saved dates too, so future materialization uses the corrected cycle.
 		for (const purchase of book.purchases) {
@@ -1818,10 +1819,12 @@ export function updateBookStatementDates(
 function manuallyPlacedInstallments(book: CreditBook) {
 	const scratch = structuredClone(book);
 	const placed = new Map<string, string>();
+	const installments = Map.groupBy(book.installments, item => item.purchaseId);
+	const statements = new Map(book.statements.map(item => [item.id, item]));
 	for (const purchase of scratch.purchases) {
 		const natural = recomposedPurchaseCalendar(scratch, purchase);
-		for (const installment of book.installments.filter(item => item.purchaseId === purchase.id)) {
-			const current = book.statements.find(item => item.id === installment.statementId);
+		for (const installment of installments.get(purchase.id) ?? []) {
+			const current = statements.get(installment.statementId);
 			const expected = natural[installment.number - 1];
 			if (current && expected && current.statementDate !== expected.statementDate)
 				placed.set(installment.id, current.id);

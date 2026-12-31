@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import {
 	type CreditBook,
 	editBookStatementDates,
@@ -395,4 +395,19 @@ test("dates set on a cycle with nothing on it record the statement and keep it l
 	const recorded = book.statements.find(item => item.statementDate === "2027-01-21")!;
 	expect(recorded).toMatchObject({ dueDate: "2027-01-29", hasCustomDates: true });
 	expect(listedRecurrenceStatements(book, book).map(item => item.id)).toContain(recorded.id);
+});
+
+// Importing an invoice synchronizes the same dates once per purchase, so this path must not clone the book.
+test("synchronizing the dates a cycle already has leaves the book and never copies it", () => {
+	const book = fixture();
+	const statement = book.statements[0]!;
+	const before = structuredClone(book);
+	const clone = spyOn(globalThis, "structuredClone");
+	updateBookStatementDates(book, statement.id, {
+		dueDate: statement.dueDate,
+		statementDate: statement.statementDate,
+	});
+	expect(clone).not.toHaveBeenCalled();
+	clone.mockRestore();
+	expect(book).toEqual(before);
 });

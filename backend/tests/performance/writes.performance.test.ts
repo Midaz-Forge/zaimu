@@ -20,8 +20,8 @@ const actionBudgetMs: Record<string, number> = { parse: 15000, snapshot: 30000 }
 
 /** Actions that do not meet their budget yet; the ceiling still catches them getting worse. */
 const knownSlowMs: Record<string, number> = {
-	// Approving 1000 imported purchases took 16 to 17 s when recorded (target: 1 s).
-	"invoiceImportApproval:approve": 40000,
+	// Approving 1000 imported purchases takes about 4 s, mostly bulk inserts (target: 1 s).
+	"invoiceImportApproval:approve": 10000,
 };
 
 const api = await startPerformanceApi();
