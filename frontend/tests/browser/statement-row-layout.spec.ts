@@ -19,7 +19,12 @@ for (const viewport of [
 			const rows = [...document.querySelectorAll<HTMLElement>("div.grid")].filter(row =>
 				row.querySelector("p.font-semibold"),
 			);
-			if (rows.length !== 5) errors.push(`Expected 5 statement rows, found ${rows.length}`);
+			if (rows.length !== 6) errors.push(`Expected 6 statement rows, found ${rows.length}`);
+			const purchase = rows.find(row => row.textContent?.includes("Stary Pte. Ltd."));
+			if (!purchase?.textContent?.includes("IOF: R$"))
+				errors.push("Foreign purchase IOF must be shown in the card currency");
+			if (purchase?.textContent?.includes("IOF: $"))
+				errors.push("Foreign purchase IOF must not use the purchase currency");
 			for (const row of rows) {
 				const title = row.querySelector<HTMLElement>("p.font-semibold");
 				if (!title) {

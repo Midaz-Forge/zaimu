@@ -100,6 +100,24 @@ const transactions = [
 		time: "15:11",
 		type: "INCOME",
 	},
+	{
+		...base,
+		amount: 39.73,
+		bookingCurrency: "BRL",
+		currency: "USD",
+		description: "Stary Pte. Ltd.",
+		exchangeRate: 5.445,
+		fees: [{ amount: 1.34, name: "IOF", type: "FIXED" }],
+		id: "foreign-purchase",
+		originAccountType: "CREDIT_CARD",
+		originalAmount: 7.05,
+		originFinancialAccountId: "card",
+		originName: "Cartão Amor",
+		source: "CREDIT_CARD",
+		sourceName: "Cartão Amor",
+		time: "17:36",
+		type: "EXPENSE",
+	},
 ] as Transaction[];
 
 const queryClient = new QueryClient({
@@ -124,6 +142,7 @@ function StatementRowLayoutFixture() {
 						transactions[0],
 						transactions[1],
 						transactions[4],
+						transactions[5],
 					].map(transaction => (
 						<TransactionListItem
 							actionItems={undefined}

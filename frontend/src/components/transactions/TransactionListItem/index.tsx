@@ -66,6 +66,9 @@ export function TransactionListItem({
 	const creatorId = showOwner ? foreignCreatorId(transaction, viewerId) : "";
 	const creatorStripe = creatorId && `border-l-4 ${accent(creatorId).stripe}`;
 	const currencyCode = transaction.bookingCurrency ?? "BRL";
+	/** Purchase fees without an asset are booked in the card's currency; other fees use the transaction's. */
+	const feeCurrency =
+		transaction.source === "CREDIT_CARD" ? currencyCode : (transaction.currency ?? currencyCode);
 	const formatCurrency = (value: number) =>
 		createCurrencyFormatter(currencyCode, undefined, { exact: transaction.type === "TRANSFER" }).format(
 			value,
@@ -229,7 +232,7 @@ export function TransactionListItem({
 						/>
 						<MoneyFees
 							className="w-full text-left text-[11px] break-words text-[#8b8b9e] sm:text-xs"
-							currency={transaction.currency ?? currencyCode}
+							currency={feeCurrency}
 							fees={transaction.fees}
 							renderNetwork={networkId => <NetworkName networkId={networkId} />}
 						/>
@@ -293,7 +296,7 @@ export function TransactionListItem({
 					/>
 					<TransactionNetworks transaction={transaction} />
 					<MoneyFees
-						currency={transaction.currency ?? currencyCode}
+						currency={feeCurrency}
 						fees={transaction.fees}
 						renderNetwork={networkId => <NetworkName networkId={networkId} />}
 					/>
