@@ -176,7 +176,26 @@ describe("account profiles", () => {
 		expect((await review("missing", { action: "APPROVE" })).status).toBe(403);
 		currentUser = "stranger";
 		expect((await put("pig", id)).status).toBe(404);
+		expect((await asAdmin(() => call("PUT", "/yield-profiles/missing", turbo))).status).toBe(404);
 		expect((await asAdmin(() => call("DELETE", "/yield-profiles/missing"))).status).toBe(404);
+		expect(
+			(await asAdmin(() => call("POST", "/yield-profiles", { ...turbo, institutionId: "missing" })))
+				.status,
+		).toBe(404);
+		expect(
+			(
+				await asAdmin(() =>
+					call("PUT", `/yield-profiles/${id}`, { ...turbo, institutionId: "missing" }),
+				)
+			).status,
+		).toBe(400);
+		expect(
+			(
+				await asAdmin(() =>
+					call("POST", "/yield-profile-proposals/review/missing", { action: "APPROVE" }),
+				)
+			).status,
+		).toBe(404);
 	});
 
 	test("rejects a profile without rates and a repeated name in the same scope", async () => {
@@ -337,5 +356,9 @@ describe("account profiles", () => {
 			name: "Só do privado",
 		});
 		expect((await propose({ ...turbo, kind: "UPDATE", yieldProfileId: hidden.id })).status).toBe(404);
+		const scoped = await createProfile({ ...turbo, institutionId: "bank", name: "Do banco" });
+		expect(
+			(await propose({ ...turbo, kind: "UPDATE", name: "Do banco", yieldProfileId: scoped.id })).status,
+		).toBe(200);
 	});
 });
