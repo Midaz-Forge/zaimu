@@ -181,6 +181,7 @@ test("Pending bank contracts are imported, ported and paid from the bank sync sc
 			);
 			data = { success: true };
 		} else if (path === "/bank-sync/sync") data = { reviews: [], run: null };
+		else if (path === "/bank-sync/stores") data = { groups: [], rules: [] };
 		else if (path === "/bank-sync/countries") data = { countries: ["BR"] };
 		else if (path === "/country-preferences") data = { preferredCountry: "BR" };
 		else if (path === "/loans")
@@ -209,16 +210,20 @@ test("Pending bank contracts are imported, ported and paid from the bank sync sc
 	});
 	const row = (name: string) =>
 		page.getByRole("article").filter({ has: page.getByText(name, { exact: true }) });
-	// The contracts live inside the connection dialog, opened from the connection card.
-	const expandConnection = async () => {
-		const dialog = page.getByRole("dialog");
-		if (await dialog.isVisible()) return;
-		await page.getByRole("heading", { exact: true, name: "Banco simulado" }).click();
+	// Pending contracts live in the sync pendencies dialog, opened from the summary card.
+	const pendenciesDialog = () =>
+		page.getByRole("dialog").filter({ hasText: "Pendências da sincronização" });
+	const openPendencies = async () => {
+		const dialog = pendenciesDialog();
+		if (await dialog.isVisible()) return dialog;
+		await page.getByRole("button", { name: "Ver pendências da sincronização" }).click();
 		await expect(dialog).toBeVisible();
+		return dialog;
 	};
 	const open = async () => {
 		await page.goto(`${baseURL}/bank-sync`, { waitUntil: "commit" });
-		await expandConnection();
+		await expect(page.getByText("4 contratos de empréstimo (1 pagamento sem saída)")).toBeVisible();
+		await openPendencies();
 		await expect(page.getByRole("heading", { name: "Empréstimos e financiamentos" })).toBeVisible();
 	};
 	await open();
@@ -260,7 +265,7 @@ test("Pending bank contracts are imported, ported and paid from the bank sync sc
 	// Crossing the mobile breakpoint swaps the shell and remounts the screen, so the form is opened in each width.
 	await page.setViewportSize({ height: 844, width: 390 });
 	await expect(page.getByRole("navigation", { name: "Navegação móvel" })).toBeVisible();
-	await expandConnection();
+	await openPendencies();
 	await old
 		.getByText("Provável portabilidade para Contrato novo", { exact: false })
 		.scrollIntoViewIfNeeded();
@@ -301,7 +306,14 @@ test("Pending bank contracts are imported, ported and paid from the bank sync sc
 		},
 		{ body: { transactionId: "debit" }, path: "/bank-sync/loans/current/payments/p1" },
 	]);
-	await expect(page.getByText("contratos sem pendências")).toBeVisible();
+	const pendencies = pendenciesDialog();
+	await expect(
+		pendencies.getByRole("article").filter({ hasText: "Crédito Pessoal Consignado" }),
+	).toHaveCount(0);
+	await expect(pendencies.getByRole("article").filter({ hasText: "Contrato parecido" })).toBeVisible();
+	while (await page.getByRole("dialog").count()) await page.keyboard.press("Escape");
+	await page.getByRole("heading", { exact: true, name: "Banco simulado" }).click();
+	await expect(page.getByRole("dialog").getByText("contratos sem pendências")).toBeVisible();
 
 	loans = [{ ...base, id: "payroll", payroll: true, reason: "RECURRENCE" }];
 	await page.goto(`${baseURL}/loans`, { waitUntil: "commit" });

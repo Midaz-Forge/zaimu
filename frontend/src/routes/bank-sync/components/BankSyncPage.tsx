@@ -15,7 +15,7 @@ import {
 	BankSyncLayout,
 	ConnectBankForm,
 	ConnectionsList,
-	SyncProgress,
+	SyncPendenciesCard,
 } from "@/routes/bank-sync/components";
 import type { PendingAuthorization } from "@/routes/bank-sync/components/types";
 import { showToast, useAuthStore } from "@/stores";
@@ -115,11 +115,18 @@ export function BankSyncPage() {
 	return (
 		<BankSyncLayout>
 			<div className="space-y-6">
-				{/* Busca e importação fica no topo, acessível sem rolar por conexões e empréstimos. */}
+				{/* As pendências ficam no topo, acessíveis sem rolar por conexões e lojas. */}
 				{data.connections.length > 0 && (
 					<section className="space-y-3">
-						<h2 className="text-lg font-semibold">Busca e importação</h2>
-						<SyncProgress onChanged={refresh} />
+						<h2 className="text-lg font-semibold">Pendências da sincronização</h2>
+						<SyncPendenciesCard
+							authorization={authorization}
+							connections={data.connections}
+							onChanged={refresh}
+							onCheckAuthorization={checkAuthorization}
+							onReauthorized={connected}
+							providers={data.providers}
+						/>
 					</section>
 				)}
 

@@ -164,6 +164,8 @@ test("Bank sync connection flow, bindings, review, return triggers and disconnec
 			}
 			data = { runId: connections[0]?.bindings.length ? "run" : null };
 		} else if (path === "/bank-sync/sync") data = { reviews, run };
+		else if (path === "/bank-sync/loans") data = [];
+		else if (path === "/bank-sync/stores") data = { groups: [], rules: [] };
 		else if (path === "/financial-accounts" || path === "/financial-accounts/")
 			// "Criar automaticamente" creates the destination before saving the binding.
 			data = req.method() === "POST" ? account : [account];
@@ -316,6 +318,16 @@ test("Bank sync connection flow, bindings, review, return triggers and disconnec
 	await expect(connectionDialog.getByRole("button", { exact: true, name: "Pausar" })).toBeVisible();
 	await page.keyboard.press("Escape");
 	await expect(connectionDialog).toHaveCount(0);
+	await expect(page.getByText("Tudo em dia")).toBeVisible();
+	await expect(page.getByText("Nenhuma pendência aguardando você.")).toBeVisible();
+	await page.screenshot({ path: "/tmp/zaimu-bank-sync-pendencies-empty.png" });
+	await page.getByRole("button", { name: "Ver pendências da sincronização" }).click();
+	const emptyPendencies = page.getByRole("dialog").filter({ hasText: "Pendências da sincronização" });
+	await expect(emptyPendencies).toBeVisible();
+	await expect(emptyPendencies.getByText("Nenhuma pendência agora", { exact: false })).toBeVisible();
+	await page.screenshot({ path: "/tmp/zaimu-bank-sync-pendencies-empty-modal.png" });
+	await page.keyboard.press("Escape");
+	await expect(emptyPendencies).toHaveCount(0);
 	run = {
 		errors: [],
 		finishedAt: "2026-10-03T00:01:00Z",
@@ -337,19 +349,32 @@ test("Bank sync connection flow, bindings, review, return triggers and disconnec
 		},
 	];
 	await page.getByRole("button", { name: "Buscar agora" }).click();
-	await expect(
-		page.locator("dl > div").filter({ hasText: "Importados" }).getByText("9", { exact: true }),
-	).toBeVisible();
-	await page.getByRole("button", { name: "Revisar conta Conta local (1 registro)" }).click();
-	await expect(page.getByRole("dialog")).toBeVisible();
-	await page.getByRole("button", { exact: true, name: "Editar" }).click();
+	await expect(page.getByText("1 revisão (1 registro)")).toBeVisible();
+	await page.screenshot({ path: "/tmp/zaimu-bank-sync-pendencies-card.png" });
+	const openPendencies = async () => {
+		await page.getByRole("button", { name: "Ver pendências da sincronização" }).click();
+		const dialog = page.getByRole("dialog").filter({ hasText: "Pendências da sincronização" });
+		await expect(dialog).toBeVisible();
+		return dialog;
+	};
+	const closeDialogs = async () => {
+		while (await page.getByRole("dialog").count()) await page.keyboard.press("Escape");
+	};
+	let pendencies = await openPendencies();
+	await expect(pendencies.getByText("Concluída", { exact: false })).toBeVisible();
+	await expect(pendencies.getByRole("heading", { name: "Importações em revisão" })).toBeVisible();
+	await page.screenshot({ path: "/tmp/zaimu-bank-sync-pendencies.png" });
+	await pendencies.getByRole("button", { name: "Revisar conta Conta local (1 registro)" }).click();
+	const reviewDialog = page.getByRole("dialog").filter({ hasText: "Revisar movimentações" });
+	await expect(reviewDialog).toBeVisible();
+	await reviewDialog.getByRole("button", { exact: true, name: "Editar" }).click();
 	const paymentDialog = page.getByRole("dialog").last();
 	await expect(paymentDialog.getByRole("button", { exact: true, name: "Salvar" })).toBeDisabled();
 	await paymentDialog.getByRole("combobox", { name: "Cartão para pagar" }).click();
 	await page.getByRole("option", { name: "Cartão local" }).click();
 	await expect(paymentDialog.getByRole("button", { exact: true, name: "Salvar" })).toBeEnabled();
 	await paymentDialog.getByRole("button", { exact: true, name: "Descartar" }).click();
-	await page.keyboard.press("Escape");
+	await closeDialogs();
 	reviews = [
 		{
 			count: 1,
@@ -360,15 +385,18 @@ test("Bank sync connection flow, bindings, review, return triggers and disconnec
 		},
 	];
 	await page.getByRole("button", { name: "Buscar agora" }).click();
-	await page.getByRole("button", { name: "Revisar cartão Cartão local (1 registro)" }).click();
-	await page.getByRole("button", { exact: true, name: "Editar" }).click();
+	pendencies = await openPendencies();
+	await pendencies.getByRole("button", { name: "Revisar cartão Cartão local (1 registro)" }).click();
+	const purchaseReview = page.getByRole("dialog").filter({ hasText: "Sincronização bancária - revisão" });
+	await expect(purchaseReview).toBeVisible();
+	await purchaseReview.getByRole("button", { exact: true, name: "Editar" }).click();
 	const purchaseDialog = page.getByRole("dialog").last();
 	await expect(purchaseDialog.getByText("Complete os campos obrigatórios", { exact: false })).toBeVisible();
 	await expect(purchaseDialog.getByRole("button", { exact: true, name: "Salvar" })).toBeDisabled();
 	await expect(purchaseDialog.getByRole("textbox", { name: "Fechamento da fatura" })).toBeVisible();
 	await expect(purchaseDialog.getByRole("textbox", { name: "Vencimento da fatura" })).toBeVisible();
 	await purchaseDialog.getByRole("button", { exact: true, name: "Descartar" }).click();
-	await page.keyboard.press("Escape");
+	await closeDialogs();
 	// A search in progress can be canceled, which frees the full one.
 	const completedRun = run;
 	run = { ...run, finishedAt: null, imported: 0, pending: 0, processed: 0, status: "RUNNING" };
@@ -396,6 +424,14 @@ test("Bank sync connection flow, bindings, review, return triggers and disconnec
 	await expect(searchEverything).toBeEnabled();
 	await page.setViewportSize({ height: 844, width: 390 });
 	await expect(page.getByRole("heading", { exact: true, name: "Sincronização bancária" })).toBeVisible();
+	await page.getByRole("button", { name: "Ver pendências da sincronização" }).click();
+	const mobilePendencies = page.getByRole("dialog").filter({ hasText: "Pendências da sincronização" });
+	await expect(mobilePendencies).toBeVisible();
+	await expect(mobilePendencies.getByRole("heading", { name: "Importações em revisão" })).toBeVisible();
+	await page.waitForTimeout(600);
+	await page.screenshot({ path: "/tmp/zaimu-bank-sync-pendencies-mobile.png" });
+	await page.keyboard.press("Escape");
+	await expect(mobilePendencies).toHaveCount(0);
 	// The mobile shell lazy-loads the screen; scrolling before it renders would be lost.
 	await expect(
 		page.locator("main").getByRole("button", { exact: true, name: "Desconectar sincronização" }),

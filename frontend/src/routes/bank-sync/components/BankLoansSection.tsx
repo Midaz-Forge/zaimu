@@ -2,9 +2,8 @@ import { Button } from "@/components/ui/Button";
 import { FormSection } from "@/components/ui/FormSection";
 import { useBankLoans } from "@/hooks/use-bank-sync";
 import type { BankLoan } from "@/lib/api";
+import { loanAwaitsUser } from "./bank-sync-pendencies";
 import { BankLoanRow } from "./BankLoanRow";
-
-const waits = (loan: BankLoan) => loan.state === "PENDING" || loan.payments.length > 0;
 
 /** Loan contracts of one connection: the ones waiting for the user first and open, the rest summarized. */
 export function BankLoansSection({ connectionId }: { connectionId: string }) {
@@ -22,8 +21,8 @@ export function BankLoansSection({ connectionId }: { connectionId: string }) {
 		.filter(loan => loan.connectionId === connectionId)
 		.toSorted((a, b) => (b.startDate ?? "").localeCompare(a.startDate ?? ""));
 	if (!loans.length) return null;
-	const waiting = loans.filter(waits);
-	const others = loans.filter(loan => !waits(loan));
+	const waiting = loans.filter(loanAwaitsUser);
+	const others = loans.filter(loan => !loanAwaitsUser(loan));
 	const list = (rows: BankLoan[]) =>
 		rows.map(loan => <BankLoanRow key={loan.id} loan={loan} loans={loans} />);
 	return (
