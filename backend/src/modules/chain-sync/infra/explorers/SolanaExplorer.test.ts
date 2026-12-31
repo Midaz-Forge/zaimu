@@ -11,8 +11,13 @@ type Tokens = [
 	pre: string | null,
 	post: string | null,
 ][];
-function tx(lamports: Lamports, tokens: Tokens = [], { err = null as unknown, fee = 5000 } = {}) {
-	const keys = [...new Set([...Object.keys(lamports), ...tokens.map(([account]) => account)])];
+/** Solana lists the fee payer first; `payer` names it because the linter sorts the keys of `lamports`. */
+function tx(
+	lamports: Lamports,
+	tokens: Tokens = [],
+	{ err = null as unknown, fee = 5000, payer = Object.keys(lamports)[0]! } = {},
+) {
+	const keys = [...new Set([payer, ...Object.keys(lamports), ...tokens.map(([account]) => account)])];
 	const side = (index: 3 | 4) =>
 		tokens
 			.filter(token => token[index] !== null)
@@ -41,7 +46,7 @@ const read = (transaction: object, accounts: string[] = []) =>
 	solanaActivity(transaction as Record<string, unknown>, "me", new Set(accounts), "sig");
 
 test("a transfer excludes the fee, which only the payer has", () => {
-	const transaction = tx({ bob: [0, 1_000_000_000], me: [1_000_005_000, 0] });
+	const transaction = tx({ bob: [0, 1_000_000_000], me: [1_000_005_000, 0] }, [], { payer: "me" });
 	expect(read(transaction)).toMatchObject({ failed: false, fee: "0.000005" });
 	expect(summary(read(transaction)!)).toEqual(["OUT 1 SOL bob"]);
 	const received = read(tx({ bob: [10_005_000, 0], me: [0, 10_000_000] }));
@@ -73,7 +78,7 @@ test("a swap nets each mint across the token accounts of the owner", () => {
 
 test("a failure costs the payer the fee, and nothing to anyone else", () => {
 	const failed = { err: { InstructionError: [0, "Custom"] } };
-	expect(read(tx({ bob: [1, 1], me: [5000, 0] }, [], failed))).toMatchObject({
+	expect(read(tx({ bob: [1, 1], me: [5000, 0] }, [], { ...failed, payer: "me" }))).toMatchObject({
 		failed: true,
 		fee: "0.000005",
 		movements: [],
