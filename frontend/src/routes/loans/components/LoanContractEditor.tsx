@@ -143,6 +143,7 @@ export function LoanContractEditor({
 	// Payroll deduction (consignado): undefined = untouched, "" = none.
 	// Person who owes the contract cost: undefined = untouched, "" = none.
 	const [debtPersonChoice, setDebtPersonChoice] = useState<string | undefined>();
+	const [deductCashbackChoice, setDeductCashbackChoice] = useState<boolean | undefined>();
 	const [recurrenceChoice, setRecurrenceChoice] = useState<string | undefined>();
 	// Linking posts the payments the salary already covered, by default.
 	// New links backfill by default; an existing link only re-runs it on request (it is idempotent).
@@ -199,6 +200,7 @@ export function LoanContractEditor({
 		if (!institutionsUsableBy(institutions.data ?? [], value).some(row => row.id === institutionId))
 			setInstitutionId("");
 		setDebtPersonChoice(undefined);
+		setDeductCashbackChoice(undefined);
 		setRecurrenceChoice(undefined);
 		setBackfillChoice(undefined);
 		setDisbursementAccountId("");
@@ -207,6 +209,11 @@ export function LoanContractEditor({
 	};
 	const currentDebtPersonId = currentLoan?.debtPersonId ?? "";
 	const debtPersonId = debtPersonChoice ?? currentDebtPersonId;
+	const currentDeductCashbackFromDebt = currentLoan?.deductCashbackFromDebt ?? true;
+	const deductCashbackFromDebt = deductCashbackChoice ?? currentDeductCashbackFromDebt;
+	const hasCashback = book
+		? currentLoan?.cashbackAmount != null
+		: Boolean(cashbackAccountId && Number(cashbackRate) > 0);
 	const currentTime = currentLoan?.time?.slice(0, 5) ?? "";
 	const currentTags = currentLoan?.tags ?? [];
 	// Edit mode: undefined = untouched, so the saved value shows until the person changes it.
@@ -319,10 +326,15 @@ export function LoanContractEditor({
 										tags: shownTags,
 										time: shownTime || null,
 									});
-								if (payrollEnabled && debtPersonId !== currentDebtPersonId)
+								if (
+									payrollEnabled &&
+									(debtPersonId !== currentDebtPersonId ||
+										deductCashbackFromDebt !== currentDeductCashbackFromDebt)
+								)
 									await loanContractService.setDebtPerson(
 										book.loanId,
 										debtPersonId || null,
+										debtPersonId && hasCashback ? deductCashbackFromDebt : undefined,
 									);
 								if (payrollDeductionEnabled && (linkChanged || (recurrenceId && backfill)))
 									backfilled = (
@@ -343,7 +355,9 @@ export function LoanContractEditor({
 										? disbursementAccountId.slice(5)
 										: undefined,
 									institutionId,
-									...(payrollEnabled && debtPersonId ? { debtPersonId } : {}),
+									...(payrollEnabled && debtPersonId
+										? { debtPersonId, deductCashbackFromDebt }
+										: {}),
 									...(ownerId ? { ownerId } : {}),
 									...(paymentAccountId ? { paymentAccountId } : {}),
 									...(cashbackAccountId && Number(cashbackRate) > 0
@@ -557,6 +571,18 @@ export function LoanContractEditor({
 											ownerId={formOwnerId || undefined}
 											value={debtPersonId}
 										/>
+										{debtPersonId && hasCashback ? (
+											<CheckboxField
+												checkboxProps={{
+													checked: deductCashbackFromDebt,
+													id: "loan-deduct-cashback",
+													onCheckedChange: checked =>
+														setDeductCashbackChoice(checked === true),
+												}}
+											>
+												Abater o cashback do valor da dívida
+											</CheckboxField>
+										) : null}
 										<p className="text-muted-foreground text-xs">
 											O total do contrato, com juros, vira dívida da pessoa e acompanha
 											antecipações e quitações automaticamente.
@@ -636,7 +662,7 @@ export function LoanContractEditor({
 										<p className="text-muted-foreground text-xs">
 											{book
 												? "O cashback é definido na contratação e não pode ser alterado."
-												: "O cashback é calculado sobre o total das parcelas e não muda se você quitar por menos. Com dívida vinculada, ele é abatido do valor devido."}
+												: "O cashback é calculado sobre o total das parcelas e não muda se você quitar por menos. Com dívida vinculada, escolha se ele é abatido do valor devido."}
 										</p>
 									</FormSection>
 								)}

@@ -324,6 +324,8 @@ export const LoanContractsController = new Elysia({ detail: { tags: ["Loans"] },
 				cashbackRate: t.Optional(t.Nullable(t.Number({ exclusiveMinimum: 0, maximum: 100 }))),
 				/** Person who owes the contract cost, linked in the same transaction. */
 				debtPersonId: t.Optional(t.Nullable(t.String({ maxLength: 36, minLength: 1 }))),
+				/** Whether monetary cashback lowers the linked debt; defaults to true. */
+				deductCashbackFromDebt: t.Optional(t.Boolean()),
 				description: t.Optional(t.String({ maxLength: 500 })),
 				disbursementAccountId: t.Optional(t.String({ maxLength: 36 })),
 				disbursementTransactionId: t.Optional(t.String({ maxLength: 36 })),
@@ -460,18 +462,28 @@ export const LoanContractsController = new Elysia({ detail: { tags: ["Loans"] },
 		"/:id/debt",
 		async ({ params, body, request }) => {
 			const userId = await requireEditableOwner("Loan", params.id, await requireUserId(request));
-			await withRawTransaction(async () => {
+			return withRawTransaction(async () => {
 				const book = await loadLoanBook(userId, params.id, true);
-				await setLoanDebtPerson(userId, book, body.debtPersonId, (owner, id) =>
-					loadLoanBook(owner, id),
+				return setLoanDebtPerson(
+					userId,
+					book,
+					body.debtPersonId,
+					(owner, id) => loadLoanBook(owner, id),
+					{ deductCashbackFromDebt: body.deductCashbackFromDebt },
 				);
 			});
-			return { debtPersonId: body.debtPersonId };
 		},
 		{
-			body: t.Object({ debtPersonId: t.Nullable(t.String({ maxLength: 36, minLength: 1 })) }),
+			body: t.Object({
+				debtPersonId: t.Nullable(t.String({ maxLength: 36, minLength: 1 })),
+				/** Omitted keeps the current choice; only applies while a debt is linked. */
+				deductCashbackFromDebt: t.Optional(t.Boolean()),
+			}),
 			params: Params,
-			response: t.Object({ debtPersonId: t.Nullable(t.String()) }),
+			response: t.Object({
+				debtPersonId: t.Nullable(t.String()),
+				deductCashbackFromDebt: t.Boolean(),
+			}),
 		},
 	)
 	.patch(

@@ -69,6 +69,7 @@ const loanColumns = [
 	"cashbackAmount",
 	"cashbackCurrency",
 	"cashbackSourceAmount",
+	"deductCashbackFromDebt",
 	"paymentAccountId",
 ] as const;
 const loanPaymentColumns = [
@@ -107,6 +108,7 @@ interface LoanListRow extends Record<string, unknown> {
 	cashbackCurrency: null | string;
 	contractBook: LoanContractBook | null;
 	amortization: "PRICE" | "SAC";
+	deductCashbackFromDebt: boolean;
 	description: null | string;
 	dueDay: number;
 	firstDueDate: Date;
@@ -222,10 +224,10 @@ const LegacyLoansController = new Elysia({ detail: { tags: ["Loans"] }, prefix: 
 			const cached = await distributedCache.remember(
 				userId,
 				"loans:list",
-				viewCacheParameters(view, { version: 6 }),
+				viewCacheParameters(view, { version: 7 }),
 				async () => {
 					const loans = await queryRaw<LoanListRow>(
-						`SELECT loan."institutionId", loan."recurrenceId", loan."debtPersonId", loan."paymentAccountId", loan."contractBook", loan."currency", loan."id", loan."userId", loan."lender", loan."principalAmount", loan."interestRate", loan."totalInstallments", loan."installmentAmount", loan."dueDay", loan."startDate", loan."firstDueDate", loan."description", loan."amortization", loan."storeName", loan."time"::text AS "time", loan."cashbackAmount", loan."cashbackCurrency", loan."userId" AS "ownerId", ${accessSql("loan", "Loan", scope)} AS "access", COALESCE((SELECT array_agg(assignment."tag" ORDER BY assignment."tag" COLLATE "C") FROM "TagAssignment" assignment WHERE assignment."entityType"='LOAN' AND assignment."entityId"=loan."id"), '{}') AS "tags", COUNT(payment."id") FILTER (WHERE payment."paidDate" IS NOT NULL) AS "paidInstallments",
+						`SELECT loan."institutionId", loan."recurrenceId", loan."debtPersonId", loan."paymentAccountId", loan."contractBook", loan."currency", loan."id", loan."userId", loan."lender", loan."principalAmount", loan."interestRate", loan."totalInstallments", loan."installmentAmount", loan."dueDay", loan."startDate", loan."firstDueDate", loan."description", loan."amortization", loan."storeName", loan."time"::text AS "time", loan."cashbackAmount", loan."cashbackCurrency", loan."deductCashbackFromDebt", loan."userId" AS "ownerId", ${accessSql("loan", "Loan", scope)} AS "access", COALESCE((SELECT array_agg(assignment."tag" ORDER BY assignment."tag" COLLATE "C") FROM "TagAssignment" assignment WHERE assignment."entityType"='LOAN' AND assignment."entityId"=loan."id"), '{}') AS "tags", COUNT(payment."id") FILTER (WHERE payment."paidDate" IS NOT NULL) AS "paidInstallments",
 					        loan."totalInstallments" - COUNT(payment."id") FILTER (WHERE payment."paidDate" IS NOT NULL) AS "remainingInstallments",
 					        COALESCE(SUM(payment."totalPaid") FILTER (WHERE payment."paidDate" IS NOT NULL), 0) AS "totalPaid",
 					        COALESCE(SUM(payment."principalPaid") FILTER (WHERE payment."paidDate" IS NULL), 0) AS "remainingPrincipal",
@@ -278,7 +280,7 @@ const LegacyLoansController = new Elysia({ detail: { tags: ["Loans"] }, prefix: 
 			const cached = await distributedCache.remember(
 				userId,
 				"loans:detail",
-				viewCacheParameters(view, { id: params.id, version: 5 }),
+				viewCacheParameters(view, { id: params.id, version: 6 }),
 				async () => {
 					const scope = { actor: "$1", owners: "$3" };
 					const [loan] = await queryRaw<LoanDetailRow>(
@@ -394,7 +396,7 @@ const LegacyLoansController = new Elysia({ detail: { tags: ["Loans"] }, prefix: 
 			const cached = await distributedCache.remember(
 				userId,
 				"loans:installments",
-				viewCacheParameters(view, { kind: "early-payoff-inputs", loanId: params.id, version: 1 }),
+				viewCacheParameters(view, { kind: "early-payoff-inputs", loanId: params.id, version: 2 }),
 				async () => {
 					await visibleLoanOwner(view, params.id);
 					const loan = await queryFirst(

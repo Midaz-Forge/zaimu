@@ -375,6 +375,7 @@ export const transportResponses = {
 		amortization: t.String(),
 		createdAt: t.String(),
 		currency: t.String(),
+		deductCashbackFromDebt: t.Optional(t.Boolean()),
 		description: t.Union([t.Null(), t.String()]),
 		dueDay: t.Number(),
 		firstDueDate: t.String(),

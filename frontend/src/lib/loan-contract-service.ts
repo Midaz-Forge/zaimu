@@ -163,6 +163,7 @@ export const loanContractService = {
 		cashbackRate?: number | null;
 		/** Person who owes the contract cost; connected accounts only. */
 		debtPersonId?: string;
+		deductCashbackFromDebt?: boolean;
 		storeName?: string | null;
 		tags?: string[];
 		time?: string | null;
@@ -299,9 +300,9 @@ export const loanContractService = {
 		return pair;
 	},
 	/** The linked person owes the contract cost; the server keeps that debt in sync with every operation. */
-	async setDebtPerson(id: string, debtPersonId: string | null) {
+	async setDebtPerson(id: string, debtPersonId: string | null, deductCashbackFromDebt?: boolean) {
 		if (useAuthStore.getState().isGuestMode) throw new Error("Vincular dívida exige conta conectada");
-		return loanContractsApi.setDebtPerson(id, debtPersonId);
+		return loanContractsApi.setDebtPerson(id, debtPersonId, deductCashbackFromDebt);
 	},
 	async setPurchase(id: string, input: { storeName: string | null; tags: string[]; time: string | null }) {
 		if (useAuthStore.getState().isGuestMode) throw new Error("Editar compra exige conta conectada");

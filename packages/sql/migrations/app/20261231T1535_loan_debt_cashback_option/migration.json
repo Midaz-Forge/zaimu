@@ -1,0 +1,8 @@
+{
+  "formatVersion": 1,
+  "from": "16ae4af29b0907a0cabeb53fa1be44236f1316b6d592a95631c8d2f19015ceae",
+  "to": "014538269f517259dcc38e9820216d7d22997bc7bc8f88aeca8cd2f40b0f0604",
+  "providedInvariants": [],
+  "createdAt": "2026-12-31T15:35:48.667Z",
+  "migrationHash": "7846a11e0d98ff082af013e39fd296708c15f745f3398eb9cc82ef64ae7adfef"
+}

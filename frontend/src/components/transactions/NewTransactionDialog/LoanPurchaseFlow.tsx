@@ -7,6 +7,7 @@ import { LuHandCoins } from "react-icons/lu";
 import { DebtPersonPicker } from "@/components/debts";
 import { StorePicker, useStoreTags } from "@/components/stores";
 import { TagPicker } from "@/components/tags";
+import { CheckboxField } from "@/components/ui/CheckboxField";
 import { FormField } from "@/components/ui/FormField";
 import { PercentageField } from "@/components/ui/PercentageField";
 import { TimeField } from "@/components/ui/TimeField";
@@ -64,6 +65,7 @@ export function LoanPurchaseFlow({
 	const [cashbackRate, setCashbackRate] = useState("");
 	const [isDebt, setIsDebt] = useState(false);
 	const [debtPersonId, setDebtPersonId] = useState("");
+	const [deductCashbackFromDebt, setDeductCashbackFromDebt] = useState(true);
 	const [tried, setTried] = useState(false);
 
 	const currencyCode = currency ?? defaultCurrency;
@@ -117,7 +119,7 @@ export function LoanPurchaseFlow({
 			validateLoanTerms(terms);
 			await loanContractService.create({
 				...(cashbackAccountId && rate > 0 ? { cashbackAccountId, cashbackRate: rate } : {}),
-				...(isDebt && debtPersonId ? { debtPersonId } : {}),
+				...(isDebt && debtPersonId ? { debtPersonId, deductCashbackFromDebt } : {}),
 				...(description.trim() ? { description: description.trim() } : {}),
 				storeName: storeName.trim(),
 				...(tags.length ? { tags } : {}),
@@ -288,9 +290,21 @@ export function LoanPurchaseFlow({
 							Selecione a pessoa da dívida
 						</p>
 					) : null}
+					{cashbackAccountId && rate > 0 ? (
+						<CheckboxField
+							checkboxProps={{
+								checked: deductCashbackFromDebt,
+								id: "loan-purchase-deduct-cashback",
+								onCheckedChange: checked => setDeductCashbackFromDebt(checked === true),
+							}}
+						>
+							Abater o cashback do valor devido
+						</CheckboxField>
+					) : null}
 					<p className="text-xs text-[#a3a3b4]">
-						A pessoa deve o total das parcelas, menos o cashback em dinheiro. Se você antecipar
-						com desconto, a dívida diminui junto.
+						{deductCashbackFromDebt && cashbackAccountId && rate > 0
+							? "A pessoa deve o total das parcelas, menos o cashback em dinheiro. Se você antecipar com desconto, a dívida diminui junto."
+							: "A pessoa deve o total das parcelas. Se você antecipar com desconto, a dívida diminui junto."}
 					</p>
 				</div>
 			) : null}

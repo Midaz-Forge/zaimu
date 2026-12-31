@@ -151,6 +151,63 @@ describe("loans with purchase attributes", () => {
 		expect(Number(event?.amount)).toBeCloseTo(34.9 - 2.09, 2);
 	});
 
+	test("the debt keeps the full cost when the cashback is not deducted", async () => {
+		const book = await withRawTransaction(() =>
+			insertLoanBook("owner", "shop", terms, undefined, undefined, {
+				cashbackAccountId: "rewards",
+				cashbackRate: 6,
+				deductCashbackFromDebt: false,
+			}),
+		);
+		await withRawTransaction(async () =>
+			setLoanDebtPerson("owner", await loadLoanBook("owner", book.loanId, true), "friend", load),
+		);
+		const [event] = await queryRaw<{ amount: string }>(
+			`SELECT e."amount" FROM "Loan" l JOIN "DebtEvent" e ON e."id"=l."debtEventId" WHERE l."id"=$1`,
+			[book.loanId],
+		);
+		expect(Number(event?.amount)).toBeCloseTo(34.9, 2);
+	});
+
+	test("changing the deduction choice resyncs the linked debt", async () => {
+		const book = await withRawTransaction(() =>
+			insertLoanBook("owner", "shop", terms, undefined, undefined, {
+				cashbackAccountId: "rewards",
+				cashbackRate: 6,
+			}),
+		);
+		const link = (deductCashbackFromDebt?: boolean) =>
+			withRawTransaction(async () =>
+				setLoanDebtPerson(
+					"owner",
+					await loadLoanBook("owner", book.loanId, true),
+					"friend",
+					load,
+					deductCashbackFromDebt === undefined ? {} : { deductCashbackFromDebt },
+				),
+			);
+		const amount = async () => {
+			const [event] = await queryRaw<{ amount: string }>(
+				`SELECT e."amount" FROM "Loan" l JOIN "DebtEvent" e ON e."id"=l."debtEventId" WHERE l."id"=$1`,
+				[book.loanId],
+			);
+			return Number(event?.amount);
+		};
+		expect(await link()).toMatchObject({ debtPersonId: "friend", deductCashbackFromDebt: true });
+		expect(await amount()).toBeCloseTo(34.9 - 2.09, 2);
+		expect(await link(false)).toMatchObject({
+			debtPersonId: "friend",
+			deductCashbackFromDebt: false,
+		});
+		expect(await amount()).toBeCloseTo(34.9, 2);
+		expect(await link()).toMatchObject({ debtPersonId: "friend", deductCashbackFromDebt: false });
+		expect(await link(true)).toMatchObject({
+			debtPersonId: "friend",
+			deductCashbackFromDebt: true,
+		});
+		expect(await amount()).toBeCloseTo(34.9 - 2.09, 2);
+	});
+
 	test("a reward needs both an account and a rate", async () => {
 		await expect(
 			withRawTransaction(() =>

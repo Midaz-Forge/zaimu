@@ -241,6 +241,7 @@ export async function insertLoanBook(
 			{
 				amortization: terms.amortization === "MANUAL" ? "PRICE" : terms.amortization,
 				currency: terms.currency,
+				deductCashbackFromDebt: purchase?.deductCashbackFromDebt ?? true,
 				description: description ?? null,
 				dueDay: Number(terms.firstDueDate.slice(8)),
 				firstDueDate: terms.firstDueDate,

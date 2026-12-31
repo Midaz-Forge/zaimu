@@ -63,6 +63,7 @@ export const loanContractsApi = {
 		cashbackAccountId?: string | null;
 		cashbackRate?: number | null;
 		debtPersonId?: string;
+		deductCashbackFromDebt?: boolean;
 		storeName?: string | null;
 		tags?: string[];
 		time?: string | null;
@@ -101,10 +102,15 @@ export const loanContractsApi = {
 	saveScenario: (input: Omit<SavedLoanScenario, "updatedAt">) =>
 		request<{ id: string }>("POST", "/loans/scenarios", input),
 	scenarios: () => request<SavedLoanScenario[]>("GET", "/loans/scenarios"),
-	setDebtPerson: (id: string, debtPersonId: string | null) =>
-		request<{ debtPersonId: string | null }>("PATCH", `/loans/${encodeURIComponent(id)}/debt`, {
-			debtPersonId,
-		}),
+	setDebtPerson: (id: string, debtPersonId: string | null, deductCashbackFromDebt?: boolean) =>
+		request<{ deductCashbackFromDebt: boolean; debtPersonId: string | null }>(
+			"PATCH",
+			`/loans/${encodeURIComponent(id)}/debt`,
+			{
+				debtPersonId,
+				...(deductCashbackFromDebt === undefined ? {} : { deductCashbackFromDebt }),
+			},
+		),
 	setPurchase: (id: string, input: { storeName: string | null; tags: string[]; time: string | null }) =>
 		request<{ storeName: string | null; tags: string[]; time: string | null }>(
 			"PATCH",

@@ -74,7 +74,16 @@ const storeBook = createLoanContract("store-loan", null, {
 	totalInstallments: 3,
 });
 client.setQueryData(queryKeys.loans.list(identity), [
-	{ id: "store-loan", lender: "Shopee", storeName: "Shopee", tags: [], userId: "owner" },
+	{
+		cashbackAmount: 15,
+		cashbackCurrency: "BRL",
+		deductCashbackFromDebt: true,
+		id: "store-loan",
+		lender: "Shopee",
+		storeName: "Shopee",
+		tags: [],
+		userId: "owner",
+	},
 ]);
 
 // `?form=contract` opens a new loan contract, `?form=edit` the saved store credit purchase; the default is

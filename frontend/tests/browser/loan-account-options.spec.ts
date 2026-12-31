@@ -117,7 +117,59 @@ for (const viewport of [
 			sent => sent.method() === "POST" && sent.url().endsWith("/loans/contracts"),
 		);
 		await page.getByRole("button", { name: "Salvar compra" }).click();
-		expect((await request).postDataJSON()).toMatchObject({ debtPersonId: "ana", storeName: "Shopee" });
+		expect((await request).postDataJSON()).toMatchObject({
+			debtPersonId: "ana",
+			deductCashbackFromDebt: true,
+			storeName: "Shopee",
+		});
+	});
+
+	test(`a store credit purchase can keep its cashback out of the debt at ${viewport.width}px`, async ({
+		page,
+		baseURL,
+	}) => {
+		await page.setViewportSize(viewport);
+		await open(page, baseURL, "purchase");
+		await page.getByRole("button", { name: /^Compra/ }).click();
+		await page.getByText("Crédito da loja", { exact: true }).click();
+		await page.route(/\/stores\/?(\?|$)/, route =>
+			route.fulfill({
+				json: {
+					hasMore: false,
+					items: [{ id: "shopee", name: "Shopee", tags: [] }],
+					nextCursor: null,
+				},
+			}),
+		);
+		await page.getByRole("button", { name: "Selecionar loja" }).click();
+		await page.getByRole("option", { name: "Shopee" }).click();
+		await page.locator("#loan-purchase-amount").fill("30000");
+		await page.getByRole("button", { name: "Mais detalhes" }).click();
+		await page.getByRole("button", { name: "Conta de cashback" }).click();
+		await page.getByRole("option", { name: /Cashback PicPay/ }).click();
+		await page.locator("#loan-purchase-cashback-rate").fill("600");
+		await page.locator("#loan-purchase-cashback-rate").blur();
+		await page.getByRole("switch", { name: /É de uma dívida/ }).click();
+		await page.getByRole("button", { name: "Selecionar pessoa da dívida" }).click();
+		await page.getByRole("button", { name: "Ana Souza" }).click();
+		const deduct = page.getByRole("checkbox", { name: "Abater o cashback do valor devido" });
+		await expect(deduct).toBeChecked();
+		await shot(page, "debt-cashback");
+		await deduct.click();
+		await expect(deduct).not.toBeChecked();
+		await expect(page.getByText(/^A pessoa deve o total das parcelas\. Se você antecipar/)).toBeVisible();
+		await shot(page, "debt-no-cashback");
+		const request = page.waitForRequest(
+			sent => sent.method() === "POST" && sent.url().endsWith("/loans/contracts"),
+		);
+		await page.getByRole("button", { name: "Salvar compra" }).click();
+		expect((await request).postDataJSON()).toMatchObject({
+			cashbackAccountId: "picpay-rewards",
+			cashbackRate: 6,
+			debtPersonId: "ana",
+			deductCashbackFromDebt: false,
+			storeName: "Shopee",
+		});
 	});
 
 	test(`a saved store credit purchase gains a debt without an institution at ${viewport.width}px`, async ({
@@ -131,11 +183,19 @@ for (const viewport of [
 		await expect(page.getByText("Conta de pagamento", { exact: true })).toHaveCount(0);
 		await page.getByRole("button", { name: "Selecionar pessoa da dívida" }).click();
 		await page.getByRole("button", { name: "Ana Souza" }).click();
+		const deduct = page.getByRole("checkbox", {
+			name: "Abater o cashback do valor da dívida",
+		});
+		await expect(deduct).toBeChecked();
+		await deduct.click();
 		await shot(page, "edit-debt");
 		const contract = page.waitForRequest(sent => sent.url().endsWith("/loans/store-loan/contract"));
 		const debt = page.waitForRequest(sent => sent.url().endsWith("/loans/store-loan/debt"));
 		await page.getByRole("button", { exact: true, name: "Salvar" }).click();
 		expect((await contract).postDataJSON()).toMatchObject({ institutionId: null });
-		expect((await debt).postDataJSON()).toEqual({ debtPersonId: "ana" });
+		expect((await debt).postDataJSON()).toEqual({
+			debtPersonId: "ana",
+			deductCashbackFromDebt: false,
+		});
 	});
 }

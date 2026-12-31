@@ -10,6 +10,8 @@ import { HttpException } from "~/shared/errors";
 export interface LoanPurchaseInput {
 	cashbackAccountId?: string | null;
 	cashbackRate?: number | null;
+	/** Whether monetary cashback lowers a debt linked to this loan (default true). */
+	deductCashbackFromDebt?: boolean;
 	storeName?: string | null;
 	time?: string | null;
 }

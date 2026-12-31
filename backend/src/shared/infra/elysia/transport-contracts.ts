@@ -1276,6 +1276,7 @@ export const LoanReturn = t.Object({
 	contractBook: t.Optional(t.Nullable(LoanContractBookDTO)),
 	currency: t.Optional(t.String()),
 	debtPersonId: t.Optional(t.Nullable(t.String())),
+	deductCashbackFromDebt: t.Optional(t.Boolean()),
 	description: t.Optional(t.Nullable(t.String())),
 	dueDay: t.Number(),
 	firstDueDate: t.String(),

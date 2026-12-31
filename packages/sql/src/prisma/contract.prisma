@@ -1987,6 +1987,8 @@ namespace public {
     recurrence Recurrence? @relation(fields: [recurrenceId], references: [id], onDelete: SetNull, onUpdate: Cascade, map: "Loan_recurrence_fkey", index: false)
     debtPersonId Varchar(36)?
     debtPerson DebtPerson? @relation(fields: [debtPersonId], references: [id], onDelete: SetNull, onUpdate: Cascade, map: "Loan_debtPersonId_fkey", index: false)
+    /// Whether monetary cashback lowers the linked debt; false keeps the full contract cost as debt.
+    deductCashbackFromDebt Boolean @default(true)
     storeName Varchar(200)?
     time Time(precision: 3)?
     cashbackAccountId Varchar(36)?
