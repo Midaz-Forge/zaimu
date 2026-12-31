@@ -858,6 +858,7 @@ namespace public {
     debtPeople        DebtPerson[]
     debtEvents        DebtEvent[]
     debtEventVisibilities DebtEventVisibility[]
+    debtEventPreferences DebtEventPreference[]
     debtTransactionLinks DebtTransactionLink[]
     debtPurchaseLinks DebtPurchaseLink[]
     debtSplits        DebtSplit[]
@@ -1262,6 +1263,7 @@ namespace public {
     rejectedOutgoingTransferSuggestions TransactionImportTransferSuggestionRejection[] @relation(name: "TransactionImportTransferSuggestionRejection_outgoingAccountId_fkey")
     rejectedIncomingTransferSuggestions TransactionImportTransferSuggestionRejection[] @relation(name: "TransactionImportTransferSuggestionRejection_incomingAccountId_fkey")
 
+    debtEventPreferences DebtEventPreference[]
     chainAddresses CryptoAccountAddress[]
     @@index([institutionId], map: "FinancialAccount_institutionId_idx")
     @@index([restrictedStoreId], map: "FinancialAccount_restrictedStoreId_idx")
@@ -1894,6 +1896,7 @@ namespace public {
     connection      DebtConnection?         @relation(fields: [connectionId], references: [id], onDelete: SetNull, onUpdate: Cascade, map: "DebtEvent_connectionId_fkey", index: false)
     createdByUser   User                    @relation(fields: [createdByUserId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "DebtEvent_createdByUserId_fkey", index: false)
     visibilities    DebtEventVisibility[]
+    preferences     DebtEventPreference[]
     transactionLinks DebtTransactionLink[]
     purchaseLinks   DebtPurchaseLink[]
     loan            Loan?
@@ -1917,6 +1920,24 @@ namespace public {
     @@index([eventId, userId], map: "DebtEventVisibility_eventId_userId_key", unique: true)
     @@index([userId, hiddenAt], map: "DebtEventVisibility_userId_hiddenAt_idx")
     @@map("DebtEventVisibility")
+  }
+
+  model DebtEventPreference {
+    id                 Varchar(36)  @id(map: "DebtEventPreference_pkey") @default(sql`cuid2()`)
+    eventId            Varchar(36)
+    userId             Varchar(36)
+    financialAccountId Varchar(36)?
+    tags               Varchar(50)[] @default([])
+    createdAt          TimestampJsDate(3) @default(now())
+    updatedAt          TimestampJsDate(3) @default(now())
+    event              DebtEvent     @relation(fields: [eventId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "DebtEventPreference_eventId_fkey", index: false)
+    user               User          @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "DebtEventPreference_userId_fkey", index: false)
+    financialAccount   FinancialAccount? @relation(fields: [financialAccountId], references: [id], onDelete: SetNull, onUpdate: Cascade, map: "DebtEventPreference_financialAccountId_fkey", index: false)
+
+    @@index([eventId, userId], map: "DebtEventPreference_eventId_userId_key", unique: true)
+    @@index([userId], map: "DebtEventPreference_userId_idx")
+    @@index([financialAccountId], map: "DebtEventPreference_financialAccountId_idx")
+    @@map("DebtEventPreference")
   }
 
   model DebtTransactionLink {
