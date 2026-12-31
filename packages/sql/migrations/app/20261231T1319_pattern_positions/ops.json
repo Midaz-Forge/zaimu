@@ -1,0 +1,349 @@
+[
+  {
+    "id": "column.public.CardTaxRule.descriptionPosition",
+    "label": "Add column \"descriptionPosition\" to \"CardTaxRule\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "descriptionPosition",
+        "table": "CardTaxRule"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"descriptionPosition\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "CardTaxRule",
+          "descriptionPosition"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"descriptionPosition\" on \"CardTaxRule\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"descriptionPosition\"",
+        "sql": "ALTER TABLE \"public\".\"CardTaxRule\" ADD COLUMN \"descriptionPosition\" character varying(16) DEFAULT 'CONTAINS' NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"descriptionPosition\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "CardTaxRule",
+          "descriptionPosition"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"descriptionPosition\" on \"CardTaxRule\""
+        }
+      },
+      {
+        "description": "verify column \"descriptionPosition\" has type \"character varying(16)\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "CardTaxRule",
+          "descriptionPosition",
+          "character varying(16)"
+        ]
+      },
+      {
+        "description": "verify column \"descriptionPosition\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "CardTaxRule",
+          "descriptionPosition",
+          "NO"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.CardTaxRule.exclusionPosition",
+    "label": "Add column \"exclusionPosition\" to \"CardTaxRule\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "exclusionPosition",
+        "table": "CardTaxRule"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"exclusionPosition\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "CardTaxRule",
+          "exclusionPosition"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"exclusionPosition\" on \"CardTaxRule\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"exclusionPosition\"",
+        "sql": "ALTER TABLE \"public\".\"CardTaxRule\" ADD COLUMN \"exclusionPosition\" character varying(16) DEFAULT 'CONTAINS' NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"exclusionPosition\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "CardTaxRule",
+          "exclusionPosition"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"exclusionPosition\" on \"CardTaxRule\""
+        }
+      },
+      {
+        "description": "verify column \"exclusionPosition\" has type \"character varying(16)\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "CardTaxRule",
+          "exclusionPosition",
+          "character varying(16)"
+        ]
+      },
+      {
+        "description": "verify column \"exclusionPosition\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "CardTaxRule",
+          "exclusionPosition",
+          "NO"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.StorePattern.position",
+    "label": "Add column \"position\" to \"StorePattern\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "position",
+        "table": "StorePattern"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"position\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "StorePattern",
+          "position"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"position\" on \"StorePattern\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"position\"",
+        "sql": "ALTER TABLE \"public\".\"StorePattern\" ADD COLUMN \"position\" character varying(16) DEFAULT 'CONTAINS' NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"position\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "StorePattern",
+          "position"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"position\" on \"StorePattern\""
+        }
+      },
+      {
+        "description": "verify column \"position\" has type \"character varying(16)\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "StorePattern",
+          "position",
+          "character varying(16)"
+        ]
+      },
+      {
+        "description": "verify column \"position\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "StorePattern",
+          "position",
+          "NO"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.StoreRule.position",
+    "label": "Add column \"position\" to \"StoreRule\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "position",
+        "table": "StoreRule"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"position\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "StoreRule",
+          "position"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"position\" on \"StoreRule\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"position\"",
+        "sql": "ALTER TABLE \"public\".\"StoreRule\" ADD COLUMN \"position\" character varying(16) DEFAULT 'CONTAINS' NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"position\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "StoreRule",
+          "position"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"position\" on \"StoreRule\""
+        }
+      },
+      {
+        "description": "verify column \"position\" has type \"character varying(16)\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "StoreRule",
+          "position",
+          "character varying(16)"
+        ]
+      },
+      {
+        "description": "verify column \"position\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "StoreRule",
+          "position",
+          "NO"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "patternPositions.backfill",
+    "invariantId": "patternPositions.backfill.v1",
+    "label": "Backfill match positions of store rules, patterns and proposals",
+    "operationClass": "data",
+    "target": {
+      "id": "postgres"
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "Keep existing store rules and patterns matching as before",
+        "sql": "-- Existing rules matched at the start or the whole description; new rules default to matching anywhere.\nUPDATE public.\"StorePattern\" SET \"position\"='STARTS';\nUPDATE public.\"StoreRule\" SET \"position\"=CASE WHEN \"prefix\" THEN 'STARTS' ELSE 'EXACT' END;\nUPDATE public.\"StoreProposal\" SET \"payload\"=\"payload\"::jsonb || '{\"position\":\"STARTS\"}'::jsonb\nWHERE \"kind\"='PATTERN' AND NOT (\"payload\"::jsonb ? 'position');\n"
+      }
+    ],
+    "postcheck": []
+  },
+  {
+    "id": "dropColumn.StoreRule.prefix",
+    "label": "Drop column \"prefix\" from \"StoreRule\"",
+    "operationClass": "destructive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "prefix",
+        "table": "StoreRule"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"prefix\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "StoreRule",
+          "prefix"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"prefix\" on \"StoreRule\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop column \"prefix\"",
+        "sql": "ALTER TABLE \"public\".\"StoreRule\" DROP COLUMN \"prefix\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"prefix\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "StoreRule",
+          "prefix"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"prefix\" on \"StoreRule\""
+        }
+      }
+    ]
+  }
+]

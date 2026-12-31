@@ -589,7 +589,11 @@ namespace public {
     name Varchar(100)
     ratePercent NumericString(9, 4)
     descriptionPattern Varchar(200)
+    /// Where the description pattern matches: STARTS, ENDS, CONTAINS or EXACT.
+    descriptionPosition Varchar(16) @default("CONTAINS")
     exclusionPattern Varchar(200)?
+    /// Where the exclusion pattern matches.
+    exclusionPosition Varchar(16) @default("CONTAINS")
     feeName Varchar(100)?
     isActive Boolean @default(true)
     createdAt TimestampJsDate(3) @default(now())
@@ -1032,8 +1036,8 @@ namespace public {
     id          Varchar(36)  @id(map: "StoreRule_pkey")
     userId      Varchar(36)
     description Varchar(500)
-    /// Covers every description that starts with this one: a store's name or a pattern the user noticed.
-    prefix      Boolean @default(false)
+    /// Where the description matches: STARTS, ENDS, CONTAINS or EXACT.
+    position    Varchar(16) @default("CONTAINS")
     storeId     Varchar(36)?
     createdAt   TimestampJsDate(3) @default(now())
     updatedAt   TimestampJsDate(3) @default(now())
@@ -1045,9 +1049,11 @@ namespace public {
     @@map("StoreRule")
   }
 
-  /// Beginning of a bank description that leads everybody to a store, suggested by a user and approved by an admin.
+  /// Fragment of a bank description that leads everybody to a store, suggested by a user and approved by an admin.
   model StorePattern {
     pattern   Varchar(200) @id(map: "StorePattern_pkey")
+    /// Where the pattern matches: STARTS, ENDS, CONTAINS or EXACT.
+    position  Varchar(16) @default("CONTAINS")
     storeId   Varchar(36)
     createdAt TimestampJsDate(3) @default(now())
     store     Store @relation(fields: [storeId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "StorePattern_storeId_fkey", index: false)
