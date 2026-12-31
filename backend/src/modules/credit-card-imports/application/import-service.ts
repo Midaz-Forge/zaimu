@@ -136,7 +136,8 @@ export async function getPotentialDuplicates(
 	const importStatementDate = importMeta?.statementDate;
 	const hasCompanionRefundCredit =
 		Boolean(importMeta?.hasRefundCredit) || items.some(item => Number(item.installmentAmount) < 0);
-	const children = entries.filter(p => p.parentId && candidates.some(c => c.id === p.parentId));
+	const candidateIds = new Set(candidates.map(candidate => candidate.id));
+	const children = entries.filter(p => p.parentId && candidateIds.has(p.parentId));
 	const reconciledItems = await queryRows(
 		db.sql.public.CreditCardImportItem.select("reconciledCreditPurchaseId", "currentInstallment").build(),
 	);
@@ -218,6 +219,8 @@ export async function getPotentialDuplicates(
 			}
 		>
 	>();
+	// Rows of this same invoice only count for anticipations; the other matchers never see them.
+	const purchaseCandidates = candidatesWithCounts.filter(candidate => !candidate.id.startsWith("pending:"));
 	for (const item of items) {
 		if (
 			Number(item.installmentAmount) < 0 ||
@@ -247,25 +250,23 @@ export async function getPotentialDuplicates(
 					isStrongMatch = selected.isStrongMatch;
 					return selected.candidates;
 				})()
-			: candidatesWithCounts.filter(
+			: purchaseCandidates.filter(
 					candidate =>
 						!occupiedCandidateIds.has(`${candidate.id}:${item.currentInstallment}`) &&
 						!(
 							candidate.installments === item.installments &&
 							heldByDraft.has(`${item.id}:${candidate.id}`)
 						) &&
-						(candidate.id.startsWith("pending:")
-							? false
-							: /^FIN /u.test(item.description)
-								? /^FIN /u.test(candidate.description) &&
-									candidate.installments === item.installments &&
-									dateKey(candidate.purchaseDate) === dateKey(item.purchaseDate)
-								: matchesExistingCreditPurchase(item, candidate, 1) ||
-									matchesRefinancedBalance(item, candidate, plans) ||
-									matchesPlaceholderOriginal(item, candidate) ||
-									(!candidate.isSettled &&
-										!candidate.settledByPurchaseId &&
-										isPotentialPurchaseRefinancing(item, candidate))),
+						(/^FIN /u.test(item.description)
+							? /^FIN /u.test(candidate.description) &&
+								candidate.installments === item.installments &&
+								dateKey(candidate.purchaseDate) === dateKey(item.purchaseDate)
+							: matchesExistingCreditPurchase(item, candidate, 1) ||
+								matchesRefinancedBalance(item, candidate, plans) ||
+								matchesPlaceholderOriginal(item, candidate) ||
+								(!candidate.isSettled &&
+									!candidate.settledByPurchaseId &&
+									isPotentialPurchaseRefinancing(item, candidate))),
 				);
 		if (!matches.length) continue;
 		// Listed first, so the review dialog preselects it.
