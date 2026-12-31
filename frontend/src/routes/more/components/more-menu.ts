@@ -40,9 +40,9 @@ const menuGroups = [
 				to: "/debts",
 			},
 			{
-				description: "Gerencie empréstimos e financiamentos",
+				description: "Gerencie empréstimos, financiamentos e crédito da loja",
 				icon: LuHandCoins,
-				label: "Empréstimos",
+				label: "Crédito",
 				to: "/loans",
 			},
 		],

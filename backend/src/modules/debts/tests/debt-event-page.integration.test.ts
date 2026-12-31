@@ -101,6 +101,25 @@ describe("debt event page and invitation summary", () => {
 		expect(owner.items.find(item => item.id === "e6")?.effect).toBe(-5);
 	});
 
+	test("marks loans of store credit purchases", async () => {
+		const client = new Client({ connectionString: url });
+		await client.connect();
+		try {
+			await client.query(
+				`INSERT INTO "Loan" ("id","userId","lender","principalAmount","interestRate","totalInstallments","installmentAmount","dueDay","startDate","firstDueDate","debtEventId","storeName") VALUES
+				 ('loan-store','a','Shopee',10,0,1,10,1,'2026-03-03','2026-03-03','e6','Shopee'),
+				 ('loan-bank','a','Bank',10,0,1,10,1,'2026-03-03','2026-03-03','e1',NULL)`,
+			);
+			const page = await getPersonEventPage("a", "person", undefined, 50, preview);
+			const byId = Object.fromEntries(page.items.map(item => [item.id, item]));
+			expect(byId.e6?.storeCredit).toBe(true);
+			expect(byId.e1?.storeCredit).toBe(false);
+		} finally {
+			await client.query(`DELETE FROM "Loan" WHERE "id" IN ('loan-store','loan-bank')`);
+			await client.end();
+		}
+	});
+
 	test("paginates with stable date desc, id desc ordering and null dates last", async () => {
 		const seen: string[] = [];
 		let cursor: string | undefined;

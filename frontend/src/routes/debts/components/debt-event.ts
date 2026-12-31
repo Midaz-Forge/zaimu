@@ -7,7 +7,7 @@ const eventLabelCollator = new Intl.Collator("pt-BR", { sensitivity: "base" });
 export function getDebtEventLabel(event: DebtEvent) {
 	if (event.description) return event.description;
 	if (event.kind === "PURCHASE") return "Compra";
-	if (event.kind === "LOAN") return "Empréstimo";
+	if (event.kind === "LOAN") return event.storeCredit ? "Crédito da loja" : "Empréstimo";
 	if (event.kind === "TRANSACTION") return event.effect < 0 ? "Recebimento" : "Pagamento";
 	if (event.kind === "MIGRATED_SETTLEMENT") return "Quitação migrada";
 	return "Lançamento manual";
@@ -22,7 +22,7 @@ export function getDebtEventInstallmentLabel(event: DebtEvent) {
 
 export function getDebtEventKindLabel(event: DebtEvent) {
 	if (event.kind === "PURCHASE") return "Compra";
-	if (event.kind === "LOAN") return "Empréstimo";
+	if (event.kind === "LOAN") return event.storeCredit ? "Crédito da loja" : "Empréstimo";
 	if (event.kind === "TRANSACTION") return "Transação";
 	if (event.kind === "MIGRATED_SETTLEMENT") return "Quitação migrada";
 	return "Lançamento";

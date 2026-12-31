@@ -28,6 +28,8 @@ export const DebtEventReturn = t.Object({
 	installmentAmount: t.Union([t.Number(), t.Null()]),
 	installments: t.Union([t.Integer(), t.Null()]),
 	kind: EventKind,
+	/** A loan linked to a purchase financed by a store: the debt is store credit, not a loan. */
+	storeCredit: t.Optional(t.Boolean()),
 	time: NullableString,
 });
 

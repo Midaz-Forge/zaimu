@@ -14,3 +14,14 @@ for (const layout of ["desktop", "mobile"] as const)
 			"/account",
 		]);
 	});
+
+for (const layout of ["desktop", "mobile"] as const)
+	test(`${layout} menu names the credit entry for loans and store credit`, () => {
+		const credit = getMoreMenu(layout, { bankSyncAvailable: true, isAdmin: false })
+			.flatMap(group => group.items)
+			.find(item => item.to === "/loans");
+		expect(credit).toMatchObject({
+			description: "Gerencie empréstimos, financiamentos e crédito da loja",
+			label: "Crédito",
+		});
+	});

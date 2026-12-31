@@ -1216,6 +1216,7 @@ export const DebtEventReturn = t.Object({
 		t.Literal("MIGRATED_SETTLEMENT"),
 		t.Literal("LOAN"),
 	]),
+	storeCredit: t.Optional(t.Boolean()),
 	time: t.Union([t.Null(), t.String()]),
 });
 export type DebtEventReturn = typeof DebtEventReturn.static;

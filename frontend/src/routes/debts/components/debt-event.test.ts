@@ -4,6 +4,7 @@ import {
 	compareDebtEventsByDateTimeThenLabel,
 	getDebtEventCreatorLabel,
 	getDebtEventEffectLabels,
+	getDebtEventKindLabel,
 	getDebtEventLabel,
 } from "./debt-event";
 
@@ -73,4 +74,12 @@ test("rotula pagamento quando o lançamento aproxima o saldo de zero", () => {
 		"Você pagou",
 		"Você deve",
 	]);
+});
+
+test("rótulo de empréstimo vira crédito da loja nas compras financiadas por loja", () => {
+	const loan = { ...event("loja", "2026-12-11", "Rede de Duda"), kind: "LOAN" as const };
+	expect(getDebtEventKindLabel(loan)).toBe("Empréstimo");
+	expect(getDebtEventKindLabel({ ...loan, storeCredit: true })).toBe("Crédito da loja");
+	expect(getDebtEventLabel({ ...loan, description: null })).toBe("Empréstimo");
+	expect(getDebtEventLabel({ ...loan, description: null, storeCredit: true })).toBe("Crédito da loja");
 });

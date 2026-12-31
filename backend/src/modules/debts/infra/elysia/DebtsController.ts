@@ -246,6 +246,7 @@ export async function getPersonEventPage(
 		"purchase",
 	);
 	const refund = db.sql.public.CreditRefundRecord.select("id", "time").as("refund");
+	const loan = db.sql.public.Loan.select("debtEventId", "storeName").as("loan");
 	const purchaseSplit = db.sql.public.DebtSplit.select("creditPurchaseId", "id", "userId").as(
 		"purchaseSplit",
 	);
@@ -284,6 +285,9 @@ export async function getPersonEventPage(
 			.outerLeftJoin(refund, (fields, functions) =>
 				functions.eq(fields.refund.id, fields.purchaseReference.refundId),
 			)
+			.outerLeftJoin(loan, (fields, functions) =>
+				functions.eq(fields.loan.debtEventId, fields.DebtEvent.id),
+			)
 			.outerLeftJoin(purchaseSplit, (fields, functions) =>
 				functions.and(
 					functions.eq(fields.purchaseSplit.creditPurchaseId, fields.purchase.id),
@@ -307,6 +311,7 @@ export async function getPersonEventPage(
 				effect: fields.DebtEvent.effect,
 				id: fields.DebtEvent.id,
 				kind: fields.DebtEvent.kind,
+				loanStoreName: fields.loan.storeName,
 				participantDescription: fields.purchaseParticipant.description,
 				purchaseDescription: fields.purchase.description,
 				purchaseId: fields.purchase.id,
@@ -406,6 +411,7 @@ export async function getPersonEventPage(
 			installmentAmount,
 			installments: installmentAmount === null ? null : installments,
 			kind: row.kind as DebtEventType,
+			storeCredit: Boolean(row.loanStoreName?.trim()),
 			time: row.sourceTime ?? row.refundTime ?? row.purchaseTime ?? null,
 		};
 	});
