@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { candidateLoans } from "./bank-loan-labels";
+import type { BankLoan } from "@/lib/api";
+import { candidateLoans, portabilityNotice } from "./bank-loan-labels";
 
 const rows = [
 	{ id: "nubank", lender: "Nubank" },
@@ -18,5 +19,74 @@ describe("candidate loans", () => {
 		const candidates = candidateLoans(["nubank"], rows);
 		expect(candidates.some(row => row.lender === "Mercado Pago")).toBe(false);
 		expect(candidateLoans([], rows)).toEqual([]);
+	});
+});
+
+const closed: BankLoan = {
+	candidateLoanIds: [],
+	connectionId: "connection",
+	contractNumber: "000123",
+	currency: "BRL",
+	id: "old",
+	installmentAmount: null,
+	institutionId: "bank",
+	kind: "LOAN",
+	loanId: null,
+	name: "Empréstimo Pessoal Consignado",
+	outstandingBalance: 0,
+	paidInstallments: 10,
+	payments: [],
+	payroll: true,
+	ported: false,
+	principal: 7_735.02,
+	reason: "ABANDONED",
+	remainingInstallments: 86,
+	settledOn: null,
+	startDate: "2025-03-05",
+	state: "PENDING",
+	successor: { id: "new", loanId: null, name: "Empréstimo Pessoal Consignado", startDate: "2026-01-13" },
+	totalInstallments: 96,
+};
+const successor: BankLoan = {
+	...closed,
+	contractNumber: "999888",
+	id: "new",
+	outstandingBalance: 9_500,
+	paidInstallments: 0,
+	reason: null,
+	startDate: "2026-01-13",
+	state: "PENDING",
+	successor: null,
+	totalInstallments: 96,
+};
+
+describe("portability notice", () => {
+	test("identifies the successor by number, value and date when the product name repeats", () => {
+		const notice = portabilityNotice(closed, successor);
+		expect(notice).toContain("Provável portabilidade para o contrato 999888");
+		expect(notice).not.toContain("Empréstimo Pessoal Consignado");
+		expect(notice).toContain("13/01/2026");
+		expect(notice).toContain("Importe o contrato novo primeiro");
+	});
+	test("names the successor when it is not the same product", () => {
+		const notice = portabilityNotice(
+			{ ...closed, name: "Contrato antigo" },
+			{
+				...successor,
+				name: "Contrato novo",
+			},
+		);
+		expect(notice).toBe(
+			"Provável portabilidade para Contrato novo, contrato 999888 · R$\u00a07.735,02 em 96 parcelas · contratado em 13/01/2026. Importe o contrato novo primeiro para vinculá-lo.",
+		);
+	});
+	test("does not ask to import a successor already in Zaimu", () => {
+		expect(portabilityNotice(closed, { ...successor, loanId: "loan-new" })).not.toContain("Importe");
+	});
+	test("falls back to the backend summary when the successor row is not loaded", () => {
+		const notice = portabilityNotice({ ...closed, name: "Contrato antigo" }, undefined);
+		expect(notice).toBe(
+			"Provável portabilidade para Empréstimo Pessoal Consignado, contratado em 13/01/2026. Importe o contrato novo primeiro para vinculá-lo.",
+		);
 	});
 });

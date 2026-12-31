@@ -249,6 +249,8 @@ test("Pending bank contracts are imported, ported and paid from the bank sync sc
 
 	const old = row("Contrato antigo");
 	await expect(old.getByText("Provável portabilidade para Contrato novo", { exact: false })).toBeVisible();
+	await old.scrollIntoViewIfNeeded();
+	await old.screenshot({ path: `${SHOTS}-portability-notice.png` });
 	await old.getByRole("button", { name: "Vincular portabilidade" }).click();
 	await expect(old.getByRole("combobox", { name: "Contrato que substituiu este" })).toContainText(
 		"Contrato novo",
@@ -259,6 +261,10 @@ test("Pending bank contracts are imported, ported and paid from the bank sync sc
 	await page.setViewportSize({ height: 844, width: 390 });
 	await expect(page.getByRole("navigation", { name: "Navegação móvel" })).toBeVisible();
 	await expandConnection();
+	await old
+		.getByText("Provável portabilidade para Contrato novo", { exact: false })
+		.scrollIntoViewIfNeeded();
+	await old.screenshot({ path: `${SHOTS}-portability-notice-mobile.png` });
 	await old.getByRole("button", { name: "Vincular portabilidade" }).click();
 	await old.getByRole("button", { exact: true, name: "Vincular" }).scrollIntoViewIfNeeded();
 	await page.screenshot({ path: `${SHOTS}-portability-mobile.png` });

@@ -7,7 +7,7 @@ import { Callout } from "@/components/ui/Callout";
 import { type BankLoan, bankSyncApi } from "@/lib/api";
 import { formatLocalDate } from "@/lib/date";
 import { createCurrencyFormatter } from "@/lib/format-currency";
-import { bankLoanReason, bankLoanStatus, canBePorted } from "./bank-loan-labels";
+import { bankLoanReason, bankLoanStatus, canBePorted, portabilityNotice } from "./bank-loan-labels";
 import { BankLoanForm } from "./BankLoanForm";
 import { BankLoanPayment } from "./BankLoanPayment";
 import { useResolveBankLoan } from "./use-resolve-bank-loan";
@@ -18,6 +18,8 @@ export function BankLoanRow({ loan, loans }: { loan: BankLoan; loans: BankLoan[]
 	const money = createCurrencyFormatter(loan.currency);
 	const reason = bankLoanReason(loan);
 	const portable = canBePorted(loan);
+	const successor = loan.successor ? loans.find(row => row.id === loan.successor!.id) : undefined;
+	const notice = portabilityNotice(loan, successor);
 	const details = [
 		money.format(loan.principal),
 		loan.totalInstallments
@@ -40,15 +42,7 @@ export function BankLoanRow({ loan, loans }: { loan: BankLoan; loans: BankLoan[]
 				)}
 			</div>
 			{reason && <Callout tone="warning">{reason}</Callout>}
-			{portable && loan.successor && !form && (
-				<Callout tone="info">
-					Provável portabilidade para {loan.successor.name}
-					{loan.successor.startDate
-						? `, contratado em ${formatLocalDate(loan.successor.startDate)}`
-						: ""}
-					.{loan.successor.loanId ? "" : " Importe esse contrato primeiro para vinculá-los."}
-				</Callout>
-			)}
+			{portable && notice && !form && <Callout tone="info">{notice}</Callout>}
 			{loan.payments.length > 0 && (
 				<div className="space-y-3">
 					<p className="text-sm">

@@ -1,8 +1,10 @@
 import type { BankLoan } from "@/lib/api";
+import { formatLocalDate } from "@/lib/date";
+import { createCurrencyFormatter } from "@/lib/format-currency";
 
 const reasonLabels: Record<NonNullable<BankLoan["reason"]>, string> = {
 	ABANDONED:
-		"O banco zerou o saldo sem informar a quitação. Pode ter sido portado, renegociado ou cancelado.",
+		"O banco zerou o saldo sem informar a quitação. Pode ter sido portabilizado, renegociado ou cancelado.",
 	AMBIGUOUS: "Há empréstimos parecidos no Zaimu. Confirme se é um deles ou importe como novo.",
 	INSTITUTION: "Este banco ainda não está cadastrado no Zaimu. Escolha a instituição financeira.",
 	MISSING_DATA:
@@ -14,7 +16,7 @@ const reasonLabels: Record<NonNullable<BankLoan["reason"]>, string> = {
 export function bankLoanStatus(loan: BankLoan) {
 	if (loan.state === "IGNORED") return "Ignorado";
 	if (loan.state === "PENDING") return "Aguardando você";
-	if (loan.ported) return "Portado";
+	if (loan.ported) return "Portabilizado";
 	return loan.settledOn ? "Quitado" : "Vinculado";
 }
 export const bankLoanReason = (loan: BankLoan) =>
@@ -25,6 +27,31 @@ export const canBePorted = (loan: BankLoan) =>
 /** The salary pays only contracts that are still running. */
 export const needsRecurrence = (loan: BankLoan) =>
 	loan.payroll && !loan.settledOn && loan.reason !== "ABANDONED";
+/**
+ * Announces the contract that probably replaced this one by what distinguishes it from the
+ * current contract. Bank product names repeat across contracts ("Empréstimo Pessoal
+ * Consignado"), so the name only appears when it differs; otherwise the contract number,
+ * value and date identify it.
+ */
+export function portabilityNotice(loan: BankLoan, successor: BankLoan | undefined) {
+	const notice = loan.successor;
+	if (!notice) return null;
+	const name = successor?.name ?? notice.name;
+	const differentName = name && name !== loan.name ? name : null;
+	const number = successor?.contractNumber ?? null;
+	const lead = differentName ?? (number ? `o contrato ${number}` : "outro contrato");
+	const money = createCurrencyFormatter(successor?.currency ?? loan.currency);
+	const installments = successor?.totalInstallments ? `${successor.totalInstallments} parcelas` : null;
+	const startDate = successor?.startDate ?? notice.startDate;
+	const details = [
+		differentName && number ? `contrato ${number}` : null,
+		successor ? `${money.format(successor.principal)}${installments ? ` em ${installments}` : ""}` : null,
+		startDate ? `contratado em ${formatLocalDate(startDate)}` : null,
+	].filter(Boolean);
+	const sentence = `Provável portabilidade para ${lead}${details.length ? `, ${details.join(" · ")}` : ""}.`;
+	const imported = successor?.loanId ?? notice.loanId;
+	return imported ? sentence : `${sentence} Importe o contrato novo primeiro para vinculá-lo.`;
+}
 /**
  * Local loans compatible with a bank contract, most likely first. Loans the backend did not
  * match as candidates (another lender, value or period) are never offered for reconciliation.
