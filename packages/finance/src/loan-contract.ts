@@ -8,6 +8,8 @@ import {
 import { fromMinorUnits, normalizeCurrency, roundMoney, toMinorUnits } from "./money";
 
 export type LoanMethod = "PRICE" | "SAC" | "MANUAL";
+/** How present-value quotes round: each installment or only the quoted total. */
+export type QuoteRounding = "PER_INSTALLMENT" | "TOTAL";
 export interface LoanCharge {
 	name: string;
 	amount: number;
@@ -28,6 +30,10 @@ export interface LoanContractTerms {
 	dayCount?: "MONTHLY" | "ACTUAL_30";
 	/** Due dates falling on a weekend move to the next Monday. */
 	workingDueDate?: boolean;
+	/** Level installment as the lender quotes it, before rounding to currency cents; displayed rounded. */
+	nominalInstallment?: number;
+	/** Rounding of present-value discounts; PER_INSTALLMENT when absent. */
+	quoteRounding?: QuoteRounding;
 	charges: LoanCharge[];
 	lateFinePercent: number;
 	lateMonthlyPercent: number;
@@ -143,6 +149,9 @@ export function validateLoanTerms(terms: LoanContractTerms): void {
 	)
 		throw new Error("Carência inválida");
 	if (!["PRICE", "SAC", "MANUAL"].includes(terms.amortization)) throw new Error("Amortização inválida");
+	if (terms.nominalInstallment !== undefined) positive(terms.nominalInstallment, false);
+	if (terms.quoteRounding && !["PER_INSTALLMENT", "TOTAL"].includes(terms.quoteRounding))
+		throw new Error("Arredondamento da antecipação inválido");
 	positive(terms.lateFinePercent);
 	positive(terms.lateMonthlyPercent);
 	if (terms.rate.indicator && (!Number.isFinite(terms.rate.percentage) || terms.rate.percentage! < 0))
@@ -601,6 +610,7 @@ export function simulateLoanOperation(
 			selected = (input.mode === "BACK" ? rows.toReversed() : rows).slice(0, input.count);
 		}
 		const cycle = terms.dayCount === "ACTUAL_30" ? null : monthlyDiscountCycle(terms, input.date);
+		const quoteRounding = terms.quoteRounding ?? "PER_INSTALLMENT";
 		for (const row of selected) {
 			const rate =
 				row.dueDate <= input.date ? 0 : monthlyLoanRate(terms, input.date, row.dueDate, reference);
@@ -620,6 +630,14 @@ export function simulateLoanOperation(
 							: Math.max(0, 1 + index - cycle.end - cycle.elapsed);
 				} else months = civilDays(input.date, row.dueDate) / (365 / 12);
 			}
+			const scheduledFace = row.principal + row.interest;
+			// The lender quotes present values from its unrounded installment, displayed rounded to cents.
+			const quotedFace =
+				terms.amortization === "PRICE" &&
+				terms.nominalInstallment !== undefined &&
+				Math.abs(scheduledFace - round(terms.nominalInstallment)) <= 0.01
+					? terms.nominalInstallment
+					: scheduledFace;
 			const nominal = row.principal + row.interest + row.charges;
 			// Charges are contractual: discounts apply to principal/interest only unless creditor quote overrides.
 			const wholeContractBalance =
@@ -630,8 +648,11 @@ export function simulateLoanOperation(
 					: wholeContractBalance
 						? // Whole-month contracts settle the outstanding balance, not future interest.
 							row.principal + row.charges
-						: (row.principal + row.interest) / (1 + rate) ** months + row.charges;
-			const saved = Math.max(0, round(nominal - present));
+						: quotedFace / (1 + rate) ** months + row.charges;
+			const saved = Math.max(
+				0,
+				quoteRounding === "TOTAL" ? nominal - present : round(nominal - present),
+			);
 			allocations.push({
 				charges: row.charges,
 				discount: saved,
@@ -639,7 +660,9 @@ export function simulateLoanOperation(
 				interest: row.interest,
 				principal: row.principal,
 			});
-			amount += nominal - saved + loanInstallmentLateCharges(book, row, input.date);
+			amount +=
+				(quoteRounding === "TOTAL" ? present : nominal - saved) +
+				loanInstallmentLateCharges(book, row, input.date);
 			discount += saved;
 		}
 		const selectedIds = new Set(selected.map(row => row.id));
@@ -647,6 +670,11 @@ export function simulateLoanOperation(
 	}
 	amount = round(amount);
 	discount = round(discount);
+	if ((terms.quoteRounding ?? "PER_INSTALLMENT") === "TOTAL" && allocations.length) {
+		const allocated = round(allocations.reduce((sum, allocation) => sum + allocation.discount, 0));
+		const delta = round(discount - allocated);
+		if (delta) allocations[0]!.discount = round(allocations[0]!.discount + delta);
+	}
 	let quoteShortfall = 0;
 	if (input.quotedAmount !== undefined) {
 		positive(input.quotedAmount, false);
@@ -1102,6 +1130,8 @@ type LoanRuleTerms = Pick<
 	| "graceInterest"
 	| "lateFinePercent"
 	| "lateMonthlyPercent"
+	| "nominalInstallment"
+	| "quoteRounding"
 	| "rate"
 	| "workingDueDate"
 >;
@@ -1114,6 +1144,8 @@ const loanRuleTerms = (terms: LoanContractTerms): LoanRuleTerms => ({
 	graceInterest: terms.graceInterest,
 	lateFinePercent: terms.lateFinePercent,
 	lateMonthlyPercent: terms.lateMonthlyPercent,
+	nominalInstallment: terms.nominalInstallment,
+	quoteRounding: terms.quoteRounding,
 	rate: terms.rate,
 	workingDueDate: terms.workingDueDate,
 });
@@ -1129,6 +1161,8 @@ function carryLoanRuleTerms(target: LoanContractTerms, source: LoanContractTerms
 		graceInterest: source.graceInterest,
 		lateFinePercent: source.lateFinePercent,
 		lateMonthlyPercent: source.lateMonthlyPercent,
+		nominalInstallment: source.nominalInstallment,
+		quoteRounding: source.quoteRounding,
 		rate: structuredClone(source.rate),
 		workingDueDate: source.workingDueDate,
 	};

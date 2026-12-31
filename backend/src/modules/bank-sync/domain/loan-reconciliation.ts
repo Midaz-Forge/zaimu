@@ -127,6 +127,7 @@ export function bankLoanContract(
 			graceMonths: 0,
 			lateFinePercent: 0,
 			lateMonthlyPercent: 0,
+			...(!manual && loan.amortization === "PRICE" && face !== null && { nominalInstallment: face }),
 			...(manual && {
 				manualSchedule: rows.map(({ charges, dueDate, interest, principal }) => ({
 					charges,

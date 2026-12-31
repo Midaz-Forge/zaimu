@@ -5,6 +5,7 @@ import {
 	settleBankPayment,
 } from "@zaimu/finance/loan-bank";
 import { type LoanContractBook, outstandingLoanSchedule } from "@zaimu/finance/loan-contract";
+import { institutionCardRules } from "~/modules/accounts/application/institution-card-rules";
 import { insertLoanBook, loadLoanBook, saveLoanBook } from "~/modules/loans/application/loan-contracts";
 import { setLoanRecurrence } from "~/modules/loans/application/loan-recurrence";
 import { backfillLinkedLoan } from "~/modules/recurring/application/backfill-linked-loan";
@@ -297,7 +298,13 @@ async function reconcile(userId: string, row: BankLoanRow, options: { historical
 async function createLoan(userId: string, row: BankLoanRow, institutionId: string) {
 	const contract = bankLoanContract(row.snapshot);
 	if (!contract) throw new HttpException("O banco não informou dados suficientes deste contrato", 422);
-	const book = await insertLoanBook(userId, institutionId, contract.terms, row.snapshot.name.slice(0, 500));
+	const rules = await institutionCardRules(userId, institutionId);
+	const book = await insertLoanBook(
+		userId,
+		institutionId,
+		{ ...contract.terms, ...(rules.loan ?? {}) },
+		row.snapshot.name.slice(0, 500),
+	);
 	// The bank's own installments, which its rate alone reproduces only approximately.
 	book.versions[0]!.schedule = contract.schedule;
 	await saveLoanBook(userId, book);

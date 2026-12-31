@@ -29,6 +29,7 @@ const CardRulesReturn = t.Object({
 		t.Nullable(
 			t.Object({
 				dayCount: t.Union([t.Literal("MONTHLY"), t.Literal("ACTUAL_30")]),
+				quoteRounding: t.Optional(t.Union([t.Literal("PER_INSTALLMENT"), t.Literal("TOTAL")])),
 				workingDueDate: t.Boolean(),
 			}),
 		),

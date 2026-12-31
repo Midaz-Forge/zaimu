@@ -3,7 +3,7 @@ import { FormSection } from "@/components/ui/FormSection";
 import { loanRulesSummary } from "./card-rules-summary";
 import { optionLabel, OverrideSelect } from "./OverrideSelect";
 import { overrideRule, type ProfileRuleSectionProps, profileSummary } from "./profile-rules";
-import { DAY_COUNT_OPTIONS, YES_NO_OPTIONS } from "./rule-options";
+import { DAY_COUNT_OPTIONS, QUOTE_ROUNDING_OPTIONS, YES_NO_OPTIONS } from "./rule-options";
 
 const UNKNOWN = "Desconhecida: cada contrato informa";
 const dayCountOptions: {
@@ -15,12 +15,13 @@ const dayCountOptions: {
 /** Loan conventions a profile can change, one by one. */
 export function ProfileLoanRulesSection({ disabled, institution, onChange, rules }: ProfileRuleSectionProps) {
 	const own = rules?.loan;
-	const setLoan = (dayCount?: InstitutionLoanRules["dayCount"], workingDueDate?: boolean) => {
+	const setLoan = (changes: Partial<InstitutionLoanRules>) => {
 		// Without a day count from either side the conventions stay unknown.
-		const known = dayCount !== undefined || !!institution.loan;
+		const known = changes.dayCount !== undefined || !!institution.loan;
 		const loan = {
-			...(dayCount !== undefined && { dayCount }),
-			...(known && workingDueDate !== undefined && { workingDueDate }),
+			...(changes.dayCount !== undefined && { dayCount: changes.dayCount }),
+			...(known && changes.workingDueDate !== undefined && { workingDueDate: changes.workingDueDate }),
+			...(known && changes.quoteRounding !== undefined && { quoteRounding: changes.quoteRounding }),
 		};
 		onChange(overrideRule(rules, "loan", Object.keys(loan).length ? loan : undefined));
 	};
@@ -42,7 +43,13 @@ export function ProfileLoanRulesSection({ disabled, institution, onChange, rules
 				onChange={value =>
 					value === null
 						? onChange(overrideRule(rules, "loan", null))
-						: setLoan(value, own?.workingDueDate)
+						: setLoan({
+								dayCount: value,
+								...(own?.workingDueDate !== undefined && {
+									workingDueDate: own.workingDueDate,
+								}),
+								...(own?.quoteRounding !== undefined && { quoteRounding: own.quoteRounding }),
+							})
 				}
 				options={dayCountOptions}
 				value={own === null ? null : own?.dayCount}
@@ -52,9 +59,22 @@ export function ProfileLoanRulesSection({ disabled, institution, onChange, rules
 					disabled={disabled}
 					inherited={institution.loan?.workingDueDate ? "Sim" : "Não"}
 					label="Vencimento em dia útil"
-					onChange={value => setLoan(own?.dayCount, value)}
+					onChange={value => setLoan({ workingDueDate: value })}
 					options={YES_NO_OPTIONS}
 					value={own?.workingDueDate}
+				/>
+			)}
+			{own !== null && (institution.loan || own?.dayCount) && (
+				<OverrideSelect
+					disabled={disabled}
+					inherited={optionLabel(
+						QUOTE_ROUNDING_OPTIONS,
+						institution.loan?.quoteRounding ?? "PER_INSTALLMENT",
+					)}
+					label="Arredondamento da antecipação"
+					onChange={value => setLoan({ quoteRounding: value })}
+					options={QUOTE_ROUNDING_OPTIONS}
+					value={own?.quoteRounding}
 				/>
 			)}
 			<OverrideSelect

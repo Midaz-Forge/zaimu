@@ -215,5 +215,5 @@ export function loanRulesSummary(rules: InstitutionCardRules | null | undefined)
 	if (!loan) return `Cada contrato informa${payment}`;
 	return `${loan.dayCount === "ACTUAL_30" ? "Dias corridos (dias ÷ 30)" : "Meses cheios"}${
 		loan.workingDueDate ? ", vencimento em dia útil" : ""
-	}${payment}`;
+	}${loan.quoteRounding === "TOTAL" ? ", antecipação arredondada no total" : ""}${payment}`;
 }

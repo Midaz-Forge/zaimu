@@ -84,6 +84,7 @@ describe("institution card benefit inheritance", () => {
 		};
 		expect(mergeProfileRules(base, { loan: { workingDueDate: true } }).loan).toEqual({
 			dayCount: "ACTUAL_30",
+			quoteRounding: "PER_INSTALLMENT",
 			workingDueDate: true,
 		});
 		expect(mergeProfileRules(base, { loan: null }).loan).toBeNull();

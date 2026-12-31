@@ -1,11 +1,14 @@
 import type { CardNetwork } from "./card-identity";
 import type { CashbackRule } from "./cashback-rules";
 import type { InstitutionRefundPolicy } from "./credit-refund";
+import type { QuoteRounding } from "./loan-contract";
 import { businessNow } from "./time-zone";
 
 /** How this lender computes loan schedules. Present only when the lender is known; contracts then skip asking for it. */
 export interface InstitutionLoanRules {
 	dayCount: "MONTHLY" | "ACTUAL_30";
+	/** Present-value quotes rounding; absent follows the default (per installment). */
+	quoteRounding?: QuoteRounding;
 	workingDueDate: boolean;
 }
 /** Rules always stored with a value: when it equals the default, only `confirmed` tells it is known. */
@@ -72,7 +75,11 @@ type RulesInstitution =
 type ProfileChanges = { profileId: string; effectiveDate: string }[];
 export const defaultCardRules: InstitutionCardRules = { cashback: null, workingDueDate: false };
 
-export const defaultLoanRules: InstitutionLoanRules = { dayCount: "MONTHLY", workingDueDate: false };
+export const defaultLoanRules: InstitutionLoanRules = {
+	dayCount: "MONTHLY",
+	quoteRounding: "PER_INSTALLMENT",
+	workingDueDate: false,
+};
 
 /** Whether an institution rule is known, instead of following the default because nobody informed it. */
 export function isRuleDefined(

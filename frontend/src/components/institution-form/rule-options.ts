@@ -27,6 +27,13 @@ export const DAY_COUNT_OPTIONS: { label: string; value: InstitutionLoanRules["da
 	{ label: "Mensal (meses cheios)", value: "MONTHLY" },
 	{ label: "Dias corridos (dias ÷ 30)", value: "ACTUAL_30" },
 ];
+export const QUOTE_ROUNDING_OPTIONS: {
+	label: string;
+	value: NonNullable<InstitutionLoanRules["quoteRounding"]>;
+}[] = [
+	{ label: "Por parcela", value: "PER_INSTALLMENT" },
+	{ label: "Somente no total", value: "TOTAL" },
+];
 export const YES_NO_OPTIONS = [
 	{ label: "Sim", value: true },
 	{ label: "Não", value: false },

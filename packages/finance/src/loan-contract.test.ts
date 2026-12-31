@@ -496,6 +496,38 @@ test("monthly contracts discount by due-date periods like the lender", () => {
 	}
 });
 
+test("the lender's unrounded installment and total rounding reproduce its long quotes", () => {
+	const count = 85;
+	const dueDates = Array.from({ length: count }, (_, index) => shiftMonths("2026-05-10", index));
+	const book = createLoanContract(
+		"loan",
+		"bank",
+		terms({
+			firstDueDate: "2026-05-10",
+			nominalInstallment: 428.6657,
+			principalAmount: 21171.9543,
+			quoteRounding: "TOTAL",
+			rate: { fixedPeriod: "MONTHLY", fixedRate: 1.4 },
+			startDate: "2026-04-06",
+			totalInstallments: count,
+		}),
+	);
+	book.versions[0]!.schedule = bankLoanSchedule({
+		amortization: "PRICE",
+		currency: "BRL",
+		dueDates: dueDates.slice(8),
+		firstNumber: 9,
+		installment: 428.67,
+		monthlyRate: 1.4,
+		principal: 20312.31,
+	})!;
+	const last = (n: number) =>
+		simulateLoanOperation(book, { count: n, date: "2026-12-31", mode: "BACK" }).amount;
+	// Figures quoted by the lender's app; only the total is rounded.
+	expect([7, 72, 73, 74].map(last)).toEqual([1083.09, 18236.69, 18640.35, 19049.66]);
+	expect(simulateLoanOperation(book, { date: "2026-12-31", mode: "PAYOFF" }).amount).toBe(20312.31);
+});
+
 describe("a payoff registered with the wrong amount", () => {
 	const loan = () =>
 		createLoanContract(

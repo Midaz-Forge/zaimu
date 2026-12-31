@@ -74,6 +74,12 @@ export function LoanContractRules({ book }: { book: LoanContractBook }) {
 			<dl className="m-0 grid min-w-0 gap-3 text-sm sm:grid-cols-2">
 				<Rule label="Principal" value={formatCurrency(terms.principalAmount, terms.currency)} />
 				<Rule label="Parcelas" value={String(totalInstallments)} />
+				{terms.nominalInstallment !== undefined && (
+					<Rule
+						label="Parcela contratual"
+						value={formatCurrency(terms.nominalInstallment, terms.currency)}
+					/>
+				)}
 				<Rule label="Amortização" value={amortizations[terms.amortization] ?? terms.amortization} />
 				<Rule label="Juros e correção" value={rateText(terms)} />
 				<Rule label="Início" value={formatLocalDate(terms.startDate)} />
@@ -98,6 +104,12 @@ export function LoanContractRules({ book }: { book: LoanContractBook }) {
 							: "Sem desconto automático"
 					}
 				/>
+				{terms.discount === "PRESENT_VALUE" && (
+					<Rule
+						label="Arredondamento da antecipação"
+						value={terms.quoteRounding === "TOTAL" ? "Somente no total" : "Por parcela"}
+					/>
+				)}
 				<Rule label="Encargos" value={charges} />
 			</dl>
 		</FormSection>

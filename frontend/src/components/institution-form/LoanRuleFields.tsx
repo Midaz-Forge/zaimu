@@ -1,7 +1,7 @@
 import { defaultLoanRules, type InstitutionCardRules } from "@zaimu/finance/institution-card-rules";
 import { CheckboxField } from "@/components/ui/CheckboxField";
 import { OverrideSelect } from "./OverrideSelect";
-import { DAY_COUNT_OPTIONS, YES_NO_OPTIONS } from "./rule-options";
+import { DAY_COUNT_OPTIONS, QUOTE_ROUNDING_OPTIONS, YES_NO_OPTIONS } from "./rule-options";
 
 /**
  * How the lender computes loan schedules. `loan` stays unset (unknown: each contract asks) until a value is chosen.
@@ -37,6 +37,19 @@ export function LoanRuleFields({
 					Vencimento em dia útil
 				</CheckboxField>
 			)}
+			<OverrideSelect
+				inherited="Por parcela"
+				label="Arredondamento da antecipação"
+				onChange={quoteRounding => {
+					const { quoteRounding: _, ...rest } = loan ?? defaultLoanRules;
+					onChange({
+						...value,
+						loan: { ...rest, ...(quoteRounding && { quoteRounding }) },
+					});
+				}}
+				options={QUOTE_ROUNDING_OPTIONS}
+				value={loan?.quoteRounding}
+			/>
 			<OverrideSelect
 				inherited="Não"
 				label="Pagamento só por contas da própria instituição"

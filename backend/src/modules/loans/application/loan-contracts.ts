@@ -5,8 +5,10 @@ import {
 	loanContractCost,
 	type LoanContractTerms,
 	type LoanReference,
+	outstandingLoanSchedule,
 } from "@zaimu/finance/loan-contract";
 import { legacyLoanBook, loanBookPaymentRows } from "@zaimu/finance/loan-legacy";
+import { roundMoney } from "@zaimu/finance/money";
 import { visibleInstitution } from "~/modules/accounts/application/universal-institutions";
 import type { ViewContext } from "~/modules/auth/view-context";
 import { assertSupportedCurrency } from "~/modules/currencies/application/currency-defaults";
@@ -162,10 +164,16 @@ export async function saveLoanBook(userId: string, book: LoanContractBook): Prom
 	const institution = book.institutionId ? await visibleInstitution(userId, book.institutionId) : null;
 	const { terms } = activeLoanVersion(book);
 	await assertSupportedCurrency(terms.currency);
+	const firstOpen = outstandingLoanSchedule(book)[0];
 	await executeStatement(
 		db.sql.public.Loan.update({
 			contractBook: JSON.parse(JSON.stringify(book)),
 			institutionId: book.institutionId,
+			...(firstOpen && {
+				installmentAmount: String(
+					roundMoney(firstOpen.principal + firstOpen.interest + firstOpen.charges, terms.currency),
+				),
+			}),
 			...(institution ? { lender: institution.name } : {}),
 			currency: terms.currency,
 			totalInstallments: terms.totalInstallments,
