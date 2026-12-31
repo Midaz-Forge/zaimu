@@ -61,6 +61,13 @@ export function useChainSyncActions() {
 			onError,
 			onSuccess: () => showToast("Endereço removido. Os lançamentos foram mantidos.", "positive"),
 		}),
+		removeAll: useMutation({
+			meta,
+			mutationFn: (ids: string[]) =>
+				Promise.all(ids.map(id => deleteChainSyncAddressesById({ path: { id } }))),
+			onError,
+			onSuccess: () => showToast("Endereço removido. Os lançamentos foram mantidos.", "positive"),
+		}),
 		resolve: useMutation({
 			meta: ledgerMeta,
 			mutationFn: ({ action, id }: { action: "LINK" | "POST"; id: string }) =>

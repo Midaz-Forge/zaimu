@@ -41,7 +41,11 @@ async function serveApi(page: Page) {
 			};
 			if (request.method() === "OPTIONS") return route.fulfill({ headers, status: 204 });
 			if (request.method() !== "GET") {
-				saved.push({ body: request.postDataJSON(), method: request.method(), path: pathname });
+				saved.push({
+					body: request.postData() ? request.postDataJSON() : null,
+					method: request.method(),
+					path: pathname,
+				});
 				return route.fulfill({ headers, json: { queued: 1, success: true } });
 			}
 			if (pathname.replace(/\/$/, "").endsWith("/transactions"))
@@ -57,6 +61,7 @@ async function serveApi(page: Page) {
 						network("btc", "Bitcoin"),
 						network("sol", "Solana"),
 						network("base", "Base"),
+						network("poly", "Polygon"),
 					],
 				});
 			if (pathname.replace(/\/$/, "").endsWith("/chain-sync"))
@@ -152,6 +157,37 @@ for (const width of [1280, 390]) {
 				method: "POST",
 				path: "/chain-sync/addresses",
 			});
+
+		const evmGroup = dialog
+			.locator("li")
+			.filter({ has: page.locator(`[title="${evm}"]`) })
+			.first();
+		await evmGroup.getByRole("button", { name: "Adicionar rede" }).click();
+		await evmGroup.getByText("Ex: Ethereum, Polygon").click();
+		await page.getByRole("option", { name: "Polygon" }).click();
+		await page.keyboard.press("Escape");
+		await page.screenshot({ path: `/tmp/zaimu-addresses-add-network-${width}.png` });
+		await evmGroup.getByRole("button", { exact: true, name: "Adicionar" }).click();
+		await expect
+			.poll(() => saved.at(-1))
+			.toEqual({
+				body: { address: evm, financialAccountId: "wallet", networkIds: ["poly"] },
+				method: "POST",
+				path: "/chain-sync/addresses",
+			});
+
+		await evmGroup.getByRole("button", { exact: true, name: "Remover endereço" }).click();
+		await evmGroup
+			.getByRole("button", { name: "Remover o endereço e todas as redes? Os lançamentos ficam." })
+			.click();
+		await expect
+			.poll(() =>
+				saved
+					.filter(entry => entry.method === "DELETE")
+					.map(entry => entry.path)
+					.sort(),
+			)
+			.toEqual(["/chain-sync/addresses/1", "/chain-sync/addresses/4"]);
 		expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
 			true,
 		);

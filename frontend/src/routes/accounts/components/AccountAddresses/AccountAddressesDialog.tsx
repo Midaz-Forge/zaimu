@@ -12,8 +12,9 @@ import { type ChainAddress, isSyncing, useChainSyncActions } from "@/hooks/use-c
 import type { FinancialAccount } from "@/lib/api";
 import { getFinancialAccountDisplayName } from "@/lib/financial-account";
 import { AddAddressForm } from "./AddAddressForm";
-import { AddressRow } from "./AddressRow";
+import { AddressGroupRow } from "./AddressGroupRow";
 import { DuplicateReviewRow } from "./DuplicateReviewRow";
+import { groupAddresses } from "./group-addresses";
 import type { AccountReviews } from "./reviews-of";
 import { TokenReviewRow } from "./TokenReviewRow";
 
@@ -35,6 +36,7 @@ export function AccountAddressesDialog({
 	const { sync } = useChainSyncActions();
 	const [adding, setAdding] = useState(false);
 	const [showIgnored, setShowIgnored] = useState(false);
+	const groups = groupAddresses(addresses);
 	const showForm = adding || addresses.length === 0;
 	return (
 		<Dialog onOpenChange={onOpenChange} open={open}>
@@ -48,8 +50,12 @@ export function AccountAddressesDialog({
 					<div className={glassDialogBody}>
 						{addresses.length > 0 && (
 							<ul className="m-0 grid list-none gap-2 p-0">
-								{addresses.map(address => (
-									<AddressRow address={address} key={address.id} />
+								{groups.map(group => (
+									<AddressGroupRow
+										accountId={account.id}
+										group={group}
+										key={group.address}
+									/>
 								))}
 							</ul>
 						)}
