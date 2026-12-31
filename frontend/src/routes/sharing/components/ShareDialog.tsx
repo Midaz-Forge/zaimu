@@ -78,7 +78,7 @@ export function ShareDialog({
 							? "As alterações valem imediatamente para quem já aceitou."
 							: person
 								? "A pessoa precisa aceitar o convite. Você pode encerrar o compartilhamento a qualquer momento."
-								: "A pessoa precisa ter uma conta Zaimu com e-mail verificado e aceitar o convite. Depois disso, vocês podem registrar transferências um para o outro."}
+								: "A pessoa precisa ter uma conta Zaimu com e-mail verificado e aceitar o convite. Depois disso, vocês podem registrar transferências um para o outro, e a sincronização bancária reconhece as que fizerem entre si."}
 					</DialogDescription>
 				</DialogHeader>
 				<form

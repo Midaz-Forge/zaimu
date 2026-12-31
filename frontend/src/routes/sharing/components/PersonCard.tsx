@@ -72,8 +72,8 @@ export function PersonCard({ person }: { person: AssociatedPerson }) {
 			{invited ? (
 				<>
 					<p className="text-muted-foreground text-sm">
-						Ao aceitar, vocês podem registrar transferências um para o outro. Nenhum dado é
-						compartilhado.
+						Ao aceitar, vocês podem registrar transferências um para o outro, e a sincronização
+						bancária reconhece as que fizerem entre si. Nenhum outro dado é compartilhado.
 					</p>
 					<div className="flex flex-wrap gap-2">
 						<Button
