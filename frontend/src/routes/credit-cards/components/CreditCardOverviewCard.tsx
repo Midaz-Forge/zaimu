@@ -6,6 +6,7 @@ import { isForeign, OwnerBadge } from "@/components/sharing";
 import { formatAmount } from "@/components/transactions/NewTransactionDialog/amount-format";
 import { cardProductLabel } from "@/components/transactions/NewTransactionDialog/card-face";
 import { accountBrand } from "@/components/transactions/NewTransactionDialog/use-account-options";
+import { ActionGroup } from "@/components/ui/ActionGroup";
 import { AlignedGridItem, AlignedSlot } from "@/components/ui/AlignedGrid";
 import { Button } from "@/components/ui/Button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/Tooltip";
@@ -20,10 +21,6 @@ import { PendingRefundReviews } from "./PendingRefundReviews";
 
 /** Amounts that blur when the user hides values (vars set on `<html>`). */
 const money = { filter: "var(--zb)", opacity: "var(--zo)" };
-
-/** Restyles the shared management buttons (transfer, edit, hide, delete) as the tile's compact icon row. */
-const actionRow =
-	"flex shrink-0 flex-wrap justify-end gap-1 [&_[data-slot=button]]:size-[30px] [&_[data-slot=button]]:rounded-[9px] [&_[data-slot=button]]:border-white/8 [&_[data-slot=button]]:bg-transparent [&_[data-slot=button]]:text-[#a3a3b4] [&_[data-slot=button]]:shadow-none [&_[data-slot=button]:hover]:bg-white/6 [&_[data-slot=button]:hover]:text-white [&_[data-slot=button]_svg]:size-3.5 [&_[data-variant=destructive]]:border-[rgba(255,138,150,.22)] [&_[data-variant=destructive]]:bg-[rgba(255,138,150,.08)] [&_[data-variant=destructive]]:text-[#ff9aa6]";
 
 const statTile = "rounded-[14px] border px-3 py-2.5";
 
@@ -90,7 +87,11 @@ export function CreditCardOverviewCard({
 							Fecha dia {card.statementDay} · vence dia {card.dueDay}
 						</span>
 					</span>
-					{managementActions ? <span className={actionRow}>{managementActions}</span> : null}
+					{managementActions ? (
+						<ActionGroup className="shrink-0 flex-nowrap gap-1.5">
+							{managementActions}
+						</ActionGroup>
+					) : null}
 				</div>
 			</AlignedSlot>
 			<AlignedSlot>
