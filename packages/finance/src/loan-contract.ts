@@ -1196,6 +1196,53 @@ export function loanContractEditChanges(
 		);
 	});
 }
+const financedChargesTotal = (charges: readonly LoanCharge[]) =>
+	charges.filter(row => row.financed).reduce((sum, row) => sum + row.amount, 0);
+/**
+ * Conditions a bank contract confirmed, which an edit to a synced loan cannot change: principal (the total
+ * financed, so embedded financed charges subtract from it), installments, amortization, dates, rate and
+ * manual schedule. Returns the blocked field's label, or null when they all stay as confirmed.
+ */
+export function bankLoanLockedFieldChange(book: LoanContractBook, terms: LoanContractTerms): string | null {
+	const active = activeLoanVersion(book).terms;
+	const open = outstandingLoanSchedule(book);
+	if (terms.currency !== active.currency) return "moeda";
+	if (terms.amortization !== active.amortization) return "amortização";
+	if (canonicalJson(terms.rate) !== canonicalJson(active.rate)) return "juros e correção";
+	const openPrincipal = roundMoney(
+		open.reduce((sum, row) => sum + row.principal, 0),
+		active.currency,
+	);
+	if (Math.abs(terms.principalAmount + financedChargesTotal(terms.charges) - openPrincipal) > 0.005)
+		return "principal";
+	if (terms.totalInstallments !== open.length) return "número de parcelas";
+	const firstDueDate = open[0]?.dueDate ?? active.firstDueDate;
+	if (terms.firstDueDate !== firstDueDate) return "primeiro vencimento";
+	const startDate = book.receipts.length && open[0] ? shiftMonths(open[0].dueDate, -1) : active.startDate;
+	if (terms.startDate !== startDate) return "início";
+	if (
+		active.amortization === "MANUAL" &&
+		canonicalJson(terms.manualSchedule) !== canonicalJson(active.manualSchedule)
+	)
+		return "cronograma manual";
+	return null;
+}
+/** Whether a synced contract edit changes a field the bank did not confirm. */
+export function bankLoanEditableTermsChanged(book: LoanContractBook, terms: LoanContractTerms): boolean {
+	const active = activeLoanVersion(book).terms;
+	const editable = (row: LoanContractTerms) =>
+		canonicalJson({
+			charges: row.charges,
+			dayCount: row.dayCount,
+			discount: row.discount,
+			graceInterest: row.graceInterest,
+			graceMonths: row.graceMonths,
+			lateFinePercent: row.lateFinePercent,
+			lateMonthlyPercent: row.lateMonthlyPercent,
+			workingDueDate: row.workingDueDate,
+		});
+	return editable(active) !== editable(terms);
+}
 /**
  * Corrects the contract's conditions in place, without recording another version. Rules only change by
  * renegotiation or portability; this fixes a mistaken entry or adjusts what is still due, effective today.

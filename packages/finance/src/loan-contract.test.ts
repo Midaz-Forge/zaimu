@@ -5,6 +5,8 @@ import {
 	activeLoanVersion,
 	applyLoanSimulation,
 	assertLoanQuoteAccepted,
+	bankLoanEditableTermsChanged,
+	bankLoanLockedFieldChange,
 	buildContractSchedule,
 	contractedLoanTerms,
 	correctLoanReceiptAmount,
@@ -753,5 +755,61 @@ describe("in-place contract edits", () => {
 		expect(() => removeLoanReceipt(edited, "p1", "undo", edited.revision)).toThrow(
 			"O contrato mudou depois deste pagamento",
 		);
+	});
+
+	test("financed charges subtract from the principal and stay stable after payments", () => {
+		const charged = terms({
+			charges: [{ amount: 100, financed: true, name: "IOF", recurring: false }],
+			principalAmount: 1000,
+		});
+		const book = createLoanContract("loan", "bank", charged);
+		const paid = recordLoanPayment(book, {
+			...payment,
+			amount: installmentAmount(book),
+			date: "2026-02-01",
+			expectedRevision: 1,
+		});
+		const rows = outstandingLoanSchedule(paid);
+		const openPrincipal = rows.reduce((sum, row) => sum + row.principal, 0);
+		const edited = terms({
+			charges: charged.charges,
+			firstDueDate: rows[0]!.dueDate,
+			principalAmount: openPrincipal - 100,
+			startDate: shiftMonths(rows[0]!.dueDate, -1),
+			totalInstallments: rows.length,
+		});
+		expect(loanContractEditChanges(paid, edited)).toBe(false);
+		expect(loanContractEditChanges(paid, { ...edited, principalAmount: openPrincipal })).toBe(true);
+	});
+});
+
+describe("bank-synced contract conditions", () => {
+	const book = createLoanContract("loan", "bank", terms());
+
+	test("locks the conditions the bank confirmed", () => {
+		expect(bankLoanLockedFieldChange(book, terms())).toBeNull();
+		expect(bankLoanLockedFieldChange(book, terms({ principalAmount: 9000 }))).toBe("principal");
+		expect(bankLoanLockedFieldChange(book, terms({ totalInstallments: 11 }))).toBe("número de parcelas");
+		expect(bankLoanLockedFieldChange(book, terms({ amortization: "SAC" }))).toBe("amortização");
+		expect(bankLoanLockedFieldChange(book, terms({ currency: "USD" }))).toBe("moeda");
+		expect(bankLoanLockedFieldChange(book, terms({ firstDueDate: "2026-03-01" }))).toBe(
+			"primeiro vencimento",
+		);
+		expect(bankLoanLockedFieldChange(book, terms({ startDate: "2025-12-01" }))).toBe("início");
+		expect(
+			bankLoanLockedFieldChange(book, terms({ rate: { fixedPeriod: "MONTHLY", fixedRate: 2 } })),
+		).toBe("juros e correção");
+	});
+
+	test("embedded financed charges subtract from the locked principal without changing the total", () => {
+		const adjusted = terms({
+			charges: [{ amount: 120, financed: true, name: "IOF", recurring: false }],
+			principalAmount: 9880,
+		});
+		expect(bankLoanLockedFieldChange(book, adjusted)).toBeNull();
+		expect(bankLoanEditableTermsChanged(book, adjusted)).toBe(true);
+		expect(bankLoanEditableTermsChanged(book, terms({ lateFinePercent: 2 }))).toBe(true);
+		expect(bankLoanLockedFieldChange(book, terms({ lateFinePercent: 2 }))).toBeNull();
+		expect(bankLoanEditableTermsChanged(book, terms())).toBe(false);
 	});
 });
