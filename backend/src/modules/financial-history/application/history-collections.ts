@@ -113,41 +113,47 @@ export async function requestHistoryCollection(
 			[crypto.randomUUID(), key, kind, window.startDate, window.endDate, JSON.stringify(series)],
 		);
 		if (!collection) throw new Error("Coleta indisponível");
+		if (kind === "CURRENCY") {
+			// One statement per phase for every series, independent of the 365-day window size. The locks
+			// are taken in series order, as concurrent requests over overlapping series expect.
+			await query(
+				`SELECT pg_advisory_xact_lock(hashtextextended('history:CURRENCY:' || series.value,0)) FROM unnest($1::text[]) AS series(value)`,
+				[series],
+			);
+			const units = await query<UnitRow>(
+				`WITH inserted AS (
+				 INSERT INTO "FinancialHistoryUnit" ("id","deduplicationKey","kind","series","startDate","endDate")
+				 SELECT gen_random_uuid()::text, 'CURRENCY:' || series.value || ':' || day::date || ':' || day::date,
+				 'CURRENCY', series.value, day::date, day::date FROM unnest($1::text[]) AS series(value)
+				 CROSS JOIN generate_series($2::date,$3::date,interval '1 day') day
+				 ON CONFLICT ("deduplicationKey") DO NOTHING RETURNING ${unitColumns}
+				 ) SELECT * FROM inserted UNION ALL
+				 SELECT ${unitColumns} FROM "FinancialHistoryUnit"
+				 WHERE "kind"='CURRENCY' AND "series"=ANY($1::text[]) AND "startDate">=$2::date AND "endDate"<=$3::date`,
+				[series, window.startDate, window.endDate],
+			);
+			const ids = units.map(unit => unit.id);
+			await query(
+				`INSERT INTO "FinancialHistoryCollectionUnit" ("collectionId","unitId") SELECT $1, unnest($2::varchar[]) ON CONFLICT DO NOTHING`,
+				[collection.id, ids],
+			);
+			await query(
+				`UPDATE "FinancialHistoryUnit" unit SET "state"='COMPLETED',"completedAt"=now(),"updatedAt"=now()
+				 WHERE unit."id"=ANY($1::varchar[]) AND unit."state"='PENDING'
+				 AND EXISTS(SELECT 1 FROM "CurrencyRateSnapshot" snapshot WHERE snapshot."date"=unit."startDate" AND snapshot."baseCurrency"=unit."series")`,
+				[ids],
+			);
+			const scheduled = await query<UnitRow>(
+				`UPDATE "FinancialHistoryUnit" SET "generation"=1,"nextAttemptAt"=now(),"updatedAt"=now()
+				 WHERE "id"=ANY($1::varchar[]) AND "state"='PENDING' AND "generation"=0 AND "attempts"=0 RETURNING ${unitColumns}`,
+				[ids],
+			);
+			if (dependencies.publishBatch) await dependencies.publishBatch(scheduled);
+			else for (const unit of scheduled) await dependencies.publish(unit);
+			return dependencies.read(collection.id);
+		}
 		for (const value of series) {
 			await query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))", [`history:${kind}:${value}`]);
-			if (kind === "CURRENCY") {
-				// One statement per phase, independent of the 365-day window size.
-				const units = await query<UnitRow>(
-					`WITH inserted AS (
-					 INSERT INTO "FinancialHistoryUnit" ("id","deduplicationKey","kind","series","startDate","endDate")
-					 SELECT gen_random_uuid()::text, 'CURRENCY:' || $1 || ':' || day::date || ':' || day::date,
-					 'CURRENCY', $1, day::date, day::date FROM generate_series($2::date,$3::date,interval '1 day') day
-					 ON CONFLICT ("deduplicationKey") DO NOTHING RETURNING ${unitColumns}
-					 ) SELECT * FROM inserted UNION ALL
-					 SELECT ${unitColumns} FROM "FinancialHistoryUnit"
-					 WHERE "kind"='CURRENCY' AND "series"=$1 AND "startDate">=$2::date AND "endDate"<=$3::date`,
-					[value, window.startDate, window.endDate],
-				);
-				const ids = units.map(unit => unit.id);
-				await query(
-					`INSERT INTO "FinancialHistoryCollectionUnit" ("collectionId","unitId") SELECT $1, unnest($2::varchar[]) ON CONFLICT DO NOTHING`,
-					[collection.id, ids],
-				);
-				await query(
-					`UPDATE "FinancialHistoryUnit" unit SET "state"='COMPLETED',"completedAt"=now(),"updatedAt"=now()
-					 WHERE unit."id"=ANY($1::varchar[]) AND unit."state"='PENDING'
-					 AND EXISTS(SELECT 1 FROM "CurrencyRateSnapshot" snapshot WHERE snapshot."date"=unit."startDate" AND snapshot."baseCurrency"=unit."series")`,
-					[ids],
-				);
-				const scheduled = await query<UnitRow>(
-					`UPDATE "FinancialHistoryUnit" SET "generation"=1,"nextAttemptAt"=now(),"updatedAt"=now()
-					 WHERE "id"=ANY($1::varchar[]) AND "state"='PENDING' AND "generation"=0 AND "attempts"=0 RETURNING ${unitColumns}`,
-					[ids],
-				);
-				if (dependencies.publishBatch) await dependencies.publishBatch(scheduled);
-				else for (const unit of scheduled) await dependencies.publish(unit);
-				continue;
-			}
 			let ranges: { startDate: string; endDate: string; covered?: boolean }[] = windowDays(
 				window.startDate,
 				window.endDate,

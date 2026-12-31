@@ -227,7 +227,7 @@ export async function dashboardCurrencyContext(
 		for (const source of forecastForeign) {
 			const collection = await dependencies.request("CURRENCY", [source, currency], reference);
 			if (!collection) continue;
-			const estimate = await dependencies.estimate(collection.id, currency);
+			const estimate = await dependencies.estimate(collection, currency);
 			if (estimate) {
 				collections.push(estimate);
 				const factor = estimate.estimates.find(row => row.baseCurrency === source)?.rate;

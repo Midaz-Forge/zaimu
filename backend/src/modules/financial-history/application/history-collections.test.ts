@@ -121,7 +121,7 @@ test("coverage completion schedules only the exact selected currency range", asy
 		{ endDate: "2025-12-10", startDate: "2025-12-10" },
 	);
 	expect(calls.find(call => call.statement.includes("generate_series"))?.parameters).toEqual([
-		"BRL",
+		["BRL"],
 		"2025-12-10",
 		"2025-12-10",
 	]);
@@ -181,4 +181,32 @@ test("multi-decade interest collection publishes bounded annual jobs without gap
 		if (index > 0)
 			expect(Date.parse(job.startDate) - Date.parse(published[index - 1]!.endDate)).toBe(86400000);
 	}
+});
+
+test("currency coverage takes the same statements for one series or several", async () => {
+	const statements = async (series: string[]) => {
+		const calls: { statement: string; parameters: unknown[] }[] = [];
+		const published: string[][] = [];
+		const query = (async (statement: string, parameters: unknown[] = []) => {
+			calls.push({ parameters, statement });
+			return statement.includes('INSERT INTO "FinancialHistoryCollection"')
+				? [{ id: "collection" }]
+				: [];
+		}) as typeof queryRaw;
+		await requestHistoryCollection("CURRENCY", series, "2025-12-10", {
+			publish: async () => {},
+			publishBatch: async units => {
+				published.push(units.map(unit => unit.id));
+			},
+			read: async () => null,
+			transaction: async operation => operation(query),
+		});
+		expect(published).toHaveLength(1);
+		return calls;
+	};
+	const several = await statements(["USD", "brl", "EUR"]);
+	expect(several).toHaveLength((await statements(["BRL"])).length);
+	// Sorted, so requests over overlapping series lock them in the same order.
+	expect(several[1]?.statement).toContain("pg_advisory_xact_lock");
+	expect(several[1]?.parameters).toEqual([["BRL", "EUR", "USD"]]);
 });

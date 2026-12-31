@@ -46,7 +46,7 @@ export async function projectRecurringCreditBook(
 	for (const source of new Set(demanded.map(row => row.currency ?? "BRL"))) {
 		if (source === target) continue;
 		const collection = await requestHistoryCollection("CURRENCY", [source, target], today);
-		const estimate = collection ? await getCurrencyHistoryEstimate(collection.id, target) : null;
+		const estimate = collection ? await getCurrencyHistoryEstimate(collection, target) : null;
 		const rate = estimate?.estimates.find(row => row.baseCurrency === source)?.rate;
 		if (rate != null && rate > 0) rates.set(source, rate);
 	}

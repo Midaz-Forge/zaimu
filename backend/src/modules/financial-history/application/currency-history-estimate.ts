@@ -2,9 +2,14 @@ import { queryRaw } from "~/shared/infra/sql";
 import { dateKey, weightedCurrencyRate } from "../domain/collection";
 import { getHistoryCollection } from "./history-collections";
 
-/** Reads requested coverage without adding any new demand. */
-export async function getCurrencyHistoryEstimate(collectionId: string, target: string) {
-	const collection = await getHistoryCollection(collectionId);
+type Collection = NonNullable<Awaited<ReturnType<typeof getHistoryCollection>>>;
+
+/**
+ * Reads requested coverage without adding any new demand. Callers that just received the collection pass
+ * it, instead of its identifier, so its units are not read a second time.
+ */
+export async function getCurrencyHistoryEstimate(source: string | Collection, target: string) {
+	const collection = typeof source === "string" ? await getHistoryCollection(source) : source;
 	if (collection?.kind !== "CURRENCY") return null;
 	const reference = new Date(`${collection.endDate}T00:00:00Z`);
 	reference.setUTCDate(reference.getUTCDate() + 1);
@@ -13,7 +18,7 @@ export async function getCurrencyHistoryEstimate(collectionId: string, target: s
 		[collection.startDate, collection.endDate, collection.series, target.toUpperCase()],
 	);
 	return {
-		collectionId,
+		collectionId: collection.id,
 		currency: target.toUpperCase(),
 		endDate: collection.endDate,
 		estimates: collection.series.map(baseCurrency => ({

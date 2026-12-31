@@ -104,7 +104,7 @@
 		"hot": 1
 	},
 	"GET /dashboard/": {
-		"cold": 80,
+		"cold": 72,
 		"hot": 0
 	},
 	"GET /dashboard/comparison": {
@@ -244,7 +244,7 @@
 		"hot": 1
 	},
 	"GET /monthly-budgets/summary": {
-		"cold": 49,
+		"cold": 42,
 		"hot": 0
 	},
 	"GET /notifications/push-config": {
