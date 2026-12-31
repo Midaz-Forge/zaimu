@@ -664,7 +664,7 @@ const financialAccountTypeLabels = {
 	CREDIT_CARD: "Cartão de crédito",
 	CRYPTO: "Cripto",
 	INVESTMENT: "Investimentos",
-	REWARDS: "Pontos / cashback",
+	REWARDS: "Recompensas",
 	SAVINGS: "Poupança",
 } as const;
 
@@ -675,7 +675,7 @@ const financialAccountOptionPrefixes = {
 	CREDIT_CARD: "Cartão",
 	CRYPTO: "Cripto",
 	INVESTMENT: "Investimentos",
-	REWARDS: "Pontos/cashback",
+	REWARDS: "Recompensas",
 	SAVINGS: "Poupança",
 } as const;
 

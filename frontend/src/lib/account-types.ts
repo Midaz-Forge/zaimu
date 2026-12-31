@@ -9,7 +9,7 @@ export const ACCOUNT_TYPE_OPTIONS: { label: string; value: AccountType }[] = [
 	{ label: "Dinheiro", value: "CASH" },
 	{ label: "Cripto", value: "CRYPTO" },
 	{ label: "Cartão de crédito", value: "CREDIT_CARD" },
-	{ label: "Pontos / cashback", value: "REWARDS" },
+	{ label: "Recompensas", value: "REWARDS" },
 ];
 
 /** Types an institution offers; an empty or missing list means it offers every type. */

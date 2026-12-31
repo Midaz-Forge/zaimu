@@ -121,7 +121,7 @@ describe("getTransactionSourceAccounts", () => {
 describe("getTransactionAccountTypeLabel", () => {
 	test("identifies monetary rewards as cashback", () => {
 		expect(getTransactionAccountTypeLabel("REWARDS", "CASHBACK")).toBe("Cashback");
-		expect(getTransactionAccountTypeLabel("REWARDS", "POINTS")).toBe("Pontos / cashback");
+		expect(getTransactionAccountTypeLabel("REWARDS", "POINTS")).toBe("Recompensas");
 	});
 });
 

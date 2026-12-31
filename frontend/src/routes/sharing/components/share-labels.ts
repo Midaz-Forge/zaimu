@@ -20,7 +20,7 @@ export const resourceTypeLabels: Record<DataShareResourceType, string> = {
 	INVESTMENTS: "Investimentos",
 	LOANS: "Empréstimos",
 	RECURRING: "Recorrências, assinaturas e salários",
-	REWARDS: "Pontos e cashback",
+	REWARDS: "Recompensas",
 	SAVINGS: "Poupanças",
 };
 export const permissionLabels: Record<DataSharePermission, string> = {

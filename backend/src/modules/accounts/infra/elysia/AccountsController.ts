@@ -168,7 +168,7 @@ async function assertRewardsAccountOwnership(accountId: string, userId: string) 
 			.limit(1)
 			.build(),
 	);
-	if (!account) throw new HttpException("Selecione uma conta de pontos ou cashback válida", 400);
+	if (!account) throw new HttpException("Selecione uma conta de recompensas válida", 400);
 }
 
 /** Institution columns the frontend never reads: owner, audit stamps and the search key. */
@@ -646,12 +646,9 @@ export const AccountsController = new Elysia({ prefix: "/financial-accounts" })
 						400,
 					);
 				if (type === "REWARDS" && !body.rewardsAccount)
-					throw new HttpException("Informe os dados da conta de pontos ou cashback", 400);
+					throw new HttpException("Informe os dados da conta de recompensas", 400);
 				if (type !== "REWARDS" && body.rewardsAccount)
-					throw new HttpException(
-						"Dados de recompensas exigem uma conta do tipo pontos/cashback",
-						400,
-					);
+					throw new HttpException("Dados de recompensas exigem uma conta do tipo recompensas", 400);
 				assertFinancialAccountYieldSettings({
 					type,
 					yieldFixedRate: body.yieldFixedRate,
@@ -1107,10 +1104,7 @@ export const AccountsController = new Elysia({ prefix: "/financial-accounts" })
 						400,
 					);
 				if (body.rewardsAccount && existing.type !== "REWARDS")
-					throw new HttpException(
-						"Dados de recompensas exigem uma conta do tipo pontos/cashback",
-						400,
-					);
+					throw new HttpException("Dados de recompensas exigem uma conta do tipo recompensas", 400);
 				assertFinancialAccountYieldSettings({
 					type: existing.type,
 					yieldFixedRate:

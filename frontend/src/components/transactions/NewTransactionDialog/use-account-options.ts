@@ -41,7 +41,7 @@ function accountBalance(account: FinancialAccount) {
 const isCashbackAccount = (account: FinancialAccount) =>
 	account.type === "REWARDS" && account.rewardsAccount?.kind === "CASHBACK";
 
-/** Names cashback accounts "Cashback …" instead of the generic "Pontos/cashback …", which hides the bank when truncated. */
+/** Names cashback accounts "Cashback …" instead of the generic "Recompensas …", which hides the bank when truncated. */
 function accountLabel(account: FinancialAccount) {
 	if (!isCashbackAccount(account)) return getFinancialAccountOptionLabel(account);
 	const name = getFinancialAccountDisplayName(account);

@@ -483,7 +483,7 @@ export const SyncController = new Elysia({ prefix: "/sync" })
 								| undefined
 							>(entity, "rewardsAccount");
 							if (!rewardsInput?.kind)
-								throw new Error("Informe os dados da conta de pontos ou cashback");
+								throw new Error("Informe os dados da conta de recompensas");
 							const details = {
 								conversionAmount: rewardsInput.conversionAmount,
 								conversionPoints: rewardsInput.conversionPoints,
