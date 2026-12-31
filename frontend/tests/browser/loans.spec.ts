@@ -3,6 +3,8 @@ import {
 	applyLoanSimulation,
 	createLoanContract,
 	loanContractSummary,
+	outstandingLoanSchedule,
+	recordLoanPayment,
 	simulateLoanOperation,
 } from "@zaimu/finance/loan-contract";
 
@@ -226,7 +228,7 @@ test("A bank-synced loan shows its conditions with only the bank-confirmed field
 	page,
 	baseURL,
 }) => {
-	const book = createLoanContract("sync-loan", "bank", {
+	const signed = createLoanContract("sync-loan", "bank", {
 		amortization: "PRICE",
 		charges: [],
 		currency: "BRL",
@@ -241,6 +243,17 @@ test("A bank-synced loan shows its conditions with only the bank-confirmed field
 		startDate: "2026-01-10",
 		totalInstallments: 12,
 	});
+	const [first] = outstandingLoanSchedule(signed);
+	const book = recordLoanPayment(signed, {
+		accountAmount: null,
+		accountCurrency: null,
+		accountId: null,
+		amount: first!.principal + first!.interest,
+		date: "2026-02-10",
+		expectedRevision: signed.revision,
+		id: "first-payment",
+	});
+	const openPrincipal = outstandingLoanSchedule(book).reduce((sum, row) => sum + row.principal, 0);
 	const bankLoan = {
 		candidateLoanIds: [],
 		connectionId: null,
@@ -253,13 +266,13 @@ test("A bank-synced loan shows its conditions with only the bank-confirmed field
 		loanId: "sync-loan",
 		name: "Banco",
 		outstandingBalance: 1000,
-		paidInstallments: 0,
+		paidInstallments: 1,
 		payments: [],
 		payroll: false,
 		ported: false,
 		principal: 1000,
 		reason: null,
-		remainingInstallments: 12,
+		remainingInstallments: 11,
 		settledOn: null,
 		startDate: "2026-01-10",
 		state: "LINKED",
@@ -322,6 +335,12 @@ test("A bank-synced loan shows its conditions with only the bank-confirmed field
 	await expect(principal).toBeDisabled();
 	await expect(principal).toHaveValue(/1\.000,00/);
 	await expect(dialog.locator("#loan-installments")).toBeDisabled();
+	// The original contract, not what is left of it after the payment.
+	await expect(dialog.locator("#loan-installments")).toHaveValue("12");
+	await expect(dialog.locator('input[name="contract-start"]')).toHaveValue("2026-01-10");
+	await expect(dialog.locator('input[name="contract-first-due"]')).toHaveValue("2026-02-10");
+	await dialog.locator("#loan-fixed-rate").scrollIntoViewIfNeeded();
+	if (SHOTS) await page.screenshot({ path: `${SHOTS}/synced-editor-${test.info().project.name}.png` });
 	await expect(dialog.locator("#contract-start")).toBeDisabled();
 	await expect(dialog.locator("#contract-first-due")).toBeDisabled();
 	await expect(dialog.locator("#loan-fixed-rate")).toBeDisabled();
@@ -341,8 +360,9 @@ test("A bank-synced loan shows its conditions with only the bank-confirmed field
 	expect(updates[0]).toMatchObject({
 		terms: {
 			charges: [{ amount: 100, financed: true, name: "IOF" }],
-			principalAmount: 900,
-			totalInstallments: 12,
+			firstDueDate: "2026-03-10",
+			principalAmount: Number((openPrincipal - 100).toFixed(2)),
+			totalInstallments: 11,
 			workingDueDate: true,
 		},
 	});
