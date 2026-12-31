@@ -823,7 +823,7 @@ export const AccountsController = new Elysia({ prefix: "/financial-accounts" })
 				}
 
 				if (body.accountProfileId)
-					await saveAccountProfilePeriods(userId, account.id, [
+					await saveAccountProfilePeriods(account.id, [
 						{
 							profileId: body.accountProfileId,
 							startDate: format(businessNow(), "yyyy-MM-dd"),

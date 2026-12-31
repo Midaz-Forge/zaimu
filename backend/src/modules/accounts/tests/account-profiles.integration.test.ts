@@ -26,7 +26,6 @@ mock.module("~/modules/reference-rates/application/reference-rate-jobs", () => (
 const { AccountProfilesController } = await import("../infra/elysia/AccountProfilesController");
 const { AccountsController } = await import("../infra/elysia/AccountsController");
 const { getInstitutionProfileContext } = await import("../application/get-institution-profile-context");
-const { copyYieldProfilesToRecipient } = await import("../application/account-profiles");
 const { GlobalPlugin } = await import("~/shared/infra/elysia/global");
 const app = new Elysia().use(GlobalPlugin).use(AccountProfilesController).use(AccountsController);
 const call = (method: string, path: string, body?: unknown) =>
@@ -38,8 +37,22 @@ const call = (method: string, path: string, body?: unknown) =>
 		}),
 	);
 const turbo = { name: "Cofrinho Turbinado", yieldReferencePercentage: 121, yieldReferenceType: "CDI" };
-const createProfile = async (body: object = turbo) =>
-	(await (await call("POST", "/yield-profiles", body)).json()) as { id: string };
+const asAdmin = async (run: () => Promise<Response>) => {
+	currentUser = "admin";
+	try {
+		return await run();
+	} finally {
+		currentUser = "owner";
+	}
+};
+const createProfile = async (body: object = turbo) => {
+	const response = await asAdmin(() => call("POST", "/yield-profiles", body));
+	if (response.status !== 200) throw new Error(`Falha ao criar perfil: ${response.status}`);
+	return (await response.json()) as { id: string };
+};
+const propose = (body: object) => call("POST", "/yield-profile-proposals", body);
+const review = (id: string, body: object) =>
+	asAdmin(() => call("POST", `/yield-profile-proposals/review/${id}`, body));
 const percentageOn = async (day: string, accountId = "pig") => {
 	const context = (await getInstitutionProfileContext([accountId])).get(accountId)!;
 	const settings = getYieldSettings(
@@ -63,10 +76,10 @@ beforeAll(async () => {
 		await installContractFixture(client, contract);
 		await client.query(await sql("../../../../../packages/sql/scripts/account-transfer-guards.sql"));
 		await client.query(await sql("../../../../../packages/sql/scripts/data-sharing.sql"));
-		for (const id of ["owner", "stranger"])
+		for (const id of ["owner", "stranger", "admin"])
 			await client.query(
-				`INSERT INTO "user" ("id","name","email","emailVerified","createdAt","updatedAt") VALUES ($1,$1,$2,true,now(),now())`,
-				[id, `${id}@example.test`],
+				`INSERT INTO "user" ("id","name","email","emailVerified","role","createdAt","updatedAt") VALUES ($1,$1,$2,true,$3,now(),now())`,
+				[id, `${id}@example.test`, id === "admin" ? "ADMIN" : "USER"],
 			);
 		await client.query(
 			`INSERT INTO "FinancialInstitution" ("id","name","normalizedName","status") VALUES ('bank','Banco','banco','APPROVED'),('other','Outro','outro','APPROVED')`,
@@ -84,14 +97,18 @@ beforeAll(async () => {
 beforeEach(async () => {
 	currentUser = "owner";
 	await queryRaw(`DELETE FROM "FinancialAccountProfileChange"`);
+	await queryRaw(`DELETE FROM "YieldProfileProposal"`);
 	await queryRaw(`DELETE FROM "YieldProfile"`);
-	await queryRaw(`UPDATE "FinancialAccount" SET "institutionId"='bank',"historicalYieldSettings"=NULL`);
+	await queryRaw(`DELETE FROM "AppNotification"`);
+	await queryRaw(
+		`UPDATE "FinancialAccount" SET "userId"='owner',"institutionId"='bank',"historicalYieldSettings"=NULL`,
+	);
 	replays.length = 0;
 });
 afterAll(() => closeDatabase());
 
 describe("account profiles", () => {
-	test("offers the institution's and the owner's applicable profiles", async () => {
+	test("offers the institution's and the catalog's applicable profiles to every user", async () => {
 		await createProfile();
 		await createProfile({ ...turbo, institutionId: "bank", name: "Só do banco" });
 		await createProfile({ ...turbo, institutionId: "other", name: "De outro banco" });
@@ -101,8 +118,15 @@ describe("account profiles", () => {
 		expect(profiles.map(profile => `${profile.kind}:${profile.name}`)).toEqual([
 			"DEFAULT:Padrão",
 			"INSTITUTION:Epic",
-			"PERSONAL:Cofrinho Turbinado",
-			"PERSONAL:Só do banco",
+			"YIELD:Cofrinho Turbinado",
+			"YIELD:Só do banco",
+		]);
+		currentUser = "stranger";
+		const listed = (await (await call("GET", "/yield-profiles")).json()) as { name: string }[];
+		expect(listed.map(profile => profile.name)).toEqual([
+			"Cofrinho Turbinado",
+			"De outro banco",
+			"Só do banco",
 		]);
 	});
 
@@ -139,37 +163,47 @@ describe("account profiles", () => {
 		expect(account!.through).toBe("2026-07-31");
 	});
 
-	test("rejects profiles of another institution or person, cards and strangers", async () => {
+	test("rejects profiles of another institution, cards, strangers and non-admin writes", async () => {
 		const { id } = await createProfile();
 		const put = (account: string, profileId: string) =>
 			call("PUT", `/${account}/profile-periods`, { periods: [{ profileId, startDate: "2026-05-01" }] });
 		expect((await put("pig", "other-plus")).status).toBe(404);
 		expect((await put("card", id)).status).toBe(400);
+		expect((await call("POST", "/yield-profiles", turbo)).status).toBe(403);
+		expect((await call("PUT", `/yield-profiles/${id}`, turbo)).status).toBe(403);
+		expect((await call("DELETE", `/yield-profiles/${id}`)).status).toBe(403);
+		expect((await call("GET", "/yield-profile-proposals/review")).status).toBe(403);
+		expect((await review("missing", { action: "APPROVE" })).status).toBe(403);
 		currentUser = "stranger";
 		expect((await put("pig", id)).status).toBe(404);
-		expect((await call("PUT", `/yield-profiles/${id}`, turbo)).status).toBe(404);
-		expect((await call("DELETE", `/yield-profiles/${id}`)).status).toBe(404);
+		expect((await asAdmin(() => call("DELETE", "/yield-profiles/missing"))).status).toBe(404);
 	});
 
-	test("rejects a profile without rates and a repeated name", async () => {
-		expect((await call("POST", "/yield-profiles", { name: "Vazio" })).status).toBe(400);
+	test("rejects a profile without rates and a repeated name in the same scope", async () => {
+		expect((await asAdmin(() => call("POST", "/yield-profiles", { name: "Vazio" }))).status).toBe(400);
 		await createProfile();
-		expect((await call("POST", "/yield-profiles", { ...turbo, name: "cofrinho turbinado" })).status).toBe(
-			409,
+		const repeated = await asAdmin(() =>
+			call("POST", "/yield-profiles", { ...turbo, name: "cofrinho turbinado" }),
 		);
+		expect(repeated.status).toBe(409);
+		const otherScope = await createProfile({ ...turbo, institutionId: "bank" });
+		expect(otherScope.id).toBeTruthy();
 	});
 
 	test("editing and deleting a profile replay the accounts that use it", async () => {
 		const { id } = await createProfile();
 		await call("PUT", "/pig/profile-periods", { periods: [{ profileId: id, startDate: "2026-05-01" }] });
 		replays.length = 0;
-		const edited = await call("PUT", `/yield-profiles/${id}`, {
-			...turbo,
-			yieldReferencePercentage: 130,
-		});
+		const edited = await asAdmin(() =>
+			call("PUT", `/yield-profiles/${id}`, { ...turbo, yieldReferencePercentage: 130 }),
+		);
 		expect(edited.status).toBe(200);
 		expect(await percentageOn("2026-05-10")).toBe(130);
-		expect((await call("DELETE", `/yield-profiles/${id}`)).status).toBe(200);
+		const restricted = await asAdmin(() =>
+			call("PUT", `/yield-profiles/${id}`, { ...turbo, institutionId: "other" }),
+		);
+		expect(restricted.status).toBe(409);
+		expect((await asAdmin(() => call("DELETE", `/yield-profiles/${id}`))).status).toBe(200);
 		expect(await percentageOn("2026-05-10")).toBe(100);
 		expect(replays).toEqual([
 			{ accountId: "pig", from: "2026-05-01" },
@@ -192,14 +226,116 @@ describe("account profiles", () => {
 		expect(history.map(change => change.profileId)).toEqual([id, "default"]);
 	});
 
-	test("a transferred account keeps its timeline on the recipient's own copy", async () => {
+	test("a catalog profile stays in force when the account changes owner", async () => {
 		const { id } = await createProfile();
 		await call("PUT", "/pig/profile-periods", { periods: [{ profileId: id, startDate: "2026-05-01" }] });
-		await copyYieldProfilesToRecipient("stranger", ["pig"], new Map());
-		await call("DELETE", `/yield-profiles/${id}`);
+		await queryRaw(`UPDATE "FinancialAccount" SET "userId"='stranger' WHERE "id"='pig'`);
 		expect(await percentageOn("2026-05-10")).toBe(121);
 		currentUser = "stranger";
-		const profiles = (await (await call("GET", "/yield-profiles")).json()) as { name: string }[];
-		expect(profiles.map(profile => profile.name)).toEqual(["Cofrinho Turbinado"]);
+		const { history } = (await (await call("GET", "/pig/profiles")).json()) as {
+			history: { profileId: string }[];
+		};
+		expect(history.map(change => change.profileId)).toEqual([id]);
+	});
+
+	test("a suggestion only becomes a profile after an admin approves it", async () => {
+		const created = await propose({ ...turbo, kind: "CREATE" });
+		expect(created.status).toBe(200);
+		const { id: proposalId } = (await created.json()) as { id: string };
+		const listed = (await (await call("GET", "/yield-profiles")).json()) as { name: string }[];
+		expect(listed).toEqual([]);
+		const own = (await (await call("GET", "/yield-profile-proposals")).json()) as {
+			id: string;
+			status: string;
+			payload: { name: string };
+		}[];
+		expect(own).toMatchObject([
+			{ id: proposalId, payload: { name: "Cofrinho Turbinado" }, status: "PENDING" },
+		]);
+		const [notice] = await queryRaw(
+			`SELECT "type" FROM "AppNotification" WHERE "userId"='admin' AND "payload"->>'proposalId'=$1`,
+			[proposalId],
+		);
+		expect(notice).toEqual({ type: "YIELD_PROFILE_REVIEW" });
+		const pending = (await (
+			await asAdmin(() => call("GET", "/yield-profile-proposals/review"))
+		).json()) as { id: string; authorName: string; current: unknown }[];
+		expect(pending).toMatchObject([{ authorName: "owner", current: null, id: proposalId }]);
+		const approved = await review(proposalId, { action: "APPROVE" });
+		expect(approved.status).toBe(200);
+		expect(await approved.json()).toEqual({ id: proposalId, status: "APPROVED" });
+		const [profile] = await queryRaw<{ name: string }>(`SELECT "name" FROM "YieldProfile"`);
+		expect(profile).toEqual({ name: "Cofrinho Turbinado" });
+		const [result] = await queryRaw(
+			`SELECT "type" FROM "AppNotification" WHERE "userId"='owner' AND "type"='YIELD_PROFILE_REVIEW_RESULT'`,
+		);
+		expect(result).toBeTruthy();
+	});
+
+	test("rejecting a suggestion requires a reason and leaves the catalog unchanged", async () => {
+		const { id } = (await (await propose({ ...turbo, kind: "CREATE" })).json()) as { id: string };
+		expect((await review(id, { action: "REJECT" })).status).toBe(400);
+		expect((await review(id, { action: "REJECT", reason: "Taxa incorreta" })).status).toBe(200);
+		expect((await review(id, { action: "APPROVE" })).status).toBe(409);
+		expect(await queryRaw(`SELECT "id" FROM "YieldProfile"`)).toEqual([]);
+		const [own] = (await (await call("GET", "/yield-profile-proposals")).json()) as {
+			status: string;
+			reason: string;
+		}[];
+		expect(own).toMatchObject({ reason: "Taxa incorreta", status: "REJECTED" });
+	});
+
+	test("a suggested edit waits for review and confirms the version when the profile changed", async () => {
+		const { id } = await createProfile();
+		await call("PUT", "/pig/profile-periods", { periods: [{ profileId: id, startDate: "2026-05-01" }] });
+		replays.length = 0;
+		const suggestion = await propose({
+			...turbo,
+			kind: "UPDATE",
+			yieldProfileId: id,
+			yieldReferencePercentage: 130,
+		});
+		expect(suggestion.status).toBe(200);
+		const { id: proposalId } = (await suggestion.json()) as { id: string };
+		const changed = await asAdmin(() =>
+			call("PUT", `/yield-profiles/${id}`, { ...turbo, yieldReferencePercentage: 125 }),
+		);
+		expect(changed.status).toBe(200);
+		expect((await review(proposalId, { action: "APPROVE" })).status).toBe(409);
+		const pending = (await (
+			await asAdmin(() => call("GET", "/yield-profile-proposals/review"))
+		).json()) as { id: string; baseVersion: number; current: { version: number } }[];
+		const current = pending.find(proposal => proposal.id === proposalId)!;
+		expect(current.baseVersion).toBe(1);
+		expect(current.current.version).toBe(2);
+		replays.length = 0;
+		expect((await review(proposalId, { action: "APPROVE", confirmedVersion: 2 })).status).toBe(200);
+		expect(await percentageOn("2026-05-10")).toBe(130);
+		expect(replays).toEqual([{ accountId: "pig", from: "2026-05-01" }]);
+	});
+
+	test("rejects incoherent, invalid or repeated suggestions and limits pending ones", async () => {
+		const { id } = await createProfile();
+		expect((await propose({ ...turbo, kind: "CREATE", yieldProfileId: id })).status).toBe(400);
+		expect((await propose({ ...turbo, kind: "UPDATE" })).status).toBe(400);
+		expect((await propose({ ...turbo, kind: "UPDATE", yieldProfileId: "missing" })).status).toBe(404);
+		expect((await propose({ kind: "CREATE", name: "Vazio" })).status).toBe(400);
+		expect((await propose({ ...turbo, kind: "CREATE" })).status).toBe(409);
+		for (let index = 0; index < 20; index++)
+			expect(
+				(await propose({ ...turbo, kind: "UPDATE", name: `Sugestão ${index}`, yieldProfileId: id }))
+					.status,
+			).toBe(200);
+		expect((await propose({ ...turbo, kind: "UPDATE", yieldProfileId: id })).status).toBe(429);
+		await queryRaw(`UPDATE "YieldProfileProposal" SET "status"='REJECTED' WHERE "authorId"='owner'`);
+		await queryRaw(
+			`INSERT INTO "FinancialInstitution" ("id","name","normalizedName","status","userId") VALUES ('private-bank','Privado','privado','LEGACY_PRIVATE','admin')`,
+		);
+		const hidden = await createProfile({
+			...turbo,
+			institutionId: "private-bank",
+			name: "Só do privado",
+		});
+		expect((await propose({ ...turbo, kind: "UPDATE", yieldProfileId: hidden.id })).status).toBe(404);
 	});
 });

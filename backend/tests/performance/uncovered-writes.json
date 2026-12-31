@@ -82,6 +82,8 @@
 	"POST /debts/people/:id/invite": "needs a second identity and a pending invitation (email/invite flow) in the fixture",
 	"POST /financial-account-yield-holidays/": "no deterministic setup/cleanup scenario implemented yet for this variant",
 	"POST /financial-accounts/:id/recalculate-yields": "no deterministic setup/cleanup scenario implemented yet for this variant",
+	"POST /financial-accounts/yield-profile-proposals": "no deterministic setup/cleanup scenario implemented yet for this variant",
+	"POST /financial-accounts/yield-profile-proposals/review/:id": "administrative: needs an administrator identity and global catalog state, not a per-user fixture",
 	"POST /financial-accounts/yield-profiles": "no deterministic setup/cleanup scenario implemented yet for this variant",
 	"POST /financial-history/admin/coverage/complete": "administrative: needs an administrator identity and global catalog state, not a per-user fixture",
 	"POST /financial-history/collections": "history collection: needs external rate sources not simulated for this route",

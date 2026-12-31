@@ -1,28 +1,37 @@
 import { Elysia, t } from "elysia";
 import { requireUserId } from "~/modules/auth";
 import { requireEditableOwner } from "~/modules/auth/ownership";
+import { requireAdmin } from "~/modules/taxes/admin-access";
 import { withRawTransaction } from "~/shared/infra/sql";
 import {
 	createYieldProfile,
 	deleteYieldProfile,
 	getAccountProfiles,
+	listPendingYieldProfileProposals,
+	listYieldProfileProposals,
 	listYieldProfiles,
+	reviewYieldProfileProposal,
 	saveAccountProfilePeriods,
+	suggestYieldProfile,
 	updateYieldProfile,
 } from "../../application/account-profiles";
 import {
 	AccountProfilesReturn,
 	ProfilePeriodsBody,
 	YieldProfileInput,
+	YieldProfileProposalBody,
+	YieldProfileProposalReturn,
 	YieldProfileReturn,
+	YieldProfileReviewProposalReturn,
 } from "../dto/account-profile";
 
 const Params = t.Object({ id: t.String({ maxLength: 36, minLength: 1 }) });
 const SuccessReturn = t.Object({ success: t.Boolean() });
+const ProposalMutationReturn = t.Object({ id: t.String(), status: t.String() });
 const accountOwner = async (request: Request, id: string) =>
 	requireEditableOwner("FinancialAccount", id, await requireUserId(request), "Conta não encontrada");
 
-/** Yield profiles a user creates and the dated profile timeline of each account. */
+/** Global yield profiles managed by admins, their user suggestions, and each account's profile timeline. */
 export const AccountProfilesController = new Elysia({ prefix: "/financial-accounts" })
 	.get("/yield-profiles", async ({ request }) => listYieldProfiles(await requireUserId(request)), {
 		detail: { operationId: "getFinancialAccountsYieldProfiles", tags: ["Accounts"] },
@@ -30,10 +39,7 @@ export const AccountProfilesController = new Elysia({ prefix: "/financial-accoun
 	})
 	.post(
 		"/yield-profiles",
-		async ({ body, request }) => {
-			const userId = await requireUserId(request);
-			return withRawTransaction(() => createYieldProfile(userId, body));
-		},
+		async ({ body, request }) => createYieldProfile(await requireAdmin(request), body),
 		{
 			body: YieldProfileInput,
 			detail: { operationId: "postFinancialAccountsYieldProfiles", tags: ["Accounts"] },
@@ -43,8 +49,8 @@ export const AccountProfilesController = new Elysia({ prefix: "/financial-accoun
 	.put(
 		"/yield-profiles/:id",
 		async ({ body, params, request }) => {
-			const userId = await requireUserId(request);
-			return withRawTransaction(() => updateYieldProfile(userId, params.id, body));
+			await requireAdmin(request);
+			return updateYieldProfile(params.id, body);
 		},
 		{
 			body: YieldProfileInput,
@@ -56,8 +62,8 @@ export const AccountProfilesController = new Elysia({ prefix: "/financial-accoun
 	.delete(
 		"/yield-profiles/:id",
 		async ({ params, request }) => {
-			const userId = await requireUserId(request);
-			await withRawTransaction(() => deleteYieldProfile(userId, params.id));
+			await requireAdmin(request);
+			await deleteYieldProfile(params.id);
 			return { success: true };
 		},
 		{
@@ -67,8 +73,63 @@ export const AccountProfilesController = new Elysia({ prefix: "/financial-accoun
 		},
 	)
 	.get(
+		"/yield-profile-proposals",
+		async ({ request }) => listYieldProfileProposals(await requireUserId(request)),
+		{
+			detail: { operationId: "getFinancialAccountsYieldProfileProposals", tags: ["Accounts"] },
+			response: t.Array(YieldProfileProposalReturn),
+		},
+	)
+	.post(
+		"/yield-profile-proposals",
+		async ({ body, request }) => suggestYieldProfile(await requireUserId(request), body),
+		{
+			body: YieldProfileProposalBody,
+			detail: { operationId: "postFinancialAccountsYieldProfileProposals", tags: ["Accounts"] },
+			response: ProposalMutationReturn,
+		},
+	)
+	.get(
+		"/yield-profile-proposals/review",
+		async ({ request }) => {
+			await requireAdmin(request);
+			return listPendingYieldProfileProposals();
+		},
+		{
+			detail: { operationId: "getFinancialAccountsYieldProfileProposalsReview", tags: ["Accounts"] },
+			response: t.Array(YieldProfileReviewProposalReturn),
+		},
+	)
+	.post(
+		"/yield-profile-proposals/review/:id",
+		async ({ body, params, request }) =>
+			reviewYieldProfileProposal(
+				await requireAdmin(request),
+				params.id,
+				body.action,
+				body.reason,
+				body.confirmedVersion,
+			),
+		{
+			body: t.Object({
+				action: t.Union([t.Literal("APPROVE"), t.Literal("REJECT")]),
+				confirmedVersion: t.Optional(t.Integer({ minimum: 1 })),
+				reason: t.Optional(t.String({ maxLength: 2000 })),
+			}),
+			detail: {
+				operationId: "postFinancialAccountsYieldProfileProposalsReviewById",
+				tags: ["Accounts"],
+			},
+			params: Params,
+			response: ProposalMutationReturn,
+		},
+	)
+	.get(
 		"/:id/profiles",
-		async ({ params, request }) => getAccountProfiles(await accountOwner(request, params.id), params.id),
+		async ({ params, request }) => {
+			await accountOwner(request, params.id);
+			return getAccountProfiles(params.id);
+		},
 		{
 			detail: { operationId: "getFinancialAccountsByIdProfiles", tags: ["Accounts"] },
 			params: Params,
@@ -78,8 +139,8 @@ export const AccountProfilesController = new Elysia({ prefix: "/financial-accoun
 	.put(
 		"/:id/profile-periods",
 		async ({ body, params, request }) => {
-			const ownerId = await accountOwner(request, params.id);
-			await withRawTransaction(() => saveAccountProfilePeriods(ownerId, params.id, body.periods));
+			await accountOwner(request, params.id);
+			await withRawTransaction(() => saveAccountProfilePeriods(params.id, body.periods));
 			return { success: true };
 		},
 		{

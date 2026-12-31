@@ -3,6 +3,7 @@ import { HistoricalYieldCustomSettings } from "../../application/recalculate-his
 
 const Id = t.String({ maxLength: 36, minLength: 1 });
 const DateDTO = t.String({ format: "date" });
+const DateTimeDTO = t.Union([t.Date(), t.String()]);
 
 export const YieldProfileInput = t.Object({
 	institutionId: t.Optional(t.Nullable(Id)),
@@ -21,6 +22,7 @@ export const YieldProfileReturn = t.Object({
 	id: t.String(),
 	institutionId: t.Nullable(t.String()),
 	name: t.String(),
+	version: t.Integer(),
 	yieldFixedRate: t.Nullable(t.Number()),
 	yieldPeriod: t.Nullable(t.Union([t.Literal("MONTHLY"), t.Literal("YEARLY")])),
 	yieldReferencePercentage: t.Nullable(t.Number()),
@@ -35,13 +37,41 @@ export const YieldProfileReturn = t.Object({
 });
 export type YieldProfileReturn = typeof YieldProfileReturn.static;
 
+export const YieldProfileProposalBody = t.Object({
+	...YieldProfileInput.properties,
+	kind: t.Union([t.Literal("CREATE"), t.Literal("UPDATE")]),
+	yieldProfileId: t.Optional(t.Nullable(Id)),
+});
+export type YieldProfileProposalBody = typeof YieldProfileProposalBody.static;
+
+export const YieldProfileProposalReturn = t.Object({
+	createdAt: DateTimeDTO,
+	id: t.String(),
+	kind: t.String(),
+	payload: YieldProfileInput,
+	reason: t.Nullable(t.String()),
+	reviewedAt: t.Nullable(DateTimeDTO),
+	status: t.String(),
+	yieldProfileId: t.Nullable(t.String()),
+});
+export type YieldProfileProposalReturn = typeof YieldProfileProposalReturn.static;
+
+export const YieldProfileReviewProposalReturn = t.Object({
+	...YieldProfileProposalReturn.properties,
+	authorId: t.String(),
+	authorName: t.Nullable(t.String()),
+	baseVersion: t.Nullable(t.Integer()),
+	current: t.Nullable(YieldProfileReturn),
+});
+export type YieldProfileReviewProposalReturn = typeof YieldProfileReviewProposalReturn.static;
+
 export const AccountProfilesReturn = t.Object({
 	history: t.Array(t.Object({ effectiveDate: t.String(), profileId: t.String() })),
 	profiles: t.Array(
 		t.Object({
 			id: t.String(),
 			isDefault: t.Boolean(),
-			kind: t.Union([t.Literal("DEFAULT"), t.Literal("INSTITUTION"), t.Literal("PERSONAL")]),
+			kind: t.Union([t.Literal("DEFAULT"), t.Literal("INSTITUTION"), t.Literal("YIELD")]),
 			name: t.String(),
 		}),
 	),

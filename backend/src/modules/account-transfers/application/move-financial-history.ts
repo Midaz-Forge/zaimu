@@ -1,4 +1,3 @@
-import { copyYieldProfilesToRecipient } from "~/modules/accounts/application/account-profiles";
 import { cashbackReversalsSql } from "~/modules/accounts/application/cashback-reversals-sql";
 import { getInstitutionProfileContext } from "~/modules/accounts/application/get-institution-profile-context";
 import { normalizeFinancialInstitutionName } from "~/modules/accounts/domain/normalize-financial-institution-name";
@@ -424,7 +423,6 @@ export async function moveFinancialHistory(input: {
 		`UPDATE "CreditCard" card SET "paymentAccountId"=CASE WHEN (card."id"=ANY($1))<>(card."paymentAccountId"=ANY($2)) THEN NULL ELSE card."paymentAccountId" END,"cashbackAccountId"=CASE WHEN (card."id"=ANY($1))<>(card."cashbackAccountId"=ANY($2)) THEN NULL ELSE card."cashbackAccountId" END WHERE card."id"=ANY($1) OR card."paymentAccountId"=ANY($2) OR card."cashbackAccountId"=ANY($2)`,
 		[cardIds, accountIds],
 	);
-	await copyYieldProfilesToRecipient(recipientId, accountIds, privateInstitutionMap);
 	for (const [oldId, newId] of privateInstitutionMap)
 		await queryRaw(
 			`UPDATE "FinancialAccount" SET "institutionId"=$1 WHERE "id"=ANY($2) AND "institutionId"=$3`,
