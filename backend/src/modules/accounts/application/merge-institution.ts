@@ -311,6 +311,40 @@ async function moveProfiles(
 	return renamed;
 }
 
+async function moveYieldProfiles(query: RawQuery, sourceId: string, targetId: string) {
+	const sourceProfiles = await query<{ id: string; name: string }>(
+		`SELECT "id","name" FROM "YieldProfile" WHERE "institutionId"=$1 ORDER BY "id" FOR UPDATE`,
+		[sourceId],
+	);
+	if (!sourceProfiles.length) return;
+	const names = new Set(
+		(
+			await query<{ name: string }>(
+				`SELECT trim("name") AS "name" FROM "YieldProfile" WHERE "institutionId"=$1`,
+				[targetId],
+			)
+		).map(row => row.name.toLowerCase()),
+	);
+	for (const profile of sourceProfiles) {
+		let name = profile.name.trim();
+		if (names.has(name.toLowerCase())) {
+			const base = profile.name.trim();
+			let suffix = " (mesclada)";
+			let candidate = `${base.slice(0, Math.max(1, 100 - suffix.length))}${suffix}`;
+			for (let index = 2; names.has(candidate.toLowerCase()); index++) {
+				suffix = ` (mesclada ${index})`;
+				candidate = `${base.slice(0, Math.max(1, 100 - suffix.length))}${suffix}`;
+			}
+			name = candidate;
+		}
+		names.add(name.toLowerCase());
+		await query(
+			`UPDATE "YieldProfile" SET "institutionId"=$2,"name"=$3,"updatedAt"=NOW() WHERE "id"=$1`,
+			[profile.id, targetId, name],
+		);
+	}
+}
+
 async function mergeInstitutionLinks(
 	query: RawQuery,
 	sourceDefaultId: string | null,
@@ -567,10 +601,7 @@ export async function mergeInstitutionCatalog(
 			source.id,
 			targetId,
 		]);
-		await query(
-			`UPDATE "YieldProfile" SET "institutionId"=$2,"updatedAt"=NOW() WHERE "institutionId"=$1`,
-			[source.id, targetId],
-		);
+		await moveYieldProfiles(query, source.id, targetId);
 		await query(
 			`UPDATE "FinancialInstitutionProviderLink" SET "institutionId"=$2,"updatedAt"=NOW() WHERE "institutionId"=$1`,
 			[source.id, targetId],
@@ -621,7 +652,6 @@ export async function mergeInstitutionCatalog(
 			`SELECT DISTINCT "userId" FROM (
 				SELECT "userId" FROM "FinancialAccount" WHERE "institutionId"=$1
 				UNION SELECT "userId" FROM "UserFinancialInstitution" WHERE "institutionId"=$1
-				UNION SELECT "userId" FROM "YieldProfile" WHERE "institutionId"=$1
 				UNION SELECT "userId" FROM "Loan" WHERE "institutionId"=$1
 			) affected`,
 			[targetId],

@@ -290,7 +290,7 @@ describe("merging materialized institutions", () => {
 			`INSERT INTO "Loan" ("id","userId","institutionId","lender","principalAmount","interestRate","totalInstallments","installmentAmount","dueDay","startDate","firstDueDate") VALUES ('full-loan','owner','full-source','Cartão Origem',100,0.01,1,101,5,'2026-01-01','2026-02-05')`,
 		);
 		await queryRaw(
-			`INSERT INTO "YieldProfile" ("id","userId","institutionId","name") VALUES ('full-yield-profile','owner','full-source','Só da origem')`,
+			`INSERT INTO "YieldProfile" ("id","institutionId","name") VALUES ('full-yield-profile','full-source','Só da origem'),('full-yield-profile-free','full-source','Da origem'),('full-target-yield-profile','full-target','Só da origem')`,
 		);
 		await queryRaw(
 			`INSERT INTO "FinancialInstitutionProviderLink" ("id","provider","externalId","institutionId","name","updatedAt") VALUES ('full-provider-link','POLP','ext-full','full-source','Cartão Origem',NOW())`,
@@ -438,10 +438,14 @@ describe("merging materialized institutions", () => {
 			`SELECT "institutionId" FROM "Loan" WHERE "id"='full-loan'`,
 		);
 		expect(loan?.institutionId).toBe("full-target");
-		const [personal] = await queryRaw<{ institutionId: string }>(
-			`SELECT "institutionId" FROM "YieldProfile" WHERE "id"='full-yield-profile'`,
+		const yieldProfiles = await queryRaw<{ id: string; institutionId: string; name: string }>(
+			`SELECT "id","institutionId","name" FROM "YieldProfile" WHERE "id" IN ('full-yield-profile','full-yield-profile-free','full-target-yield-profile') ORDER BY "id"`,
 		);
-		expect(personal?.institutionId).toBe("full-target");
+		expect(yieldProfiles).toEqual([
+			{ id: "full-target-yield-profile", institutionId: "full-target", name: "Só da origem" },
+			{ id: "full-yield-profile", institutionId: "full-target", name: "Só da origem (mesclada)" },
+			{ id: "full-yield-profile-free", institutionId: "full-target", name: "Da origem" },
+		]);
 		const [link] = await queryRaw<{ institutionId: string }>(
 			`SELECT "institutionId" FROM "FinancialInstitutionProviderLink" WHERE "id"='full-provider-link'`,
 		);
