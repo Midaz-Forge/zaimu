@@ -102,7 +102,9 @@ export const LoanContractBookDTO = t.Object({
 			receiptId: t.Optional(t.String()),
 			revision: t.Integer(),
 			schedule: t.Array(InstallmentDTO),
+			settledInstallments: t.Optional(t.Integer({ minimum: 0 })),
 			terms: LoanContractTermsDTO,
+			termsEdited: t.Optional(t.Boolean()),
 		}),
 	),
 });

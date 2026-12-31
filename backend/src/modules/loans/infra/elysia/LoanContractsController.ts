@@ -4,10 +4,10 @@ import {
 	activeLoanVersion,
 	applyLoanSimulation,
 	assertLoanQuoteAccepted,
-	buildContractSchedule,
+	editLoanContractTerms,
+	loanContractEditChanges,
 	outstandingLoanSchedule,
 	restructureLoanContract,
-	sameLoanConditions,
 	simulateLoanAnticipationByAmount,
 	simulateLoanOperation,
 } from "@zaimu/finance/loan-contract";
@@ -39,6 +39,7 @@ import {
 	insertLoanBook,
 	loadLoanBook,
 	loadViewLoanBook,
+	loanIsBankSynced,
 	loanReferenceContext,
 	saveLoanBook,
 } from "../../application/loan-contracts";
@@ -348,7 +349,7 @@ export const LoanContractsController = new Elysia({ detail: { tags: ["Loans"] },
 			const effectiveDate = await userFinancialDate(userId);
 			const context = await loanReferenceContext(effectiveDate);
 			return withRawTransaction(async () => {
-				const book = await loadLoanBook(userId, params.id, true);
+				let book = await loadLoanBook(userId, params.id, true);
 				if (book.revision !== body.expectedRevision)
 					throw new HttpException("Contrato mudou; revise alterações", 409);
 				if (!body.institutionId && book.institutionId)
@@ -380,20 +381,14 @@ export const LoanContractsController = new Elysia({ detail: { tags: ["Loans"] },
 						userId,
 					]);
 				book.institutionId = body.institutionId;
-				if (body.terms) {
-					// The editor resends the conditions it was given; saving them unchanged must not add a version,
-					// which would date the contract today and lock out payments made before it.
-					const schedule = buildContractSchedule(body.terms, book.revision + 1, context.reference);
-					if (!sameLoanConditions(activeLoanVersion(book), { schedule, terms: body.terms })) {
-						book.revision++;
-						book.versions.push({
-							effectiveDate,
-							reason: "EDIT",
-							revision: book.revision,
-							schedule,
-							terms: body.terms,
-						});
-					}
+				if (body.terms && loanContractEditChanges(book, body.terms, context.reference)) {
+					if (await loanIsBankSynced(userId, params.id))
+						throw new HttpException(
+							"Empréstimo sincronizado com o banco: as condições são definidas pela instituição e não podem ser alteradas",
+							409,
+						);
+					// The editor resends the conditions it was given; an unchanged save keeps the contract untouched.
+					book = editLoanContractTerms(book, body.terms, effectiveDate, context.reference);
 				}
 				await saveLoanBook(userId, book);
 				if (body.paymentAccountId !== undefined)

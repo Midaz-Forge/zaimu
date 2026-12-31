@@ -106,6 +106,14 @@ const loanBookFromRows = (row: LoanRow, payments: LoanPaymentRow[]): LoanContrac
 		})),
 	);
 };
+/** Whether a bank-synced contract governs this loan; its conditions and remaining installments follow the bank. */
+export async function loanIsBankSynced(userId: string, loanId: string): Promise<boolean> {
+	const [row] = await queryRaw<{ id: string }>(
+		'SELECT "id" FROM "BankSyncLoan" WHERE "loanId"=$1 AND "userId"=$2 LIMIT 1',
+		[loanId, userId],
+	);
+	return Boolean(row);
+}
 /** Owner of a loan visible in the view (own or shared); 404 when missing, revoked or outside the view. */
 export async function visibleLoanOwner(view: ViewContext, id: string): Promise<string> {
 	const params = { actor: "$1", owners: "$3" };

@@ -81,11 +81,18 @@ test("an edit takes effect on the owner's day, so an advance dated today is stil
 	const edited = await call("PATCH", "/contract", {
 		expectedRevision: book.revision,
 		institutionId: "led-bank",
-		terms,
+		terms: { ...terms, rate: { ...terms.rate, fixedRate: 3 } },
 	});
 	expect(edited.status).toBe(200);
-	const { versions } = (await edited.json()) as { versions: { effectiveDate: string }[] };
-	expect(versions.at(-1)!.effectiveDate).toBe("2026-12-24");
+	const saved = (await edited.json()) as {
+		revision: number;
+		versions: { effectiveDate: string; terms: { rate: { fixedRate: number } } }[];
+	};
+	// The correction replaces the contract in place instead of recording another version.
+	expect(saved.versions).toHaveLength(1);
+	expect(saved.revision).toBe(book.revision + 1);
+	expect(saved.versions[0]!.terms.rate.fixedRate).toBe(3);
+	expect(saved.versions[0]!.effectiveDate).toBe("2026-12-24");
 	const simulated = await call("POST", "/simulate", { count: 1, date: "2026-12-24", mode: "FRONT" });
 	expect(simulated.status).toBe(200);
 });
@@ -120,4 +127,35 @@ test("saving unchanged conditions adds no version and keeps earlier payments ass
 		transactionId,
 	});
 	expect(associated.status).toBe(200);
+});
+
+test("a bank-synced loan refuses condition edits while keeping registration edits", async () => {
+	const book = await withRawTransaction(() => insertLoanBook("led-owner", "led-bank", terms));
+	await queryRaw(
+		`INSERT INTO "BankSyncLoan" ("id","userId","provider","identity","state","snapshot","loanId") VALUES ('led-sync','led-owner','polp','led-contract','LINKED','{}'::json,$1)`,
+		[book.loanId],
+	);
+	const call = (method: string, path: string, body: unknown) =>
+		app.handle(
+			new Request(`http://localhost/loans/${book.loanId}${path}`, {
+				body: JSON.stringify(body),
+				headers: { "content-type": "application/json" },
+				method,
+			}),
+		);
+	const rejected = await call("PATCH", "/contract", {
+		description: "Reforma",
+		expectedRevision: book.revision,
+		institutionId: "led-bank",
+		terms: { ...terms, rate: { ...terms.rate, fixedRate: 3 } },
+	});
+	expect(rejected.status).toBe(409);
+	expect(await rejected.text()).toContain("sincronizado");
+	const kept = await call("PATCH", "/contract", {
+		description: "Reforma",
+		expectedRevision: book.revision,
+		institutionId: "led-bank",
+		terms,
+	});
+	expect(kept.status).toBe(200);
 });
