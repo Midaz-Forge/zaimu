@@ -103,5 +103,10 @@ other agents, leave the defaults.
 ## CI
 
 CI runners are dedicated, so the wrapper is harmless there; keep `bun -F frontend test:browser` as
-the entrypoint (it runs every scenario in CI; locally, name the specs or pass `--all`). If a CI job needs more Playwright workers, set `BROWSER_BUDGET_WORKERS` and
+the entrypoint. Without named specs it runs only the scenarios the changed files reach
+(`frontend/scripts/browser-affected.ts`): a scenario depends on the modules it imports, the fixture pages it opens,
+the routes it visits and the modals its `covers()` declares, so a shared component runs every page and component
+scenario that uses it and nothing else. CI passes the changed files through `BROWSER_CHANGED_FILES`; locally they are
+the working tree and the branch commits since `main`/`master`; `--all` runs everything and named specs or a `-g`
+filter select explicitly. If a CI job needs more Playwright workers, set `BROWSER_BUDGET_WORKERS` and
 `BROWSER_BUDGET_SLOTS` in that job's environment instead of bypassing the wrapper.

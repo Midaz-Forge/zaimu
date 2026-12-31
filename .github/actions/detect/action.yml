@@ -28,6 +28,9 @@ outputs:
   frontend:
     description: Whether the frontend (or something it depends on) is affected.
     value: ${{ steps.plan.outputs.frontend }}
+  changed:
+    description: Changed files for the browser scenarios, as a JSON array; ["*"] when the diff base is unknown.
+    value: ${{ steps.changed.outputs.files }}
 
 runs:
   using: composite
@@ -58,6 +61,23 @@ runs:
     - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
       with:
         bun-version-file: package.json
+
+    - name: List changed files
+      id: changed
+      shell: bash
+      env:
+        BASE_SHA: ${{ steps.base.outputs.sha }}
+      run: |
+        if [ -z "$BASE_SHA" ] || ! git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+          echo 'files=["*"]' >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+        changed=$(git diff --name-only "$BASE_SHA"...HEAD 2>/dev/null) || {
+          echo 'files=["*"]' >> "$GITHUB_OUTPUT"
+          exit 0
+        }
+        files=$(printf '%s\n' "$changed" | bun -e 'const text = await Bun.stdin.text(); console.log(JSON.stringify(text.split("\n").map(line => line.trim()).filter(Boolean)))')
+        echo "files=$files" >> "$GITHUB_OUTPUT"
 
     - name: Compute affected packages
       id: affected

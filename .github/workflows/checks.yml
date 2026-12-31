@@ -20,6 +20,11 @@ on:
       frontend:
         type: string
         required: true
+      changed:
+        description: Changed files for the browser scenarios, as a JSON array; ["*"] runs every scenario.
+        type: string
+        required: false
+        default: '["*"]'
 
 permissions:
   contents: read
@@ -106,6 +111,8 @@ jobs:
             run: bunx --no-install playwright install --with-deps chromium
 
       - name: Run the browser scenarios
+        env:
+          BROWSER_CHANGED_FILES: ${{ inputs.changed }}
         run: bun run test:browser
 
   # The part of the site updater that decides, verifies, downloads and rolls back has no Tauri dependency, so

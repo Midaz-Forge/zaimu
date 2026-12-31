@@ -59,6 +59,7 @@ jobs:
       build-packages: ${{ steps.detect.outputs.build-packages }}
       type-packages: ${{ steps.detect.outputs.type-packages }}
       frontend: ${{ steps.detect.outputs.frontend }}
+      changed: ${{ steps.detect.outputs.changed }}
       ci-state: ${{ steps.ci-status.outputs.state }}
     steps:
       - name: Checkout repository
@@ -106,6 +107,7 @@ jobs:
       build-packages: ${{ needs.detect.outputs.build-packages }}
       type-packages: ${{ needs.detect.outputs.type-packages }}
       frontend: ${{ needs.detect.outputs.frontend }}
+      changed: ${{ needs.detect.outputs.changed }}
 
   # Watches ci.yml for this commit and fails as soon as any CI job fails, so cancel-images and cancel-apps stop the builds right away.
   # With `[skip tests]` in the commit subject, or the `skip-tests` input, it does not wait (.github/scripts/skip-tests.sh).

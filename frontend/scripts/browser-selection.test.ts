@@ -16,13 +16,13 @@ test("names, grep and Playwright choices select specs; bare flags do not", () =>
 	expect(choosesTests(["--project", "mobile"])).toBe(false);
 });
 
-test("outside CI the script refuses a run without a named spec or --all", () => {
+test("without named specs the script runs nothing when no changed file reaches a scenario", () => {
 	const result = Bun.spawnSync(["bun", script], {
 		cwd: frontend,
-		env: { ...process.env, CI: "" },
+		env: { ...process.env, BROWSER_CHANGED_FILES: "[]", CI: "" },
 		stderr: "pipe",
 		stdout: "pipe",
 	});
-	expect(result.exitCode).toBe(2);
-	expect(result.stderr.toString()).toContain("Name the specs to run");
+	expect(result.exitCode).toBe(0);
+	expect(result.stdout.toString()).toContain("No browser scenario depends on the changed files");
 });

@@ -437,7 +437,7 @@ The API runs on port 3333 and the web app on port 5173. Without a key for the sh
 
 If you later switch to `bun run dev:up`, move these values to encrypted `local.enc.env` files as the [secrets guide](docs/development/secrets.md#local-development-and-bootstrap) explains, and delete the plaintext `.env` files. Its frontend container can read `packages/sql/.env`.
 
-`bun run test` runs the unit tests of every package locally; integration and E2E suites run only in CI. `bun run test:browser` runs the browser scenarios (name the specs locally, or pass `--all`). The [testing guide](docs/testing.md) lists the images and the browser they need.
+`bun run test` runs the unit tests of every package locally; integration and E2E suites run only in CI. `bun run test:browser` runs the browser scenarios the changed files reach (name specs or pass `--all` for the whole suite). The [testing guide](docs/testing.md) lists the images and the browser they need.
 
 ## Known gaps
 
