@@ -161,9 +161,11 @@ export interface DashboardLoanPayment {
 	currency?: string;
 	dueDate: Date;
 	id: string;
+	installmentNumber?: number;
 	lender: string;
 	loanId: string;
 	paidDate: Date | null;
+	recurrenceId?: string | null;
 	storeName?: string | null;
 	tags?: readonly string[];
 	totalPaid: number;
@@ -286,6 +288,7 @@ UNION ALL
 SELECT 'loanPayment', jsonb_build_object(
   'dueDate', payment."dueDate", 'id', payment."id", 'paidDate', payment."paidDate",
   'currency', payment."currency", 'totalPaid', payment."totalPaid",
+  'installmentNumber', payment."installmentNumber", 'recurrenceId', loan."recurrenceId",
   'lender', loan."lender", 'loanId', loan."id", 'storeName', loan."storeName",
   'tags', COALESCE((SELECT jsonb_agg(assignment."tag" ORDER BY assignment."tag") FROM "TagAssignment" assignment WHERE assignment."entityType"='LOAN' AND assignment."entityId"=loan."id"), '[]'::jsonb),
   'ownerId', loan."userId", 'access', ${accessSql("loan", "Loan", s)}

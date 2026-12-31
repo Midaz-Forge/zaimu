@@ -1,5 +1,9 @@
 import { Value } from "@sinclair/typebox/value";
-import { dashboardCardForecasts, isCashFlowRecurrence } from "@zaimu/finance/dashboard-forecasts";
+import {
+	dashboardCardForecasts,
+	isCashFlowRecurrence,
+	netPayrollRecurrenceForecast,
+} from "@zaimu/finance/dashboard-forecasts";
 import { monthlyBudgetForecasts } from "@zaimu/finance/monthly-budget";
 import {
 	nextRecurrenceDate,
@@ -187,6 +191,11 @@ export const DashboardController = new Elysia({ prefix: "/dashboard" })
 						const balanceBreakdown = balanceBreakdownAt(range.end);
 						const forecasts: DashboardForecast[] = [];
 						if (money.forecastAvailable) {
+							const payrollByRecurrence = Map.groupBy(
+								payments.filter(payment => !payment.paidDate && payment.recurrenceId),
+								payment => payment.recurrenceId!,
+							);
+							const deductedPayrollPayments = new Set<string>();
 							for (const recurrence of recurrences) {
 								if (
 									recurrenceNeedsConfiguration(recurrence) ||
@@ -203,24 +212,46 @@ export const DashboardController = new Elysia({ prefix: "/dashboard" })
 										recurrence,
 										dateKey(addDays(new Date(`${date}T12:00:00`), 1)),
 									);
-								if (date)
-									forecasts.push({
-										access: recurrence.access ?? "OWNER",
-										amount: money.convert(
-											recurrence.amount,
-											recurrence.currency ?? "BRL",
+								if (!date) continue;
+								const sourceDirection =
+									recurrence.movement === "INCOME" ? "INCOME" : "EXPENSE";
+								let amount = money.convert(
+									recurrence.amount,
+									recurrence.currency ?? "BRL",
+									date,
+								);
+								const net = netPayrollRecurrenceForecast(
+									sourceDirection,
+									amount,
+									payrollByRecurrence.get(recurrence.id) ?? [],
+									date,
+									payment =>
+										money.convert(
+											Number(payment.totalPaid),
+											payment.currency ?? "BRL",
 											date,
 										),
-										date,
-										direction: recurrence.movement === "INCOME" ? "INCOME" : "EXPENSE",
-										id: `recurrence-${recurrence.id}`,
-										name: recurrence.name,
-										ownerId: recurrence.ownerId ?? userId,
-										type: "RECURRING",
-									});
+									money.currency,
+								);
+								for (const id of net.assignedIds) deductedPayrollPayments.add(id);
+								amount = net.amount;
+								const direction = net.direction;
+								forecasts.push({
+									access: recurrence.access ?? "OWNER",
+									amount,
+									date,
+									direction,
+									id: `recurrence-${recurrence.id}`,
+									name: recurrence.name,
+									ownerId: recurrence.ownerId ?? userId,
+									type: "RECURRING",
+								});
 							}
 							for (const payment of payments.filter(
-								item => !item.paidDate && item.dueDate >= projectionStart,
+								item =>
+									!item.paidDate &&
+									!deductedPayrollPayments.has(item.id) &&
+									item.dueDate >= projectionStart,
 							)) {
 								forecasts.push({
 									access: payment.access ?? "OWNER",

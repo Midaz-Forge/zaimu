@@ -3,6 +3,7 @@ import { forecastCardPayments, recurringCardPaymentAmounts } from "@zaimu/financ
 import { comparisonDuration, comparisonIntervals } from "@zaimu/finance/comparison-periods";
 import { creditBookRewards, replayCreditBook } from "@zaimu/finance/credit-book";
 import { dailyForecast, forecastBreakdown, type ForecastMovement } from "@zaimu/finance/daily-forecast";
+import { planPayrollDeductions } from "@zaimu/finance/dashboard-forecasts";
 import { isCryptoAsset } from "@zaimu/finance/money";
 import {
 	type BudgetCommitment,
@@ -284,6 +285,16 @@ export async function getGuestDashboardFinancialContext(
 			label?: string;
 		}
 	> = [];
+	const localLoanRows = planner ? [] : (await localLoans.getAll()).map(({ data }) => data);
+	const loanStores = new Map(localLoanRows.map(loan => [loan.id, loan.storeName]));
+	const loanRecurrence = new Map(localLoanRows.map(loan => [loan.id, loan.recurrenceId ?? null]));
+	const payrollPaymentsByRecurrence = Map.groupBy(
+		paymentRows
+			.map(row => row.data)
+			.filter(payment => !payment.paidDate && loanRecurrence.get(payment.loanId)),
+		payment => loanRecurrence.get(payment.loanId)!,
+	);
+	const assignedPayrollPaymentIds = new Set<string>();
 	for (const recurrence of recurrences) {
 		const periods = processedRecurrencePeriods(recurrence, linked);
 		if (
@@ -292,32 +303,49 @@ export async function getGuestDashboardFinancialContext(
 			recurrence.movement === "CARD_PURCHASE"
 		)
 			continue;
-		for (const date of recurrenceDates(recurrence, key(projectionStart), key(through))) {
-			if (!periods.has(recurrencePeriodStart(recurrence.unit, date)))
+		const pendingDates = recurrenceDates(recurrence, key(projectionStart), key(through)).filter(
+			date => !periods.has(recurrencePeriodStart(recurrence.unit, date)),
+		);
+		const payrollDeductions =
+			recurrence.movement === "INCOME"
+				? planPayrollDeductions(payrollPaymentsByRecurrence.get(recurrence.id) ?? [], pendingDates)
+				: undefined;
+		for (const date of pendingDates) {
+			projected.push({
+				amount: recurrence.amount,
+				cardPayment: recurrence.movement === "CARD_PAYMENT",
+				currency: recurrence.currency ?? "BRL",
+				date: new Date(`${date}T12:00:00`),
+				description: recurrence.name,
+				destinationAccountId: recurrence.destinationFinancialAccountId,
+				originAccountId: recurrence.originFinancialAccountId,
+				recurring: true,
+				storeName: recurrence.storeName,
+				tags: recurrence.tags,
+				...(recurrence.movement === "CARD_PAYMENT"
+					? {
+							recurringAmount:
+								projectedRecurringPayments.get(`forecast:${recurrence.id}:${date}`) ?? 0,
+						}
+					: {}),
+				type:
+					recurrence.movement === "TRANSFER"
+						? "TRANSFER"
+						: recurrence.movement === "INCOME"
+							? "INCOME"
+							: "EXPENSE",
+			});
+			for (const payment of payrollDeductions?.assigned.get(date) ?? []) {
+				assignedPayrollPaymentIds.add(payment.id);
 				projected.push({
-					amount: recurrence.amount,
-					cardPayment: recurrence.movement === "CARD_PAYMENT",
-					currency: recurrence.currency ?? "BRL",
+					amount: payment.totalPaid,
+					currency: payment.currency ?? "BRL",
 					date: new Date(`${date}T12:00:00`),
-					description: recurrence.name,
-					destinationAccountId: recurrence.destinationFinancialAccountId,
-					originAccountId: recurrence.originFinancialAccountId,
-					recurring: true,
-					storeName: recurrence.storeName,
-					tags: recurrence.tags,
-					...(recurrence.movement === "CARD_PAYMENT"
-						? {
-								recurringAmount:
-									projectedRecurringPayments.get(`forecast:${recurrence.id}:${date}`) ?? 0,
-							}
-						: {}),
-					type:
-						recurrence.movement === "TRANSFER"
-							? "TRANSFER"
-							: recurrence.movement === "INCOME"
-								? "INCOME"
-								: "EXPENSE",
+					originAccountId: recurrence.destinationFinancialAccountId,
+					storeName: loanStores.get(payment.loanId),
+					type: "EXPENSE",
 				});
+			}
 		}
 	}
 	const statements = projectedBooks.flatMap(book =>
@@ -357,10 +385,8 @@ export async function getGuestDashboardFinancialContext(
 				type: "EXPENSE",
 			});
 	}
-	const loanStores = new Map(
-		(planner ? [] : await localLoans.getAll()).map(({ data }) => [data.id, data.storeName]),
-	);
 	for (const { data: payment } of planner ? [] : paymentRows) {
+		if (assignedPayrollPaymentIds.has(payment.id)) continue;
 		const date = new Date(`${payment.dueDate.slice(0, 10)}T12:00:00`);
 		if (!payment.paidDate && date >= projectionStart && date <= through)
 			projected.push({

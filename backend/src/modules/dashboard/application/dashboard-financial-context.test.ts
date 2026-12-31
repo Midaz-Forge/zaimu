@@ -377,3 +377,69 @@ test("title budget recognizes actual and projected transfers without duplicate r
 	});
 	expect(context.comparisonTransactions.filter(row => row.type === "EXPENSE")).toHaveLength(0);
 });
+
+test("payroll-deducted installments move to the income occurrences that pay them", () => {
+	const data = loaded();
+	const end = new Date("2026-11-30T23:59:59");
+	data.recurrences = [
+		{
+			amount: 1000,
+			createdAt: "",
+			destinationFinancialAccountId: "cash",
+			id: "salary",
+			interval: 1,
+			isActive: true,
+			materializedThrough: "2026-10-03",
+			movement: "INCOME",
+			name: "Salário",
+			originFinancialAccountId: null,
+			startDate: "2026-10-10",
+			unit: "MONTH",
+			updatedAt: "",
+			userId: "owner",
+		},
+	];
+	const payment = (
+		id: string,
+		loanId: string,
+		installmentNumber: number,
+		dueDate: string,
+		recurrenceId: string | null,
+		totalPaid: number,
+	) => ({
+		currency: "BRL",
+		dueDate: new Date(`${dueDate}T12:00:00`),
+		id,
+		installmentNumber,
+		lender: loanId,
+		loanId,
+		paidDate: null,
+		recurrenceId,
+		totalPaid,
+	});
+	data.loanPayments = [
+		payment("p1", "loan", 1, "2026-10-15", "salary", 120),
+		payment("p2", "loan", 2, "2026-11-15", "salary", 120),
+		payment("p3", "loan", 3, "2026-11-25", "salary", 120),
+		payment("p4", "other", 1, "2026-10-20", null, 50),
+	];
+	const context = dashboardFinancialContext(data, { end, start: from }, today, from, end);
+	const key = (date: Date) =>
+		`${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+	expect(
+		context.comparisonTransactions
+			.toSorted(
+				(left, right) =>
+					left.date.getTime() - right.date.getTime() ||
+					(left.type === "INCOME" ? 0 : 1) - (right.type === "INCOME" ? 0 : 1),
+			)
+			.map(row => [key(row.date), row.type, row.amount, row.originAccountId ?? null]),
+	).toEqual([
+		["2026-10-10", "INCOME", 1000, null],
+		["2026-10-10", "EXPENSE", 120, "cash"],
+		["2026-10-20", "EXPENSE", 50, null],
+		["2026-11-10", "INCOME", 1000, null],
+		["2026-11-10", "EXPENSE", 120, "cash"],
+		["2026-11-25", "EXPENSE", 120, null],
+	]);
+});

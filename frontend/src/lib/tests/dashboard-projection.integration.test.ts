@@ -293,6 +293,66 @@ test("PREV-004: forecast uses future unpaid installment amounts, not loan nomina
 	expect(result).toMatchObject({ endingBalance: 890, expenses: 110, income: 0, initialBalance: 1000 });
 });
 
+test("PREV-006: payroll loan installment is deducted from the income occurrence that pays it", async () => {
+	await account();
+	await storage.localRecurrences.put(
+		{
+			amount: 1000,
+			createdAt: "2026-10-01",
+			dayOfMonth: 15,
+			destinationFinancialAccountId: "checking",
+			id: "salary",
+			interval: 1,
+			isActive: true,
+			materializedThrough: "2026-10-12",
+			movement: "INCOME",
+			name: "Salário",
+			startDate: "2026-11-01",
+			unit: "MONTH",
+			updatedAt: "2026-10-01",
+			userId: "projection-regressions",
+		},
+		"salary",
+		owner,
+	);
+	await storage.localLoans.put(
+		{
+			amortization: "PRICE",
+			currency: "BRL",
+			dueDay: 5,
+			firstDueDate: "2026-12-05",
+			id: "loan",
+			installmentAmount: 150,
+			interestRate: 0,
+			lender: "Banco",
+			principalAmount: 150,
+			recurrenceId: "salary",
+			startDate: "2026-11-01",
+			totalInstallments: 1,
+			userId: "projection-regressions",
+		},
+		"loan",
+		owner,
+	);
+	await storage.localLoanPayments.put(
+		{
+			currency: "BRL",
+			dueDate: "2026-12-05",
+			id: "pay-1",
+			installmentNumber: 1,
+			interestPaid: 0,
+			isAdvanced: false,
+			loanId: "loan",
+			principalPaid: 150,
+			totalPaid: 150,
+		},
+		"pay-1",
+		owner,
+	);
+	const [result] = await comparison(november);
+	expect(result).toMatchObject({ endingBalance: 1850, expenses: 150, income: 1000, initialBalance: 1000 });
+});
+
 test("PREV-005: anticipated occurrence and refund never become another future expense", async () => {
 	await account();
 	await storage.localRecurrences.put(

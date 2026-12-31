@@ -170,7 +170,7 @@ export async function dashboardCurrencyContext(
 		if (
 			!row.paidDate &&
 			Number(row.totalPaid) &&
-			dateKey(row.dueDate) > reference &&
+			(dateKey(row.dueDate) > reference || (row.recurrenceId && dateKey(row.dueDate) === reference)) &&
 			dateKey(row.dueDate) <= forecastThrough
 		) {
 			forecastCurrencies.add(row.currency ?? "BRL");

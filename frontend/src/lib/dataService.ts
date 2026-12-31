@@ -45,7 +45,12 @@ import {
 	distributePurchaseCents,
 } from "@zaimu/finance/credit-purchase";
 import { countryCurrency } from "@zaimu/finance/currency-preference";
-import { dashboardCardForecasts, isCashFlowRecurrence } from "@zaimu/finance/dashboard-forecasts";
+import {
+	dashboardCardForecasts,
+	isCashFlowRecurrence,
+	planPayrollDeductions,
+	recurrenceForecastAmount,
+} from "@zaimu/finance/dashboard-forecasts";
 import { cardRuleValues } from "@zaimu/finance/institution-card-rules";
 import { loanAccountAmounts, loanInstallments } from "@zaimu/finance/loan";
 import { loanContractSummary } from "@zaimu/finance/loan-contract";
@@ -2759,6 +2764,12 @@ export const dataService = {
 								`${row.recurrenceId}:${row.recurrenceOccurrenceDate ?? row.date.slice(0, 10)}`,
 						),
 				]);
+				const loanRecurrence = new Map(loans.map(loan => [loan.id, loan.recurrenceId ?? null]));
+				const assignedPayrollPayments = new Set<string>();
+				const payrollDeductionsByRecurrence = new Map<
+					string,
+					Array<{ currency?: string; totalPaid: number }>
+				>();
 				const forecasts = [
 					...recurrences
 						.filter(
@@ -2771,28 +2782,44 @@ export const dataService = {
 							let date = nextRecurrenceDate(item, shiftRecurrenceDate(getLocalDateKey(), 1));
 							while (date && processedRecurrences.has(`${item.id}:${date}`))
 								date = nextRecurrenceDate(item, shiftRecurrenceDate(date, 1));
-							return date
-								? [
-										{
-											amount: item.amount,
-											date,
-											direction:
-												item.movement === "INCOME"
-													? ("INCOME" as const)
-													: ("EXPENSE" as const),
-											id: `recurrence-${item.id}`,
-											name: item.name,
-											sourceId: item.id,
-											type: "RECURRING" as const,
-										},
-									]
-								: [];
+							if (!date) return [];
+							if (item.movement === "INCOME") {
+								const plan = planPayrollDeductions(
+									loanPaymentRows
+										.map(row => row.data)
+										.filter(
+											payment =>
+												!payment.paidDate &&
+												loanRecurrence.get(payment.loanId) === item.id,
+										),
+									[date],
+								);
+								const deductions = plan.assigned.get(date) ?? [];
+								for (const id of plan.assignedIds) assignedPayrollPayments.add(id);
+								if (deductions.length) payrollDeductionsByRecurrence.set(item.id, deductions);
+							}
+							return [
+								{
+									amount: item.amount,
+									date,
+									direction:
+										item.movement === "INCOME"
+											? ("INCOME" as const)
+											: ("EXPENSE" as const),
+									id: `recurrence-${item.id}`,
+									name: item.name,
+									sourceId: item.id,
+									type: "RECURRING" as const,
+								},
+							];
 						}),
 					...loanPaymentRows
 						.map(row => row.data)
 						.filter(
 							payment =>
-								!payment.paidDate && payment.dueDate.slice(0, 10) > getLocalDateKey(now),
+								!payment.paidDate &&
+								!assignedPayrollPayments.has(payment.id) &&
+								payment.dueDate.slice(0, 10) > getLocalDateKey(now),
 						)
 						.flatMap(payment => {
 							const loan = loans.find(item => item.id === payment.loanId);
@@ -3095,14 +3122,34 @@ export const dataService = {
 										dateKey(now),
 									),
 								]
-									.map(row => ({
-										...row,
-										amount: financialContext.money.convert(
-											fiatAmount(row.amount, forecastCurrency(row)),
-											forecastCurrency(row),
+									.map(row => {
+										const source = forecastCurrency(row);
+										const amount = financialContext.money.convert(
+											fiatAmount(row.amount, source),
+											source,
 											row.date,
-										),
-									}))
+										);
+										const deductions =
+											row.type === "RECURRING"
+												? (payrollDeductionsByRecurrence.get(row.sourceId) ?? []).map(
+														payment => {
+															const currency = payment.currency ?? "BRL";
+															return financialContext.money.convert(
+																fiatAmount(payment.totalPaid, currency),
+																currency,
+																row.date,
+															);
+														},
+													)
+												: [];
+										const net = recurrenceForecastAmount(
+											row.direction,
+											amount,
+											deductions,
+											financialContext.currency,
+										);
+										return { ...row, amount: net.amount, direction: net.direction };
+									})
 									.toSorted((left, right) => left.date.localeCompare(right.date))
 							: [],
 						nativeAsOf: dateKey(rangeEnd),

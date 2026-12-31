@@ -1,5 +1,6 @@
 import { accountShortfalls } from "@zaimu/finance/account-shortfall";
 import { dailyForecast, forecastBreakdown, type ForecastMovement } from "@zaimu/finance/daily-forecast";
+import { planPayrollDeductions } from "@zaimu/finance/dashboard-forecasts";
 import {
 	type BudgetCommitment,
 	monthEnd,
@@ -68,40 +69,72 @@ export function dashboardFinancialContext(
 		}
 	> = [];
 
+	const payrollPaymentsByRecurrence = Map.groupBy(
+		payments.filter(payment => !payment.paidDate && payment.recurrenceId),
+		payment => payment.recurrenceId!,
+	);
+	const assignedPayrollPaymentIds = new Set<string>();
 	for (const recurrence of recurrences) {
 		const periods = processedRecurrencePeriods(recurrence, linkedTransactionDates);
 		if (recurrenceNeedsConfiguration(recurrence) || recurrence.movement === "CARD_PURCHASE") continue;
-		for (const date of recurrenceDates(recurrence, dateKey(projectionStart), dateKey(comparisonEnd)))
-			if (!periods.has(recurrencePeriodStart(recurrence.unit, date)))
+		const pendingDates = recurrenceDates(
+			recurrence,
+			dateKey(projectionStart),
+			dateKey(comparisonEnd),
+		).filter(date => !periods.has(recurrencePeriodStart(recurrence.unit, date)));
+		// A payroll-deducted loan is paid from the income occurrence, not on its own due date.
+		const payrollDeductions =
+			recurrence.movement === "INCOME"
+				? planPayrollDeductions(payrollPaymentsByRecurrence.get(recurrence.id) ?? [], pendingDates)
+				: undefined;
+		for (const date of pendingDates) {
+			projectedMovements.push({
+				amount: recurrence.amount,
+				cardPayment: recurrence.movement === "CARD_PAYMENT",
+				currency: recurrence.currency ?? "BRL",
+				date: new Date(`${date}T12:00:00`),
+				description: recurrence.name,
+				destinationAccountId: recurrence.destinationFinancialAccountId,
+				originAccountId: recurrence.originFinancialAccountId,
+				recurring: true,
+				storeName: recurrence.storeName,
+				tags: recurrence.tags,
+				...(recurrence.movement === "CARD_PAYMENT"
+					? {
+							recurringAmount:
+								loaded.projectedCardPaymentAmounts?.get(
+									`forecast:${recurrence.id}:${date}`,
+								) ?? 0,
+						}
+					: {}),
+				type:
+					recurrence.movement === "TRANSFER"
+						? "TRANSFER"
+						: recurrence.movement === "INCOME"
+							? "INCOME"
+							: "EXPENSE",
+			});
+			for (const payment of payrollDeductions?.assigned.get(date) ?? []) {
+				assignedPayrollPaymentIds.add(payment.id);
 				projectedMovements.push({
-					amount: recurrence.amount,
-					cardPayment: recurrence.movement === "CARD_PAYMENT",
-					currency: recurrence.currency ?? "BRL",
+					amount: Number(payment.totalPaid),
+					currency: payment.currency ?? "BRL",
 					date: new Date(`${date}T12:00:00`),
-					description: recurrence.name,
-					destinationAccountId: recurrence.destinationFinancialAccountId,
-					originAccountId: recurrence.originFinancialAccountId,
-					recurring: true,
-					storeName: recurrence.storeName,
-					tags: recurrence.tags,
-					...(recurrence.movement === "CARD_PAYMENT"
-						? {
-								recurringAmount:
-									loaded.projectedCardPaymentAmounts?.get(
-										`forecast:${recurrence.id}:${date}`,
-									) ?? 0,
-							}
-						: {}),
-					type:
-						recurrence.movement === "TRANSFER"
-							? "TRANSFER"
-							: recurrence.movement === "INCOME"
-								? "INCOME"
-								: "EXPENSE",
+					label: `Empréstimo - ${payment.lender}`,
+					originAccountId: recurrence.destinationFinancialAccountId,
+					storeName: payment.storeName,
+					tags: payment.tags,
+					type: "EXPENSE",
 				});
+			}
+		}
 	}
 	for (const payment of payments.filter(
-		item => !item.paidDate && item.dueDate >= projectionStart && item.dueDate <= comparisonEnd,
+		item =>
+			!item.paidDate &&
+			!assignedPayrollPaymentIds.has(item.id) &&
+			item.dueDate >= projectionStart &&
+			item.dueDate <= comparisonEnd,
 	))
 		projectedMovements.push({
 			amount: Number(payment.totalPaid),

@@ -1,7 +1,13 @@
 import { expect, test } from "bun:test";
 import { forecastCardPayments } from "./card-forecast";
 import { type CreditBook, newBookPurchase } from "./credit-book";
-import { dashboardCardForecasts, isCashFlowRecurrence } from "./dashboard-forecasts";
+import {
+	dashboardCardForecasts,
+	isCashFlowRecurrence,
+	netPayrollRecurrenceForecast,
+	planPayrollDeductions,
+	recurrenceForecastAmount,
+} from "./dashboard-forecasts";
 import type { RecurrenceDefinition } from "./recurrence";
 import { projectRecurrenceCreditBook } from "./recurrence-projection";
 
@@ -105,4 +111,61 @@ test("paid, credited, past and today's invoices do not appear as future expenses
 			type: "CARD",
 		},
 	]);
+});
+
+test("payroll deductions pay one installment per loan on each income occurrence", () => {
+	const payment = (id: string, loanId: string, installmentNumber: number, dueDate: string) => ({
+		dueDate,
+		id,
+		installmentNumber,
+		loanId,
+		totalPaid: 100,
+	});
+	const plan = planPayrollDeductions(
+		[
+			payment("a2", "a", 2, "2026-11-15"),
+			payment("b1", "b", 1, "2026-10-20"),
+			payment("a1", "a", 1, "2026-10-15"),
+			payment("a3", "a", 3, "2026-12-15"),
+		],
+		["2026-10-10", "2026-11-10"],
+	);
+	expect(plan.assigned.get("2026-10-10")?.map(row => row.id)).toEqual(["a1", "b1"]);
+	expect(plan.assigned.get("2026-11-10")?.map(row => row.id)).toEqual(["a2"]);
+	expect([...plan.assignedIds].sort()).toEqual(["a1", "a2", "b1"]);
+});
+
+test("payroll deductions subtract from income and flip the row when they exceed it", () => {
+	expect(recurrenceForecastAmount("INCOME", 15100, [97.9], "BRL")).toEqual({
+		amount: 15002.1,
+		direction: "INCOME",
+	});
+	expect(recurrenceForecastAmount("INCOME", 100, [150], "BRL")).toEqual({
+		amount: 50,
+		direction: "EXPENSE",
+	});
+	expect(recurrenceForecastAmount("EXPENSE", 100, [], "BRL")).toEqual({
+		amount: 100,
+		direction: "EXPENSE",
+	});
+	expect(recurrenceForecastAmount("INCOME", 100, [], "BRL")).toEqual({
+		amount: 100,
+		direction: "INCOME",
+	});
+});
+
+test("the next recurrence forecast reports the payroll installments it consumed", () => {
+	const payments = [
+		{ dueDate: "2026-10-20", id: "p1", installmentNumber: 1, loanId: "loan", totalPaid: 100 },
+		{ dueDate: "2026-11-20", id: "p2", installmentNumber: 2, loanId: "loan", totalPaid: 100 },
+	];
+	const net = netPayrollRecurrenceForecast(
+		"INCOME",
+		1000,
+		payments,
+		"2026-10-05",
+		payment => payment.totalPaid,
+	);
+	expect(net).toMatchObject({ amount: 900, direction: "INCOME" });
+	expect([...net.assignedIds]).toEqual(["p1"]);
 });
