@@ -22,7 +22,7 @@ import {
 	useOwnerLabel,
 	writableRows,
 } from "@/components/sharing";
-import { StorePicker, useStoreTags } from "@/components/stores";
+import { StorePicker } from "@/components/stores";
 import { TagPicker } from "@/components/tags";
 import { OptionPicker } from "@/components/transactions/NewTransactionDialog/OptionPicker";
 import { useAccountOptions } from "@/components/transactions/NewTransactionDialog/use-account-options";
@@ -136,11 +136,8 @@ export function LoanContractEditor({
 	const [institutionId, setInstitutionId] = useState(book?.institutionId ?? "");
 	const [ownerId, setOwnerId] = useState("");
 	const [disbursementAccountId, setDisbursementAccountId] = useState("");
-	// Store-financed purchase (e.g. Shopee SParcelado): all optional, creation only.
-	const [storeName, setStoreName] = useState("");
-	const [purchaseTime, setPurchaseTime] = useState("");
-	const [tags, setTags] = useState<string[]>([]);
-	const withStoreTags = useStoreTags();
+	// Store-financed purchase attributes are edited on an existing store credit, never created here.
+	// Cashback, on the other hand, is chosen when creating any loan.
 	const [cashbackAccountId, setCashbackAccountId] = useState("");
 	const [cashbackRate, setCashbackRate] = useState("");
 	// Payroll deduction (consignado): undefined = untouched, "" = none.
@@ -172,6 +169,11 @@ export function LoanContractEditor({
 	});
 	const currentLoan = book ? loans.data?.find(row => row.id === book.loanId) : undefined;
 	const currentDescription = currentLoan?.description ?? "";
+	const currentStore = currentLoan?.storeName ?? "";
+	// The store is the creditor of its own credit line, so there is no institution to ask for.
+	const storeCredit = !!book && !restructure && !book.institutionId && !!currentStore;
+	// Store credit has no payroll deduction; its payments are chosen per operation.
+	const payrollDeductionEnabled = payrollEnabled && !storeCredit;
 	// Edit mode: undefined = untouched, like the purchase fields below.
 	const [descriptionChoice, setDescriptionChoice] = useState<string | undefined>();
 	const [description, setDescription] = useDebouncedInput(
@@ -183,7 +185,7 @@ export function LoanContractEditor({
 	// Every picker offers the records of whoever owns the loan; `""` is the signed-in user.
 	const formOwnerId = book ? ownerKey(currentLoan) : ownerId;
 	const recurrences = useQuery({
-		enabled: payrollEnabled,
+		enabled: payrollDeductionEnabled,
 		queryFn: () => (formOwnerId ? ownerView.recurrences(formOwnerId) : dataService.recurrences.getAll()),
 		queryKey: [...queryKeys.recurring.all(identity!), "owner", formOwnerId],
 	});
@@ -202,22 +204,18 @@ export function LoanContractEditor({
 		setDisbursementAccountId("");
 		setCashbackAccountId("");
 		setPaymentAccountChoice(undefined);
-		setTags([]);
 	};
 	const currentDebtPersonId = currentLoan?.debtPersonId ?? "";
 	const debtPersonId = debtPersonChoice ?? currentDebtPersonId;
-	const currentStore = currentLoan?.storeName ?? "";
-	// The store is the creditor of its own credit line, so there is no institution to ask for.
-	const storeCredit = !!book && !restructure && !book.institutionId && !!currentStore;
 	const currentTime = currentLoan?.time?.slice(0, 5) ?? "";
 	const currentTags = currentLoan?.tags ?? [];
 	// Edit mode: undefined = untouched, so the saved value shows until the person changes it.
 	const [storeChoice, setStoreChoice] = useState<string | undefined>();
 	const [timeChoice, setTimeChoice] = useState<string | undefined>();
 	const [tagsChoice, setTagsChoice] = useState<string[] | undefined>();
-	const shownStore = book ? (storeChoice ?? currentStore) : storeName;
-	const shownTime = book ? (timeChoice ?? currentTime) : purchaseTime;
-	const shownTags = book ? (tagsChoice ?? currentTags) : tags;
+	const shownStore = storeChoice ?? currentStore;
+	const shownTime = timeChoice ?? currentTime;
+	const shownTags = tagsChoice ?? currentTags;
 	const paymentAccounts = useLoanPaymentAccounts(institutionId);
 	const payers = book
 		? sameOwnerRows(writableRows(paymentAccounts.rows), currentLoan)
@@ -310,12 +308,12 @@ export function LoanContractEditor({
 										: {}),
 									expectedRevision: book.revision,
 									institutionId: institutionId || null,
-									...(paymentAccountChoice === undefined
+									...(storeCredit || paymentAccountChoice === undefined
 										? {}
 										: { paymentAccountId: paymentAccountId || null }),
 									...(settled ? {} : { terms }),
 								});
-								if (payrollEnabled && purchaseChanged)
+								if (storeCredit && purchaseChanged)
 									await loanContractService.setPurchase(book.loanId, {
 										storeName: shownStore || null,
 										tags: shownTags,
@@ -326,7 +324,7 @@ export function LoanContractEditor({
 										book.loanId,
 										debtPersonId || null,
 									);
-								if (payrollEnabled && (linkChanged || (recurrenceId && backfill)))
+								if (payrollDeductionEnabled && (linkChanged || (recurrenceId && backfill)))
 									backfilled = (
 										await loanContractService.setRecurrence(
 											book.loanId,
@@ -348,15 +346,12 @@ export function LoanContractEditor({
 									...(payrollEnabled && debtPersonId ? { debtPersonId } : {}),
 									...(ownerId ? { ownerId } : {}),
 									...(paymentAccountId ? { paymentAccountId } : {}),
-									...(storeName ? { storeName } : {}),
-									...(purchaseTime ? { time: purchaseTime } : {}),
-									...(tags.length ? { tags } : {}),
 									...(cashbackAccountId && Number(cashbackRate) > 0
 										? { cashbackAccountId, cashbackRate: Number(cashbackRate) }
 										: {}),
 									terms,
 								});
-								if (payrollEnabled && recurrenceId)
+								if (payrollDeductionEnabled && recurrenceId)
 									backfilled = (
 										await loanContractService.setRecurrence(
 											created.loanId,
@@ -494,7 +489,7 @@ export function LoanContractEditor({
 										value={description}
 									/>
 								))}
-							{payrollEnabled &&
+							{payrollDeductionEnabled &&
 								(recurrences.isPending || (!!book && loans.isPending) ? (
 									<Skeleton className="h-20" />
 								) : (
@@ -538,6 +533,7 @@ export function LoanContractEditor({
 									</div>
 								))}
 							{!restructure &&
+								!storeCredit &&
 								(book && loans.isPending ? (
 									<Skeleton className="h-20" />
 								) : (
@@ -567,75 +563,83 @@ export function LoanContractEditor({
 										</p>
 									</div>
 								))}
-							{!restructure && !useAuthStore.getState().isGuestMode && (
-								<FormSection
-									summary={shownStore || "Loja, horário, tags e cashback"}
-									title="Compra financiada (opcional)"
-								>
-									<StorePicker
-										onValueChange={(name, storeTags) => {
-											if (book) return setStoreChoice(name);
-											setStoreName(name);
-											setTags(withStoreTags(tags, storeTags));
-										}}
-										value={shownStore}
-									/>
-									<FormFieldRow>
-										<TimeField
-											id="loan-time"
-											label="Horário"
-											onValueChange={book ? setTimeChoice : setPurchaseTime}
-											value={shownTime}
-										/>
-										<TagPicker
-											onValueChange={book ? setTagsChoice : setTags}
-											ownerId={formOwnerId}
-											value={shownTags}
-										/>
-									</FormFieldRow>
-									{!book && (
-										<FormFieldRow className="max-sm:grid-cols-1">
-											<OptionPicker
-												id="loan-cashback-account"
-												label="Conta de cashback"
-												loading={accounts.isPending}
-												onValueChange={setCashbackAccountId}
-												options={[
-													{
-														avatar: { dashed: true, initial: "–" },
-														label: "Sem cashback",
-														special: true,
-														value: "",
-													},
-													...rowsOwnedBy(accounts.data ?? [], ownerId)
-														.filter(
-															row =>
-																row.type === "REWARDS" &&
-																row.rewardsAccount?.kind === "CASHBACK",
-														)
-														.toSorted(compareFinancialAccountsByOptionLabel)
-														.map(accountOptions.account),
-												]}
-												placeholder="Sem cashback"
-												searchable
-												value={cashbackAccountId}
-											/>
-											<PercentageField
-												id="loan-cashback-rate"
-												label="Cashback"
-												onValueChange={setCashbackRate}
-												placeholder="6,00%"
-												value={cashbackRate}
-											/>
-										</FormFieldRow>
-									)}
-									<p className="text-muted-foreground text-xs">
-										{book
-											? "O cashback é definido na contratação e não pode ser alterado."
-											: "O cashback é calculado sobre o total das parcelas e não muda se você quitar por menos. Com dívida vinculada, ele é abatido do valor devido."}
-									</p>
-								</FormSection>
-							)}
+							{!restructure &&
+								!useAuthStore.getState().isGuestMode &&
+								(!book || storeCredit) && (
+									<FormSection
+										summary={
+											book
+												? shownStore || "Loja, horário e tags"
+												: cashbackAccountId && Number(cashbackRate) > 0
+													? `${Number(cashbackRate)}% de cashback`
+													: "Conta e taxa de cashback"
+										}
+										title={book ? "Compra financiada (opcional)" : "Cashback (opcional)"}
+									>
+										{book && (
+											<>
+												<StorePicker
+													onValueChange={name => setStoreChoice(name)}
+													value={shownStore}
+												/>
+												<FormFieldRow>
+													<TimeField
+														id="loan-time"
+														label="Horário"
+														onValueChange={setTimeChoice}
+														value={shownTime}
+													/>
+													<TagPicker
+														onValueChange={setTagsChoice}
+														ownerId={formOwnerId}
+														value={shownTags}
+													/>
+												</FormFieldRow>
+											</>
+										)}
+										{!book && (
+											<FormFieldRow className="max-sm:grid-cols-1">
+												<OptionPicker
+													id="loan-cashback-account"
+													label="Conta de cashback"
+													loading={accounts.isPending}
+													onValueChange={setCashbackAccountId}
+													options={[
+														{
+															avatar: { dashed: true, initial: "–" },
+															label: "Sem cashback",
+															special: true,
+															value: "",
+														},
+														...rowsOwnedBy(accounts.data ?? [], ownerId)
+															.filter(
+																row =>
+																	row.type === "REWARDS" &&
+																	row.rewardsAccount?.kind === "CASHBACK",
+															)
+															.toSorted(compareFinancialAccountsByOptionLabel)
+															.map(accountOptions.account),
+													]}
+													placeholder="Sem cashback"
+													searchable
+													value={cashbackAccountId}
+												/>
+												<PercentageField
+													id="loan-cashback-rate"
+													label="Cashback"
+													onValueChange={setCashbackRate}
+													placeholder="6,00%"
+													value={cashbackRate}
+												/>
+											</FormFieldRow>
+										)}
+										<p className="text-muted-foreground text-xs">
+											{book
+												? "O cashback é definido na contratação e não pode ser alterado."
+												: "O cashback é calculado sobre o total das parcelas e não muda se você quitar por menos. Com dívida vinculada, ele é abatido do valor devido."}
+										</p>
+									</FormSection>
+								)}
 							{restructure && (
 								<MoneyField
 									currencyCode={draft.currency}

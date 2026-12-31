@@ -75,6 +75,18 @@ beforeAll(async () => {
 		await client.query(
 			`INSERT INTO "DebtPerson" ("id","userId","name","normalizedName","updatedAt") VALUES ('scd-friend','scd-owner','Friend','friend',now())`,
 		);
+		await client.query(
+			`INSERT INTO "Asset" ("code","kind","name","decimals") VALUES ('BRL','FIAT','Brazilian real',2) ON CONFLICT DO NOTHING`,
+		);
+		await client.query(
+			`INSERT INTO "FinancialAccount" ("id","userId","type","updatedAt") VALUES ('scd-acc','scd-owner','CHECKING',now())`,
+		);
+		await client.query(
+			`INSERT INTO "FinancialAccountAsset" ("financialAccountId","assetCode",balance) VALUES ('scd-acc','BRL',0)`,
+		);
+		await client.query(
+			`INSERT INTO "Recurrence" ("id","userId","name","amount","unit","movement","startDate","destinationFinancialAccountId","updatedAt") VALUES ('scd-salary','scd-owner','Salário',300,'MONTH','INCOME','2026-12-01','scd-acc',now())`,
+		);
 	} finally {
 		await client.end();
 	}
@@ -145,4 +157,35 @@ test("a contract with an institution cannot lose it", async () => {
 		institutionId: null,
 	});
 	expect(response.status).toBe(400);
+});
+
+test("store credit has no payment account nor payroll deduction", async () => {
+	const count = async () => (await queryRaw<{ n: string }>('SELECT COUNT(*) AS "n" FROM "Loan"'))[0]?.n;
+	const before = await count();
+	const rejectedCreate = await call("POST", "/contracts", {
+		...purchase,
+		paymentAccountId: "scd-acc",
+	});
+	expect(rejectedCreate.status).toBe(400);
+	expect(await rejectedCreate.text()).toContain("conta de pagamento");
+	expect(await count()).toBe(before);
+
+	const book = await create();
+	const rejectedPayment = await call("PATCH", `/${book.loanId}/contract`, {
+		expectedRevision: book.revision,
+		institutionId: null,
+		paymentAccountId: "scd-acc",
+	});
+	expect(rejectedPayment.status).toBe(400);
+	const rejectedPayroll = await call("PATCH", `/${book.loanId}/recurrence`, {
+		backfill: false,
+		recurrenceId: "scd-salary",
+	});
+	expect(rejectedPayroll.status).toBe(400);
+	expect(await rejectedPayroll.text()).toContain("desconto em folha");
+	const [loan] = await queryRaw<{ paymentAccountId: string | null; recurrenceId: string | null }>(
+		'SELECT "paymentAccountId","recurrenceId" FROM "Loan" WHERE "id"=$1',
+		[book.loanId],
+	);
+	expect(loan).toEqual({ paymentAccountId: null, recurrenceId: null });
 });

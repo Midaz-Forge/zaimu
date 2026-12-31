@@ -16,6 +16,12 @@ import { attachTransactionToLatestReceipt, createLoanPaymentTransaction } from "
 /** Payroll-deducted loans (consignado) hang off the INCOME recurrence that receives the salary. */
 export async function setLoanRecurrence(userId: string, loanId: string, recurrenceId: string | null) {
 	if (recurrenceId) {
+		const [loan] = await queryRaw<{ institutionId: string | null; storeName: string | null }>(
+			'SELECT "institutionId","storeName" FROM "Loan" WHERE "id"=$1 AND "userId"=$2',
+			[loanId, userId],
+		);
+		if (loan && !loan.institutionId && loan.storeName?.trim())
+			throw new HttpException("Crédito de loja não tem desconto em folha", 400);
 		const [recurrence] = await queryRaw<{
 			movement: string;
 			destinationFinancialAccountId: string | null;

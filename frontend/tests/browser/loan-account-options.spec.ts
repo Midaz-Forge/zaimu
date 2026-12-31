@@ -41,7 +41,7 @@ for (const viewport of [
 		await page.screenshot({ path: `${SHOTS}/${name}-${viewport.width}.png` });
 	};
 
-	test(`store credit accounts show their institution logo at ${viewport.width}px`, async ({
+	test(`store credit cashback accounts show their institution logo at ${viewport.width}px`, async ({
 		page,
 		baseURL,
 	}) => {
@@ -51,11 +51,7 @@ for (const viewport of [
 		await page.getByText("Crédito da loja", { exact: true }).click();
 		await page.getByRole("button", { name: "Mais detalhes" }).click();
 
-		await page.getByRole("button", { name: "Conta de pagamento das parcelas" }).click();
-		await expectAccount(page, "Conta Nubank", "Conta corrente", "nubank");
-		await shot(page, "purchase-payment");
-		await page.getByRole("option", { name: /Conta Nubank/ }).click();
-
+		await expect(page.getByRole("button", { name: "Conta de pagamento das parcelas" })).toHaveCount(0);
 		const cashback = page.getByRole("button", { name: "Conta de cashback" });
 		await cashback.click();
 		await expectCashbackAccounts(page);
@@ -71,7 +67,9 @@ for (const viewport of [
 	}) => {
 		await page.setViewportSize(viewport);
 		await open(page, baseURL, "contract");
-		await page.getByText("Compra financiada (opcional)").click();
+		await expect(page.getByText("Compra financiada (opcional)")).toHaveCount(0);
+		await expect(page.getByRole("button", { name: "Selecionar loja" })).toHaveCount(0);
+		await page.getByText("Cashback (opcional)").click();
 		const cashback = page.getByRole("button", { name: "Conta de cashback" });
 		await cashback.click();
 		await expectCashbackAccounts(page);
@@ -129,6 +127,8 @@ for (const viewport of [
 		await page.setViewportSize(viewport);
 		await open(page, baseURL, "edit");
 		await expect(page.getByText("Crédito da própria loja")).toBeVisible();
+		await expect(page.getByText("Desconto em folha (recorrência de entrada)")).toHaveCount(0);
+		await expect(page.getByText("Conta de pagamento", { exact: true })).toHaveCount(0);
 		await page.getByRole("button", { name: "Selecionar pessoa da dívida" }).click();
 		await page.getByRole("button", { name: "Ana Souza" }).click();
 		await shot(page, "edit-debt");

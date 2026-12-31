@@ -5,7 +5,6 @@ import { roundMoney } from "@zaimu/finance/money";
 import { useState } from "react";
 import { LuHandCoins } from "react-icons/lu";
 import { DebtPersonPicker } from "@/components/debts";
-import { rowsOwnedBy } from "@/components/sharing";
 import { StorePicker, useStoreTags } from "@/components/stores";
 import { TagPicker } from "@/components/tags";
 import { FormField } from "@/components/ui/FormField";
@@ -16,7 +15,6 @@ import { dataService } from "@/lib/dataService";
 import { getCurrentLocalTime, getLocalDateKey } from "@/lib/date";
 import { compareFinancialAccountsByOptionLabel } from "@/lib/financial-account";
 import { loanContractService } from "@/lib/loan-contract-service";
-import { loanPaymentAccounts } from "@/lib/loan-payment-accounts";
 import { invalidateCacheOperation, queryKeys, useCacheIdentity } from "@/lib/query-cache";
 import { toast } from "@/lib/toast";
 import { useCurrencyStore } from "@/stores/currency";
@@ -64,7 +62,6 @@ export function LoanPurchaseFlow({
 	const withStoreTags = useStoreTags();
 	const [cashbackAccountId, setCashbackAccountId] = useState("");
 	const [cashbackRate, setCashbackRate] = useState("");
-	const [paymentAccountId, setPaymentAccountId] = useState("");
 	const [isDebt, setIsDebt] = useState(false);
 	const [debtPersonId, setDebtPersonId] = useState("");
 	const [tried, setTried] = useState(false);
@@ -77,10 +74,6 @@ export function LoanPurchaseFlow({
 	const cashbackAccounts = (accountsQuery.data ?? [])
 		.filter(row => row.type === "REWARDS" && row.rewardsAccount?.kind === "CASHBACK")
 		.toSorted(compareFinancialAccountsByOptionLabel);
-	// The store is the creditor, so no institution rule narrows the paying account.
-	const payers = loanPaymentAccounts(rowsOwnedBy(accountsQuery.data ?? [], ""), null, null).toSorted(
-		compareFinancialAccountsByOptionLabel,
-	);
 	const cashbackPending = Boolean(cashbackAccountId) !== rate > 0;
 
 	const requirements: [string, boolean][] = [
@@ -98,9 +91,7 @@ export function LoanPurchaseFlow({
 	const steps = [
 		{ done: baseReady, label: "Compra", required: true },
 		{
-			done: Boolean(
-				description.trim() || tags.length || cashbackAccountId || paymentAccountId || isDebt,
-			),
+			done: Boolean(description.trim() || tags.length || cashbackAccountId || isDebt),
 			label: "Detalhes",
 			required: false,
 		},
@@ -128,7 +119,6 @@ export function LoanPurchaseFlow({
 				...(cashbackAccountId && rate > 0 ? { cashbackAccountId, cashbackRate: rate } : {}),
 				...(isDebt && debtPersonId ? { debtPersonId } : {}),
 				...(description.trim() ? { description: description.trim() } : {}),
-				...(paymentAccountId ? { paymentAccountId } : {}),
 				storeName: storeName.trim(),
 				...(tags.length ? { tags } : {}),
 				terms,
@@ -242,24 +232,6 @@ export function LoanPurchaseFlow({
 				appearance="flow"
 				onValueChange={setTags}
 				value={tags}
-			/>
-			<OptionPicker
-				id="loan-purchase-payment-account"
-				label="Conta de pagamento das parcelas"
-				loading={accountsQuery.isPending}
-				onValueChange={setPaymentAccountId}
-				options={[
-					{
-						avatar: { dashed: true, initial: "–" },
-						label: "Sem conta específica",
-						special: true,
-						value: "",
-					},
-					...payers.map(accountOptions.account),
-				]}
-				placeholder="Sem conta específica"
-				searchable
-				value={paymentAccountId}
 			/>
 			<div className="grid min-w-0 gap-2.5 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
 				<OptionPicker
