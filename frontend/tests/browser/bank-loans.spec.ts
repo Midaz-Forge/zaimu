@@ -84,6 +84,20 @@ test("Pending bank contracts are imported, ported and paid from the bank sync sc
 		},
 		{
 			...base,
+			id: "replaced",
+			name: "Contrato trocado",
+			outstandingBalance: 0,
+			reason: "ABANDONED",
+			startDate: "2025-03-01",
+			successor: {
+				id: "ambiguous",
+				loanId: null,
+				name: "Contrato parecido",
+				startDate: "2026-05-01",
+			},
+		},
+		{
+			...base,
 			id: "current",
 			loanId: "loan-new",
 			name: "Contrato novo",
@@ -209,7 +223,9 @@ test("Pending bank contracts are imported, ported and paid from the bank sync sc
 		return route.fulfill({ body: JSON.stringify(data), contentType: "application/json", status: 200 });
 	});
 	const row = (name: string) =>
-		page.getByRole("article").filter({ has: page.getByText(name, { exact: true }) });
+		page
+			.getByRole("article")
+			.filter({ has: page.locator("p").and(page.getByText(name, { exact: true })) });
 	// Pending contracts live in the sync pendencies dialog, opened from the summary card.
 	const pendenciesDialog = () =>
 		page.getByRole("dialog").filter({ hasText: "Pendências da sincronização" });
@@ -229,7 +245,7 @@ test("Pending bank contracts are imported, ported and paid from the bank sync sc
 	};
 	const open = async () => {
 		await page.goto(`${baseURL}/bank-sync`, { waitUntil: "commit" });
-		await expect(page.getByText("4 contratos de empréstimo (1 pagamento sem saída)")).toBeVisible();
+		await expect(page.getByText("5 contratos de empréstimo (1 pagamento sem saída)")).toBeVisible();
 		await openPendencies();
 		await expect(page.getByRole("heading", { name: "Empréstimos e financiamentos" })).toBeVisible();
 	};
@@ -238,6 +254,12 @@ test("Pending bank contracts are imported, ported and paid from the bank sync sc
 	await page.screenshot({ fullPage: true, path: `${SHOTS}-desktop.png` });
 
 	const similar = row("Contrato parecido");
+	// A successor that was not imported yet is reached in the same list.
+	const replaced = row("Contrato trocado");
+	await replaced.getByRole("link", { name: "Contrato parecido" }).click();
+	await expect(similar).toBeFocused();
+	await expect(similar).toBeInViewport();
+	await page.screenshot({ path: `${SHOTS}-successor-card.png` });
 	await similar.getByRole("button", { name: "Importar" }).click();
 	// Only the compatible local loans are offered; an unrelated Mercado Pago loan never appears.
 	const similarSelect = similar.getByRole("combobox", { name: "Empréstimo no Zaimu" });
@@ -262,6 +284,10 @@ test("Pending bank contracts are imported, ported and paid from the bank sync sc
 	const old = row("Contrato antigo");
 	await expect(old.getByText("Provável portabilidade para Contrato novo", { exact: false })).toBeVisible();
 	await old.scrollIntoViewIfNeeded();
+	await expect(old.getByRole("link", { name: "Contrato novo" })).toHaveAttribute(
+		"href",
+		/\/loans\?loan=loan-new$/,
+	);
 	await old.screenshot({ path: `${SHOTS}-portability-notice.png` });
 	await old.getByRole("button", { name: "Vincular portabilidade" }).click();
 	await expect(old.getByRole("combobox", { name: "Contrato que substituiu este" })).toContainText(
@@ -317,7 +343,7 @@ test("Pending bank contracts are imported, ported and paid from the bank sync sc
 	await expect(
 		pendencies.getByRole("article").filter({ hasText: "Crédito Pessoal Consignado" }),
 	).toHaveCount(0);
-	await expect(pendencies.getByRole("article").filter({ hasText: "Contrato parecido" })).toBeVisible();
+	await expect(row("Contrato parecido")).toBeVisible();
 	while (await page.getByRole("dialog").count()) await page.keyboard.press("Escape");
 	await page.getByRole("heading", { exact: true, name: "Banco simulado" }).click();
 	await expect(page.getByRole("dialog").getByText("contratos sem pendências")).toBeVisible();

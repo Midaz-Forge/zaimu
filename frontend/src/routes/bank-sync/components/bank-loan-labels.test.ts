@@ -60,16 +60,32 @@ const successor: BankLoan = {
 	totalInstallments: 96,
 };
 
+const noticeText = (...args: Parameters<typeof portabilityNotice>) => {
+	const { after, before, label } = portabilityNotice(...args)!;
+	return before + label + after;
+};
+
 describe("portability notice", () => {
+	test("links to the loan once imported and to the contract card before that", () => {
+		expect(portabilityNotice(closed, { ...successor, loanId: "loan-new" })).toMatchObject({
+			label: "contrato 999888",
+			target: { id: "loan-new", kind: "LOAN" },
+		});
+		expect(portabilityNotice(closed, successor)!.target).toEqual({ id: "new", kind: "CARD" });
+	});
+	test("has no link when the successor has no card on screen", () => {
+		expect(portabilityNotice(closed, undefined)!.target).toBeNull();
+		expect(portabilityNotice(closed, { ...successor, state: "IGNORED" })!.target).toBeNull();
+	});
 	test("identifies the successor by number, value and date when the product name repeats", () => {
-		const notice = portabilityNotice(closed, successor);
+		const notice = noticeText(closed, successor);
 		expect(notice).toContain("Provável portabilidade para o contrato 999888");
 		expect(notice).not.toContain("Empréstimo Pessoal Consignado");
 		expect(notice).toContain("13/01/2026");
 		expect(notice).toContain("Importe o contrato novo primeiro");
 	});
 	test("names the successor when it is not the same product", () => {
-		const notice = portabilityNotice(
+		const notice = noticeText(
 			{ ...closed, name: "Contrato antigo" },
 			{
 				...successor,
@@ -81,10 +97,10 @@ describe("portability notice", () => {
 		);
 	});
 	test("does not ask to import a successor already in Zaimu", () => {
-		expect(portabilityNotice(closed, { ...successor, loanId: "loan-new" })).not.toContain("Importe");
+		expect(noticeText(closed, { ...successor, loanId: "loan-new" })).not.toContain("Importe");
 	});
 	test("falls back to the backend summary when the successor row is not loaded", () => {
-		const notice = portabilityNotice({ ...closed, name: "Contrato antigo" }, undefined);
+		const notice = noticeText({ ...closed, name: "Contrato antigo" }, undefined);
 		expect(notice).toBe(
 			"Provável portabilidade para Empréstimo Pessoal Consignado, contratado em 13/01/2026. Importe o contrato novo primeiro para vinculá-lo.",
 		);

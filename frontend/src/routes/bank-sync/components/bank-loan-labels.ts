@@ -1,6 +1,7 @@
 import type { BankLoan } from "@/lib/api";
 import { formatLocalDate } from "@/lib/date";
 import { createCurrencyFormatter } from "@/lib/format-currency";
+import { loanAwaitsUser } from "./bank-sync-pendencies";
 
 const reasonLabels: Record<NonNullable<BankLoan["reason"]>, string> = {
 	ABANDONED:
@@ -27,11 +28,14 @@ export const canBePorted = (loan: BankLoan) =>
 /** The salary pays only contracts that are still running. */
 export const needsRecurrence = (loan: BankLoan) =>
 	loan.payroll && !loan.settledOn && loan.reason !== "ABANDONED";
+/** Element id of a contract's card, so another contract can link to it. */
+export const bankLoanAnchor = (id: string) => `bank-loan-${id}`;
 /**
  * Announces the contract that probably replaced this one by what distinguishes it from the
  * current contract. Bank product names repeat across contracts ("Empréstimo Pessoal
  * Consignado"), so the name only appears when it differs; otherwise the contract number,
- * value and date identify it.
+ * value and date identify it. `label` links to `target`: the loan once imported, otherwise the
+ * contract's card, which is only on screen while it awaits the user.
  */
 export function portabilityNotice(loan: BankLoan, successor: BankLoan | undefined) {
 	const notice = loan.successor;
@@ -39,7 +43,7 @@ export function portabilityNotice(loan: BankLoan, successor: BankLoan | undefine
 	const name = successor?.name ?? notice.name;
 	const differentName = name && name !== loan.name ? name : null;
 	const number = successor?.contractNumber ?? null;
-	const lead = differentName ?? (number ? `o contrato ${number}` : "outro contrato");
+	const label = differentName ?? (number ? `contrato ${number}` : "outro contrato");
 	const money = createCurrencyFormatter(successor?.currency ?? loan.currency);
 	const installments = successor?.totalInstallments ? `${successor.totalInstallments} parcelas` : null;
 	const startDate = successor?.startDate ?? notice.startDate;
@@ -48,9 +52,20 @@ export function portabilityNotice(loan: BankLoan, successor: BankLoan | undefine
 		successor ? `${money.format(successor.principal)}${installments ? ` em ${installments}` : ""}` : null,
 		startDate ? `contratado em ${formatLocalDate(startDate)}` : null,
 	].filter(Boolean);
-	const sentence = `Provável portabilidade para ${lead}${details.length ? `, ${details.join(" · ")}` : ""}.`;
 	const imported = successor?.loanId ?? notice.loanId;
-	return imported ? sentence : `${sentence} Importe o contrato novo primeiro para vinculá-lo.`;
+	const card = successor && loanAwaitsUser(successor) ? successor.id : null;
+	return {
+		after: `${details.length ? `, ${details.join(" · ")}` : ""}.${
+			imported ? "" : " Importe o contrato novo primeiro para vinculá-lo."
+		}`,
+		before: `Provável portabilidade para ${!differentName && number ? "o " : ""}`,
+		label,
+		target: imported
+			? { id: imported, kind: "LOAN" as const }
+			: card
+				? { id: card, kind: "CARD" as const }
+				: null,
+	};
 }
 /**
  * Local loans compatible with a bank contract, most likely first. Loans the backend did not

@@ -7,9 +7,10 @@ import { Callout } from "@/components/ui/Callout";
 import { type BankLoan, bankSyncApi } from "@/lib/api";
 import { formatLocalDate } from "@/lib/date";
 import { createCurrencyFormatter } from "@/lib/format-currency";
-import { bankLoanReason, bankLoanStatus, canBePorted, portabilityNotice } from "./bank-loan-labels";
+import { bankLoanAnchor, bankLoanReason, bankLoanStatus, canBePorted } from "./bank-loan-labels";
 import { BankLoanForm } from "./BankLoanForm";
 import { BankLoanPayment } from "./BankLoanPayment";
+import { PortabilityNotice } from "./PortabilityNotice";
 import { useResolveBankLoan } from "./use-resolve-bank-loan";
 
 export function BankLoanRow({ loan, loans }: { loan: BankLoan; loans: BankLoan[] }) {
@@ -18,8 +19,6 @@ export function BankLoanRow({ loan, loans }: { loan: BankLoan; loans: BankLoan[]
 	const money = createCurrencyFormatter(loan.currency);
 	const reason = bankLoanReason(loan);
 	const portable = canBePorted(loan);
-	const successor = loan.successor ? loans.find(row => row.id === loan.successor!.id) : undefined;
-	const notice = portabilityNotice(loan, successor);
 	const details = [
 		money.format(loan.principal),
 		loan.totalInstallments
@@ -29,7 +28,11 @@ export function BankLoanRow({ loan, loans }: { loan: BankLoan; loans: BankLoan[]
 		loan.startDate ? `contratado em ${formatLocalDate(loan.startDate)}` : null,
 	].filter(Boolean);
 	return (
-		<article className="grid min-w-0 gap-3 rounded-lg border p-4">
+		<article
+			className="focus:ring-ring grid min-w-0 gap-3 rounded-lg border p-4 outline-none focus:ring-2"
+			id={bankLoanAnchor(loan.id)}
+			tabIndex={-1}
+		>
 			<div className="min-w-0">
 				<p className="font-medium break-words">{loan.name}</p>
 				<p className="text-muted-foreground text-xs">
@@ -42,7 +45,7 @@ export function BankLoanRow({ loan, loans }: { loan: BankLoan; loans: BankLoan[]
 				)}
 			</div>
 			{reason && <Callout tone="warning">{reason}</Callout>}
-			{portable && notice && !form && <Callout tone="info">{notice}</Callout>}
+			{portable && !form && <PortabilityNotice loan={loan} loans={loans} />}
 			{loan.payments.length > 0 && (
 				<div className="space-y-3">
 					<p className="text-sm">
