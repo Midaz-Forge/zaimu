@@ -6,6 +6,7 @@
 		"bank-sync:repair": "bun run src/scripts/repair-bank-sync-reconciliation.ts",
 		"bank-sync:repair-orphans": "bun run src/scripts/repair-bank-sync-orphan-drafts.ts",
 		"bank-sync:resync": "bun run src/scripts/resync-bank-sync.ts",
+		"bank-sync:tax-ids": "bun run src/scripts/bank-sync-tax-ids.ts",
 		"build": "bun scripts/build.ts",
 		"cache:invalidate": "bun run src/scripts/invalidate-cache.ts",
 		"check-types": "bun check",

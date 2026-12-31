@@ -756,10 +756,10 @@ export async function processRecord(
 		{ ...record.snapshot, aliases: [], billId: undefined, identity: "", operation: undefined },
 		{ ...remote, aliases: [], billId: undefined, identity: "", operation: undefined },
 	);
-	await executeRaw(`UPDATE "BankSyncRecord" SET "snapshot"=$2::jsonb, "updatedAt"=now() WHERE "id"=$1`, [
-		record.id,
-		JSON.stringify(remote),
-	]);
+	await executeRaw(
+		`UPDATE "BankSyncRecord" SET "snapshot"=$2::jsonb, "counterpartyTaxIdHash"=COALESCE($3, "counterpartyTaxIdHash"), "updatedAt"=now() WHERE "id"=$1`,
+		[record.id, JSON.stringify(remote), context?.counterpartyTaxIdHash ?? null],
+	);
 	if (remote.pending) {
 		await executeRaw(
 			`UPDATE "BankSyncRecord" SET "state"='BANK_PENDING' WHERE "id"=$1 AND "state" IN ('NEW','BANK_PENDING')`,

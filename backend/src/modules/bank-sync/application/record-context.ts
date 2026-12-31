@@ -10,6 +10,8 @@ import type { NormalizedRecord } from "../domain/normalize";
 export interface RecordContext {
 	claimed: Set<string>;
 	twins: readonly string[];
+	/** Fingerprint of the document at the other side of the movement (`hashTaxId`), when the bank reports it. */
+	counterpartyTaxIdHash?: string | null;
 	touch?: (kind: "entries" | "reviews") => void;
 	/** Resolves the credit card paid by a bank-account `PAYMENT` record from the connection's bill payments. */
 	resolveBillPaymentCard?: (remote: NormalizedRecord) => Promise<string | null>;

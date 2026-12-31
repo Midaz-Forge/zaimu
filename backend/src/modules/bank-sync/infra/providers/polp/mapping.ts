@@ -280,6 +280,7 @@ export function mapAccountTransaction(raw: Raw, accountId: string): RemoteTransa
 		description,
 		id,
 		...enrichment(raw),
+		partyTaxId: text(raw.partie_cnpj_cpf),
 		pending: status ? PENDING_STATUS.has(status) : false,
 		provider: "POLP",
 		purchaseTime: transactionTime(raw),

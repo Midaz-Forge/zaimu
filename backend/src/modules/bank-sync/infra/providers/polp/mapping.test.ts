@@ -202,6 +202,22 @@ test("reads the provider's counterparty (alias first) and category reference", (
 	});
 });
 
+test("reads the document at the other side of an account transfer, people included", () => {
+	expect(mapAccountTransaction(account({ partie_cnpj_cpf: "52998224725" }), "a")?.partyTaxId).toBe(
+		"52998224725",
+	);
+	expect(mapAccountTransaction(account(), "a")?.partyTaxId).toBeNull();
+	// The document itself must never reach what is stored.
+	expect(
+		JSON.stringify(
+			normalizeTransaction(
+				mapAccountTransaction(account({ partie_cnpj_cpf: "52998224725" }), "a")!,
+				false,
+			),
+		),
+	).not.toContain("52998224725");
+});
+
 test("transaction day follows the banking timezone when the timestamp carries an offset", () => {
 	const late = account({ transaction_date: "2026-12-11T02:56:00Z" });
 	expect(mapAccountTransaction(late, "a")).toMatchObject({ date: "2026-12-10", purchaseTime: "23:56:00" });

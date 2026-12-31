@@ -79,6 +79,8 @@ export interface RemoteTransaction {
 	counterpartyName?: string | null;
 	/** Tax number of the other side, as the provider sends it: a company's CNPJ, or a person's CPF. */
 	counterpartyTaxId?: string | null;
+	/** Document of the person or company at the other side of an account transfer, as the bank reports it. Never stored. */
+	partyTaxId?: string | null;
 	installmentNumber?: number;
 	totalInstallments?: number;
 	totalAmount?: number;

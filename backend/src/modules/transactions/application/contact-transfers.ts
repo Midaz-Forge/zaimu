@@ -71,23 +71,31 @@ export async function createAwaitingRow(
 }
 
 /**
+ * Entries no other record depends on (debts, loans, cashback, recurrences, invoices, separated history): turning them
+ * into a transfer loses nothing.
+ */
+export const independentEntrySql = (
+	alias: string,
+) => `${alias}."paymentCreditCardId" IS NULL AND ${alias}."recurrenceId" IS NULL AND ${alias}."counterpartTransactionId" IS NULL
+	AND NOT EXISTS (SELECT 1 FROM "DebtTransactionLink" link WHERE link."transactionId"=${alias}."id")
+	AND NOT EXISTS (SELECT 1 FROM "DebtSplit" split WHERE split."transactionId"=${alias}."id")
+	AND NOT EXISTS (SELECT 1 FROM "LoanPayment" payment WHERE payment."transactionId"=${alias}."id")
+	AND NOT EXISTS (SELECT 1 FROM "Loan" loan WHERE loan."userId"=${alias}."userId" AND loan."contractBook"->>'disbursementTransactionId'=${alias}."id")
+	AND NOT EXISTS (SELECT 1 FROM "CashbackReward" reward WHERE reward."transactionId"=${alias}."id" OR reward."creditTransactionId"=${alias}."id")
+	AND NOT EXISTS (SELECT 1 FROM "CashbackRewardReversal" reversal WHERE reversal."transactionId"=${alias}."id")
+	AND NOT EXISTS (SELECT 1 FROM "RecurrenceOccurrence" occurrence WHERE occurrence."transactionId"=${alias}."id")
+	AND NOT EXISTS (SELECT 1 FROM "TransactionImportItem" item WHERE item."reconciledTransactionId"=${alias}."id")
+	AND NOT EXISTS (SELECT 1 FROM "DetachedFinancialRecord" detached WHERE detached."entityType"='Transaction' AND detached."entityId"=${alias}."id")`;
+
+/**
  * Entries of the owner that may be this same movement, already recorded before the transfer arrived. Entries other
- * records depend on (debts, loans, cashback, recurrences, invoices) are left out: absorbing them would lose that.
+ * records depend on are left out: absorbing them would lose that.
  */
 const candidateSql = `entry."userId"=awaiting."userId" AND entry."amount"=awaiting."amount" AND entry."bookingCurrency"=awaiting."bookingCurrency"
 	AND entry."date" BETWEEN awaiting."date"-1 AND awaiting."date"+1
 	AND entry."type"::text=CASE awaiting."awaitingAccountSide" WHEN 'ORIGIN' THEN 'EXPENSE' ELSE 'INCOME' END
 	AND CASE awaiting."awaitingAccountSide" WHEN 'ORIGIN' THEN entry."originFinancialAccountId" ELSE entry."destinationFinancialAccountId" END IS NOT NULL
-	AND entry."paymentCreditCardId" IS NULL AND entry."recurrenceId" IS NULL AND entry."counterpartTransactionId" IS NULL
-	AND NOT EXISTS (SELECT 1 FROM "DebtTransactionLink" link WHERE link."transactionId"=entry."id")
-	AND NOT EXISTS (SELECT 1 FROM "DebtSplit" split WHERE split."transactionId"=entry."id")
-	AND NOT EXISTS (SELECT 1 FROM "LoanPayment" payment WHERE payment."transactionId"=entry."id")
-	AND NOT EXISTS (SELECT 1 FROM "Loan" loan WHERE loan."userId"=entry."userId" AND loan."contractBook"->>'disbursementTransactionId'=entry."id")
-	AND NOT EXISTS (SELECT 1 FROM "CashbackReward" reward WHERE reward."transactionId"=entry."id" OR reward."creditTransactionId"=entry."id")
-	AND NOT EXISTS (SELECT 1 FROM "CashbackRewardReversal" reversal WHERE reversal."transactionId"=entry."id")
-	AND NOT EXISTS (SELECT 1 FROM "RecurrenceOccurrence" occurrence WHERE occurrence."transactionId"=entry."id")
-	AND NOT EXISTS (SELECT 1 FROM "TransactionImportItem" item WHERE item."reconciledTransactionId"=entry."id")
-	AND NOT EXISTS (SELECT 1 FROM "DetachedFinancialRecord" detached WHERE detached."entityType"='Transaction' AND detached."entityId"=entry."id")`;
+	AND ${independentEntrySql("entry")}`;
 
 interface AwaitingTransferRow extends Record<string, unknown> {
 	amount: string;

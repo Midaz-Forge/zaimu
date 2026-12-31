@@ -7,6 +7,7 @@ import { ConnectionConflict } from "../domain/errors";
 import { type ConnectionHolder, connectionHolder } from "../domain/holder";
 import type { BankSyncProvider } from "../domain/provider";
 import type { ConnectInput, RemoteAccount, RemoteConnection } from "../domain/remote";
+import { hashTaxId } from "../domain/tax-id-hash";
 import { findProvider, getProvider, listProviders } from "../infra/providers";
 import type { Binding } from "./candidates";
 import { providerInstitutionLinks, scheduleInstitutionSync } from "./institution-links";
@@ -174,12 +175,13 @@ async function persistConnection(
 	},
 	fallbackName: string | null,
 	holder: ConnectionHolder,
+	holderHash: string | null,
 ) {
 	return withRawTransaction(async () => {
 		await lockConfiguration(userId);
 		const [row] = await queryRaw<{ id: string }>(
-			`INSERT INTO "BankSyncConnection" ("id", "userId", "provider", "externalId", "institutionId", "bankName", "status", "bankUpdatedAt", "remoteAccounts", "holderTaxIdLabel", "holderTaxIdEnding") VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$11,$12)
-  ON CONFLICT ("provider", "externalId") DO UPDATE SET "institutionId"=COALESCE(EXCLUDED."institutionId", "BankSyncConnection"."institutionId"), "bankName"=EXCLUDED."bankName", "status"=EXCLUDED."status", "bankUpdatedAt"=COALESCE(EXCLUDED."bankUpdatedAt", "BankSyncConnection"."bankUpdatedAt"), "remoteAccounts"=CASE WHEN $10 THEN EXCLUDED."remoteAccounts"::jsonb ELSE "BankSyncConnection"."remoteAccounts"::jsonb END, "holderTaxIdLabel"=EXCLUDED."holderTaxIdLabel", "holderTaxIdEnding"=EXCLUDED."holderTaxIdEnding"
+			`INSERT INTO "BankSyncConnection" ("id", "userId", "provider", "externalId", "institutionId", "bankName", "status", "bankUpdatedAt", "remoteAccounts", "holderTaxIdLabel", "holderTaxIdEnding", "holderTaxIdHash") VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$11,$12,$13)
+  ON CONFLICT ("provider", "externalId") DO UPDATE SET "institutionId"=COALESCE(EXCLUDED."institutionId", "BankSyncConnection"."institutionId"), "bankName"=EXCLUDED."bankName", "status"=EXCLUDED."status", "bankUpdatedAt"=COALESCE(EXCLUDED."bankUpdatedAt", "BankSyncConnection"."bankUpdatedAt"), "remoteAccounts"=CASE WHEN $10 THEN EXCLUDED."remoteAccounts"::jsonb ELSE "BankSyncConnection"."remoteAccounts"::jsonb END, "holderTaxIdLabel"=EXCLUDED."holderTaxIdLabel", "holderTaxIdEnding"=EXCLUDED."holderTaxIdEnding", "holderTaxIdHash"=EXCLUDED."holderTaxIdHash"
   WHERE "BankSyncConnection"."userId"=EXCLUDED."userId" RETURNING "id"`,
 			[
 				crypto.randomUUID(),
@@ -194,6 +196,7 @@ async function persistConnection(
 				remote.accounts !== null,
 				holder.label,
 				holder.ending,
+				holderHash,
 			],
 		);
 		return row?.id ?? null;
@@ -227,7 +230,7 @@ async function startConsent(
 	status: string;
 }> {
 	try {
-		// CPF/CNPJ travel only in this request; only their masked ending is stored (see `connectionHolder`).
+		// CPF/CNPJ travel only in this request; only their masked ending and a keyed fingerprint are stored.
 		const { authorizeUrl, availableAt, externalId, status } = await provider.connect(input);
 		return { authorizeUrl, availableAt, externalId, status };
 	} catch (error) {
@@ -285,6 +288,7 @@ export async function createConnection(userId: string, input: ConnectInput & { p
 		},
 		institution.name,
 		connectionHolder(input, credentials),
+		hashTaxId(input.businessTaxId ?? input.taxId),
 	);
 	if (!connectionId) throw ownedElsewhere();
 	return { authorizeUrl, availableAt, connection: await connectionById(userId, connectionId) };
@@ -335,7 +339,7 @@ export async function reauthorizeConnection(
 		);
 		if (taken) throw ownedElsewhere();
 		await executeRaw(
-			`UPDATE "BankSyncConnection" SET "externalId"=$3, "holderTaxIdLabel"=$8, "holderTaxIdEnding"=$9, "status"=$4, "bankUpdatedAt"=COALESCE($5, "bankUpdatedAt"), "remoteAccounts"=CASE WHEN $6 THEN $7::jsonb ELSE "remoteAccounts"::jsonb END WHERE "id"=$1 AND "userId"=$2`,
+			`UPDATE "BankSyncConnection" SET "externalId"=$3, "holderTaxIdLabel"=$8, "holderTaxIdEnding"=$9, "holderTaxIdHash"=$10, "status"=$4, "bankUpdatedAt"=COALESCE($5, "bankUpdatedAt"), "remoteAccounts"=CASE WHEN $6 THEN $7::jsonb ELSE "remoteAccounts"::jsonb END WHERE "id"=$1 AND "userId"=$2`,
 			[
 				connectionId,
 				userId,
@@ -346,6 +350,7 @@ export async function reauthorizeConnection(
 				JSON.stringify(remote.accounts ?? []),
 				holder.label,
 				holder.ending,
+				hashTaxId(input.businessTaxId ?? input.taxId),
 			],
 		);
 	});

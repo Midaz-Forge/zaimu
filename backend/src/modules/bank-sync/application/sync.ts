@@ -23,6 +23,7 @@ import {
 	type RemoteLoan,
 	type TransactionWindow,
 } from "../domain/remote";
+import { hashTaxId } from "../domain/tax-id-hash";
 import { bankSyncAvailable, findProvider } from "../infra/providers";
 import type { Binding } from "./candidates";
 import { loadCardCalendar, withCardCalendar } from "./card-calendar";
@@ -30,6 +31,7 @@ import { fillAccountIdentity, fillCardIdentity } from "./card-identity";
 import { applyClosedBillTotals } from "./closed-bill-totals";
 import { applyRemoteConnection, lockConfiguration, userCountry } from "./configuration";
 import { LOAN_NAMESPACES, processBankLoan } from "./loans";
+import { matchContactTransfers } from "./match-contact-transfers";
 import { processRecord } from "./process-record";
 import { indexTwins, type RecordContext } from "./record-context";
 import { reallocateUnbilledDrafts } from "./review-snapshot";
@@ -348,10 +350,11 @@ async function processBinding(input: {
 			),
 		);
 		const twinsOf = indexTwins(remotes);
-		for (const remote of remotes) {
+		for (const [index, remote] of remotes.entries()) {
 			const touches = new Set<"entries" | "reviews">();
 			const context: RecordContext = {
 				claimed,
+				counterpartyTaxIdHash: hashTaxId(page[index]?.partyTaxId),
 				resolveBillPaymentCard: binding.creditCardId ? undefined : input.resolveBillPaymentCard,
 				touch: kind => touches.add(kind),
 				twins: twinsOf(remote),
@@ -688,6 +691,17 @@ export async function handleBankSyncSync(event: EventEnvelope) {
 				}
 			}
 			if (scope || seen.size === before) break;
+		}
+		// After everything is in the book: both sides of a transfer between contacts may have just arrived.
+		try {
+			const changed = await matchContactTransfers(userId, affectedUsers, SYNC_NAMESPACES);
+			if (changed.length) events.touch("ledger", changed);
+		} catch (error) {
+			logUnexpected("bank-sync contact transfer match failed", error);
+			errors.push({
+				connectionId: "",
+				message: failureMessage(error, "Não foi possível reconhecer transferências com conhecidos"),
+			});
 		}
 		await yields.flush(yieldCause);
 		// A canceled run keeps that status: only a run still going gets a result.
