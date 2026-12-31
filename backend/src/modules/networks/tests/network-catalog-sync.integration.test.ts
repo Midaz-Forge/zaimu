@@ -68,7 +68,7 @@ afterAll(() => closeDatabase());
 
 test("the sync links stored networks, creates the others and refreshes known assets", async () => {
 	expect(await storeNetworkCatalog({ coins, networks: source })).toEqual({
-		assets: 3,
+		assets: 2,
 		created: 3,
 		updated: 2,
 	});
@@ -80,24 +80,18 @@ test("the sync links stored networks, creates the others and refreshes known ass
 	});
 	expect(rows.get("8453")?.id).toBe("base");
 	expect(rows.get("Litecoin")).toMatchObject({ knownAssetCodes: ["LTC"], nativeAssetCode: "LTC" });
-	expect(rows.get("68414")).toMatchObject({
-		allowedAssetCodes: ["NXPC", "NESO"],
-		allowedDestinationIds: [rows.get("43114")?.id],
-		knownAssetCodes: ["NESO"],
-	});
+	expect(rows.get("68414")).toMatchObject({ allowedAssetCodes: [], allowedDestinationIds: [] });
 });
 
 test("native coins become assets with a market quote, keeping what an admin stored", async () => {
 	expect(
 		await queryRaw(
-			`SELECT "code","name","decimals","quoteProvider","baseAssetCode" FROM "Asset" WHERE "code" IN ('NESO','NXPC','MINE','LONG') ORDER BY "code"`,
+			`SELECT "code","name","decimals","quoteProvider" FROM "Asset" WHERE "code" IN ('NXPC','MINE','LONG') ORDER BY "code"`,
 		),
 	).toEqual([
-		{ baseAssetCode: null, code: "LONG", decimals: 18, name: "Long", quoteProvider: null },
-		{ baseAssetCode: null, code: "MINE", decimals: 4, name: "Admin coin", quoteProvider: null },
-		{ baseAssetCode: "NXPC", code: "NESO", decimals: 18, name: "NextMeso", quoteProvider: null },
+		{ code: "LONG", decimals: 18, name: "Long", quoteProvider: null },
+		{ code: "MINE", decimals: 4, name: "Admin coin", quoteProvider: null },
 		{
-			baseAssetCode: null,
 			code: "NXPC",
 			decimals: 18,
 			name: "Nexpace",
@@ -105,19 +99,10 @@ test("native coins become assets with a market quote, keeping what an admin stor
 		},
 	]);
 	const henesys = (await catalog()).get("68414")!;
-	await assertNetworkAcceptsHolding("wallet", "NESO", henesys.id);
-	await saveAccountHoldings("wallet", [
-		{ assetCode: "NXPC", balance: "1.5", networkId: henesys.id },
-		{ assetCode: "NESO", balance: "2", networkId: henesys.id },
-	]);
+	await saveAccountHoldings("wallet", [{ assetCode: "NXPC", balance: "1.5", networkId: henesys.id }]);
 	expect(
-		await queryRaw(
-			`SELECT "assetCode","balance"::text AS balance FROM "BalanceAdjustment" WHERE "assetCode" IN ('NESO','NXPC') ORDER BY "assetCode"`,
-		),
-	).toEqual([
-		{ assetCode: "NESO", balance: "2.000000000000000000" },
-		{ assetCode: "NXPC", balance: "1.500000000000000000" },
-	]);
+		await queryRaw(`SELECT "balance"::text FROM "BalanceAdjustment" WHERE "assetCode"='NXPC'`),
+	).toEqual([{ balance: "1.500000000000000000" }]);
 });
 
 test("it runs once a day and never undoes an admin edit", async () => {
