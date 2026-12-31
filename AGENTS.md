@@ -128,6 +128,8 @@ Run type-check and build for affected packages before a PR or merge. Local valid
 
 **Producer scripts are named `export` and write to `out/`.** Any script that generates artifacts consumed by other tasks or projects (contract emission, schemas, OpenAPI, clients) is a workspace `export` script writing into that workspace's `out/`, backed by a cached Turbo `export` task with `outputs: ["out/**"]`; consumers depend on `^export`. Never invent per-tool names such as `contract:emit`, `codegen` or `emit`.
 
+**Never hardcode catalog or domain data.** Network restrictions, asset aliases and conversion factors, contract addresses, token allowlists and rules about a specific network, asset or provider stay out of source code. They belong in administrator configuration, user decisions or a fetched source; code implements the general rule.
+
 **Reuse before creating.** Before writing a UI primitive, widget or utility, or adding a dependency for it, search the whole codebase for an existing one, including feature folders such as `routes/**/components`. Promote it to the shared location when a second place needs it.
 
 **The project's logo lives at the repository root as `icon.png`.** It is a square PNG, the one uploaded to GitHub Apps and other vendor settings; `scripts/github-apps.ts` reads its edge colour for the badge background.

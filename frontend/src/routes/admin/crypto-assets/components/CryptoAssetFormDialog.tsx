@@ -14,6 +14,7 @@ import {
 	DialogTrigger,
 } from "@/components/ui/Dialog";
 import { FormField } from "@/components/ui/FormField";
+import { NumericField } from "@/components/ui/NumericField";
 import { useDebouncedInput } from "@/hooks/use-debounced-input";
 import { patchCryptoAssetsByCode, postCryptoAssets } from "@/lib/api";
 import { showToast } from "@/stores";
@@ -37,6 +38,7 @@ function CryptoAssetForm({ asset, onClose }: { asset?: AdminCryptoAsset; onClose
 	const [decimals, setDecimals] = useDebouncedInput(String(asset?.decimals ?? ""), () => undefined);
 	const [source, setSource] = useState<QuoteSource>(asset ? quoteSource(asset) : "ALIAS");
 	const [base, setBase] = useState(asset?.baseAssetCode ?? "");
+	const [units, setUnits] = useState(asset?.baseAssetUnits ?? "1");
 	const [peg, setPeg] = useState(asset?.pegCurrency ?? "USD");
 	const [pending, setPending] = useState(false);
 	const hasAliases = Boolean(asset && catalog.data?.some(item => item.baseAssetCode === asset.code));
@@ -46,7 +48,9 @@ function CryptoAssetForm({ asset, onClose }: { asset?: AdminCryptoAsset; onClose
 		...(asset?.marketQuote ? (["MARKET"] as const) : (["PEG", "MANUAL"] as const)),
 		...(hasAliases ? [] : (["ALIAS"] as const)),
 	];
-	const validSource = source === "ALIAS" ? Boolean(base) : source !== "PEG" || Boolean(peg);
+	const normalizedUnits = units.trim();
+	const validUnits = /^\d{1,18}(\.\d{1,18})?$/.test(normalizedUnits) && /[1-9]/.test(normalizedUnits);
+	const validSource = source === "ALIAS" ? Boolean(base) && validUnits : source !== "PEG" || Boolean(peg);
 	const validCode = /^[A-Z0-9]{2,12}$/.test(code);
 	const minimumDecimals = asset?.decimals ?? 0;
 	const validDecimals =
@@ -58,6 +62,7 @@ function CryptoAssetForm({ asset, onClose }: { asset?: AdminCryptoAsset; onClose
 				event.preventDefault();
 				const body = {
 					baseAssetCode: source === "ALIAS" ? base : null,
+					baseAssetUnits: source === "ALIAS" ? normalizedUnits : null,
 					decimals: Number(decimals),
 					name: name.trim(),
 					pegCurrency: source === "PEG" ? peg : null,
@@ -143,6 +148,18 @@ function CryptoAssetForm({ asset, onClose }: { asset?: AdminCryptoAsset; onClose
 							required
 							searchable
 							value={base}
+						/>
+					)}
+					{source === "ALIAS" && (
+						<NumericField
+							decimalScale={18}
+							description={`Ex: 1 ${base || "unidade da base"} = 100000 ${code || "unidades"}. Use 1 quando o alias tem a mesma cotação da base.`}
+							id="crypto-asset-units"
+							label={`1 ${base || "unidade da base"} em ${code || "unidades"}`}
+							onValueChange={setUnits}
+							placeholder="Ex: 100000"
+							required
+							value={units}
 						/>
 					)}
 					{source === "PEG" && (

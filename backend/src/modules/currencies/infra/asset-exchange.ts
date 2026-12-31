@@ -52,12 +52,14 @@ export const assetQuoteStore: AssetQuoteStore = {
 export const getAssetQuote = createAssetQuoteService({
 	administered: administeredQuote,
 	async identity(assetCode, networkId) {
-		const [asset] = await queryRaw<{ quoteProvider: string | null }>(
+		const [asset] = await queryRaw<{ quoteProvider: string | null; units: string | null }>(
 			// An alias is quoted as its base; a bridged version has its own market.
-			`SELECT COALESCE('defillama:'||version."quoteCoinId",CASE WHEN asset."baseAssetCode" IS NULL THEN asset."quoteProvider" ELSE base."quoteProvider" END) AS "quoteProvider" FROM "Asset" asset LEFT JOIN "Asset" base ON base."code"=asset."baseAssetCode" LEFT JOIN "CryptoNetworkAsset" version ON version."assetCode"=COALESCE(asset."baseAssetCode",asset."code") AND version."networkId"=$2::text WHERE asset."code"=$1 AND asset."kind"='CRYPTO'`,
+			`SELECT COALESCE('defillama:'||version."quoteCoinId",CASE WHEN asset."baseAssetCode" IS NULL THEN asset."quoteProvider" ELSE base."quoteProvider" END) AS "quoteProvider",
+			 CASE WHEN asset."baseAssetCode" IS NULL THEN NULL ELSE trim_scale(asset."baseAssetUnits")::text END AS "units"
+			 FROM "Asset" asset LEFT JOIN "Asset" base ON base."code"=asset."baseAssetCode" LEFT JOIN "CryptoNetworkAsset" version ON version."assetCode"=COALESCE(asset."baseAssetCode",asset."code") AND version."networkId"=$2::text WHERE asset."code"=$1 AND asset."kind"='CRYPTO'`,
 			[assetCode, networkId],
 		);
-		return asset?.quoteProvider ?? null;
+		return asset ? { provider: asset.quoteProvider, units: asset.units } : null;
 	},
 	provider(identity) {
 		if (identity.startsWith("coinbase:")) {

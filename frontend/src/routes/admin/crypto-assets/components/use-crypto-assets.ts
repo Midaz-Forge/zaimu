@@ -9,7 +9,15 @@ function mergeCatalog(stored: AdminCryptoAsset[]): AdminCryptoAsset[] {
 	const merged = new Map<string, AdminCryptoAsset>(
 		cryptoAssets.map(({ code, digits, name }) => [
 			code,
-			{ baseAssetCode: null, code, decimals: digits, marketQuote: true, name, pegCurrency: null },
+			{
+				baseAssetCode: null,
+				baseAssetUnits: null,
+				code,
+				decimals: digits,
+				marketQuote: true,
+				name,
+				pegCurrency: null,
+			},
 		]),
 	);
 	for (const asset of stored) merged.set(asset.code, asset);

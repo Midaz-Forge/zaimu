@@ -10,7 +10,7 @@ import type {
 	UpdateCryptoAssetBody,
 } from "../infra/dto/crypto-asset";
 
-const columns = `"code","name","decimals","baseAssetCode","pegCurrency","quoteProvider" IS NOT NULL AS "marketQuote"`;
+const columns = `"code","name","decimals","baseAssetCode",trim_scale("baseAssetUnits")::text AS "baseAssetUnits","pegCurrency","quoteProvider" IS NOT NULL AS "marketQuote"`;
 
 /**
  * Stored crypto assets only: clients already bundle the static catalog (@zaimu/finance/crypto-assets).
@@ -55,6 +55,18 @@ async function resolveBase(code: string, requested: string | null) {
 	return base;
 }
 
+/** Conversion to another crypto asset only exists for aliases; null means the same quote as the base. */
+function resolveUnits(requested: string | null, base: string | null) {
+	const raw = requested?.trim();
+	if (!raw) return null;
+	if (!/^[0-9]{1,18}(\.[0-9]{1,18})?$/.test(raw) || !/[1-9]/.test(raw))
+		throw new HttpException("Informe uma conversão maior que zero", 400);
+	const units = raw.includes(".") ? raw.replace(/0+$/, "").replace(/\.$/, "") : raw;
+	if (units === "1") return null;
+	if (!base) throw new HttpException("A conversão só vale para um alias", 400);
+	return units;
+}
+
 function resolvePeg(requested: string | null, base: string | null, marketQuote: boolean) {
 	const peg = requested?.trim().toUpperCase();
 	if (!peg) return null;
@@ -73,10 +85,11 @@ export async function createCryptoAsset(body: CreateCryptoAssetBody) {
 		await lockAliases();
 		if (await storedCryptoAsset(code)) throw new HttpException("Criptomoeda já cadastrada", 409);
 		const base = await resolveBase(code, body.baseAssetCode);
+		const units = resolveUnits(body.baseAssetUnits, base);
 		const peg = resolvePeg(body.pegCurrency, base, false);
 		const [created] = await queryRaw<CryptoAssetReturn>(
-			`INSERT INTO "Asset" ("code","kind","name","decimals","baseAssetCode","pegCurrency") VALUES ($1,'CRYPTO',$2,$3,$4,$5) ON CONFLICT ("code") DO NOTHING RETURNING ${columns}`,
-			[code, name, body.decimals, base, peg],
+			`INSERT INTO "Asset" ("code","kind","name","decimals","baseAssetCode","baseAssetUnits","pegCurrency") VALUES ($1,'CRYPTO',$2,$3,$4,$5,$6) ON CONFLICT ("code") DO NOTHING RETURNING ${columns}`,
+			[code, name, body.decimals, base, units, peg],
 		);
 		if (!created) throw new HttpException("Símbolo já cadastrado", 409);
 		return created;
@@ -99,14 +112,16 @@ export async function updateCryptoAsset(codeInput: string, body: UpdateCryptoAss
 		const base = await resolveBase(code, body.baseAssetCode);
 		if (body.decimals < current.decimals)
 			throw new HttpException(`As casas decimais só podem aumentar (atual: ${current.decimals})`, 400);
+		const units = resolveUnits(body.baseAssetUnits, base);
 		const peg = resolvePeg(body.pegCurrency, base, current.marketQuote);
 		const [updated] = await queryRaw<CryptoAssetReturn>(
-			`UPDATE "Asset" SET "name"=$2,"baseAssetCode"=$3,"pegCurrency"=$4,"decimals"=$5,"updatedAt"=NOW() WHERE "code"=$1 RETURNING ${columns}`,
-			[code, name, base, peg, body.decimals],
+			`UPDATE "Asset" SET "name"=$2,"baseAssetCode"=$3,"baseAssetUnits"=$4,"pegCurrency"=$5,"decimals"=$6,"updatedAt"=NOW() WHERE "code"=$1 RETURNING ${columns}`,
+			[code, name, base, units, peg, body.decimals],
 		);
-		// Another quote source or precision: cached values of every holder are stale.
+		// Another quote source, conversion or precision: cached values of every holder are stale.
 		if (
 			base !== current.baseAssetCode ||
+			units !== current.baseAssetUnits ||
 			peg !== current.pegCurrency ||
 			body.decimals !== current.decimals
 		)

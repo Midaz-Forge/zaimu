@@ -47,12 +47,18 @@ for (const width of [1280, 390])
 		await page.keyboard.type("USDC");
 		await page.getByRole("option", { name: /^USDC - / }).click();
 		await expect(dialog.getByRole("textbox", { name: /^Casas decimais/ })).toHaveValue("6");
+		const units = dialog.getByRole("textbox", { name: /^1 USDC em TSTUSD/ });
+		await expect(units).toHaveValue("1");
+		await units.fill("0");
+		await expect(dialog.getByRole("button", { name: "Salvar" })).toBeDisabled();
+		await units.fill("100000");
 		await shot("create");
 		await dialog.getByRole("button", { name: "Salvar" }).click();
 		await expect(dialog).toBeHidden();
 		expect(sent[0]).toMatchObject({
 			body: {
 				baseAssetCode: "USDC",
+				baseAssetUnits: "100000",
 				code: "TSTUSD",
 				decimals: 6,
 				name: "Dólar Teste",
@@ -62,7 +68,7 @@ for (const width of [1280, 390])
 		});
 
 		await page.getByRole("textbox", { name: "Buscar criptomoeda" }).fill("tstusd");
-		await expect(page.getByText("Alias de USDC")).toBeVisible();
+		await expect(page.getByText("Alias de USDC (1 USDC = 100000 TSTUSD)")).toBeVisible();
 		await shot("alias");
 		await page.getByRole("button", { name: "Editar Dólar Teste" }).click();
 		await expect(dialog.getByRole("textbox", { name: /^Símbolo/ })).toBeDisabled();
@@ -78,7 +84,13 @@ for (const width of [1280, 390])
 		await expect(dialog).toBeHidden();
 		await expect(page.getByText("TSTUSD - Dólar Editado")).toBeVisible();
 		expect(sent[1]).toMatchObject({
-			body: { baseAssetCode: null, decimals: 8, name: "Dólar Editado", pegCurrency: "USD" },
+			body: {
+				baseAssetCode: null,
+				baseAssetUnits: null,
+				decimals: 8,
+				name: "Dólar Editado",
+				pegCurrency: "USD",
+			},
 			method: "PATCH",
 		});
 		await expect(page.getByText("Paridade com USD")).toBeVisible();

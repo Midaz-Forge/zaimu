@@ -1,0 +1,62 @@
+[
+  {
+    "id": "column.public.Asset.baseAssetUnits",
+    "label": "Add column \"baseAssetUnits\" to \"Asset\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "baseAssetUnits",
+        "table": "Asset"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"baseAssetUnits\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Asset",
+          "baseAssetUnits"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"baseAssetUnits\" on \"Asset\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"baseAssetUnits\"",
+        "sql": "ALTER TABLE \"public\".\"Asset\" ADD COLUMN \"baseAssetUnits\" numeric(38,18)"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"baseAssetUnits\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Asset",
+          "baseAssetUnits"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"baseAssetUnits\" on \"Asset\""
+        }
+      },
+      {
+        "description": "verify column \"baseAssetUnits\" has type \"numeric(38,18)\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "Asset",
+          "baseAssetUnits",
+          "numeric(38,18)"
+        ]
+      }
+    ]
+  }
+]

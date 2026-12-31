@@ -5,7 +5,7 @@ import { closeDatabase, queryRaw } from "sql";
 import contract from "../../../../../packages/sql/out/prisma/contract.json";
 import { installContractFixture } from "../../../../../packages/sql/tests/contract-fixture";
 import { requireFixtureUrl } from "../../../../../scripts/testing/fixture";
-import { convertAssetAmount } from "../../currencies/infra/asset-exchange";
+import { convertAssetAmount, getAssetQuote } from "../../currencies/infra/asset-exchange";
 import {
 	deleteCryptoAssetQuote,
 	listCryptoAssetQuotes,
@@ -31,6 +31,7 @@ describe("crypto asset editing", () => {
 	test("an alias of a catalog asset stores both and is quoted as its base", async () => {
 		const alias = {
 			baseAssetCode: "usdc",
+			baseAssetUnits: null,
 			code: "tstusd",
 			decimals: 6,
 			name: " Test Dollar ",
@@ -38,6 +39,7 @@ describe("crypto asset editing", () => {
 		};
 		expect(await createCryptoAsset(alias)).toEqual({
 			baseAssetCode: "USDC",
+			baseAssetUnits: null,
 			code: "TSTUSD",
 			decimals: 6,
 			marketQuote: false,
@@ -56,14 +58,21 @@ describe("crypto asset editing", () => {
 	test("editing renames, removes and restores the alias, retiring cached conversions", async () => {
 		const renamed = await updateCryptoAsset("TSTUSD", {
 			baseAssetCode: null,
+			baseAssetUnits: null,
 			decimals: 6,
 			name: "Renamed",
 			pegCurrency: null,
 		});
-		expect(renamed).toMatchObject({ baseAssetCode: null, decimals: 6, name: "Renamed" });
+		expect(renamed).toMatchObject({
+			baseAssetCode: null,
+			baseAssetUnits: null,
+			decimals: 6,
+			name: "Renamed",
+		});
 		await expect(convertAssetAmount("10", "TSTUSD", "USD", date)).rejects.toThrow();
 		const restored = await updateCryptoAsset("TSTUSD", {
 			baseAssetCode: "USDC",
+			baseAssetUnits: null,
 			decimals: 6,
 			name: "Renamed",
 			pegCurrency: null,
@@ -73,9 +82,40 @@ describe("crypto asset editing", () => {
 		expect(events).toHaveLength(2);
 	});
 
+	test("an alias conversion divides the base quote and changing it revalues the history", async () => {
+		await createCryptoAsset({
+			baseAssetCode: "USDC",
+			baseAssetUnits: "100000",
+			code: "BIGX",
+			decimals: 18,
+			name: "Big X",
+			pegCurrency: null,
+		});
+		await queryRaw(
+			`INSERT INTO "AssetQuoteSnapshot" ("id","assetCode","quoteCurrency","date","price","sourceTime","provider") VALUES ('big-quote','BIGX','USD',$1::date,0.5,$1::timestamp,'coinbase:USDC')`,
+			[date],
+		);
+		expect((await getAssetQuote(date, "BIGX", "USD")).price).toBe("0.000005000000000000");
+		expect(await convertAssetAmount("100000", "BIGX", "USD", date)).toBe("0.50");
+		const events = async () =>
+			(await queryRaw(`SELECT 1 FROM "OutboxEvent" WHERE "eventType"='invalidate-all'`)).length;
+		const before = await events();
+		const updated = await updateCryptoAsset("BIGX", {
+			baseAssetCode: "USDC",
+			baseAssetUnits: "1000",
+			decimals: 18,
+			name: "Big X",
+			pegCurrency: null,
+		});
+		expect(updated.baseAssetUnits).toBe("1000");
+		expect(await events()).toBe(before + 1);
+		expect(await convertAssetAmount("100000", "BIGX", "USD", date)).toBe("50.00");
+	});
+
 	test("a catalog asset nobody used yet can be edited", async () => {
 		const edited = await updateCryptoAsset("BTC", {
 			baseAssetCode: null,
+			baseAssetUnits: null,
 			decimals: 8,
 			name: "Bitcoin BTC",
 			pegCurrency: null,
@@ -84,8 +124,15 @@ describe("crypto asset editing", () => {
 	});
 
 	test("rejects invalid bases, alias chains, duplicates and fiat codes", async () => {
-		const create = (code: string, baseAssetCode: string | null) =>
-			createCryptoAsset({ baseAssetCode, code, decimals: 6, name: "Any", pegCurrency: null });
+		const create = (code: string, baseAssetCode: string | null, baseAssetUnits: string | null = null) =>
+			createCryptoAsset({
+				baseAssetCode,
+				baseAssetUnits,
+				code,
+				decimals: 6,
+				name: "Any",
+				pegCurrency: null,
+			});
 		await expect(create("SELFX", "SELFX")).rejects.toThrow("dela mesma");
 		await expect(create("CHAINX", "TSTUSD")).rejects.toThrow("já é alias");
 		await expect(create("LOSTX", "NOPEX")).rejects.toThrow("não encontrada");
@@ -93,17 +140,34 @@ describe("crypto asset editing", () => {
 		await expect(create("EUR", null)).rejects.toThrow("fiduciária");
 		await expect(create("TSTUSD", null)).rejects.toThrow("já cadastrada");
 		await expect(create("ETH", null)).rejects.toThrow("já cadastrada");
+		await expect(create("UNITX", "USDC", "0")).rejects.toThrow("maior que zero");
+		await expect(create("UNITX", "USDC", "0.000")).rejects.toThrow("maior que zero");
+		await expect(create("UNITX", null, "100000")).rejects.toThrow("só vale para um alias");
+		expect((await create("UNITX", "USDC", "100000")).baseAssetUnits).toBe("100000");
 		await expect(
-			updateCryptoAsset("USDC", { baseAssetCode: "BTC", decimals: 6, name: "USDC", pegCurrency: null }),
+			updateCryptoAsset("USDC", {
+				baseAssetCode: "BTC",
+				baseAssetUnits: null,
+				decimals: 6,
+				name: "USDC",
+				pegCurrency: null,
+			}),
 		).rejects.toThrow("tem aliases");
 		await expect(
-			updateCryptoAsset("NOPEX", { baseAssetCode: null, decimals: 6, name: "Any", pegCurrency: null }),
+			updateCryptoAsset("NOPEX", {
+				baseAssetCode: null,
+				baseAssetUnits: null,
+				decimals: 6,
+				name: "Any",
+				pegCurrency: null,
+			}),
 		).rejects.toThrow("não encontrada");
 	});
 
 	test("a pegged asset follows its fiat currency and a manual quote corrects only its date", async () => {
 		await createCryptoAsset({
 			baseAssetCode: null,
+			baseAssetUnits: null,
 			code: "PEGUSD",
 			decimals: 6,
 			name: "Pegged",
@@ -124,6 +188,7 @@ describe("crypto asset editing", () => {
 	test("without a peg the latest manual quote up to the date applies, in any fiat currency", async () => {
 		await createCryptoAsset({
 			baseAssetCode: null,
+			baseAssetUnits: null,
 			code: "MANUALX",
 			decimals: 6,
 			name: "Manual",
@@ -140,12 +205,22 @@ describe("crypto asset editing", () => {
 		expect(await convertAssetAmount("10", "MANUALX", "BRL", "2026-01-06")).toBe("54.00");
 		await createCryptoAsset({
 			baseAssetCode: "MANUALX",
+			baseAssetUnits: null,
 			code: "MANALIAS",
 			decimals: 6,
 			name: "Alias of manual",
 			pegCurrency: null,
 		});
 		expect(await convertAssetAmount("10", "MANALIAS", "USD", date)).toBe("20.00");
+		await createCryptoAsset({
+			baseAssetCode: "MANUALX",
+			baseAssetUnits: "100000",
+			code: "MANBIG",
+			decimals: 6,
+			name: "Converted alias of manual",
+			pegCurrency: null,
+		});
+		expect(await convertAssetAmount("100000", "MANBIG", "USD", date)).toBe("2.00");
 	});
 
 	test("rejects pegs and manual quotes where another source prices the asset", async () => {
@@ -153,6 +228,7 @@ describe("crypto asset editing", () => {
 		await expect(
 			updateCryptoAsset("BTC", {
 				baseAssetCode: null,
+				baseAssetUnits: null,
 				decimals: 8,
 				name: "Bitcoin",
 				pegCurrency: "USD",
@@ -161,6 +237,7 @@ describe("crypto asset editing", () => {
 		await expect(
 			updateCryptoAsset("TSTUSD", {
 				baseAssetCode: "USDC",
+				baseAssetUnits: null,
 				decimals: 6,
 				name: "Any",
 				pegCurrency: "USD",
@@ -169,6 +246,7 @@ describe("crypto asset editing", () => {
 		await expect(
 			updateCryptoAsset("PEGUSD", {
 				baseAssetCode: null,
+				baseAssetUnits: null,
 				decimals: 6,
 				name: "Any",
 				pegCurrency: "ETH",
@@ -185,7 +263,13 @@ describe("crypto asset editing", () => {
 
 	test("decimals can grow, even on catalog assets, but never shrink", async () => {
 		const update = (code: string, decimals: number) =>
-			updateCryptoAsset(code, { baseAssetCode: null, decimals, name: "Any", pegCurrency: null });
+			updateCryptoAsset(code, {
+				baseAssetCode: null,
+				baseAssetUnits: null,
+				decimals,
+				name: "Any",
+				pegCurrency: null,
+			});
 		await expect(update("BTC", 7)).rejects.toThrow("só podem aumentar");
 		expect((await update("BTC", 12)).decimals).toBe(12);
 		expect(currencyDigits("BTC")).toBe(12);
