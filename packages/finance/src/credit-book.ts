@@ -860,7 +860,8 @@ export function correctBookCalendar(
 			latest.firstStatementDate > asOf &&
 			!book.statements.some(statement => statement.statementDate === latest.firstStatementDate)
 		) {
-			const floor = Math.max(latest.effectiveDate, asOf);
+			let floor = asOf;
+			if (latest.effectiveDate > floor) floor = latest.effectiveDate;
 			const month = new Date(`${floor.slice(0, 7)}-01T12:00:00Z`);
 			let closing = monthDayKey(month.getUTCFullYear(), month.getUTCMonth(), next.statementDay);
 			if (closing < floor) {
