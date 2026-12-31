@@ -217,7 +217,6 @@ export function BalanceAdjustmentForm({
 								<CurrencySelect
 									allowCrypto={isCrypto}
 									currencies={isCrypto ? cryptoAssets.map(asset => asset.code) : undefined}
-									disabled={!!adjustment}
 									label={isCrypto ? "Ativo" : "Moeda"}
 									onValueChange={setPickedAssetCode}
 									value={assetCode}
@@ -226,7 +225,6 @@ export function BalanceAdjustmentForm({
 							{isCrypto && assetCode && (
 								<NetworkPicker
 									assetCode={assetCode}
-									disabled={!!adjustment}
 									onChange={setPickedNetworkId}
 									value={networkId}
 								/>
