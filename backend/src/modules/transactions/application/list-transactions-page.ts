@@ -68,6 +68,9 @@ interface TransactionSummaryRow {
 	counterpartFinancialAccountId: null | string;
 	counterpartTransactionId: null | string;
 	linkedByUserId: null | string;
+	/** Who owes a store credit purchase, and how much of it. */
+	loanDebtAmount: null | string;
+	loanDebtPersonName: null | string;
 	counterpartOwnerId: null | string;
 	counterpartOwnerImage: null | string;
 	counterpartOwnerName: null | string;
@@ -195,6 +198,24 @@ const contractedLoanSql = `SELECT sum(row_total."total") AS "total", count(*)::s
       WHEN jsonb_array_length(loan."contractBook"::jsonb->'receipts') = 0 THEN versions."versions"
       ELSE GREATEST(COALESCE(versions."paidPosition", 2) - 1, 1) END`;
 
+/**
+ * Person who owes the purchase. Renegotiation and portability move the debt to the live contract, while the
+ * list keeps showing the first one, so the link is looked up along the chain of successors.
+ */
+const loanDebtSql = `WITH RECURSIVE chain AS (
+      SELECT loan."debtPersonId", loan."debtEventId", loan."contractBook"->>'successorLoanId' AS "nextId", 1 AS "depth"
+      UNION ALL
+      SELECT successor."debtPersonId", successor."debtEventId", successor."contractBook"->>'successorLoanId', chain."depth" + 1
+      FROM chain JOIN "Loan" successor ON successor."id" = chain."nextId" AND successor."userId" = loan."userId"
+      WHERE chain."depth" < 100
+    )
+    SELECT person."name" AS "personName", COALESCE(event."amount", 0) AS "amount"
+    FROM chain
+    JOIN "DebtPerson" person ON person."id" = chain."debtPersonId"
+    LEFT JOIN "DebtEvent" event ON event."id" = chain."debtEventId"
+    ORDER BY chain."depth" DESC
+    LIMIT 1`;
+
 const buildListSql = (view: ViewContext) => {
 	const originName = maskedAccount(
 		view,
@@ -250,6 +271,7 @@ WITH combined AS (
     counterpart_owner."image" AS "counterpartOwnerImage",
     t."recurrenceId", t."paymentCreditCardId",
     debt_source."id" AS "debtSourceId", debt_source."amount"::text AS "debtSourceAmount",
+    NULL::text AS "loanDebtPersonName", NULL::text AS "loanDebtAmount",
     NULL::date AS "creditCardStatementDate",
     payment_card."id" AS "creditCardId",
     ${paymentName} AS "creditCardName",
@@ -318,6 +340,7 @@ WITH combined AS (
     NULL::text AS "counterpartOwnerName", NULL::text AS "counterpartOwnerImage",
     purchase."recurrenceId", NULL::text AS "paymentCreditCardId",
     NULL::text AS "debtSourceId", NULL::text AS "debtSourceAmount",
+    NULL::text AS "loanDebtPersonName", NULL::text AS "loanDebtAmount",
     statement."statementDate" AS "creditCardStatementDate", card."id" AS "creditCardId",
     ${purchaseAccountName} AS "creditCardName",
     'CREDIT_CARD' AS "source", ${purchaseAccountName} AS "sourceName",
@@ -370,6 +393,7 @@ WITH combined AS (
     NULL::text AS "counterpartOwnerName", NULL::text AS "counterpartOwnerImage",
     NULL::text AS "recurrenceId", NULL::text AS "paymentCreditCardId",
     NULL::text AS "debtSourceId", NULL::text AS "debtSourceAmount",
+    loan_debt."personName" AS "loanDebtPersonName", loan_debt."amount"::text AS "loanDebtAmount",
     NULL::date AS "creditCardStatementDate", NULL::text AS "creditCardId",
     NULL::text AS "creditCardName",
     'LOAN' AS "source", loan."lender" AS "sourceName",
@@ -381,6 +405,7 @@ WITH combined AS (
       to_char(loan."startDate", 'DD/MM/YYYY'), to_char(loan."startDate", 'YYYY-MM-DD'),
       loan."time"::text, loan."description", loan."storeName", loan."lender", 'Saída', 'Crédito da loja',
       concat(loan_total."installments", 'x'), loan_total."installmentAmount"::text,
+      CASE WHEN loan_debt."personName" IS NOT NULL THEN concat('Dívida ', loan_debt."personName") END,
       (SELECT string_agg(assignment."tag", ' ') FROM "TagAssignment" assignment
        WHERE assignment."entityType" = 'LOAN' AND assignment."entityId" = loan."id")) AS search_text
   FROM "Loan" loan
@@ -390,6 +415,7 @@ WITH combined AS (
       COALESCE(contracted."installmentAmount", loan."installmentAmount")::numeric AS "installmentAmount",
       COALESCE(contracted."installments", loan."totalInstallments")::smallint AS "installments"
   ) loan_total
+  LEFT JOIN LATERAL (${loanDebtSql}) loan_debt ON true
   WHERE ${loanPurchaseSql(view, "loan")}
 )
 -- Preserve the database's timestamp without time zone for the next page boundary.
@@ -617,6 +643,8 @@ export async function listTransactionsPage(
 			targetCurrency: _targetCurrency,
 			debtSourceId,
 			debtSourceAmount: _debtSourceAmount,
+			loanDebtAmount,
+			loanDebtPersonName,
 			...row
 		}) => {
 			const tags = [transactionTags, purchaseTags, loanTags][sourceRank]?.get(row.id) ?? [];
@@ -626,6 +654,13 @@ export async function listTransactionsPage(
 				...(detachedKinds.has(row.id) ? { detachedKind: detachedKinds.get(row.id) } : {}),
 				...(sourceRank === 1 ? purchaseSyncStatus.get(row.id) : {}),
 				debtSplitSummary: (() => {
+					if (loanDebtPersonName)
+						return {
+							ownerAmount: 0,
+							participants: [
+								{ amount: Number(loanDebtAmount), debtPersonName: loanDebtPersonName },
+							],
+						};
 					const split = (sourceRank === 0 ? transactionDebtSplits : purchaseDebtSplits).get(
 						debtSourceId ?? row.id,
 					);

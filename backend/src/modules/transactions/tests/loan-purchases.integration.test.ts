@@ -142,6 +142,32 @@ describe("store credit purchases in the transactions list", () => {
 		expect(await ids({ search: "90,00" })).toEqual(["lpt-store"]);
 	});
 
+	test("names who owes the purchase, also after the debt moved to the renegotiated contract", async () => {
+		expect((await list({ source: "LOAN" })).items[0]).not.toHaveProperty("debtSplitSummary");
+		await queryRaw(
+			`INSERT INTO "DebtPerson" ("id","userId","name","normalizedName") VALUES ('lpt-person',$1,'Duda','duda')`,
+			[owner],
+		);
+		await queryRaw(
+			`INSERT INTO "DebtEvent" ("id","debtPersonId","createdByUserId","kind","amount","effect") VALUES ('lpt-debt','lpt-person',$1,'LOAN',80,80)`,
+			[owner],
+		);
+		for (const loanId of ["lpt-store", "lpt-successor"]) {
+			await queryRaw(
+				`UPDATE "Loan" SET "debtPersonId"=CASE WHEN "id"=$1 THEN 'lpt-person' END,"debtEventId"=NULL WHERE "id" IN ('lpt-store','lpt-successor')`,
+				[loanId],
+			);
+			await queryRaw(`UPDATE "Loan" SET "debtEventId"='lpt-debt' WHERE "id"=$1`, [loanId]);
+			const { items } = await list({ search: "divida duda" });
+			expect(items.map(item => item.id)).toEqual(["lpt-store"]);
+			expect(items[0]?.debtSplitSummary).toEqual({
+				ownerAmount: 0,
+				participants: [{ amount: 80, debtPersonName: "Duda" }],
+			});
+			expect((await list()).items[0]?.debtSplitSummary).toEqual(items[0]?.debtSplitSummary);
+		}
+	});
+
 	test("paginates across sources", async () => {
 		const first = await list({ limit: 1 });
 		expect(first.items.map(item => item.id)).toEqual(["lpt-store"]);
