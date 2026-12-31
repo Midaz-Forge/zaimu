@@ -58,3 +58,22 @@ test("the Google Play upload does not use the deprecated `track` input", () => {
 	);
 	expect(deprecated.map(({ file }) => file)).toEqual([]);
 });
+
+test("local actions run only after the repository is checked out", () => {
+	interface Step {
+		parallel?: Step[];
+		uses?: string;
+	}
+	const problems = sources
+		.filter(({ file }) => file.startsWith(".github/workflows/"))
+		.flatMap(({ file, text }) => {
+			const { jobs } = Bun.YAML.parse(text) as { jobs: Record<string, { steps?: Step[] }> };
+			return Object.entries(jobs).flatMap(([job, { steps = [] }]) => {
+				const uses = steps.flatMap(step => step.parallel ?? [step]).map(step => step.uses ?? "");
+				const local = uses.findIndex(action => action.startsWith("./"));
+				const checkout = uses.findIndex(action => action.startsWith("actions/checkout@"));
+				return local >= 0 && (checkout < 0 || checkout > local) ? [`${file}: ${job}`] : [];
+			});
+		});
+	expect(problems).toEqual([]);
+});
