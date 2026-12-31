@@ -109,7 +109,7 @@ describe("versioned loan persistence and compatibility ledger", () => {
 		});
 	});
 
-	test("partial payments serialize; stale tabs cannot double debit; rollback preserves projections", async () => {
+	test("installment payments serialize; stale tabs cannot double debit; rollback preserves projections", async () => {
 		const original = await withRawTransaction(() => insertLoanBook("owner", "bank", terms));
 		await expect(loadLoanBook("other", original.loanId)).rejects.toThrow();
 		const results = await Promise.allSettled(
@@ -120,7 +120,7 @@ describe("versioned loan persistence and compatibility ledger", () => {
 						accountAmount: null,
 						accountCurrency: null,
 						accountId: null,
-						amount: 40,
+						amount: 110,
 						date: "2026-02-01",
 						expectedRevision: 1,
 						id: `receipt-${index}`,
@@ -142,7 +142,7 @@ describe("versioned loan persistence and compatibility ledger", () => {
 				)
 				.build(),
 		);
-		expect(Number(total.amount)).toBe(40);
+		expect(Number(total.amount)).toBe(110);
 		const persisted = await queryRows(
 			db.sql.public.LoanPayment.select("dueDate", "principalPaid", "totalPaid")
 				.where((fields, ops) => ops.eq(fields.loanId, original.loanId))

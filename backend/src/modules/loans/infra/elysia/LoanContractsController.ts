@@ -6,9 +6,9 @@ import {
 	assertLoanQuoteAccepted,
 	buildContractSchedule,
 	outstandingLoanSchedule,
-	recordLoanPayment,
 	restructureLoanContract,
 	sameLoanConditions,
+	simulateLoanAnticipationByAmount,
 	simulateLoanOperation,
 } from "@zaimu/finance/loan-contract";
 import { packLoanPlannerSnapshot } from "@zaimu/finance/loan-planner-runtime";
@@ -603,8 +603,11 @@ export const LoanContractsController = new Elysia({ detail: { tags: ["Loans"] },
 		async ({ params, body, request }) => {
 			const actorId = await requireUserId(request);
 			const userId = await requireEditableOwner("Loan", params.id, actorId);
+			const context = await loanReferenceContext(businessNow().toISOString().slice(0, 10));
 			return withRawTransaction(async () => {
 				const book = await loadLoanBook(userId, params.id, true);
+				if (book.revision !== body.expectedRevision)
+					throw new HttpException("Contrato mudou; revise pagamento", 400);
 				const payment = await booking(
 					userId,
 					activeLoanVersion(book).terms.currency,
@@ -613,13 +616,28 @@ export const LoanContractsController = new Elysia({ detail: { tags: ["Loans"] },
 					body.booking,
 					actorId,
 				);
-				const next = recordLoanPayment(book, {
-					...payment,
-					amount: body.amount,
-					date: body.date,
-					expectedRevision: body.expectedRevision,
-					installmentIds: body.installmentIds,
-				});
+				let next: ReturnType<typeof applyLoanSimulation>;
+				try {
+					const simulation = body.installmentIds
+						? simulateLoanOperation(
+								book,
+								{
+									date: body.date,
+									installmentIds: body.installmentIds,
+									mode: "SELECTED",
+									quotedAmount: body.amount,
+								},
+								context.reference,
+							)
+						: simulateLoanAnticipationByAmount(
+								book,
+								{ amount: body.amount, date: body.date },
+								context.reference,
+							);
+					next = applyLoanSimulation(book, simulation, payment, context.reference);
+				} catch (error) {
+					throw new HttpException((error as Error).message, 400);
+				}
 				if (payment.accountId && payment.accountAmount !== null && payment.accountCurrency)
 					attachTransactionToLatestReceipt(
 						next,
@@ -667,8 +685,15 @@ export const LoanContractsController = new Elysia({ detail: { tags: ["Loans"] },
 					actorId,
 					"Lançamento não encontrado",
 				);
+			const context = await loanReferenceContext(businessNow().toISOString().slice(0, 10));
 			return withRawTransaction(() =>
-				associateTransactionWithLoan(userId, params.id, body.transactionId, body.expectedRevision),
+				associateTransactionWithLoan(
+					userId,
+					params.id,
+					body.transactionId,
+					body.expectedRevision,
+					context.reference,
+				),
 			);
 		},
 		{

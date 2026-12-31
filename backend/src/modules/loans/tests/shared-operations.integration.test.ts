@@ -1,7 +1,13 @@
 import { afterAll, beforeAll, expect, mock, test } from "bun:test";
+import {
+	activeLoanVersion,
+	contractedLoanTerms,
+	loanContractSummary,
+	outstandingLoanSchedule,
+} from "@zaimu/finance/loan-contract";
 import { Elysia } from "elysia";
 import { Client } from "pg";
-import { closeDatabase, withRawTransaction } from "sql";
+import { closeDatabase, queryRaw, withRawTransaction } from "sql";
 import contract from "../../../../../packages/sql/out/prisma/contract.json";
 import { installContractFixture } from "../../../../../packages/sql/tests/contract-fixture";
 import { requireFixtureUrl } from "../../../../../scripts/testing/fixture";
@@ -121,4 +127,49 @@ test("a recipient with edit permission associates the owner's expense with a sha
 		}),
 	);
 	expect(response.status).toBe(200);
+	const associated = (await response.json()) as typeof book;
+	const added = associated.receipts.at(-1)!;
+	expect(added).toMatchObject({ amount: 50, kind: "ADVANCE", transactionId: "lso-expense" });
+	expect(added.allocations[0]!.discount).toBeGreaterThan(0);
+	expect(outstandingLoanSchedule(associated)).toHaveLength(11);
+	expect(activeLoanVersion(associated).terms).toEqual(activeLoanVersion(book).terms);
+});
+
+test("associating an expense settles whole installments as an anticipation without changing the contract", async () => {
+	const payoffTerms = {
+		...terms,
+		firstDueDate: "2027-01-10",
+		principalAmount: 34.9,
+		rate: { fixedPeriod: "MONTHLY" as const, fixedRate: 0 },
+		startDate: "2026-12-10",
+		totalInstallments: 1,
+	};
+	const book = await withRawTransaction(() => insertLoanBook("lso-owner", "lso-bank", payoffTerms));
+	await queryRaw(
+		`INSERT INTO "Transaction" ("id","userId","amount","bookingCurrency","date","type","originFinancialAccountId","updatedAt") VALUES ('lso-payoff','lso-owner',31.86,'BRL','2026-12-24','EXPENSE','lso-account',now())`,
+	);
+	const response = await app.handle(
+		new Request(`http://localhost/loans/${book.loanId}/associate-transaction`, {
+			body: JSON.stringify({ expectedRevision: book.revision, transactionId: "lso-payoff" }),
+			headers: { "content-type": "application/json" },
+			method: "POST",
+		}),
+	);
+	expect(response.status).toBe(200);
+	const associated = (await response.json()) as typeof book;
+	expect(associated.receipts.at(-1)).toMatchObject({
+		amount: 31.86,
+		kind: "PAYOFF",
+		transactionId: "lso-payoff",
+	});
+	expect(associated.receipts.at(-1)!.allocations[0]!.discount).toBe(3.04);
+	expect(outstandingLoanSchedule(associated)).toEqual([]);
+	expect(contractedLoanTerms(associated)).toEqual(contractedLoanTerms(book));
+	expect(activeLoanVersion(associated).terms).toEqual(activeLoanVersion(book).terms);
+	expect(loanContractSummary(associated)).toMatchObject({
+		paidInstallments: 1,
+		remainingInstallments: 0,
+		totalInstallments: 1,
+		totalPaid: 31.86,
+	});
 });

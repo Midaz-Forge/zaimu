@@ -16,6 +16,7 @@ import {
 	recordLoanPayment,
 	removeLoanReceipt,
 	reverseLoanReceipt,
+	simulateLoanAnticipationByAmount,
 	simulateLoanOperation,
 	standingLoanReceipts,
 } from "./loan-contract";
@@ -37,6 +38,10 @@ const terms = (overrides: Partial<LoanContractTerms> = {}): LoanContractTerms =>
 	...overrides,
 });
 const payment = { accountAmount: 100, accountCurrency: "BRL", accountId: "account", id: "p1" };
+const installmentAmount = (book: ReturnType<typeof createLoanContract>) => {
+	const row = outstandingLoanSchedule(book)[0]!;
+	return row.principal + row.interest + row.charges;
+};
 describe("versioned loan contract", () => {
 	test.each(["PRICE", "SAC"] as const)("%s conserves principal and reaches zero", amortization => {
 		const rows = buildContractSchedule(terms({ amortization, firstDueDate: "2026-01-31" }));
@@ -67,26 +72,91 @@ describe("versioned loan contract", () => {
 			),
 		).toThrow();
 	});
-	test("partial payments preserve immutable versions and can be reversed", () => {
+	test("installment payments preserve immutable versions and can be reversed", () => {
 		const book = createLoanContract("loan", "bank", terms());
 		const original = JSON.stringify(book);
+		const first = activeLoanVersion(book).schedule[0]!;
+		const amount = first.principal + first.interest + first.charges;
 		const next = recordLoanPayment(book, {
 			...payment,
-			amount: 150,
+			amount,
 			date: "2026-02-01",
 			expectedRevision: 1,
 			time: "09:15",
 		});
 		expect(next.receipts[0]!.time).toBe("09:15");
 		expect(JSON.stringify(book)).toBe(original);
-		expect(next.receipts[0]!.allocations[0]!.interest).toBe(100);
-		expect(next.receipts[0]!.allocations[0]!.principal).toBe(50);
+		expect(next.receipts[0]!.allocations[0]!.interest).toBe(first.interest);
+		expect(next.receipts[0]!.allocations[0]!.principal).toBe(first.principal);
 		expect(loanScheduleTotal(outstandingLoanSchedule(next), "BRL")).toBeCloseTo(
-			loanScheduleTotal(outstandingLoanSchedule(book), "BRL") - 150,
+			loanScheduleTotal(outstandingLoanSchedule(book), "BRL") - amount,
 		);
 		const restored = reverseLoanReceipt(next, "p1", "r1", "2026-02-02", 2);
 		expect(loanScheduleTotal(outstandingLoanSchedule(restored), "BRL")).toBe(
 			loanScheduleTotal(outstandingLoanSchedule(book), "BRL"),
+		);
+	});
+	test("payments must settle whole installments", () => {
+		const book = createLoanContract("loan", "bank", terms());
+		expect(() =>
+			recordLoanPayment(book, {
+				...payment,
+				amount: 100,
+				date: "2026-02-01",
+				expectedRevision: 1,
+			}),
+		).toThrow("parcela inteira");
+	});
+	test("an amount paid becomes an anticipation of whole installments without changing the contract", () => {
+		const book = createLoanContract(
+			"loan",
+			"bank",
+			terms({
+				firstDueDate: "2027-01-10",
+				principalAmount: 34.9,
+				rate: { fixedRate: 0 },
+				totalInstallments: 1,
+			}),
+		);
+		const simulation = simulateLoanAnticipationByAmount(book, {
+			amount: 31.86,
+			date: "2026-12-11",
+		});
+		expect(simulation).toMatchObject({
+			amount: 31.86,
+			discount: 3.04,
+			input: { count: 1, mode: "PAYOFF", quotedAmount: 31.86 },
+		});
+		const next = applyLoanSimulation(book, simulation, payment);
+		expect(next.receipts.at(-1)).toMatchObject({ amount: 31.86, kind: "PAYOFF" });
+		expect(next.receipts.at(-1)!.allocations[0]!.discount).toBe(3.04);
+		expect(outstandingLoanSchedule(next)).toEqual([]);
+		expect(contractedLoanTerms(next)).toEqual(contractedLoanTerms(book));
+		expect(activeLoanVersion(next).terms).toEqual(activeLoanVersion(book).terms);
+		expect(loanContractSummary(next)).toMatchObject({
+			paidInstallments: 1,
+			remainingInstallments: 0,
+			totalInstallments: 1,
+			totalPaid: 31.86,
+		});
+	});
+	test("an amount covers whole installments from the first pending one", () => {
+		const book = createLoanContract(
+			"loan",
+			"bank",
+			terms({ principalAmount: 1000, rate: { fixedRate: 0 }, totalInstallments: 10 }),
+		);
+		const two = simulateLoanAnticipationByAmount(book, { amount: 150, date: "2026-01-10" });
+		expect(two.input).toMatchObject({ count: 2, mode: "FRONT", quotedAmount: 150 });
+		expect(two.discount).toBe(50);
+		const one = simulateLoanAnticipationByAmount(book, { amount: 50, date: "2026-01-10" });
+		expect(one.input).toMatchObject({ count: 1, mode: "FRONT", quotedAmount: 50 });
+		expect(one.discount).toBe(50);
+		const payoff = simulateLoanAnticipationByAmount(book, { amount: 1000, date: "2026-01-10" });
+		expect(payoff.input).toMatchObject({ mode: "PAYOFF", quotedAmount: 1000 });
+		expect(outstandingLoanSchedule(applyLoanSimulation(book, payoff, payment))).toEqual([]);
+		expect(() => simulateLoanAnticipationByAmount(book, { amount: 1000.01, date: "2026-01-10" })).toThrow(
+			"excede saldo",
 		);
 	});
 	test("selected anticipation discounts real debit and protects stale previews", () => {
@@ -143,7 +213,7 @@ test("serialized quote key order does not invalidate an equivalent preview", () 
 	expect(applyLoanSimulation(book, roundTrip, payment).revision).toBe(2);
 });
 
-test("partial late payments charge the fine once and accrue only the new interval", () => {
+test("a late installment payment charges its fine and monthly charges in full", () => {
 	const book = createLoanContract(
 		"loan",
 		"bank",
@@ -156,30 +226,26 @@ test("partial late payments charge the fine once and accrue only the new interva
 		}),
 	);
 	const date = shiftMonths(activeLoanVersion(book).schedule[0]!.dueDate, 1);
-	const first = recordLoanPayment(book, { ...payment, amount: 550, date, expectedRevision: 1 });
-	const next = recordLoanPayment(first, {
-		...payment,
-		amount: 100,
-		date,
-		expectedRevision: first.revision,
-		id: "second-partial",
-	});
-	expect(first.receipts.at(-1)!.lateCharges).toBeGreaterThan(0);
-	expect(next.receipts.at(-1)!.lateCharges).toBe(0);
+	const paid = recordLoanPayment(book, { ...payment, amount: 1048, date, expectedRevision: 1 });
+	expect(paid.receipts.at(-1)!.lateCharges).toBe(48);
+	expect(outstandingLoanSchedule(paid)).toEqual([]);
+	expect(() => recordLoanPayment(book, { ...payment, amount: 1047, date, expectedRevision: 1 })).toThrow(
+		"parcela inteira",
+	);
 });
 
 test("sequential reversals restore earlier snapshots without losing audit receipts", () => {
 	const original = createLoanContract("loan", "bank", terms());
 	const first = recordLoanPayment(original, {
 		...payment,
-		amount: 100,
+		amount: installmentAmount(original),
 		date: "2026-02-01",
 		expectedRevision: 1,
 		id: "one",
 	});
 	const second = recordLoanPayment(first, {
 		...payment,
-		amount: 100,
+		amount: installmentAmount(first),
 		date: "2026-02-01",
 		expectedRevision: 2,
 		id: "two",
@@ -197,7 +263,7 @@ test("a deleted payment leaves the ledger and does not hold back the next paymen
 	const book = createLoanContract("loan", "bank", terms());
 	const paid = recordLoanPayment(book, {
 		...payment,
-		amount: 100,
+		amount: installmentAmount(book),
 		date: "2026-02-20",
 		expectedRevision: 1,
 	});
@@ -207,7 +273,13 @@ test("a deleted payment leaves the ledger and does not hold back the next paymen
 	expect(loanScheduleTotal(outstandingLoanSchedule(next), "BRL")).toBe(
 		loanScheduleTotal(outstandingLoanSchedule(book), "BRL"),
 	);
-	const again = { ...payment, amount: 100, date: "2026-02-10", expectedRevision: next.revision, id: "p2" };
+	const again = {
+		...payment,
+		amount: installmentAmount(next),
+		date: "2026-02-10",
+		expectedRevision: next.revision,
+		id: "p2",
+	};
 	expect(standingLoanReceipts(recordLoanPayment(next, again))).toHaveLength(1);
 });
 
@@ -215,7 +287,7 @@ test("only the newest payment can be deleted", () => {
 	const pay = (from: ReturnType<typeof createLoanContract>, id: string) =>
 		recordLoanPayment(from, {
 			...payment,
-			amount: 100,
+			amount: installmentAmount(from),
 			date: "2026-02-01",
 			expectedRevision: from.revision,
 			id,
@@ -226,25 +298,21 @@ test("only the newest payment can be deleted", () => {
 	expect(standingLoanReceipts(removeLoanReceipt(first, "one", "gone-too", first.revision))).toEqual([]);
 });
 
-test("summary counts completed installments rather than partial receipts", () => {
+test("summary counts settled installments and total paid", () => {
 	const book = createLoanContract("loan", "bank", terms());
-	const first = recordLoanPayment(book, {
+	const amount = installmentAmount(book);
+	const paid = recordLoanPayment(book, {
 		...payment,
-		amount: 10,
+		amount,
 		date: "2026-02-01",
 		expectedRevision: 1,
 		id: "p1",
 	});
-	const second = recordLoanPayment(first, {
-		...payment,
-		amount: 10,
-		date: "2026-02-01",
-		expectedRevision: 2,
-		id: "p2",
+	expect(loanContractSummary(paid)).toMatchObject({
+		paidInstallments: 1,
+		remainingInstallments: 11,
+		totalPaid: amount,
 	});
-	expect(loanContractSummary(second).paidInstallments).toBe(0);
-	expect(loanContractSummary(second).remainingInstallments).toBe(12);
-	expect(loanContractSummary(second).totalPaid).toBe(20);
 });
 
 test("payoff includes configured arrears and audits their amount", () => {
@@ -423,9 +491,11 @@ describe("a payoff registered with the wrong amount", () => {
 test("correcting a regular payment allocates it again, only while it is the last operation", () => {
 	const book = createLoanContract("loan", "bank", terms());
 	const input = { ...payment, date: "2026-02-01", expectedRevision: 1 };
-	const paid = recordLoanPayment(book, { ...input, amount: 150 });
-	const fixed = correctLoanReceiptAmount(paid, "p1", { accountAmount: 500, amount: 500 });
-	const right = recordLoanPayment(book, { ...input, accountAmount: 500, amount: 500 });
+	const paidAmount = installmentAmount(book);
+	const paid = recordLoanPayment(book, { ...input, amount: paidAmount });
+	const fixedAmount = paidAmount + installmentAmount(paid);
+	const fixed = correctLoanReceiptAmount(paid, "p1", { accountAmount: fixedAmount, amount: fixedAmount });
+	const right = recordLoanPayment(book, { ...input, accountAmount: fixedAmount, amount: fixedAmount });
 	expect(fixed.receipts).toEqual(right.receipts);
 	expect(loanScheduleTotal(outstandingLoanSchedule(fixed), "BRL")).toBe(
 		loanScheduleTotal(outstandingLoanSchedule(right), "BRL"),
@@ -435,10 +505,15 @@ test("correcting a regular payment allocates it again, only while it is the last
 	expect(loanScheduleTotal(outstandingLoanSchedule(reversed), "BRL")).toBe(
 		loanScheduleTotal(outstandingLoanSchedule(book), "BRL"),
 	);
-	const later = recordLoanPayment(paid, { ...input, amount: 100, expectedRevision: 2, id: "p2" });
-	expect(() => correctLoanReceiptAmount(later, "p1", { accountAmount: 500, amount: 500 })).toThrow(
-		"mudou depois",
-	);
+	const later = recordLoanPayment(paid, {
+		...input,
+		amount: installmentAmount(paid),
+		expectedRevision: paid.revision,
+		id: "p2",
+	});
+	expect(() =>
+		correctLoanReceiptAmount(later, "p1", { accountAmount: fixedAmount, amount: fixedAmount }),
+	).toThrow("mudou depois");
 });
 
 test("editing the terms after a payment keeps the contracted principal and the installments already paid", () => {
@@ -492,7 +567,7 @@ describe("loan operation floor", () => {
 		expect(loanOperationFloor(book)).toEqual({ date: "2026-01-01", reason: "CREATE" });
 		const paid = recordLoanPayment(book, {
 			...payment,
-			amount: 900,
+			amount: installmentAmount(book),
 			date: "2026-01-10",
 			expectedRevision: 2,
 		});
@@ -507,7 +582,12 @@ describe("loan operation floor", () => {
 		book.versions[1]!.terms = { ...book.versions[1]!.terms, principalAmount: 9000 };
 		expect(loanOperationFloor(book)).toEqual({ date: "2026-01-20", reason: "EDIT" });
 		expect(() =>
-			recordLoanPayment(book, { ...payment, amount: 900, date: "2026-01-10", expectedRevision: 2 }),
+			recordLoanPayment(book, {
+				...payment,
+				amount: installmentAmount(book),
+				date: "2026-01-10",
+				expectedRevision: 2,
+			}),
 		).toThrow("Contrato indisponível nesta data");
 	});
 });

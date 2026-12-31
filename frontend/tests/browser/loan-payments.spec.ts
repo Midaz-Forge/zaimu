@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import {
 	createLoanContract,
+	outstandingLoanSchedule,
 	recordLoanPayment,
 	removeLoanReceipt,
 	reverseLoanReceipt,
@@ -29,11 +30,13 @@ test("The payment history deletes only payments without a transaction and never 
 		totalInstallments: 12,
 	});
 	const pay = (id: string, date: string, transactionId: string | null) => {
+		const row = outstandingLoanSchedule(book)[0]!;
+		const amount = row.principal + row.interest + row.charges;
 		book = recordLoanPayment(book, {
-			accountAmount: transactionId && 110,
+			accountAmount: transactionId && amount,
 			accountCurrency: transactionId && "BRL",
 			accountId: transactionId && "account",
-			amount: 110,
+			amount,
 			date,
 			expectedRevision: book.revision,
 			id,

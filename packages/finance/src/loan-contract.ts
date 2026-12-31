@@ -596,6 +596,52 @@ export function simulateLoanOperation(
 		schedule,
 	};
 }
+/**
+ * Interprets an actual amount paid as an anticipation of whole pending installments, oldest first:
+ * it settles the smallest prefix whose anticipation value covers the amount. The paid amount is the
+ * contract quote, so the difference to the installments' value is a discount.
+ */
+export function simulateLoanAnticipationByAmount(
+	book: LoanContractBook,
+	input: { date: string; amount: number },
+	reference?: LoanReference,
+): LoanSimulation {
+	civilDate(input.date);
+	const { terms } = activeLoanVersion(book);
+	const currency = terms.currency;
+	positive(input.amount, false);
+	const amount = roundMoney(input.amount, currency);
+	if (amount <= 0) throw new Error("Valor financeiro inválido");
+	const rows = outstandingLoanSchedule(book);
+	if (!rows.length) throw new Error("Empréstimo quitado");
+	const simulateCount = (count: number) =>
+		simulateLoanOperation(
+			book,
+			{ count, date: input.date, mode: count === rows.length ? "PAYOFF" : "FRONT" },
+			reference,
+		);
+	let low = 1;
+	let high = rows.length;
+	let chosen = 0;
+	while (low <= high) {
+		const middle = Math.floor((low + high) / 2);
+		if (simulateCount(middle).amount >= amount) {
+			chosen = middle;
+			high = middle - 1;
+		} else low = middle + 1;
+	}
+	if (!chosen) throw new Error("Pagamento excede saldo das parcelas");
+	return simulateLoanOperation(
+		book,
+		{
+			count: chosen,
+			date: input.date,
+			mode: chosen === rows.length ? "PAYOFF" : "FRONT",
+			quotedAmount: amount,
+		},
+		reference,
+	);
+}
 /** Compares with the present value, so a legitimate early-payment discount is never mistaken for a typo. */
 function shortfallOfQuote(
 	book: LoanContractBook,
@@ -697,6 +743,7 @@ export function loanInstallmentLateCharges(
 			)
 		: 0;
 }
+/** Records a regular payment of one or more whole installments; partial payments are refused. */
 export function recordLoanPayment(
 	book: LoanContractBook,
 	input: Pick<
@@ -724,17 +771,20 @@ export function recordLoanPayment(
 	for (const row of rows) {
 		if (remaining <= 0) break;
 		const extra = loanInstallmentLateCharges(book, row, input.date);
-		// Late charges must be covered before allocating to an installment; partial late payments remain explicit.
+		// Late charges must be covered before allocating to an installment.
 		if (extra > remaining) throw new Error("Pagamento não cobre encargos de atraso");
 		remaining = round(remaining - extra);
 		lateCharges = round(lateCharges + extra);
-		const charges = Math.min(remaining, row.charges);
-		remaining = round(remaining - charges);
-		const interest = Math.min(remaining, row.interest);
-		remaining = round(remaining - interest);
-		const principal = Math.min(remaining, row.principal);
-		remaining = round(remaining - principal);
-		allocations.push({ charges, discount: 0, installmentId: row.id, interest, principal });
+		const total = round(row.charges + row.interest + row.principal);
+		if (remaining < total) throw new Error("Empréstimos são pagos apenas por parcela inteira");
+		remaining = round(remaining - total);
+		allocations.push({
+			charges: row.charges,
+			discount: 0,
+			installmentId: row.id,
+			interest: row.interest,
+			principal: row.principal,
+		});
 	}
 	if (remaining > 0 || !allocations.length)
 		throw new Error("Pagamento excede saldo das parcelas selecionadas");
@@ -751,7 +801,7 @@ export function recordLoanPayment(
 		...(input.time !== undefined && { time: input.time }),
 		lateCharges,
 	});
-	// Revision also advances for receipts, protecting previews from concurrent partial payments.
+	// Revision also advances for receipts, protecting previews from concurrent payments.
 	const schedule = outstandingLoanSchedule(next);
 	next.revision++;
 	next.versions.push({
@@ -979,7 +1029,7 @@ export function loanContractCost(book: LoanContractBook): number {
 	const summary = loanContractSummary(book);
 	return roundMoney(summary.totalPaid + summary.remainingTotal, activeLoanVersion(book).terms.currency);
 }
-/** Receipt counts never stand in for settled installments (partial payments may be repeated). */
+/** Receipt counts never stand in for settled installments (one receipt may settle several). */
 export function loanContractSummary(book: LoanContractBook) {
 	const terms = activeLoanVersion(book).terms;
 	const totalInstallments = installmentsBeforeTerms(book) + terms.totalInstallments;

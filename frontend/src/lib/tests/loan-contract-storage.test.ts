@@ -22,7 +22,7 @@ const terms: LoanContractTerms = {
 	startDate: "2026-01-01",
 	totalInstallments: 10,
 };
-test("contract, partial receipts and refinancing commit atomically and reject stale tabs", async () => {
+test("contract, receipts and refinancing commit atomically and reject stale tabs", async () => {
 	Object.defineProperty(globalThis, "indexedDB", { configurable: true, value: new IDBFactory() });
 	Object.defineProperty(globalThis, "window", {
 		configurable: true,
@@ -52,10 +52,10 @@ test("contract, partial receipts and refinancing commit atomically and reject st
 		accountAmount: null,
 		accountCurrency: null,
 		accountId: null,
-		amount: 40,
+		amount: 100,
 		date: "2026-02-01",
 		expectedRevision: 1,
-		id: "partial",
+		id: "paid",
 	});
 	await storage.commitLocalLoanContract(
 		{ ...loan, contractBook: paid },
@@ -73,9 +73,9 @@ test("contract, partial receipts and refinancing commit atomically and reject st
 		institutionId: "bank",
 		kind: "PORTABILITY",
 		receiptId: "refinance",
-		settlementAmount: 960,
+		settlementAmount: 900,
 		successorId: "successor",
-		terms: { ...terms, firstDueDate: "2026-03-01", principalAmount: 960, startDate: "2026-02-02" },
+		terms: { ...terms, firstDueDate: "2026-03-01", principalAmount: 900, startDate: "2026-02-02" },
 	});
 	const successor = { ...loan, contractBook: pair.successor, id: "successor" };
 	await storage.commitLocalLoanContracts(
@@ -96,7 +96,7 @@ test("contract, partial receipts and refinancing commit atomically and reject st
 		(await storage.localLoanPayments.getAll(owner))
 			.filter(row => row.data.paidDate)
 			.reduce((sum, row) => sum + row.data.totalPaid, 0),
-	).toBe(40);
+	).toBe(100);
 	await expect(
 		storage.commitLocalLoanContracts(
 			[

@@ -1,6 +1,11 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { type LoanContractTerms, recordLoanPayment, reverseLoanReceipt } from "@zaimu/finance/loan-contract";
+import {
+	type LoanContractTerms,
+	outstandingLoanSchedule,
+	recordLoanPayment,
+	reverseLoanReceipt,
+} from "@zaimu/finance/loan-contract";
 import { Client } from "pg";
 import { closeDatabase, db, executeStatement, queryRaw, withRawTransaction } from "sql";
 import contract from "../../../../../packages/sql/out/prisma/contract.json";
@@ -40,17 +45,20 @@ const paidLoan = (ids: string[]) =>
 	withRawTransaction(async () => {
 		const { loanId } = await insertLoanBook("owner", "bank", terms);
 		let book = await loadLoanBook("owner", loanId, true);
-		for (const id of ids)
+		for (const id of ids) {
+			const row = outstandingLoanSchedule(book)[0]!;
+			const amount = row.principal + row.interest + row.charges;
 			book = recordLoanPayment(book, {
-				accountAmount: 110,
+				accountAmount: amount,
 				accountCurrency: "BRL",
 				accountId: "account",
-				amount: 110,
+				amount,
 				date: "2026-02-01",
 				expectedRevision: book.revision,
 				id,
 				time: "10:30",
 			});
+		}
 		await saveLoanBook("owner", book);
 		return loanId;
 	});
