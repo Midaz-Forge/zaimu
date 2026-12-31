@@ -131,7 +131,7 @@ A sincronização não altera o valor da fatura: o total que o banco informa nã
 
 A sincronização não tem regras próprias de interpretação: usa `cardEntryKind` (`@zaimu/finance/statement-parsing/entry-rules`), a etapa `normalizePendingCardImport` sobre os itens pendentes de cartão e `findTransferSuggestions` para contas. Regra nova de fatura ou extrato entra nesses pontos, nunca só em um dos caminhos.
 
-- Conta: um lançamento que forma par de transferência com outra conta do usuário fica na revisão, com a sugestão. Um "pagamento de fatura" já registrado, mesmo saindo de outra conta, é vinculado.
+- Conta: formar par de transferência com outra conta do usuário não retém o lançamento. Ele é registrado e a sugestão aparece nas transações salvas; um rascunho que esperava só por isso é registrado na leitura seguinte. Um "pagamento de fatura" já registrado, mesmo saindo de outra conta, é vinculado.
 - Cartão: compra que parece o reparcelamento de uma compra registrada, ou a compra real de uma original provisória, fica na revisão.
 - O que depende do texto do PDF não se aplica: detalhamento de juros do reparcelamento (Inter) e linhas `FIN` com original provisória (PicPay).
 - Mudar somente a classificação de um registro já aplicado não reabre revisão.
