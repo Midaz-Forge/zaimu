@@ -106,7 +106,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh workflow run split-slow-tests.yml --ref main
 
-  # A passing main push repaired what an open automatic fix was for: the fix is closed.
+  # A passing main push that ran the checks an open automatic fix was for makes the fix obsolete.
   close-fixes:
     name: Close obsolete fixes
     needs: checks
@@ -114,6 +114,7 @@ jobs:
     runs-on: ubuntu-slim
     timeout-minutes: 5
     permissions:
+      actions: read
       contents: read
       pull-requests: write
     steps:

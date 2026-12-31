@@ -31,7 +31,7 @@ import { type Failure, fenced, uniqueCommands } from "./testing/ci-failures";
 import { branchProblems, joinBranch } from "./testing/fix-branch";
 import { contentProblems, isTest, pathProblems } from "./testing/fix-check";
 import { type CommitPlan, commitPlan, commitPlanProblems, parseCommitPlan } from "./testing/fix-commits";
-import { FIX_BRANCH_PREFIX, fixPulls } from "./testing/fix-pulls";
+import { failedJobsOf, FIX_BRANCH_PREFIX, fixedIn, fixPulls, type RunJob } from "./testing/fix-pulls";
 import { gh } from "./testing/published-durations";
 
 const CORRECTIONS = 2;
@@ -259,6 +259,9 @@ ${tests.length ? `\n**It changes tests**, so check that they still expect the ri
 async function close() {
 	const head = await gh("api", "repos/{owner}/{repo}/git/ref/heads/main", "--jq", ".object.sha");
 	if (head !== process.env.GITHUB_SHA) return console.log("main has moved on; leaving the fixes open.");
+	const run = process.env.GITHUB_RUN_ID;
+	if (!run) throw new Error("GITHUB_RUN_ID is required to see which checks passed");
+	const { jobs } = JSON.parse(await gh("run", "view", run, "--json", "jobs")) as { jobs: RunJob[] };
 	const pulls = fixPulls(
 		JSON.parse(
 			await gh(
@@ -274,15 +277,32 @@ async function close() {
 		) as { author: { login: string }; headRefName: string; isCrossRepository: boolean; number: number }[],
 	);
 	if (!pulls.length) return console.log("There is no open fix.");
-	const { GITHUB_REPOSITORY: repo, GITHUB_RUN_ID: run, GITHUB_SERVER_URL: server } = process.env;
-	const source = server && repo && run ? ` ([run](${server}/${repo}/actions/runs/${run}))` : "";
+	const { GITHUB_REPOSITORY: repo, GITHUB_SERVER_URL: server } = process.env;
+	const source = server && repo ? ` ([run](${server}/${repo}/actions/runs/${run}))` : "";
 	for (const { headRefName, number } of pulls) {
+		const { body, comments } = JSON.parse(
+			await gh("pr", "view", String(number), "--json", "body,comments"),
+		) as { body: string; comments: { author: { login: string }; body: string }[] };
+		// Continuing a fix comments its report again, so the last bot message lists what still fails.
+		const messages = [
+			body,
+			...comments.filter(({ author }) => author.login.endsWith("[bot]")).map(({ body }) => body),
+		].reverse();
+		let failed: string[] = [];
+		for (const message of messages) {
+			failed = failedJobsOf(message);
+			if (failed.length) break;
+		}
+		if (!fixedIn(jobs, failed)) {
+			console.log(`#${number}: the checks it fixes did not all run and pass in this run; left open.`);
+			continue;
+		}
 		await gh(
 			"pr",
 			"close",
 			String(number),
 			"--comment",
-			`CI on \`main\` passes again${source}, so this fix is no longer needed.`,
+			`CI on \`main\` passes again${source} with the checks this fix was opened for, so this fix is no longer needed.`,
 		);
 		console.log(`Closed #${number} (${headRefName}).`);
 	}

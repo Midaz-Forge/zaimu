@@ -84,7 +84,7 @@ To split a file now: `gh workflow run split-slow-tests.yml -f file=<path>`.
 3. `pull-request` checks the patch and the commit plan again on a clean checkout, without executing the patch, commits the planned changes atomically and opens the
    pull request with the planned title, whose own CI runs everything.
 
-When a later push to `main` passes CI, `ci.yml` closes any open fix pull request with a comment: the failure it repaired is gone.
+When a later push to `main` passes CI and the run actually ran and passed every job that failed for an open fix, `ci.yml` closes that pull request with a comment: the failure it repaired is gone. A check the push did not affect, and so was skipped, never closes it.
 
 It uses the same credentials and setup as the [test splitting](#splitting-slow-test-files) and only opens fixes when the `ai-workflows` environment exists; the report and the
 second run of failed jobs need no setup.
