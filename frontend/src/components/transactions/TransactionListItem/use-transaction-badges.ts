@@ -1,6 +1,7 @@
 import { useOwnerName } from "@/components/sharing/use-owner-name";
 import { useAccountNicknames } from "@/hooks/use-account-nicknames";
 import type { Transaction } from "@/lib/api";
+import { ownTransferSide } from "@/lib/contact-side";
 import { getCounterpartBadge } from "./counterpart-badge";
 import type { TransactionBadgeAccount } from "./TransactionBadges";
 
@@ -27,23 +28,28 @@ export function useTransactionBadges(transaction: Transaction) {
 		name: sharedOwnerName,
 		person: { name: sharedOwnerName },
 	});
-	const ownSide: TransactionBadgeAccount = {
-		id: transaction.originFinancialAccountId || transaction.destinationFinancialAccountId || "account",
-		name:
-			(transaction.originFinancialAccountId ? originName : destinationName) ||
-			(transaction.originFinancialAccountId ? "Conta de origem" : "Conta de destino"),
-		rewardsKind:
-			(transaction.originFinancialAccountId
-				? transaction.originAccountRewardsKind
-				: transaction.destinationAccountRewardsKind) ?? undefined,
-		type:
-			(transaction.originFinancialAccountId
-				? transaction.originAccountType
-				: transaction.destinationAccountType) ?? undefined,
-	};
+	const ownSide: TransactionBadgeAccount = transaction.awaitingAccountSide
+		? { id: "awaiting", name: "a escolher" }
+		: {
+				id:
+					transaction.originFinancialAccountId ||
+					transaction.destinationFinancialAccountId ||
+					"account",
+				name:
+					(transaction.originFinancialAccountId ? originName : destinationName) ||
+					(transaction.originFinancialAccountId ? "Conta de origem" : "Conta de destino"),
+				rewardsKind:
+					(transaction.originFinancialAccountId
+						? transaction.originAccountRewardsKind
+						: transaction.destinationAccountRewardsKind) ?? undefined,
+				type:
+					(transaction.originFinancialAccountId
+						? transaction.originAccountType
+						: transaction.destinationAccountType) ?? undefined,
+			};
 	const accounts: TransactionBadgeAccount[] =
 		transaction.type === "TRANSFER" && counterpart
-			? transaction.originFinancialAccountId
+			? ownTransferSide(transaction) === "origin"
 				? [ownSide, counterpart]
 				: [counterpart, ownSide]
 			: transaction.type === "TRANSFER"

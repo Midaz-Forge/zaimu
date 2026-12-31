@@ -21,9 +21,11 @@ import { TagPicker } from "@/components/tags";
 import { Button } from "@/components/ui/Button";
 import { FormField } from "@/components/ui/FormField";
 import { TimeField } from "@/components/ui/TimeField";
+import { useAcceptedContacts } from "@/hooks/use-contacts";
 import { useDebouncedInput } from "@/hooks/use-debounced-input";
 import { primaryCurrency } from "@/lib/account-assets";
 import type { DebtSplitInput, FinancialAccount, FinancialFee, Transaction } from "@/lib/api";
+import { accountIdOf, contactIdOf, splitTransferSides } from "@/lib/contact-side";
 import { activeCurrency } from "@/lib/currency-context";
 import { dataService } from "@/lib/dataService";
 import { getCurrentLocalTime, getLocalDateKey } from "@/lib/date";
@@ -167,8 +169,9 @@ export function TransactionFlow({
 		onCarryChange?.({
 			amount: rawDraft.amount,
 			currency: rawDraft.currency,
-			destinationFinancialAccountId: rawDraft.destinationFinancialAccountId,
-			originFinancialAccountId: rawDraft.originFinancialAccountId,
+			// People only exist on transfers: another kind of movement needs an account.
+			destinationFinancialAccountId: accountIdOf(rawDraft.destinationFinancialAccountId),
+			originFinancialAccountId: accountIdOf(rawDraft.originFinancialAccountId),
 		});
 	}, [onCarryChange, rawDraft]);
 	const currencyExplicit = useRef(false);
@@ -188,6 +191,7 @@ export function TransactionFlow({
 	const [recurrenceChange, setRecurrenceChange] = useState<RecurrenceLinkChange>(undefined);
 	const ownerLabel = useOwnerLabel();
 	const options = useAccountOptions();
+	const contacts = useAcceptedContacts();
 	const accountsQuery = useQuery({
 		enabled: identity !== null,
 		queryFn: () => dataService.accounts.getAll(),
@@ -219,10 +223,13 @@ export function TransactionFlow({
 	const originAccount = findAccount(originAccountId);
 	const destinationAccount = findAccount(destinationAccountId);
 	// A transfer to another person's account is money they owe back; it belongs to the sender's ledger.
+	const destinationContactId = contactIdOf(destinationAccountId);
+	const contactId = destinationContactId ?? contactIdOf(originAccountId);
 	const sentToAnotherPerson =
 		kind === "TRANSFER" &&
-		Boolean(originAccount && destinationAccount) &&
-		ownerKey(originAccount) !== ownerKey(destinationAccount);
+		Boolean(originAccount) &&
+		(Boolean(destinationContactId) ||
+			(Boolean(destinationAccount) && ownerKey(originAccount) !== ownerKey(destinationAccount)));
 	const debtOwnerId =
 		kind === "TRANSFER"
 			? ownerKey(originAccount) || undefined
@@ -314,7 +321,10 @@ export function TransactionFlow({
 	const amountCurrency = kind === "YIELD" ? (primaryCurrency(account) ?? draft.currency) : draft.currency;
 	const destinationCurrency = draft.destinationCurrency || draft.currency;
 	const needsReceived =
-		kind === "TRANSFER" && !pointsConversion.counterpart && destinationCurrency !== draft.currency;
+		kind === "TRANSFER" &&
+		!contactId &&
+		!pointsConversion.counterpart &&
+		destinationCurrency !== draft.currency;
 	const showDebt = (kind !== "TRANSFER" && kind !== "YIELD") || sentToAnotherPerson;
 	const debtBlocked = isCryptoAsset(draft.currency) || Boolean(selectedStatement);
 	const debtOn = isDebt && showDebt && !debtBlocked;
@@ -329,6 +339,8 @@ export function TransactionFlow({
 		(originAccount?.access ?? "OWNER") === "OWNER";
 	const cashbackOn = cashbackOffered && program !== null;
 	const accountLabel = (id: string) => {
+		const personId = contactIdOf(id);
+		if (personId) return contacts.find(person => person.personId === personId)?.name ?? "";
 		const item = findAccount(id);
 		return item ? ownerLabel(getFinancialAccountOptionLabel(item), item) : "";
 	};
@@ -437,10 +449,17 @@ export function TransactionFlow({
 				return transaction;
 			};
 			const amount = isCryptoAsset(draft.currency) ? draft.amount : Number.parseFloat(draft.amount);
-			const originFinancialAccountId =
-				account && draft.type !== "TRANSFER" ? account.id : draft.originFinancialAccountId;
-			const destinationFinancialAccountId =
-				account && draft.type !== "TRANSFER" ? account.id : draft.destinationFinancialAccountId;
+			const { contactUserId, destinationFinancialAccountId, originFinancialAccountId } =
+				account && draft.type !== "TRANSFER"
+					? {
+							contactUserId: undefined,
+							destinationFinancialAccountId: account.id,
+							originFinancialAccountId: account.id,
+						}
+					: splitTransferSides({
+							destination: draft.destinationFinancialAccountId,
+							origin: draft.originFinancialAccountId,
+						});
 			if (draft.type === "YIELD") {
 				return dataService.accountYields.create({
 					amount: Number(amount),
@@ -460,10 +479,11 @@ export function TransactionFlow({
 									item.id ===
 									(draft.type === "INCOME"
 										? destinationFinancialAccountId
-										: originFinancialAccountId),
+										: originFinancialAccountId || destinationFinancialAccountId),
 							),
 						) ?? draft.currency),
 				cashback: cashback ? [programBody(cashback)] : undefined,
+				contactUserId: contactUserId ?? undefined,
 				currency: draft.currency,
 				date: draft.date,
 				debtSplit: debtOn ? debtSplit : undefined,
@@ -471,6 +491,7 @@ export function TransactionFlow({
 				...networkPayload(draft),
 				destinationAmount:
 					draft.type === "TRANSFER" &&
+					!contactUserId &&
 					draft.destinationAmount &&
 					(pointsConversion.counterpart !== null ||
 						(draft.destinationCurrency || draft.currency) !== draft.currency)
@@ -478,7 +499,7 @@ export function TransactionFlow({
 							? draft.destinationAmount
 							: Number(draft.destinationAmount)
 						: undefined,
-				destinationCurrency: draft.destinationCurrency || draft.currency,
+				destinationCurrency: contactUserId ? undefined : draft.destinationCurrency || draft.currency,
 				destinationFinancialAccountId:
 					draft.type === "INCOME" || draft.type === "TRANSFER"
 						? destinationFinancialAccountId || undefined
@@ -532,13 +553,24 @@ export function TransactionFlow({
 			draft: { ...draft, fees: feeList },
 			isDebt: debtOn,
 			loanId: loanId || undefined,
-			recurrenceChange,
+			recurrenceChange: contactId ? undefined : recurrenceChange,
 		});
 	};
 	const required = (ok: boolean) => (tried && !ok ? "Obrigatório" : null);
 	const lockedReason = (id: string) =>
 		account && id === account.id ? "Aberto a partir desta conta" : undefined;
 	const accountOptions = (items: FinancialAccount[]) => items.map(options.account);
+	/** People on one side of the transfer; the other side is then an ordinary account of the user. */
+	const contactOptions = (otherSideId: string) => {
+		const other = findAccount(otherSideId);
+		const accepts =
+			!contactIdOf(otherSideId) &&
+			(!other ||
+				((other.access ?? "OWNER") === "OWNER" &&
+					!isCryptoAccount(other) &&
+					other.type !== "REWARDS"));
+		return accepts ? contacts.map(options.contact) : [];
+	};
 	const setAmount = (amount: string) => {
 		currencyExplicit.current = true;
 		setDraft(current => ({ ...current, amount }));
@@ -603,12 +635,19 @@ export function TransactionFlow({
 					<OptionPicker
 						error={required(Boolean(primaryAccountId))}
 						id="transaction-origin"
-						label="Conta de origem"
+						label={
+							contactIdOf(draft.originFinancialAccountId)
+								? "Pessoa de origem"
+								: "Conta de origem"
+						}
 						loadError={accountsQuery.isError}
 						loading={accountsQuery.isPending}
 						onRetry={() => void accountsQuery.refetch()}
 						onValueChange={onPrimaryAccount}
-						options={accountOptions(sourceAccounts)}
+						options={[
+							...accountOptions(sourceAccounts),
+							...contactOptions(draft.destinationFinancialAccountId),
+						]}
 						placeholder="Selecione a origem"
 						required
 						searchable
@@ -632,7 +671,11 @@ export function TransactionFlow({
 					<OptionPicker
 						error={required(Boolean(draft.destinationFinancialAccountId))}
 						id="transaction-destination"
-						label="Conta de destino"
+						label={
+							contactIdOf(draft.destinationFinancialAccountId)
+								? "Pessoa de destino"
+								: "Conta de destino"
+						}
 						loadError={accountsQuery.isError}
 						loading={accountsQuery.isPending}
 						onRetry={() => void accountsQuery.refetch()}
@@ -646,11 +689,15 @@ export function TransactionFlow({
 										: current.originFinancialAccountId,
 							}))
 						}
-						options={accountOptions(
-							transferDestinationAccounts.filter(
-								item => item.id !== draft.originFinancialAccountId || isCryptoAccount(item),
+						options={[
+							...accountOptions(
+								transferDestinationAccounts.filter(
+									item =>
+										item.id !== draft.originFinancialAccountId || isCryptoAccount(item),
+								),
 							),
-						)}
+							...contactOptions(draft.originFinancialAccountId),
+						]}
 						placeholder="Selecione o destino"
 						required
 						searchable
@@ -710,7 +757,7 @@ export function TransactionFlow({
 				points={pointsConversion.amountIsPoints}
 				value={draft.amount}
 			/>
-			{kind === "TRANSFER" && !pointsConversion.counterpartIsPoints ? (
+			{kind === "TRANSFER" && !pointsConversion.counterpartIsPoints && !contactId ? (
 				<div className="flex flex-col gap-2.5">
 					<div className="flex flex-wrap items-center justify-between gap-2">
 						<span className="text-[13px] font-semibold text-[#c4c4d2]">Ativo de destino</span>
@@ -787,7 +834,7 @@ export function TransactionFlow({
 				onValueChange={date => setDraft(current => ({ ...current, date }))}
 				value={draft.date}
 			/>
-			{kind !== "YIELD" ? (
+			{kind !== "YIELD" && !contactId ? (
 				<RecurrenceLinkField
 					appearance="flow"
 					date={draft.date}

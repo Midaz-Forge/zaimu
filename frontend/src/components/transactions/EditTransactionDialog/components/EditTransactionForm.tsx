@@ -19,9 +19,17 @@ import {
 	GlassDialogHeader,
 } from "@/components/ui/GlassDialog";
 import { CatSpinner } from "@/components/ui/ZaimuLoader";
+import { useAcceptedContacts } from "@/hooks/use-contacts";
 import { useDebouncedInput } from "@/hooks/use-debounced-input";
 import { useLoanDisbursementIds } from "@/hooks/use-loan-disbursement-ids";
 import type { DebtSplitInput, FinancialAccount, FinancialFee, Transaction } from "@/lib/api";
+import {
+	accountIdOf,
+	contactIdOf,
+	contactSideValue,
+	ownTransferSide,
+	splitTransferSides,
+} from "@/lib/contact-side";
 import { getCreditCardDisplayName } from "@/lib/credit-card";
 import { dataService } from "@/lib/dataService";
 import { formatLocalTime } from "@/lib/date";
@@ -109,6 +117,7 @@ export function EditTransactionForm({
 	const [recurrenceChange, setRecurrenceChange] = useState<RecurrenceLinkChange>(undefined);
 	const [selectedLoanId, setSelectedLoanId] = useState("");
 	const ownerLabel = useOwnerLabel();
+	const contacts = useAcceptedContacts();
 	const sharedOwnerName = useOwnerName(transaction?.counterpartOwnerId ?? "");
 	const currentUserId = useAuthStore(state => state.user?.id);
 	const isGuestMode = useAuthStore(state => state.isGuestMode);
@@ -192,6 +201,18 @@ export function EditTransactionForm({
 				transaction.storeName,
 				draft.type === "EXPENSE" ? draft.storeName : null,
 			);
+			const sides = splitTransferSides(
+				{
+					destination: draft.destinationFinancialAccountId,
+					origin: draft.originFinancialAccountId,
+				},
+				{
+					personId: transaction.counterpartUserId,
+					stillLinked:
+						draft.type === "TRANSFER" &&
+						!(draft.originFinancialAccountId && draft.destinationFinancialAccountId),
+				},
+			);
 			const updated = await dataService.transactions.update(
 				transaction.id,
 				isLoanCredit
@@ -208,6 +229,9 @@ export function EditTransactionForm({
 							bookingCurrency: isCryptoAsset(draft.currency)
 								? draft.currency
 								: (transaction.bookingCurrency ?? draft.currency),
+							...(sides.contactUserId !== undefined && {
+								contactUserId: draft.type === "TRANSFER" ? sides.contactUserId : null,
+							}),
 							currency: draft.currency,
 							date: draft.date,
 							debtSplit: isDebt && !isCryptoAsset(draft.currency) ? debtSplit : null,
@@ -224,10 +248,10 @@ export function EditTransactionForm({
 										: Number(draft.destinationAmount)
 									: undefined,
 							destinationCurrency: draft.destinationCurrency || draft.currency,
-							destinationFinancialAccountId: draft.destinationFinancialAccountId || null,
+							destinationFinancialAccountId: sides.destinationFinancialAccountId || null,
 							fees: draft.fees,
 							isHidden: draft.isHidden,
-							originFinancialAccountId: draft.originFinancialAccountId || null,
+							originFinancialAccountId: sides.originFinancialAccountId || null,
 							paymentAmount:
 								draft.paymentCreditCardId && draft.paymentAmount
 									? Number(draft.paymentAmount)
@@ -296,14 +320,21 @@ export function EditTransactionForm({
 		.toSorted(compareFinancialAccountsByOptionLabel);
 	// A linked one-sided transfer keeps the other person's side. Only the person who linked it may point it at
 	// another account; everyone else sees that side read-only.
-	const partnerId = transaction.counterpartFinancialAccountId ?? "";
+	const partnerId =
+		transaction.counterpartFinancialAccountId ??
+		(transaction.counterpartUserId ? contactSideValue(transaction.counterpartUserId) : "");
+	const unassigned = !draft.originFinancialAccountId && !draft.destinationFinancialAccountId;
 	const linkedSide =
 		draft.type === "TRANSFER" && partnerId
-			? !draft.originFinancialAccountId
-				? "origin"
-				: !draft.destinationFinancialAccountId
+			? unassigned
+				? ownTransferSide(transaction) === "origin"
 					? "destination"
-					: null
+					: "origin"
+				: !draft.originFinancialAccountId
+					? "origin"
+					: !draft.destinationFinancialAccountId
+						? "destination"
+						: null
 			: null;
 	const canRelink = !transaction.linkedByUserId || transaction.linkedByUserId === currentUserId;
 	const lockedSide = canRelink ? null : linkedSide;
@@ -314,7 +345,7 @@ export function EditTransactionForm({
 		listed || !accountId || !accounts ? ownerKey(listed) : `unlisted:${accountId}`;
 	const sentToAnotherPerson =
 		draft.type === "TRANSFER" &&
-		Boolean(draft.originFinancialAccountId) &&
+		Boolean(accountIdOf(draft.originFinancialAccountId)) &&
 		(linkedSide === "destination" ||
 			(Boolean(draft.destinationFinancialAccountId) &&
 				sideOwner(draft.originFinancialAccountId, originAccount) !==
@@ -344,6 +375,27 @@ export function EditTransactionForm({
 		partnerId && !options.some(option => option.value === partnerId)
 			? [...options, partnerOption as unknown as T]
 			: options;
+	/** People offered on one side while the other side is an account of the user. */
+	const contactOptions = (side: "destination" | "origin") => {
+		const other =
+			side === "origin" ? draft.destinationFinancialAccountId : draft.originFinancialAccountId;
+		const otherAccount = side === "origin" ? destinationAccount : originAccount;
+		const offered =
+			draft.type === "TRANSFER" &&
+			canRelink &&
+			!contactIdOf(other) &&
+			!(linkedSide && linkedSide !== side) &&
+			(transaction.access ?? "OWNER") === "OWNER" &&
+			!isCryptoAccount(otherAccount) &&
+			otherAccount?.type !== "REWARDS";
+		return offered
+			? contacts.map(person => ({
+					group: "Pessoas",
+					label: person.name,
+					value: contactSideValue(person.personId),
+				}))
+			: [];
+	};
 	const pointsConversion = getPointsConversion({
 		destination: accounts?.find(item => item.id === draft.destinationFinancialAccountId),
 		hasCard: Boolean(draft.paymentCreditCardId),
@@ -371,7 +423,10 @@ export function EditTransactionForm({
 		label: ownerLabel(getFinancialAccountOptionLabel(account), account),
 		value: account.id,
 	}));
-	if (primaryAccountId && !primaryAccountOptions.some(option => option.value === primaryAccountId)) {
+	if (
+		accountIdOf(primaryAccountId) &&
+		!primaryAccountOptions.some(option => option.value === primaryAccountId)
+	) {
 		primaryAccountOptions.unshift({
 			label:
 				(draft.type === "INCOME" ? transaction.destinationName : transaction.originName) ||
@@ -534,7 +589,21 @@ export function EditTransactionForm({
 											current
 												? {
 														...current,
-														...getTransactionFormAccounts(current, type),
+														...getTransactionFormAccounts(
+															type === "TRANSFER"
+																? current
+																: {
+																		...current,
+																		destinationFinancialAccountId:
+																			accountIdOf(
+																				current.destinationFinancialAccountId,
+																			),
+																		originFinancialAccountId: accountIdOf(
+																			current.originFinancialAccountId,
+																		),
+																	},
+															type,
+														),
 														paymentCreditCardId:
 															type === "EXPENSE"
 																? current.paymentCreditCardId
@@ -682,8 +751,11 @@ export function EditTransactionForm({
 											lockedSide === "origin"
 												? [partnerOption]
 												: linkedSide === "origin"
-													? withPartner(primaryAccountOptions)
-													: primaryAccountOptions
+													? withPartner([
+															...primaryAccountOptions,
+															...contactOptions("origin"),
+														])
+													: [...primaryAccountOptions, ...contactOptions("origin")]
 										}
 										placeholder="Selecione a conta"
 										required
@@ -764,7 +836,10 @@ export function EditTransactionForm({
 																),
 																value: account.id,
 															})),
-														...(draft.destinationFinancialAccountId &&
+														...contactOptions("destination"),
+														...(accountIdOf(
+															draft.destinationFinancialAccountId,
+														) &&
 														!balanceDestinationAccounts.some(
 															account =>
 																account.id ===

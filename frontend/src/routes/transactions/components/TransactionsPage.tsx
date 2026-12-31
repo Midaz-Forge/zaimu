@@ -419,7 +419,11 @@ export function TransactionsPage() {
 				)}
 			</DashboardQuickActions>
 			<ActionNoticeRail>
-				<PendingNotices onReviewTransactionImport={setReviewingImportId} paymentSuggestions />
+				<PendingNotices
+					contactTransfers
+					onReviewTransactionImport={setReviewingImportId}
+					paymentSuggestions
+				/>
 				{!transferSuggestionsQuery.isPending && visibleTransferSuggestions.length > 0 ? (
 					<ActionNotice
 						action={

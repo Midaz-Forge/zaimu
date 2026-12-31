@@ -17,12 +17,11 @@ const ruleTarget = (rule: DataShareRule) =>
 			? label(resourceTypeLabels, rule.resourceType)
 			: (rule.label ?? label(scopeLabels, rule.scope));
 
-/** One share, seen from the sender (`direction="out"`) or from the recipient (`"in"`). */
-export function ShareCard({ direction, share }: { direction: "in" | "out"; share: DataShare }) {
+/** What one person shares with the other, seen from the sender (`direction="out"`) or the recipient (`"in"`). */
+export function ShareSection({ direction, share }: { direction: "in" | "out"; share: DataShare }) {
 	const action = useDataShareAction();
 	const [editing, setEditing] = useState(false);
 	const person = direction === "out" ? share.recipientName : share.ownerName;
-	const email = direction === "out" ? share.recipientEmail : share.ownerEmail;
 	const run = (kind: "accept" | "decline" | "revoke", success: string) =>
 		action.mutate(
 			{ id: share.id, kind },
@@ -33,12 +32,14 @@ export function ShareCard({ direction, share }: { direction: "in" | "out"; share
 			},
 		);
 	return (
-		<li className="border-border bg-card grid gap-3 rounded-2xl border p-4">
-			<div className="flex flex-wrap items-start justify-between gap-2">
-				<div className="min-w-0">
-					<p className="truncate font-semibold">{person}</p>
-					<p className="text-muted-foreground truncate text-xs">{email}</p>
-				</div>
+		<section
+			aria-label={direction === "out" ? `Compartilhado com ${person}` : `Compartilhado por ${person}`}
+			className="bg-muted/30 grid min-w-0 gap-3 rounded-xl border p-3"
+		>
+			<div className="flex flex-wrap items-center justify-between gap-2">
+				<p className="text-sm font-semibold">
+					{direction === "out" ? "Você compartilha" : "Compartilha com você"}
+				</p>
 				<AppBadge variant={share.status === "ACCEPTED" ? "default" : "outline"}>
 					{label(statusLabels, share.status)}
 				</AppBadge>
@@ -61,7 +62,10 @@ export function ShareCard({ direction, share }: { direction: "in" | "out"; share
 						<Button
 							disabled={action.isPending}
 							onClick={() =>
-								run("accept", `Agora você vê os dados compartilhados por ${share.ownerName}.`)
+								run(
+									"accept",
+									`Agora você vê os dados compartilhados por ${share.ownerName}.`,
+								)
 							}
 							size="sm"
 						>
@@ -105,7 +109,9 @@ export function ShareCard({ direction, share }: { direction: "in" | "out"; share
 					</ConfirmActionButton>
 				)}
 			</div>
-			{direction === "out" && <ShareDialog onOpenChange={setEditing} open={editing} share={share} />}
-		</li>
+			{direction === "out" && (
+				<ShareDialog onOpenChange={setEditing} open={editing} share={share} />
+			)}
+		</section>
 	);
 }

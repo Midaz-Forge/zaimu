@@ -7,6 +7,7 @@ const HIDDEN_ACCOUNT_NAME = "Conta não compartilhada";
 type TransferSides = Pick<
 	Transaction,
 	| "access"
+	| "awaitingAccountSide"
 	| "counterpartAccountType"
 	| "counterpartFinancialAccountId"
 	| "counterpartOwnerId"
@@ -34,6 +35,9 @@ export function getTransferDirection(
 		if (destination === perspectiveAccountId) return "INCOME";
 		if (origin === perspectiveAccountId) return "EXPENSE";
 	}
+	// Registered by another person and still without an account: only the side is known.
+	if (transaction.awaitingAccountSide)
+		return transaction.awaitingAccountSide === "ORIGIN" ? "EXPENSE" : "INCOME";
 	// The other person's row of a transfer with the viewer: its missing side is the viewer's account.
 	if (viewerId && isForeign(transaction) && transaction.counterpartOwnerId === viewerId)
 		return origin ? "INCOME" : "EXPENSE";

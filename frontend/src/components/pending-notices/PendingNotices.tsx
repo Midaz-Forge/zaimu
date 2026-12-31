@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { AccountTransferBanner } from "@/components/account-transfers";
+import { PendingContactTransfers } from "@/components/contact-transfers";
 import { PendingCreditCardImportsNotice } from "@/components/credit-card-imports";
 import { PendingDebtInvitations } from "@/components/debt-invitations";
 import { PendingPaymentSuggestions } from "@/components/payment-suggestions";
@@ -10,6 +11,7 @@ interface PendingNoticesProps {
 	/** Rendered before the notices, at the top of the group. */
 	children?: ReactNode;
 	accountTransfers?: boolean;
+	contactTransfers?: boolean;
 	onReviewTransactionImport?: (importId: string) => void;
 	onReviewCreditCardImport?: (importId: string) => void;
 	debtInvitations?: boolean;
@@ -20,6 +22,7 @@ interface PendingNoticesProps {
 export function PendingNotices({
 	children,
 	accountTransfers = false,
+	contactTransfers = false,
 	onReviewTransactionImport,
 	onReviewCreditCardImport,
 	debtInvitations = false,
@@ -31,6 +34,7 @@ export function PendingNotices({
 			{children}
 			{accountTransfers && <AccountTransferBanner />}
 			{shareInvitations && <PendingShareInvitations />}
+			{contactTransfers && <PendingContactTransfers />}
 			{onReviewTransactionImport && (
 				<PendingTransactionImportsNotice onReview={onReviewTransactionImport} />
 			)}

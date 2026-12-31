@@ -102,6 +102,7 @@ import {
 	getLoansByIdEarlyPayoff,
 	getTransactionImports,
 	getTransactionsById,
+	getTransactionsContactTransfers,
 	getTransactionsTransferSuggestions,
 	patchBalanceAdjustmentsById,
 	patchCreditCardImportsByIdItemsByItemId,
@@ -154,6 +155,7 @@ import {
 	postTransactionImportsByIdItemsByItemIdTransferSuggestionsByCounterpartItemIdAccept,
 	postTransactionImportsByIdItemsByItemIdTransferSuggestionsByCounterpartItemIdReject,
 	postTransactions,
+	postTransactionsByIdContactTransfer,
 	postTransactionsByIdTransferSuggestionsByCounterpartIdAccept,
 	postTransactionsByIdTransferSuggestionsByCounterpartIdReject,
 	postUpgradesDebtOrigins,
@@ -203,6 +205,7 @@ import {
 	postTransactionImportsBatch,
 } from "./api";
 import type {
+	AwaitingTransfer,
 	CreditCard,
 	CreditCardImport,
 	CreditCardImportCreateResult,
@@ -4523,6 +4526,8 @@ export const dataService = {
 			data: Omit<Transaction, "createdAt" | "debtSplit" | "id"> & {
 				/** Connected accounts only: visitors have no cashback programs. */
 				cashback?: CashbackProgramBody[];
+				/** Associated person on the other side of a transfer. */
+				contactUserId?: string;
 				debtSplit?: DebtSplitInput;
 				matchDebtEventId?: string;
 			},
@@ -4800,6 +4805,11 @@ export const dataService = {
 
 			throw new Error("Leitura integral disponível somente no modo convidado; use getDailyPage");
 		},
+		/** Transfers associated people registered with the user, waiting for one of their accounts. */
+		async getContactTransfers(): Promise<AwaitingTransfer[]> {
+			if (isGuestMode()) return [];
+			return getTransactionsContactTransfers({}).then(result => result.data);
+		},
 		async getDailyPage(params: {
 			cursor?: string;
 			endDate?: string;
@@ -4917,10 +4927,18 @@ export const dataService = {
 				path: { counterpartId: id, id: counterpartId },
 			}).then(result => result.data);
 		},
+		async resolveContactTransfer(
+			id: string,
+			target: { financialAccountId: string } | { transactionId: string },
+		): Promise<void> {
+			await postTransactionsByIdContactTransfer({ body: target, path: { id } });
+		},
 
 		async update(
 			id: string,
 			data: Omit<Partial<Transaction>, "paymentCreditCardId" | "debtSplit" | "storeName"> & {
+				/** Omitted keeps the current person; `null` removes them. */
+				contactUserId?: string | null;
 				paymentCreditCardId?: string | null;
 				debtSplit?: DebtSplitInput | null;
 				storeName?: string | null;

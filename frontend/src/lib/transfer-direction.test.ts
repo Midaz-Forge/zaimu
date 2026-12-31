@@ -63,6 +63,11 @@ describe("getTransferDirection", () => {
 		);
 	});
 
+	test("a transfer waiting for an account already reads as in or out", () => {
+		expect(getTransferDirection({ awaitingAccountSide: "DESTINATION", type: "TRANSFER" })).toBe("INCOME");
+		expect(getTransferDirection({ awaitingAccountSide: "ORIGIN", type: "TRANSFER" })).toBe("EXPENSE");
+	});
+
 	test("ignores other transaction types", () => {
 		expect(getTransferDirection({ ...transfer, type: "EXPENSE" })).toBeUndefined();
 	});

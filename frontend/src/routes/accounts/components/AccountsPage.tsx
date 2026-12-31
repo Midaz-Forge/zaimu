@@ -180,7 +180,12 @@ export function AccountsPage() {
 		await createAccount.mutateAsync(data);
 	};
 	const notices = (
-		<PendingNotices accountTransfers onReviewTransactionImport={setReviewingImportId} shareInvitations />
+		<PendingNotices
+			accountTransfers
+			contactTransfers
+			onReviewTransactionImport={setReviewingImportId}
+			shareInvitations
+		/>
 	);
 
 	return (

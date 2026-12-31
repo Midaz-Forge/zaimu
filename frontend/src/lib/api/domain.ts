@@ -78,5 +78,9 @@ export type FinancialAccountOption = import("./generated/api").GetFinancialAccou
 export type FinancialFee = import("./generated/api").FinancialFeeReturn;
 export type CreditPurchase = import("./generated/api").CreditPurchaseReturn;
 export type Transaction = import("./generated/api").TransactionReturn;
+/** Transfer another person registered with the user, still without an account. */
+export type AwaitingTransfer = Awaited<
+	ReturnType<typeof import("./generated/api").getTransactionsContactTransfers>
+>["data"][number];
 
 export type Dashboard = import("./generated/api").GetDashboardResponse;

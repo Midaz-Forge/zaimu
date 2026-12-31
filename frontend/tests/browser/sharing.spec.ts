@@ -30,8 +30,19 @@ const share = {
 	status: "ACCEPTED",
 };
 
+const contact = {
+	createdAt: "2026-12-01T12:00:00.000Z",
+	direction: "RECEIVED",
+	email: "ana@exemplo.com",
+	id: "contact",
+	image: null,
+	name: "Ana Souza",
+	personId: "ana",
+	status: "ACCEPTED",
+};
+
 for (const width of [761, 390])
-	test(`a share leaves the list as soon as it ends at ${width}px`, async ({ page }) => {
+	test(`a share ends at once and the person stays associated at ${width}px`, async ({ page }) => {
 		await page.setViewportSize({ height: 900, width });
 		let ended = false;
 		await page.route("**/*", route => {
@@ -44,6 +55,7 @@ for (const width of [761, 390])
 					json: { ...share, revokedAt: "2026-12-03T12:00:00.000Z", status: "REVOKED" },
 				});
 			}
+			if (url.pathname.endsWith("/shares/contacts")) return route.fulfill({ json: [contact] });
 			if (url.pathname.endsWith("/shares")) return route.fulfill({ json: ended ? [] : [share] });
 			return route.fulfill({ json: [] });
 		});
@@ -55,7 +67,8 @@ for (const width of [761, 390])
 		await shot("active");
 		await page.getByRole("button", { name: "Deixar de receber" }).click();
 		await page.getByRole("button", { name: /confirmar/i }).click();
-		await expect(page.getByText("Ninguém compartilhou dados com você.")).toBeVisible();
-		await expect(page.getByText("Ana Souza", { exact: true })).toHaveCount(0);
+		await expect(page.getByText("Vocês não compartilham dados.")).toBeVisible();
+		await expect(page.getByRole("button", { name: "Deixar de receber" })).toHaveCount(0);
+		await expect(page.getByText("Ana Souza", { exact: true })).toBeVisible();
 		await shot("ended");
 	});

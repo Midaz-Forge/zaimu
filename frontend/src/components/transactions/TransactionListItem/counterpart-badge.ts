@@ -13,11 +13,12 @@ export function getCounterpartBadge(
 		| "counterpartFinancialAccountId"
 		| "counterpartOwnerImage"
 		| "counterpartOwnerName"
+		| "counterpartUserId"
 	>,
 	nicknames: ReadonlyMap<string, string>,
 	fallbackPersonName: string,
 ): TransactionBadgeAccount | undefined {
-	const id = transaction.counterpartFinancialAccountId;
+	const id = transaction.counterpartFinancialAccountId ?? transaction.counterpartUserId;
 	if (!id) return undefined;
 	if (transaction.counterpartAccountName)
 		return {

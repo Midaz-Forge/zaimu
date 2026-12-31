@@ -35,6 +35,12 @@ describe("getCounterpartBadge", () => {
 		});
 	});
 
+	test("names an associated person, whose account is never known", () => {
+		expect(
+			getCounterpartBadge({ counterpartOwnerName: "Ana", counterpartUserId: "ana" }, new Map(), ""),
+		).toEqual({ id: "ana", name: "Ana", person: { image: undefined, name: "Ana" } });
+	});
+
 	test("has no badge without another side", () => {
 		expect(getCounterpartBadge({}, new Map(), "Outra pessoa")).toBeUndefined();
 	});

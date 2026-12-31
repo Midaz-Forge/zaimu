@@ -1,25 +1,38 @@
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
-import { LuUsers } from "react-icons/lu";
+import { LuUserPlus, LuUsers } from "react-icons/lu";
+import { z } from "zod";
 import { ActionGroup } from "@/components/ui/ActionGroup";
 import { Button } from "@/components/ui/Button";
+import { ChoiceGroup } from "@/components/ui/ChoiceGroup";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { useContacts } from "@/hooks/use-contacts";
 import { useDataShares } from "@/hooks/use-data-shares";
+import { useUrlViewState } from "@/hooks/use-url-view-state";
 import { useAuthStore } from "@/stores/auth";
-import { ShareCard } from "./ShareCard";
+import {
+	associatedPeople,
+	matchesPeopleFilter,
+	type PeopleFilter,
+	peopleFilterLabels,
+	peopleFilters,
+} from "./people";
+import { PersonCard } from "./PersonCard";
 import { ShareDialog } from "./ShareDialog";
 
 export function SharingPage() {
 	const authenticated = useAuthStore(state => state.isAuthenticated);
 	const userId = useAuthStore(state => state.user?.id);
 	const shares = useDataShares();
+	const contacts = useContacts();
+	const [filter, setFilter] = useUrlViewState<PeopleFilter>("people", "all", z.enum(peopleFilters));
 	const [inviting, setInviting] = useState(false);
 	const header = (
 		<PageHeader
 			backTo="/more"
-			description="Escolha quem pode ver (ou editar) suas contas, cartões, transações, orçamentos e empréstimos. Você pode encerrar a qualquer momento."
+			description="Associe-se a pessoas para registrar transferências entre vocês e escolha, para cada uma, se compartilha seus dados."
 			title="Compartilhamento"
 		/>
 	);
@@ -27,7 +40,7 @@ export function SharingPage() {
 		return (
 			<div className="mx-auto w-full max-w-3xl space-y-6 p-4 lg:py-10">
 				{header}
-				<p>Entre em sua conta Zaimu para compartilhar dados com outras pessoas.</p>
+				<p>Entre em sua conta Zaimu para se associar a outras pessoas e compartilhar dados.</p>
 				<ActionGroup>
 					<Button asChild>
 						<Link to="/auth">Entrar</Link>
@@ -35,63 +48,61 @@ export function SharingPage() {
 				</ActionGroup>
 			</div>
 		);
-	const sent = (shares.data ?? []).filter(share => share.ownerId === userId);
-	const received = (shares.data ?? []).filter(share => share.recipientId === userId);
+	const people = associatedPeople(contacts.data ?? [], shares.data ?? [], userId);
+	const visible = people.filter(person => matchesPeopleFilter(person, filter));
 	return (
 		<div className="mx-auto w-full max-w-3xl space-y-8 p-4 lg:py-10">
 			{header}
 			<ActionGroup>
 				<Button onClick={() => setInviting(true)}>
-					<LuUsers /> Compartilhar com alguém
+					<LuUserPlus /> Associar pessoa
 				</Button>
 			</ActionGroup>
 			{inviting && <ShareDialog onOpenChange={setInviting} open={inviting} />}
-			{shares.isPending ? (
-				<Skeleton className="h-40 w-full" />
-			) : shares.isError ? (
+			{shares.isPending || contacts.isPending ? (
+				<div className="grid gap-3">
+					<Skeleton className="h-16 w-full" />
+					<Skeleton className="h-40 w-full" />
+					<Skeleton className="h-40 w-full" />
+				</div>
+			) : shares.isError || contacts.isError ? (
 				<div role="alert">
-					<p>Não foi possível carregar os compartilhamentos.</p>
-					<Button onClick={() => void shares.refetch()} variant="outline">
+					<p>Não foi possível carregar suas pessoas associadas.</p>
+					<Button
+						onClick={() => {
+							void shares.refetch();
+							void contacts.refetch();
+						}}
+						variant="outline"
+					>
 						Tentar novamente
 					</Button>
 				</div>
+			) : people.length ? (
+				<div className="space-y-4">
+					<ChoiceGroup
+						className="grid grid-cols-2 sm:flex"
+						label="Compartilhamento"
+						onValueChange={setFilter}
+						options={peopleFilters.map(value => ({ label: peopleFilterLabels[value], value }))}
+						value={filter}
+					/>
+					{visible.length ? (
+						<ul aria-label="Pessoas associadas" className="grid gap-3">
+							{visible.map(person => (
+								<PersonCard key={person.id} person={person} />
+							))}
+						</ul>
+					) : (
+						<p className="text-muted-foreground text-sm">Ninguém neste filtro.</p>
+					)}
+				</div>
 			) : (
-				<>
-					<section aria-labelledby="shared-with-me" className="space-y-3">
-						<h2 className="text-lg font-bold" id="shared-with-me">
-							Compartilhados comigo
-						</h2>
-						{received.length ? (
-							<ul className="grid gap-3">
-								{received.map(share => (
-									<ShareCard direction="in" key={share.id} share={share} />
-								))}
-							</ul>
-						) : (
-							<p className="text-muted-foreground text-sm">
-								Ninguém compartilhou dados com você.
-							</p>
-						)}
-					</section>
-					<section aria-labelledby="shared-by-me" className="space-y-3">
-						<h2 className="text-lg font-bold" id="shared-by-me">
-							Compartilhados por mim
-						</h2>
-						{sent.length ? (
-							<ul className="grid gap-3">
-								{sent.map(share => (
-									<ShareCard direction="out" key={share.id} share={share} />
-								))}
-							</ul>
-						) : (
-							<EmptyState
-								description="Convide alguém pelo e-mail para ver ou ajudar a cuidar das suas finanças."
-								icon={<LuUsers className="size-6" />}
-								title="Você ainda não compartilha nada"
-							/>
-						)}
-					</section>
-				</>
+				<EmptyState
+					description="Associe alguém pelo e-mail para registrar transferências entre vocês e, se quiser, compartilhar dados."
+					icon={<LuUsers className="size-6" />}
+					title="Você ainda não se associou a ninguém"
+				/>
 			)}
 		</div>
 	);

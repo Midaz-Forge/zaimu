@@ -216,6 +216,7 @@ export function DashboardPage() {
 						)}
 						<PendingNotices
 							accountTransfers
+							contactTransfers
 							debtInvitations
 							onReviewCreditCardImport={setReviewingCreditCardImportId}
 							onReviewTransactionImport={setReviewingImportId}

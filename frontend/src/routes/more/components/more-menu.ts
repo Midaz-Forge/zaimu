@@ -74,7 +74,7 @@ const menuGroups = [
 				to: "/bank-sync",
 			},
 			{
-				description: "Escolha quem vê ou edita seus dados",
+				description: "Pessoas associadas e quem vê seus dados",
 				icon: LuUsers,
 				label: "Compartilhamento",
 				to: "/sharing",

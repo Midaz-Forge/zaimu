@@ -53,6 +53,19 @@ export interface AccountNickname {
 	nickname: null | string;
 }
 
+/** Mutual association between two people; by itself it exposes no financial data. */
+export interface Contact {
+	createdAt: string;
+	direction: "RECEIVED" | "SENT";
+	email: string;
+	id: string;
+	image: null | string;
+	name: string;
+	/** User id of the other person. */
+	personId: string;
+	status: "ACCEPTED" | "PENDING";
+}
+
 const base = "/shares";
 const shareUrl = (id: string, suffix = "") => `${base}/${encodeURIComponent(id)}${suffix}`;
 
@@ -88,4 +101,18 @@ export const dataShares = {
 				url: `${base}/nicknames/${encodeURIComponent(financialAccountId)}`,
 			})
 		).data,
+};
+
+const contactUrl = (id: string, suffix = "") => `${base}/contacts/${encodeURIComponent(id)}${suffix}`;
+
+export const contacts = {
+	accept: async (id: string) =>
+		(await client<Contact>({ method: "POST", url: contactUrl(id, "/accept") })).data,
+	decline: async (id: string) =>
+		(await client<Contact>({ method: "POST", url: contactUrl(id, "/decline") })).data,
+	invite: async (email: string) =>
+		(await client<Contact>({ data: { email }, method: "POST", url: `${base}/contacts` })).data,
+	list: async (signal?: AbortSignal) =>
+		(await client<Contact[]>({ method: "GET", signal, url: `${base}/contacts` })).data,
+	remove: async (id: string) => (await client<Contact>({ method: "DELETE", url: contactUrl(id) })).data,
 };

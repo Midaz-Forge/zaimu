@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { CheckboxField } from "@/components/ui/CheckboxField";
 import {
 	Dialog,
 	DialogBody,
@@ -11,36 +12,53 @@ import {
 } from "@/components/ui/Dialog";
 import { inputControlClassName } from "@/components/ui/input-styles";
 import { RequiredMark } from "@/components/ui/RequiredMark";
+import { useContactAction } from "@/hooks/use-contacts";
 import { useDataShareAction } from "@/hooks/use-data-shares";
 import type { DataShare } from "@/lib/api/data-shares";
 import { toast } from "@/lib/toast";
 import { draftsFromRules, isDraftComplete, newDraft, type RuleDraft, rulesFromDrafts } from "./rule-drafts";
 import { ShareRulesEditor } from "./ShareRulesEditor";
 
-/** Invite someone (no `share`) or change the rules of an existing share. */
+/** Associate someone (optionally sharing data at once), share with an associated `person`, or edit an existing `share`. */
 export function ShareDialog({
 	onOpenChange,
 	open,
+	person,
 	share,
 }: {
 	onOpenChange: (open: boolean) => void;
 	open: boolean;
+	person?: { email: string; name: string };
 	share?: DataShare;
 }) {
 	const [email, setEmail] = useState("");
 	const [drafts, setDrafts] = useState<RuleDraft[]>(() =>
 		share ? draftsFromRules(share.rules) : [newDraft()],
 	);
+	const inviting = !share && !person;
+	const [sharesData, setSharesData] = useState(!inviting);
 	const action = useDataShareAction();
-	const complete = drafts.length > 0 && drafts.every(isDraftComplete);
+	const contactAction = useContactAction();
+	const pending = action.isPending || contactAction.isPending;
+	const complete = !sharesData || (drafts.length > 0 && drafts.every(isDraftComplete));
 	const close = () => {
 		onOpenChange(false);
 		action.reset();
+		contactAction.reset();
+	};
+	const callbacks = {
+		onError: (error: Error) =>
+			toast.error(error.message || "Não foi possível salvar o compartilhamento."),
+		onSuccess: () => {
+			toast.success(share ? "Regras atualizadas." : "Convite enviado.");
+			setEmail("");
+			close();
+		},
 	};
 	return (
 		<Dialog
 			onOpenChange={value => {
-				if (action.isPending) return;
+				if (pending) return;
 				if (value) setDrafts(share ? draftsFromRules(share.rules) : [newDraft()]);
 				onOpenChange(value);
 			}}
@@ -49,12 +67,18 @@ export function ShareDialog({
 			<DialogContent>
 				<DialogHeader>
 					<DialogTitle>
-						{share ? `Regras para ${share.recipientName}` : "Compartilhar com alguém"}
+						{share
+							? `Regras para ${share.recipientName}`
+							: person
+								? `Compartilhar com ${person.name}`
+								: "Associar pessoa"}
 					</DialogTitle>
 					<DialogDescription>
 						{share
 							? "As alterações valem imediatamente para quem já aceitou."
-							: "A pessoa precisa ter uma conta Zaimu com e-mail verificado e aceitar o convite. Você pode encerrar o compartilhamento a qualquer momento."}
+							: person
+								? "A pessoa precisa aceitar o convite. Você pode encerrar o compartilhamento a qualquer momento."
+								: "A pessoa precisa ter uma conta Zaimu com e-mail verificado e aceitar o convite. Depois disso, vocês podem registrar transferências um para o outro."}
 					</DialogDescription>
 				</DialogHeader>
 				<form
@@ -62,30 +86,23 @@ export function ShareDialog({
 					onSubmit={event => {
 						event.preventDefault();
 						if (!complete) return;
+						const recipientEmail = person?.email ?? email.trim();
+						if (!sharesData) {
+							contactAction.mutate({ email: recipientEmail, kind: "invite" }, callbacks);
+							return;
+						}
 						const rules = rulesFromDrafts(drafts);
 						action.mutate(
 							share
 								? { id: share.id, kind: "replaceRules", rules }
-								: { kind: "create", recipientEmail: email.trim(), rules },
-							{
-								onError: error =>
-									toast.error(
-										error instanceof Error
-											? error.message
-											: "Não foi possível salvar o compartilhamento.",
-									),
-								onSuccess: () => {
-									toast.success(share ? "Regras atualizadas." : "Convite enviado.");
-									setEmail("");
-									close();
-								},
-							},
+								: { kind: "create", recipientEmail, rules },
+							callbacks,
 						);
 					}}
 				>
 					<DialogBody>
 						<div className="space-y-5">
-							{!share && (
+							{inviting && (
 								<label className="grid gap-2">
 									<span>
 										E-mail da pessoa <RequiredMark />
@@ -102,14 +119,24 @@ export function ShareDialog({
 									/>
 								</label>
 							)}
-							<ShareRulesEditor drafts={drafts} onChange={setDrafts} />
+							{inviting && (
+								<CheckboxField
+									checkboxProps={{
+										checked: sharesData,
+										onCheckedChange: checked => setSharesData(checked === true),
+									}}
+								>
+									Compartilhar meus dados com esta pessoa
+								</CheckboxField>
+							)}
+							{sharesData && <ShareRulesEditor drafts={drafts} onChange={setDrafts} />}
 						</div>
 					</DialogBody>
 					<DialogFooter>
-						<Button disabled={action.isPending} onClick={close} type="button" variant="outline">
+						<Button disabled={pending} onClick={close} type="button" variant="outline">
 							Descartar
 						</Button>
-						<Button disabled={!complete || action.isPending} type="submit">
+						<Button disabled={!complete || pending} type="submit">
 							{share ? "Salvar" : "Enviar convite"}
 						</Button>
 					</DialogFooter>

@@ -95,6 +95,9 @@ export function useDataShareAction() {
 				dataSharesKey(identity),
 				rows => rows && upsertDataShare(rows, share),
 			);
+			// Accepting a share also associates both people.
+			if (action.kind === "accept")
+				await queryClient.invalidateQueries({ queryKey: [...dataSharesKey(identity), "contacts"] });
 			if (shareActionChangesViews(action.kind, share, userId))
 				await invalidateMutationCache(
 					queryClient,

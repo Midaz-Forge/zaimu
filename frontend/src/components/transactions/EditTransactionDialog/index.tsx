@@ -25,11 +25,19 @@ export function EditTransactionDialog(props: {
 	if (!props.open || !props.transaction) return null;
 	if (!detail.isPending && !detail.isError && detail.data) {
 		// Only the list row carries names; they label accounts and cards missing from the pickers' lists.
-		const { creditCardName, destinationName, originName } = props.transaction;
+		const { counterpartOwnerId, counterpartOwnerName, creditCardName, destinationName, originName } =
+			props.transaction;
 		return (
 			<EditTransactionForm
 				{...props}
-				transaction={{ creditCardName, destinationName, originName, ...detail.data }}
+				transaction={{
+					counterpartOwnerId,
+					counterpartOwnerName,
+					creditCardName,
+					destinationName,
+					originName,
+					...detail.data,
+				}}
 			/>
 		);
 	}

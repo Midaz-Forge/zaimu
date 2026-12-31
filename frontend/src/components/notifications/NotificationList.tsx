@@ -35,7 +35,8 @@ export function NotificationList({
 									onNavigate?.();
 									void navigate({ to: "/debts" });
 								}
-							: item.type === "DATA_SHARE" && payload.event === "PENDING"
+							: item.type === "DATA_SHARE" &&
+								  (payload.event === "PENDING" || payload.event === "CONTACT_PENDING")
 								? () => {
 										onNavigate?.();
 										void navigate({ to: "/sharing" });
