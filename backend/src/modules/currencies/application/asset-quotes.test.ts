@@ -75,7 +75,7 @@ describe("asset quote snapshots", () => {
 	});
 });
 
-describe("alias conversion", () => {
+describe("price reference conversion", () => {
 	const quote = {
 		assetCode: "NESO",
 		date: "2026-10-01",

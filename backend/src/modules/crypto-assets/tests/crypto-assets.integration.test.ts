@@ -28,8 +28,8 @@ describe("crypto asset editing", () => {
 	});
 	afterAll(() => closeDatabase());
 
-	test("an alias of a catalog asset stores both and is quoted as its base", async () => {
-		const alias = {
+	test("a price reference to a catalog asset stores both and is quoted from it", async () => {
+		const reference = {
 			baseAssetCode: "usdc",
 			baseAssetUnits: null,
 			code: "tstusd",
@@ -37,7 +37,7 @@ describe("crypto asset editing", () => {
 			name: " Test Dollar ",
 			pegCurrency: null,
 		};
-		expect(await createCryptoAsset(alias)).toEqual({
+		expect(await createCryptoAsset(reference)).toEqual({
 			baseAssetCode: "USDC",
 			baseAssetUnits: null,
 			code: "TSTUSD",
@@ -55,7 +55,7 @@ describe("crypto asset editing", () => {
 		expect(await convertAssetAmount("10", "TSTUSD", "USD", date)).toBe("5.00");
 	});
 
-	test("editing renames, removes and restores the alias, retiring cached conversions", async () => {
+	test("editing renames, removes and restores the price reference, retiring cached conversions", async () => {
 		const renamed = await updateCryptoAsset("TSTUSD", {
 			baseAssetCode: null,
 			baseAssetUnits: null,
@@ -82,7 +82,7 @@ describe("crypto asset editing", () => {
 		expect(events).toHaveLength(2);
 	});
 
-	test("an alias conversion divides the base quote and changing it revalues the history", async () => {
+	test("a reference conversion divides the base quote and changing it revalues the history", async () => {
 		await createCryptoAsset({
 			baseAssetCode: "USDC",
 			baseAssetUnits: "100000",
@@ -123,7 +123,7 @@ describe("crypto asset editing", () => {
 		expect(edited).toMatchObject({ code: "BTC", decimals: 8, name: "Bitcoin BTC" });
 	});
 
-	test("rejects invalid bases, alias chains, duplicates and fiat codes", async () => {
+	test("rejects invalid references, chains, duplicates and fiat codes", async () => {
 		const create = (code: string, baseAssetCode: string | null, baseAssetUnits: string | null = null) =>
 			createCryptoAsset({
 				baseAssetCode,
@@ -134,7 +134,7 @@ describe("crypto asset editing", () => {
 				pegCurrency: null,
 			});
 		await expect(create("SELFX", "SELFX")).rejects.toThrow("dela mesma");
-		await expect(create("CHAINX", "TSTUSD")).rejects.toThrow("já é alias");
+		await expect(create("CHAINX", "TSTUSD")).rejects.toThrow("já referencia");
 		await expect(create("LOSTX", "NOPEX")).rejects.toThrow("não encontrada");
 		await expect(create("FIATX", "BRL")).rejects.toThrow("não encontrada");
 		await expect(create("EUR", null)).rejects.toThrow("fiduciária");
@@ -142,7 +142,7 @@ describe("crypto asset editing", () => {
 		await expect(create("ETH", null)).rejects.toThrow("já cadastrada");
 		await expect(create("UNITX", "USDC", "0")).rejects.toThrow("maior que zero");
 		await expect(create("UNITX", "USDC", "0.000")).rejects.toThrow("maior que zero");
-		await expect(create("UNITX", null, "100000")).rejects.toThrow("só vale para um alias");
+		await expect(create("UNITX", null, "100000")).rejects.toThrow("só vale para uma referência");
 		expect((await create("UNITX", "USDC", "100000")).baseAssetUnits).toBe("100000");
 		await expect(
 			updateCryptoAsset("USDC", {
@@ -152,7 +152,7 @@ describe("crypto asset editing", () => {
 				name: "USDC",
 				pegCurrency: null,
 			}),
-		).rejects.toThrow("tem aliases");
+		).rejects.toThrow("é referência de outras");
 		await expect(
 			updateCryptoAsset("NOPEX", {
 				baseAssetCode: null,
@@ -208,7 +208,7 @@ describe("crypto asset editing", () => {
 			baseAssetUnits: null,
 			code: "MANALIAS",
 			decimals: 6,
-			name: "Alias of manual",
+			name: "Reference to manual",
 			pegCurrency: null,
 		});
 		expect(await convertAssetAmount("10", "MANALIAS", "USD", date)).toBe("20.00");
@@ -217,7 +217,7 @@ describe("crypto asset editing", () => {
 			baseAssetUnits: "100000",
 			code: "MANBIG",
 			decimals: 6,
-			name: "Converted alias of manual",
+			name: "Converted reference to manual",
 			pegCurrency: null,
 		});
 		expect(await convertAssetAmount("100000", "MANBIG", "USD", date)).toBe("2.00");

@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 const SHOTS = process.env.CRYPTO_ASSETS_SCREENSHOTS;
 
 for (const width of [1280, 390])
-	test(`crypto assets are edited and created as aliases at ${width}px`, async ({ page }) => {
+	test(`crypto assets are edited and created as price references at ${width}px`, async ({ page }) => {
 		await page.setViewportSize({ height: 1000, width });
 		const stored: Record<string, unknown>[] = [];
 		const quotes: Record<string, unknown>[] = [];
@@ -43,7 +43,7 @@ for (const width of [1280, 390])
 		const dialog = page.getByRole("dialog");
 		await dialog.getByRole("textbox", { name: /^Nome/ }).fill("Dólar Teste");
 		await dialog.getByRole("textbox", { name: /^Símbolo/ }).fill("tstusd");
-		await dialog.getByRole("combobox", { name: "Alias de" }).click();
+		await dialog.getByRole("combobox", { name: "Criptomoeda de referência" }).click();
 		await page.keyboard.type("USDC");
 		await page.getByRole("option", { name: /^USDC - / }).click();
 		await expect(dialog.getByRole("textbox", { name: /^Casas decimais/ })).toHaveValue("6");
@@ -68,8 +68,8 @@ for (const width of [1280, 390])
 		});
 
 		await page.getByRole("textbox", { name: "Buscar criptomoeda" }).fill("tstusd");
-		await expect(page.getByText("Alias de USDC (1 USDC = 100000 TSTUSD)")).toBeVisible();
-		await shot("alias");
+		await expect(page.getByText("Referência de preço a USDC (1 USDC = 100000 TSTUSD)")).toBeVisible();
+		await shot("reference");
 		await page.getByRole("button", { name: "Editar Dólar Teste" }).click();
 		await expect(dialog.getByRole("textbox", { name: /^Símbolo/ })).toBeDisabled();
 		await dialog.getByRole("textbox", { name: /^Nome/ }).fill("Dólar Editado");

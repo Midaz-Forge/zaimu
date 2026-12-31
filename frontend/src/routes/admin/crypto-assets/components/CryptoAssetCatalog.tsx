@@ -26,7 +26,7 @@ export function CryptoAssetCatalog() {
 	const total = query.data?.length ?? 0;
 	return (
 		<CollapsibleListingSection
-			description="A cotação vem do mercado, de outra criptomoeda (alias), da paridade com uma moeda fiduciária ou de valores informados."
+			description="A cotação vem do mercado, de uma referência de preço em outra criptomoeda, da paridade com uma moeda fiduciária ou de valores informados."
 			summary={
 				query.isPending
 					? "Carregando quantidade..."

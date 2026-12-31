@@ -8,9 +8,9 @@ const FiatCode = t.String({ pattern: "^[A-Za-z]{3}$" });
 const Units = t.Nullable(t.String({ pattern: "^[0-9]{1,18}(\\.[0-9]{1,18})?$" }));
 
 export const UpdateCryptoAssetBody = t.Object({
-	/** Asset this one is an alias of (it is quoted as its base); null makes it independent. */
+	/** Crypto asset whose quote prices this one; null means the quote does not come from a price reference. */
 	baseAssetCode: t.Nullable(CryptoAssetCode),
-	/** Units of this asset one unit of the base asset is worth; null means 1. Only for aliases. */
+	/** Units of this asset one unit of the referenced asset is worth; null means 1. Only for price references. */
 	baseAssetUnits: Units,
 	/** Never below the current value on updates: recorded amounts may use every digit. */
 	decimals: t.Integer({ maximum: 18, minimum: 0 }),

@@ -24,10 +24,10 @@ import type { AdminCryptoAsset, QuoteSource } from "./types";
 import { useCryptoAssets } from "./use-crypto-assets";
 
 const sourceLabels: Record<QuoteSource, string> = {
-	ALIAS: "Alias de outra criptomoeda",
 	MANUAL: "Manual (valores informados)",
 	MARKET: "Mercado",
 	PEG: "Paridade com moeda fiduciária",
+	REFERENCE: "Referência de preço em criptomoeda",
 };
 
 function CryptoAssetForm({ asset, onClose }: { asset?: AdminCryptoAsset; onClose: () => void }) {
@@ -36,21 +36,22 @@ function CryptoAssetForm({ asset, onClose }: { asset?: AdminCryptoAsset; onClose
 	const [name, setName] = useDebouncedInput(asset?.name ?? "", () => undefined);
 	const [code, setCode] = useDebouncedInput(asset?.code ?? "", () => undefined);
 	const [decimals, setDecimals] = useDebouncedInput(String(asset?.decimals ?? ""), () => undefined);
-	const [source, setSource] = useState<QuoteSource>(asset ? quoteSource(asset) : "ALIAS");
+	const [source, setSource] = useState<QuoteSource>(asset ? quoteSource(asset) : "REFERENCE");
 	const [base, setBase] = useState(asset?.baseAssetCode ?? "");
 	const [units, setUnits] = useState(asset?.baseAssetUnits ?? "1");
 	const [peg, setPeg] = useState(asset?.pegCurrency ?? "USD");
 	const [pending, setPending] = useState(false);
-	const hasAliases = Boolean(asset && catalog.data?.some(item => item.baseAssetCode === asset.code));
+	const hasReferences = Boolean(asset && catalog.data?.some(item => item.baseAssetCode === asset.code));
 	const bases = catalog.data?.filter(item => !item.baseAssetCode && item.code !== asset?.code) ?? [];
 	// Market assets keep their provider; the others choose between a peg and manual values.
 	const sources: QuoteSource[] = [
 		...(asset?.marketQuote ? (["MARKET"] as const) : (["PEG", "MANUAL"] as const)),
-		...(hasAliases ? [] : (["ALIAS"] as const)),
+		...(hasReferences ? [] : (["REFERENCE"] as const)),
 	];
 	const normalizedUnits = units.trim();
 	const validUnits = /^\d{1,18}(\.\d{1,18})?$/.test(normalizedUnits) && /[1-9]/.test(normalizedUnits);
-	const validSource = source === "ALIAS" ? Boolean(base) && validUnits : source !== "PEG" || Boolean(peg);
+	const validSource =
+		source === "REFERENCE" ? Boolean(base) && validUnits : source !== "PEG" || Boolean(peg);
 	const validCode = /^[A-Z0-9]{2,12}$/.test(code);
 	const minimumDecimals = asset?.decimals ?? 0;
 	const validDecimals =
@@ -61,8 +62,8 @@ function CryptoAssetForm({ asset, onClose }: { asset?: AdminCryptoAsset; onClose
 			onSubmit={event => {
 				event.preventDefault();
 				const body = {
-					baseAssetCode: source === "ALIAS" ? base : null,
-					baseAssetUnits: source === "ALIAS" ? normalizedUnits : null,
+					baseAssetCode: source === "REFERENCE" ? base : null,
+					baseAssetUnits: source === "REFERENCE" ? normalizedUnits : null,
 					decimals: Number(decimals),
 					name: name.trim(),
 					pegCurrency: source === "PEG" ? peg : null,
@@ -122,17 +123,17 @@ function CryptoAssetForm({ asset, onClose }: { asset?: AdminCryptoAsset; onClose
 						required
 						value={source}
 					/>
-					{hasAliases && (
+					{hasReferences && (
 						<p className="text-muted-foreground text-sm">
-							Esta criptomoeda tem aliases, por isso não pode ser alias de outra.
+							Esta criptomoeda é referência de outras, por isso não pode referenciar outra.
 						</p>
 					)}
-					{source === "ALIAS" && (
+					{source === "REFERENCE" && (
 						<CustomSelect
 							autoSelectSingle={false}
 							error={catalog.error?.message}
 							isLoading={catalog.isPending}
-							label="Alias de"
+							label="Criptomoeda de referência"
 							onRetry={() => void catalog.refetch()}
 							onValueChange={value => {
 								setBase(value);
@@ -150,10 +151,10 @@ function CryptoAssetForm({ asset, onClose }: { asset?: AdminCryptoAsset; onClose
 							value={base}
 						/>
 					)}
-					{source === "ALIAS" && (
+					{source === "REFERENCE" && (
 						<NumericField
 							decimalScale={18}
-							description={`Ex: 1 ${base || "unidade da base"} = 100000 ${code || "unidades"}. Use 1 quando o alias tem a mesma cotação da base.`}
+							description={`Ex: 1 ${base || "unidade da base"} = 100000 ${code || "unidades"}. Use 1 para a mesma cotação da referência.`}
 							id="crypto-asset-units"
 							label={`1 ${base || "unidade da base"} em ${code || "unidades"}`}
 							onValueChange={setUnits}
@@ -225,7 +226,7 @@ export function CryptoAssetFormDialog({ asset, trigger }: { asset?: AdminCryptoA
 					</DialogTitle>
 					<DialogDescription>
 						{asset
-							? "O símbolo não muda: para usar outro, crie um alias desta criptomoeda. As casas decimais só podem aumentar."
+							? "O símbolo não muda: para usar outro, crie uma referência de preço desta criptomoeda. As casas decimais só podem aumentar."
 							: "O símbolo não pode ser alterado depois, e as casas decimais só podem aumentar."}
 					</DialogDescription>
 				</DialogHeader>

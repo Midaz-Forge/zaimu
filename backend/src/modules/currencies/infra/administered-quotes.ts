@@ -7,7 +7,7 @@ export const MANUAL_QUOTE_PROVIDER = "manual";
 const quoteScale = 10n ** 18n;
 
 /**
- * Quote of an asset without a market provider, or of the base it is an alias of. A manual quote corrects a pegged
+ * Quote of an asset without a market provider, or of the asset it references for its price. A manual quote corrects a pegged
  * asset only on its own date; without a peg, the latest one up to the date applies. Never stored: administrators
  * can revise both.
  */

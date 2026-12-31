@@ -12,14 +12,14 @@ export interface AssetQuoteStore {
 	save(quote: AssetQuote, provider: string): Promise<AssetQuote>;
 }
 
-/** Units of the alias that equal one unit of its base; null means the same price as the base. */
+/** Units of the price-referenced asset that equal one unit of its reference; null means the same price. */
 export interface AssetIdentity {
 	provider: string | null;
 	units: string | null;
 }
 
 /**
- * Price of one unit of an alias: the base quote divided by how many alias units one base unit is worth.
+ * Price of one unit of a referenced asset: the reference quote divided by how many units one reference unit is worth.
  * Rounded once to 18 decimal places (half away from zero), the precision quote snapshots store.
  */
 export function divideQuote(quote: AssetQuote, units: string): AssetQuote {
@@ -90,7 +90,7 @@ export function createAssetQuoteService({
 						!/[1-9]/.test(fetched.price)
 					)
 						throw new CurrencyRateUnavailableError(date, assetCode);
-					// The snapshot keeps the base price; the alias conversion applies when it is read.
+					// The snapshot keeps the reference price; the conversion applies when it is read.
 					quote = await store.save({ ...fetched, assetCode }, mapping);
 				}
 			}

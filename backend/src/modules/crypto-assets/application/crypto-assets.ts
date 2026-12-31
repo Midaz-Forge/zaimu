@@ -24,8 +24,8 @@ export async function listCryptoAssets() {
 	return assets;
 }
 
-/** Alias checks read other rows: serializing writes keeps two edits from building an alias chain together. */
-const lockAliases = () => queryRaw(`SELECT pg_advisory_xact_lock(hashtext('crypto-asset-alias'))`);
+/** Reference checks read other rows: serializing writes keeps two edits from building a reference chain together. */
+const lockReferences = () => queryRaw(`SELECT pg_advisory_xact_lock(hashtext('crypto-asset-alias'))`);
 
 async function storedCryptoAsset(code: string) {
 	if (cryptoAsset(code)) await ensureAccountAssetCatalog(code);
@@ -42,20 +42,21 @@ function assetName(value: string) {
 	return name;
 }
 
-/** Aliases are one level deep, so an alias always resolves to a quotable asset in a single step. */
+/** References are one level deep, so a price reference always resolves to a quotable asset in one step. */
 async function resolveBase(code: string, requested: string | null) {
 	const base = requested?.trim().toUpperCase();
 	if (!base) return null;
-	if (base === code) throw new HttpException("Uma criptomoeda não pode ser alias dela mesma", 400);
+	if (base === code) throw new HttpException("Uma criptomoeda não pode ser referência dela mesma", 400);
 	const asset = await storedCryptoAsset(base);
-	if (!asset) throw new HttpException("Criptomoeda base não encontrada", 400);
-	if (asset.baseAssetCode) throw new HttpException("A criptomoeda base já é alias de outra", 400);
+	if (!asset) throw new HttpException("Criptomoeda de referência não encontrada", 400);
+	if (asset.baseAssetCode) throw new HttpException("A criptomoeda de referência já referencia outra", 400);
 	const [dependent] = await queryRaw(`SELECT 1 FROM "Asset" WHERE "baseAssetCode"=$1 LIMIT 1`, [code]);
-	if (dependent) throw new HttpException("Esta criptomoeda tem aliases e não pode ser alias de outra", 400);
+	if (dependent)
+		throw new HttpException("Esta criptomoeda é referência de outras e não pode referenciar outra", 400);
 	return base;
 }
 
-/** Conversion to another crypto asset only exists for aliases; null means the same quote as the base. */
+/** Conversion to another crypto asset only exists for a price reference; null means the same quote as the base. */
 function resolveUnits(requested: string | null, base: string | null) {
 	const raw = requested?.trim();
 	if (!raw) return null;
@@ -63,7 +64,7 @@ function resolveUnits(requested: string | null, base: string | null) {
 		throw new HttpException("Informe uma conversão maior que zero", 400);
 	const units = raw.includes(".") ? raw.replace(/0+$/, "").replace(/\.$/, "") : raw;
 	if (units === "1") return null;
-	if (!base) throw new HttpException("A conversão só vale para um alias", 400);
+	if (!base) throw new HttpException("A conversão só vale para uma referência de preço", 400);
 	return units;
 }
 
@@ -71,7 +72,10 @@ function resolvePeg(requested: string | null, base: string | null, marketQuote: 
 	const peg = requested?.trim().toUpperCase();
 	if (!peg) return null;
 	if (base)
-		throw new HttpException("Um alias usa a cotação da criptomoeda base, sem paridade própria", 400);
+		throw new HttpException(
+			"Uma referência de preço usa a cotação da criptomoeda referenciada, sem paridade própria",
+			400,
+		);
 	if (marketQuote) throw new HttpException("Esta criptomoeda já tem cotação de mercado", 400);
 	if (isCryptoAsset(peg)) throw new HttpException("A paridade deve ser com uma moeda fiduciária", 400);
 	return peg;
@@ -82,7 +86,7 @@ export async function createCryptoAsset(body: CreateCryptoAssetBody) {
 	const name = assetName(body.name);
 	if (!isCryptoAsset(code)) throw new HttpException("Este símbolo pertence a uma moeda fiduciária", 400);
 	const asset = await withRawTransaction(async () => {
-		await lockAliases();
+		await lockReferences();
 		if (await storedCryptoAsset(code)) throw new HttpException("Criptomoeda já cadastrada", 409);
 		const base = await resolveBase(code, body.baseAssetCode);
 		const units = resolveUnits(body.baseAssetUnits, base);
@@ -99,14 +103,14 @@ export async function createCryptoAsset(body: CreateCryptoAssetBody) {
 }
 
 /**
- * The code identifies recorded amounts, so another symbol is an alias, never a rename. Decimals only grow: a
+ * The code identifies recorded amounts, so another symbol is a new asset, never a rename. Decimals only grow: a
  * smaller precision could not represent amounts already recorded.
  */
 export async function updateCryptoAsset(codeInput: string, body: UpdateCryptoAssetBody) {
 	const code = codeInput.trim().toUpperCase();
 	const name = assetName(body.name);
 	const asset = await withRawTransaction(async () => {
-		await lockAliases();
+		await lockReferences();
 		const current = await storedCryptoAsset(code);
 		if (!current) throw new HttpException("Criptomoeda não encontrada", 404);
 		const base = await resolveBase(code, body.baseAssetCode);
