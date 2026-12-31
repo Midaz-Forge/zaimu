@@ -45,6 +45,7 @@ import { useAuthStore } from "@/stores/auth";
 import { useCurrencyStore } from "@/stores/currency";
 import { describeSides, isCryptoAccount, networkPayload, normalizeSides, sidesError } from "../crypto-sides";
 import { payableLoans } from "../loan-payment";
+import { LoanInstallmentOrderField } from "../LoanInstallmentOrderField";
 import { TransactionConversionPreview } from "../TransactionConversionPreview";
 import { formatAmount } from "./amount-format";
 import { AmountBox } from "./AmountBox";
@@ -138,6 +139,7 @@ interface CreateInput {
 	draft: Draft;
 	isDebt: boolean;
 	loanId?: string;
+	loanMode?: "FRONT" | "BACK";
 	recurrenceChange: RecurrenceLinkChange;
 }
 
@@ -182,6 +184,7 @@ export function TransactionFlow({
 	const [feesOn, setFeesOn] = useState(false);
 	const [isDebt, setIsDebt] = useState(false);
 	const [loanId, setLoanId] = useState("");
+	const [loanMode, setLoanMode] = useState<"FRONT" | "BACK">("FRONT");
 	const [debtSplit, setDebtSplit] = useState<DebtSplitInput>({
 		mode: "SHARES",
 		ownerShares: null,
@@ -438,6 +441,7 @@ export function TransactionFlow({
 			draft,
 			isDebt,
 			loanId,
+			loanMode,
 			recurrenceChange,
 		}: CreateInput) => {
 			const finish = async (transaction: Transaction) => {
@@ -519,7 +523,8 @@ export function TransactionFlow({
 				type: draft.type,
 			});
 			// The expense stays the cash movement; the loan receipt just references it.
-			if (loanId) await loanContractService.associateTransaction(loanId, transaction.id);
+			if (loanId)
+				await loanContractService.associateTransaction(loanId, transaction.id, loanMode ?? "FRONT");
 			return finish(transaction);
 		},
 		onError: (error, variables) => {
@@ -553,6 +558,7 @@ export function TransactionFlow({
 			draft: { ...draft, fees: feeList },
 			isDebt: debtOn,
 			loanId: loanId || undefined,
+			loanMode,
 			recurrenceChange: contactId ? undefined : recurrenceChange,
 		});
 	};
@@ -1032,6 +1038,13 @@ export function TransactionFlow({
 					searchable
 					value={loanId}
 				/>
+			) : null}
+			{kind === "EXPENSE" &&
+			!draft.paymentCreditCardId &&
+			!originIsCrypto &&
+			!isCryptoAsset(draft.currency) &&
+			loanId ? (
+				<LoanInstallmentOrderField onValueChange={setLoanMode} value={loanMode} />
 			) : null}
 			<div className="flex flex-col gap-2">
 				{showFees ? (

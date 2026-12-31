@@ -692,6 +692,7 @@ export const LoanContractsController = new Elysia({ detail: { tags: ["Loans"] },
 					params.id,
 					body.transactionId,
 					body.expectedRevision,
+					body.mode ?? "FRONT",
 					context.reference,
 				),
 			);
@@ -699,6 +700,7 @@ export const LoanContractsController = new Elysia({ detail: { tags: ["Loans"] },
 		{
 			body: t.Object({
 				expectedRevision: t.Integer(),
+				mode: t.Optional(t.Union([t.Literal("FRONT"), t.Literal("BACK")])),
 				transactionId: t.String({ maxLength: 36, minLength: 1 }),
 			}),
 			params: Params,

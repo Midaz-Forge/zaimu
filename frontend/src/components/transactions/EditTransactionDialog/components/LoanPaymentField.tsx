@@ -1,5 +1,6 @@
 import type { LoanOperationFloor } from "@zaimu/finance/loan-contract";
 import { useOwnerLabel } from "@/components/sharing";
+import { LoanInstallmentOrderField } from "@/components/transactions/LoanInstallmentOrderField";
 import { CustomSelect } from "@/components/ui/CustomSelect";
 import type { Loan } from "@/lib/api";
 import { formatLocalDate } from "@/lib/date";
@@ -9,6 +10,8 @@ export function LoanPaymentField({
 	laterOperation,
 	linked,
 	loans,
+	mode,
+	onModeChange,
 	onValueChange,
 	value,
 }: {
@@ -16,6 +19,8 @@ export function LoanPaymentField({
 	laterOperation: LoanOperationFloor | null;
 	linked?: Loan;
 	loans: readonly Loan[];
+	mode: "FRONT" | "BACK";
+	onModeChange: (mode: "FRONT" | "BACK") => void;
 	onValueChange: (loanId: string) => void;
 	value: string;
 }) {
@@ -48,6 +53,7 @@ export function LoanPaymentField({
 				value={value}
 				variant="glass"
 			/>
+			{value ? <LoanInstallmentOrderField onValueChange={onModeChange} value={mode} /> : null}
 			{laterOperation ? (
 				<p className="text-destructive text-xs" role="alert">
 					{laterOperation.reason === "CREATE"

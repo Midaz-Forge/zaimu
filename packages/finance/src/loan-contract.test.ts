@@ -152,6 +152,14 @@ describe("versioned loan contract", () => {
 		const one = simulateLoanAnticipationByAmount(book, { amount: 50, date: "2026-01-10" });
 		expect(one.input).toMatchObject({ count: 1, mode: "FRONT", quotedAmount: 50 });
 		expect(one.discount).toBe(50);
+		const last = simulateLoanAnticipationByAmount(book, {
+			amount: 100,
+			date: "2026-01-10",
+			mode: "BACK",
+		});
+		expect(last.input).toMatchObject({ count: 1, mode: "BACK", quotedAmount: 100 });
+		expect(last.allocations[0]!.installmentId).toBe("1:10");
+		expect(outstandingLoanSchedule(applyLoanSimulation(book, last, payment)).at(-1)?.number).toBe(9);
 		const payoff = simulateLoanAnticipationByAmount(book, { amount: 1000, date: "2026-01-10" });
 		expect(payoff.input).toMatchObject({ mode: "PAYOFF", quotedAmount: 1000 });
 		expect(outstandingLoanSchedule(applyLoanSimulation(book, payoff, payment))).toEqual([]);

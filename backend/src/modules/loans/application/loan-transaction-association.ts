@@ -20,6 +20,7 @@ export async function associateTransactionWithLoan(
 	loanId: string,
 	transactionId: string,
 	expectedRevision: number,
+	mode: "FRONT" | "BACK" = "FRONT",
 	reference?: LoanReference,
 ) {
 	const [transaction] = await queryRaw<{
@@ -54,7 +55,7 @@ export async function associateTransactionWithLoan(
 				);
 	let next: ReturnType<typeof applyLoanSimulation>;
 	try {
-		const simulation = simulateLoanAnticipationByAmount(book, { amount, date }, reference);
+		const simulation = simulateLoanAnticipationByAmount(book, { amount, date, mode }, reference);
 		next = applyLoanSimulation(
 			book,
 			simulation,

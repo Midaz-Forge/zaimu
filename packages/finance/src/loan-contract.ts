@@ -597,13 +597,13 @@ export function simulateLoanOperation(
 	};
 }
 /**
- * Interprets an actual amount paid as an anticipation of whole pending installments, oldest first:
- * it settles the smallest prefix whose anticipation value covers the amount. The paid amount is the
- * contract quote, so the difference to the installments' value is a discount.
+ * Interprets an actual amount paid as an anticipation of whole pending installments, from the first
+ * or the last ones: it settles the smallest group whose anticipation value covers the amount. The
+ * paid amount is the contract quote, so the difference to the installments' value is a discount.
  */
 export function simulateLoanAnticipationByAmount(
 	book: LoanContractBook,
-	input: { date: string; amount: number },
+	input: { date: string; amount: number; mode?: "FRONT" | "BACK" },
 	reference?: LoanReference,
 ): LoanSimulation {
 	civilDate(input.date);
@@ -614,10 +614,11 @@ export function simulateLoanAnticipationByAmount(
 	if (amount <= 0) throw new Error("Valor financeiro inválido");
 	const rows = outstandingLoanSchedule(book);
 	if (!rows.length) throw new Error("Empréstimo quitado");
+	const order = input.mode ?? "FRONT";
 	const simulateCount = (count: number) =>
 		simulateLoanOperation(
 			book,
-			{ count, date: input.date, mode: count === rows.length ? "PAYOFF" : "FRONT" },
+			{ count, date: input.date, mode: count === rows.length ? "PAYOFF" : order },
 			reference,
 		);
 	let low = 1;
@@ -636,7 +637,7 @@ export function simulateLoanAnticipationByAmount(
 		{
 			count: chosen,
 			date: input.date,
-			mode: chosen === rows.length ? "PAYOFF" : "FRONT",
+			mode: chosen === rows.length ? "PAYOFF" : order,
 			quotedAmount: amount,
 		},
 		reference,

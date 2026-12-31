@@ -173,3 +173,31 @@ test("associating an expense settles whole installments as an anticipation witho
 		totalPaid: 31.86,
 	});
 });
+
+test("associating an expense can settle the last pending installments instead", async () => {
+	const book = await withRawTransaction(() => insertLoanBook("lso-owner", "lso-bank", terms));
+	await queryRaw(
+		`INSERT INTO "Transaction" ("id","userId","amount","bookingCurrency","date","type","originFinancialAccountId","updatedAt") VALUES ('lso-last','lso-owner',50,'BRL','2026-12-24','EXPENSE','lso-account',now())`,
+	);
+	const response = await app.handle(
+		new Request(`http://localhost/loans/${book.loanId}/associate-transaction`, {
+			body: JSON.stringify({
+				expectedRevision: book.revision,
+				mode: "BACK",
+				transactionId: "lso-last",
+			}),
+			headers: { "content-type": "application/json" },
+			method: "POST",
+		}),
+	);
+	expect(response.status).toBe(200);
+	const associated = (await response.json()) as typeof book;
+	expect(associated.receipts.at(-1)).toMatchObject({ amount: 50, kind: "ADVANCE" });
+	expect(associated.receipts.at(-1)!.allocations[0]!.installmentId).toBe(
+		book.versions[0]!.schedule.at(-1)!.id,
+	);
+	expect(outstandingLoanSchedule(associated).length).toBe(11);
+	expect(outstandingLoanSchedule(associated)[0]!.number).toBe(1);
+	expect(outstandingLoanSchedule(associated).at(-1)!.number).toBe(11);
+	expect(activeLoanVersion(associated).terms).toEqual(activeLoanVersion(book).terms);
+});
