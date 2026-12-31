@@ -10,9 +10,18 @@ const RETRY_MS = 3_600_000;
  * admin changes afterwards is never overwritten.
  */
 const initialRules: Record<string, { assetCodes: string[]; destinationChainIds: string[] }> = {
-	// Henesys (MapleStory Universe) is an Avalanche L1 that only moves NXPC and only transfers out to Avalanche.
-	"68414": { assetCodes: ["NXPC"], destinationChainIds: ["43114"] },
+	// Henesys (MapleStory Universe) is an Avalanche L1 that moves NXPC and its in-game NESO, transferring out only to Avalanche.
+	"68414": { assetCodes: ["NXPC", "NESO"], destinationChainIds: ["43114"] },
 };
+/**
+ * Tokens no catalog source publishes, by chain id: stored as aliases and listed among the network's assets on
+ * every sync. An asset an administrator already stored under the same code is kept.
+ */
+const extraAssets: Record<string, { baseAssetCode: string; code: string; decimals: number; name: string }[]> =
+	{
+		// NESO is Henesys' in-game currency; it converts to NXPC there, which bridges to Avalanche.
+		"68414": [{ baseAssetCode: "NXPC", code: "NESO", decimals: 18, name: "NextMeso" }],
+	};
 
 interface StoredNetwork extends Record<string, unknown> {
 	chainId: string | null;
@@ -95,9 +104,16 @@ export async function storeNetworkCatalog({ coins, networks }: SourceCatalog, { 
 			[payload],
 		);
 		const links = JSON.stringify(
-			matches.flatMap(({ id, network }) =>
-				network.assets.map(({ code, ...asset }) => ({ ...asset, assetCode: code, networkId: id })),
-			),
+			matches.flatMap(({ id, network }) => [
+				...network.assets.map(({ code, ...asset }) => ({ ...asset, assetCode: code, networkId: id })),
+				...(network.chainId ? (extraAssets[network.chainId] ?? []) : []).map(({ code }) => ({
+					assetCode: code,
+					isDefault: false,
+					native: false,
+					networkId: id,
+					quoteCoinId: null,
+				})),
+			]),
 		);
 		const linkset = `jsonb_to_recordset($1::jsonb) AS source("networkId" text,"assetCode" text,"native" boolean,"isDefault" boolean,"quoteCoinId" text)`;
 		await query(
@@ -137,8 +153,16 @@ export async function storeNetworkCatalog({ coins, networks }: SourceCatalog, { 
 				),
 			],
 		);
+		const curated = await query(
+			`INSERT INTO "Asset" ("code","kind","name","decimals","baseAssetCode")
+			 SELECT source."code",'CRYPTO',source."name",source."decimals",source."baseAssetCode"
+			 FROM jsonb_to_recordset($1::jsonb) AS source("code" text,"name" text,"decimals" int,"baseAssetCode" text)
+			 WHERE EXISTS (SELECT 1 FROM "Asset" base WHERE base."code"=source."baseAssetCode")
+			 ON CONFLICT ("code") DO NOTHING RETURNING "code"`,
+			[JSON.stringify(Object.values(extraAssets).flat())],
+		);
 		const created = matches.filter(match => match.created).length;
-		return { assets: assets.length, created, updated: matches.length - created };
+		return { assets: assets.length + curated.length, created, updated: matches.length - created };
 	});
 }
 

@@ -326,6 +326,7 @@
 		"backend/src/modules/chain-sync/infra/explorers/aligned-windows.test.ts",
 		"backend/src/modules/chain-sync/infra/explorers/http.test.ts",
 		"backend/src/modules/chain-sync/infra/explorers/index.test.ts",
+		"backend/src/modules/chain-sync/infra/token-list.test.ts",
 		"backend/src/modules/chain-sync/domain/records.test.ts",
 		"backend/src/modules/chain-sync/domain/token-list.test.ts"
 	],

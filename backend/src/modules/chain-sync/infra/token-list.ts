@@ -9,8 +9,26 @@ interface Listing {
 	name?: unknown;
 	platforms?: Record<string, unknown> | null;
 }
-type Platforms = Map<string, Map<string, ListedToken>>;
+export type Platforms = Map<string, Map<string, ListedToken>>;
 let cached: { expiresAt: number; platforms: Promise<Platforms> } | undefined;
+
+/**
+ * Contracts verified outside CoinGecko, merged with its listing. The contract is what proves the token; symbol and
+ * name are still checked against the asset catalog before it is used.
+ */
+const verifiedTokens: Record<string, Record<string, ListedToken>> = {
+	// Henesys: NESO, the in-game currency, has no CoinGecko listing.
+	henesys: { "0x07e49ad54fcd23f6e7b911c2068f0148d1827c08": { name: "NextMeso", symbol: "NESO" } },
+};
+
+export function withVerifiedTokens(platforms: Platforms): Platforms {
+	for (const [platform, tokens] of Object.entries(verifiedTokens)) {
+		const known = platforms.get(platform) ?? new Map<string, ListedToken>();
+		for (const [contract, token] of Object.entries(tokens)) known.set(contract, token);
+		platforms.set(platform, known);
+	}
+	return platforms;
+}
 
 export function indexListings(listings: readonly Listing[]): Platforms {
 	const platforms: Platforms = new Map();
@@ -32,7 +50,7 @@ async function download() {
 		signal: AbortSignal.timeout(30_000),
 	});
 	if (!response.ok) throw new Error(`Token list unavailable (${response.status})`);
-	return indexListings((await response.json()) as Listing[]);
+	return withVerifiedTokens(indexListings((await response.json()) as Listing[]));
 }
 
 /** Contracts CoinGecko lists on a platform. One download serves every network for a day. */
