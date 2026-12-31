@@ -1,53 +1,49 @@
 import { calendarCycles, type CardCalendarPeriod } from "@zaimu/finance/credit-card";
+import { CheckboxField } from "@/components/ui/CheckboxField";
 import { CustomSelect } from "@/components/ui/CustomSelect";
 import { DateField } from "@/components/ui/DateField";
 import { FormFieldRow } from "@/components/ui/FormFieldRow";
 import { formatLocalDate } from "@/lib/date";
 
-export type CardCalendarChangeMode = CardCalendarPeriod["transitionMode"] | "CORRECTION";
-
 const applyingOptions = [
 	{ label: "Permitir ciclo extra no mês", value: "EXTRA_CYCLE" },
 	{ label: "Próximo ciclo mensal", value: "NEXT_CYCLE" },
-	{ label: "Correção de informação (sem novo ciclo)", value: "CORRECTION" },
 ];
 
 export function CardCalendarTransitionFields({
-	mode,
+	correction,
 	value,
 	onChange,
-	onModeChange,
+	onCorrectionChange,
 }: {
-	mode: CardCalendarChangeMode;
+	correction: boolean;
 	value: CardCalendarPeriod;
 	onChange: (value: CardCalendarPeriod) => void;
-	onModeChange: (mode: CardCalendarChangeMode) => void;
+	onCorrectionChange: (checked: boolean) => void;
 }) {
 	const cycles = calendarCycles(
 		{ ...value, calendarHistory: [value] },
 		value.firstStatementDate,
 		`${Number(value.firstStatementDate.slice(0, 4)) + 1}-12-31`,
 	).slice(0, 3);
-	const applyingSelect = (
-		<CustomSelect
-			label="Aplicar mudança"
-			onValueChange={next => onModeChange(next as CardCalendarChangeMode)}
-			options={applyingOptions}
-			placeholder="Ex: Próximo ciclo mensal"
-			value={mode}
-		/>
-	);
 	return (
 		<div className="space-y-4 rounded-lg border p-4">
 			<p className="font-medium">Troca do calendário da fatura</p>
-			{mode === "CORRECTION" ? (
-				<>
-					{applyingSelect}
-					<p className="text-muted-foreground text-sm">
-						Corrige fechamento e vencimento sem gerar um novo ciclo e sem alterar faturas,
-						pagamentos ou compras já registrados.
-					</p>
-				</>
+			<CheckboxField
+				align="start"
+				checkboxProps={{
+					checked: correction,
+					id: "calendar-no-new-statement",
+					onCheckedChange: checked => onCorrectionChange(checked === true),
+				}}
+			>
+				<span>Não gerar nova fatura</span>
+			</CheckboxField>
+			{correction ? (
+				<p className="text-muted-foreground text-sm">
+					Corrige fechamento e vencimento sem criar nova fatura e sem alterar faturas, pagamentos ou
+					compras já registrados.
+				</p>
 			) : (
 				<>
 					<FormFieldRow className="sm:grid-cols-2">
@@ -59,7 +55,18 @@ export function CardCalendarTransitionFields({
 							required
 							value={value.effectiveDate}
 						/>
-						{applyingSelect}
+						<CustomSelect
+							label="Aplicar mudança"
+							onValueChange={transitionMode =>
+								onChange({
+									...value,
+									transitionMode: transitionMode as CardCalendarPeriod["transitionMode"],
+								})
+							}
+							options={applyingOptions}
+							placeholder="Ex: Próximo ciclo mensal"
+							value={value.transitionMode}
+						/>
 					</FormFieldRow>
 					<FormFieldRow className="sm:grid-cols-2">
 						<DateField

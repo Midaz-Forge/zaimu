@@ -18,13 +18,15 @@ test("transition fields show dated preview and explicit installment policy", () 
 	const html = renderToStaticMarkup(
 		<TooltipProvider>
 			<CardCalendarTransitionFields
-				mode="EXTRA_CYCLE"
+				correction={false}
 				onChange={() => undefined}
-				onModeChange={() => undefined}
+				onCorrectionChange={() => undefined}
 				value={value}
 			/>
 		</TooltipProvider>,
 	);
+	expect(html).toContain("Não gerar nova fatura");
+	expect(html).toContain('type="checkbox"');
 	expect(html).toContain("Vigência");
 	expect(html).toContain("Primeiro fechamento");
 	expect(html).toContain("Uma parcela por ciclo");
@@ -32,19 +34,19 @@ test("transition fields show dated preview and explicit installment policy", () 
 	expect(html).toContain("25/11/2024");
 });
 
-test("correction mode hides transition dates and explains the fix without a new cycle", () => {
+test("checking no new statement hides transition dates and explains the fix", () => {
 	const html = renderToStaticMarkup(
 		<TooltipProvider>
 			<CardCalendarTransitionFields
-				mode="CORRECTION"
+				correction
 				onChange={() => undefined}
-				onModeChange={() => undefined}
+				onCorrectionChange={() => undefined}
 				value={value}
 			/>
 		</TooltipProvider>,
 	);
-	expect(html).toContain("Correção de informação (sem novo ciclo)");
-	expect(html).toContain("sem gerar um novo ciclo");
+	expect(html).toContain("Não gerar nova fatura");
+	expect(html).toContain("sem criar nova fatura");
 	expect(html).not.toContain("Vigência");
 	expect(html).not.toContain("Primeiro fechamento");
 	expect(html).not.toContain("Próximas faturas");

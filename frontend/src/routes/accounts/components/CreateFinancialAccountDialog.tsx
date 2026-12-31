@@ -60,7 +60,7 @@ import { useCurrencyStore } from "@/stores/currency";
 import { AccountProfileField } from "./AccountProfileField";
 import { AccountYieldFields } from "./AccountYieldFields";
 import { BankIdentityFields } from "./BankIdentityFields";
-import { type CardCalendarChangeMode, CardCalendarTransitionFields } from "./CardCalendarTransitionFields";
+import { CardCalendarTransitionFields } from "./CardCalendarTransitionFields";
 import { CardIdentityFields } from "./CardIdentityFields";
 import { CardPayerFields } from "./CardPayerFields";
 import { RecalculateCurrentDayYieldDialog } from "./RecalculateCurrentDayYieldDialog";
@@ -224,9 +224,6 @@ export function CreateFinancialAccountDialog({
 				}
 			: undefined;
 	const calendarTransition = calendarCorrection ? undefined : transitionPeriod;
-	const calendarMode: CardCalendarChangeMode = calendarCorrection
-		? "CORRECTION"
-		: (transitionOverride?.transitionMode ?? baseTransitionMode);
 	const changeTransition = (value: CardCalendarPeriod) => {
 		if (!transitionPeriod) return;
 		setTransitionOverride(
@@ -249,14 +246,6 @@ export function CreateFinancialAccountDialog({
 						statementDay: Number(statementDay),
 					},
 		);
-	};
-	const changeCalendarMode = (mode: CardCalendarChangeMode) => {
-		if (mode === "CORRECTION") {
-			setCalendarCorrection(true);
-			return;
-		}
-		setCalendarCorrection(false);
-		if (transitionPeriod) changeTransition({ ...transitionPeriod, transitionMode: mode });
 	};
 
 	const [accountProfileId, setAccountProfileId] = useState("");
@@ -820,9 +809,9 @@ export function CreateFinancialAccountDialog({
 								</div>
 								{transitionPeriod && (
 									<CardCalendarTransitionFields
-										mode={calendarMode}
+										correction={calendarCorrection}
 										onChange={changeTransition}
-										onModeChange={changeCalendarMode}
+										onCorrectionChange={setCalendarCorrection}
 										value={transitionPeriod}
 									/>
 								)}

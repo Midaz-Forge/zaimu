@@ -610,7 +610,7 @@ transição (ciclo extra ou próximo ciclo mensal) e parcelas (por ciclo ou por 
 Nubank admite ciclo extra com próxima parcela nesse ciclo. Edição exige vigência,
 primeiro fechamento e primeiro vencimento; usuário pode ajustar padrão nessa troca.
 Histórico salva regras utilizadas e preserva ciclos confirmados, pagamentos e ajustes.
-A troca também pode ser aplicada como correção de informação: os dias informados
+A troca também pode ser marcada como "Não gerar nova fatura": os dias informados
 substituem o calendário nominal sem registrar transição nem abrir novo ciclo.
 Ciclos registrados, compras, parcelas, pagamentos e vínculos permanecem iguais;
 o vencimento de faturas e parcelas futuras acompanha o dia corrigido e os próximos
