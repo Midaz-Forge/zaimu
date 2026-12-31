@@ -1,0 +1,457 @@
+[
+  {
+    "id": "table.Contact",
+    "label": "Create table \"Contact\"",
+    "summary": "Creates table \"Contact\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "Contact"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"Contact\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"Contact\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"Contact\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"Contact\"",
+        "sql": "CREATE TABLE \"public\".\"Contact\" (\n  \"createdAt\" timestamp(3) DEFAULT (now()) NOT NULL,\n  \"id\" character varying(36) NOT NULL,\n  \"recipientId\" character varying(36) NOT NULL,\n  \"requesterId\" character varying(36) NOT NULL,\n  \"respondedAt\" timestamp(3),\n  \"status\" character varying(16) DEFAULT 'PENDING' NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"Contact\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"Contact\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"Contact\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "column.public.Transaction.awaitingAccountSide",
+    "label": "Add column \"awaitingAccountSide\" to \"Transaction\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "awaitingAccountSide",
+        "table": "Transaction"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"awaitingAccountSide\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Transaction",
+          "awaitingAccountSide"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"awaitingAccountSide\" on \"Transaction\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"awaitingAccountSide\"",
+        "sql": "ALTER TABLE \"public\".\"Transaction\" ADD COLUMN \"awaitingAccountSide\" character varying(16)"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"awaitingAccountSide\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Transaction",
+          "awaitingAccountSide"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"awaitingAccountSide\" on \"Transaction\""
+        }
+      },
+      {
+        "description": "verify column \"awaitingAccountSide\" has type \"character varying(16)\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "Transaction",
+          "awaitingAccountSide",
+          "character varying(16)"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.Transaction.counterpartUserId",
+    "label": "Add column \"counterpartUserId\" to \"Transaction\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "counterpartUserId",
+        "table": "Transaction"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"counterpartUserId\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Transaction",
+          "counterpartUserId"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"counterpartUserId\" on \"Transaction\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"counterpartUserId\"",
+        "sql": "ALTER TABLE \"public\".\"Transaction\" ADD COLUMN \"counterpartUserId\" character varying(36)"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"counterpartUserId\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Transaction",
+          "counterpartUserId"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"counterpartUserId\" on \"Transaction\""
+        }
+      },
+      {
+        "description": "verify column \"counterpartUserId\" has type \"character varying(36)\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "Transaction",
+          "counterpartUserId",
+          "character varying(36)"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.Contact.Contact_recipientId_status_idx",
+    "label": "Create index \"Contact_recipientId_status_idx\" on \"Contact\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "Contact_recipientId_status_idx",
+        "table": "Contact"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"Contact_recipientId_status_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"Contact_recipientId_status_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"Contact_recipientId_status_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"Contact_recipientId_status_idx\"",
+        "sql": "CREATE INDEX \"Contact_recipientId_status_idx\" ON \"public\".\"Contact\" (\"recipientId\", \"status\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"Contact_recipientId_status_idx\" exists on \"Contact\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"Contact_recipientId_status_idx\"",
+          "i",
+          "I",
+          "\"public\".\"Contact\"",
+          "btree",
+          "[\"recipientId\",\"status\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.Contact.Contact_requesterId_recipientId_key",
+    "label": "Create index \"Contact_requesterId_recipientId_key\" on \"Contact\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "Contact_requesterId_recipientId_key",
+        "table": "Contact"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"Contact_requesterId_recipientId_key\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"Contact_requesterId_recipientId_key\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"Contact_requesterId_recipientId_key\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"Contact_requesterId_recipientId_key\"",
+        "sql": "CREATE UNIQUE INDEX \"Contact_requesterId_recipientId_key\" ON \"public\".\"Contact\" (\"requesterId\", \"recipientId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"Contact_requesterId_recipientId_key\" exists on \"Contact\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND \"i\".\"indisunique\" AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"Contact_requesterId_recipientId_key\"",
+          "i",
+          "I",
+          "\"public\".\"Contact\"",
+          "btree",
+          "[\"requesterId\",\"recipientId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.Transaction.Transaction_userId_awaitingAccountSide_idx",
+    "label": "Create index \"Transaction_userId_awaitingAccountSide_idx\" on \"Transaction\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "Transaction_userId_awaitingAccountSide_idx",
+        "table": "Transaction"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"Transaction_userId_awaitingAccountSide_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"Transaction_userId_awaitingAccountSide_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"Transaction_userId_awaitingAccountSide_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"Transaction_userId_awaitingAccountSide_idx\"",
+        "sql": "CREATE INDEX \"Transaction_userId_awaitingAccountSide_idx\" ON \"public\".\"Transaction\" (\"userId\", \"awaitingAccountSide\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"Transaction_userId_awaitingAccountSide_idx\" exists on \"Transaction\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"Transaction_userId_awaitingAccountSide_idx\"",
+          "i",
+          "I",
+          "\"public\".\"Transaction\"",
+          "btree",
+          "[\"userId\",\"awaitingAccountSide\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.Contact.Contact_recipientId_fkey",
+    "label": "Add foreign key \"Contact_recipientId_fkey\" on \"Contact\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "Contact_recipientId_fkey",
+        "table": "Contact"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"Contact_recipientId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Contact_recipientId_fkey",
+          "public",
+          "\"public\".\"Contact\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"Contact_recipientId_fkey\" on \"Contact\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"Contact_recipientId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"Contact\"\nADD CONSTRAINT \"Contact_recipientId_fkey\"\nFOREIGN KEY (\"recipientId\")\nREFERENCES \"public\".\"user\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"Contact_recipientId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "Contact_recipientId_fkey",
+          "public",
+          "\"public\".\"Contact\"",
+          "f",
+          "[\"recipientId\"]",
+          "\"public\".\"user\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.Contact.Contact_requesterId_fkey",
+    "label": "Add foreign key \"Contact_requesterId_fkey\" on \"Contact\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "Contact_requesterId_fkey",
+        "table": "Contact"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"Contact_requesterId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Contact_requesterId_fkey",
+          "public",
+          "\"public\".\"Contact\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"Contact_requesterId_fkey\" on \"Contact\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"Contact_requesterId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"Contact\"\nADD CONSTRAINT \"Contact_requesterId_fkey\"\nFOREIGN KEY (\"requesterId\")\nREFERENCES \"public\".\"user\" (\"id\")\nON DELETE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"Contact_requesterId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "Contact_requesterId_fkey",
+          "public",
+          "\"public\".\"Contact\"",
+          "f",
+          "[\"requesterId\"]",
+          "\"public\".\"user\"",
+          "[\"id\"]",
+          "c",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "contacts.awaitingTransferGuard",
+    "label": "Let the sender write the side of a transfer its owner has not assigned to an account",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres"
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "Extend the shared write barrier",
+        "sql": "-- A transfer to or from an associated person creates that person's side without an account. Until they choose one,\n-- whoever registered the transfer may still create, correct and remove it; nothing else of theirs is reachable.\nCREATE OR REPLACE FUNCTION public.zaimu_awaiting_transfer_write_allowed(viewer text, record jsonb)\nRETURNS boolean LANGUAGE plpgsql STABLE AS $function$\nBEGIN\n RETURN record->>'type'='TRANSFER'\n  AND record->>'awaitingAccountSide' IN ('ORIGIN','DESTINATION')\n  AND record->>'linkedByUserId'=viewer AND record->>'counterpartUserId'=viewer\n  AND record->>'originFinancialAccountId' IS NULL AND record->>'destinationFinancialAccountId' IS NULL\n  AND record->>'paymentCreditCardId' IS NULL AND record->>'recurrenceId' IS NULL\n  AND EXISTS(SELECT 1 FROM public.\"Contact\" contact WHERE contact.\"status\"='ACCEPTED'\n   AND ((contact.\"requesterId\"=viewer AND contact.\"recipientId\"=record->>'userId')\n     OR (contact.\"recipientId\"=viewer AND contact.\"requesterId\"=record->>'userId')));\nEND $function$;\n\n-- Editors may create, change and remove owned rows only inside an EDIT rule, before and after the change.\nCREATE OR REPLACE FUNCTION public.zaimu_shared_write_allowed(viewer text, entity text, record jsonb, old_record jsonb)\nRETURNS boolean LANGUAGE sql STABLE AS $function$\n SELECT (COALESCE(public.zaimu_shared_access(viewer, entity, record), false)\n   AND (old_record IS NULL OR COALESCE(public.zaimu_shared_access(viewer, entity, old_record), false)))\n  OR (entity='Transaction' AND COALESCE(public.zaimu_awaiting_transfer_write_allowed(viewer, record), false)\n   AND (old_record IS NULL OR COALESCE(public.zaimu_awaiting_transfer_write_allowed(viewer, old_record), false)))\n  OR (entity='TagAssignment' AND old_record IS NULL AND record->>'entityType'='TRANSACTION' AND EXISTS(\n   SELECT 1 FROM public.\"Transaction\" parent WHERE parent.\"id\"=record->>'entityId'\n    AND public.zaimu_awaiting_transfer_write_allowed(viewer, to_jsonb(parent))))\n$function$;\n"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "The function is present",
+        "sql": "SELECT to_regprocedure('public.zaimu_awaiting_transfer_write_allowed(text,jsonb)') IS NOT NULL AS result"
+      }
+    ]
+  },
+  {
+    "id": "contacts.backfill",
+    "invariantId": "contacts.backfill.v1",
+    "label": "Associate people who already accepted a shared debt or a data share",
+    "operationClass": "data",
+    "target": {
+      "id": "postgres"
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "Create one association per pair",
+        "sql": "-- Whoever already accepted a shared debt or a data share is an associated person: keep that permission.\nINSERT INTO public.\"Contact\" (\"id\",\"requesterId\",\"recipientId\",\"status\",\"createdAt\",\"respondedAt\")\nSELECT gen_random_uuid()::text,pair.\"requesterId\",pair.\"recipientId\",'ACCEPTED',pair.\"createdAt\",pair.\"respondedAt\"\nFROM (\n SELECT DISTINCT ON (LEAST(source.\"requesterId\",source.\"recipientId\"),GREATEST(source.\"requesterId\",source.\"recipientId\")) source.*\n FROM (\n  SELECT \"requesterId\",\"recipientId\",\"createdAt\",\"respondedAt\" FROM public.\"DebtConnection\" WHERE \"status\"='ACCEPTED'\n  UNION ALL\n  SELECT \"ownerId\",\"recipientId\",\"createdAt\",\"respondedAt\" FROM public.\"DataShare\" WHERE \"status\"='ACCEPTED'\n ) source\n WHERE source.\"requesterId\"<>source.\"recipientId\"\n ORDER BY LEAST(source.\"requesterId\",source.\"recipientId\"),GREATEST(source.\"requesterId\",source.\"recipientId\"),source.\"createdAt\"\n) pair\nWHERE NOT EXISTS (SELECT 1 FROM public.\"Contact\" contact\n WHERE (contact.\"requesterId\"=pair.\"requesterId\" AND contact.\"recipientId\"=pair.\"recipientId\")\n    OR (contact.\"requesterId\"=pair.\"recipientId\" AND contact.\"recipientId\"=pair.\"requesterId\"));\n"
+      }
+    ],
+    "postcheck": []
+  }
+]

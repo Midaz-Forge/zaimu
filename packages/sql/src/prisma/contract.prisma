@@ -621,6 +621,19 @@ namespace public {
     @@map("AccountTransferItem")
   }
 
+  model Contact {
+    id Varchar(36) @id
+    requesterId Varchar(36)
+    recipientId Varchar(36)
+    status Varchar(16) @default("PENDING")
+    createdAt TimestampJsDate(3) @default(now())
+    respondedAt TimestampJsDate(3)?
+    requester User @relation("ContactRequester", fields: [requesterId], references: [id], onDelete: Cascade, index: false)
+    recipient User @relation("ContactRecipient", fields: [recipientId], references: [id], onDelete: Cascade, index: false)
+    @@index([requesterId, recipientId], map: "Contact_requesterId_recipientId_key", unique: true)
+    @@index([recipientId, status], map: "Contact_recipientId_status_idx")
+    @@map("Contact")
+  }
   model DataShare {
     id Varchar(36) @id
     ownerId Varchar(36)
@@ -744,6 +757,8 @@ namespace public {
     cashbackRefreshes CashbackRefresh[]
     sentAccountTransfers AccountTransfer[] @relation("TransferSender")
     receivedAccountTransfers AccountTransfer[] @relation("TransferRecipient")
+    requestedContacts Contact[] @relation("ContactRequester")
+    receivedContacts Contact[] @relation("ContactRecipient")
     ownedDataShares DataShare[] @relation("DataShareOwner")
     receivedDataShares DataShare[] @relation("DataShareRecipient")
     accountNicknames SharedAccountNickname[]
@@ -2181,6 +2196,8 @@ namespace public {
     counterpartFinancialAccountId Varchar(36)?
     counterpartTransactionId      Varchar(36)?
     linkedByUserId                Varchar(36)?
+    counterpartUserId             Varchar(36)?
+    awaitingAccountSide           Varchar(16)?
     createdByUserId               Varchar(36)? @default(sql`NULLIF(current_setting('zaimu.request_user'::text, true), ''::text)`)
     createdAt                     TimestampJsDate(3)             @default(now())
     updatedAt                     TimestampJsDate(3)             @default(now())
@@ -2208,6 +2225,7 @@ namespace public {
     @@index([userId, originFinancialAccountId, date, id], map: "Transaction_userId_origin_date_id_idx")
     @@index([userId, destinationFinancialAccountId, date, id], map: "Transaction_userId_destination_date_id_idx")
     @@index([counterpartTransactionId], map: "Transaction_counterpartTransactionId_idx")
+    @@index([userId, awaitingAccountSide], map: "Transaction_userId_awaitingAccountSide_idx")
     @@map("Transaction")
   }
 

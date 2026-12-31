@@ -1,0 +1,10 @@
+{
+  "formatVersion": 1,
+  "from": "d53381607d07f7cba4f27b55721ea3a81e393c28c3536236b018a69d2b8c1433",
+  "to": "248348f98b17e374dc6c23eb26ec872c7793896f461e619dba21a4377edc706b",
+  "providedInvariants": [
+    "contacts.backfill.v1"
+  ],
+  "createdAt": "2026-12-31T00:35:54.638Z",
+  "migrationHash": "e04e64a7cc88b81e5cd785210137556d00ea682d70c25158a2277dbae6756759"
+}
