@@ -119,6 +119,50 @@ describe("matching", () => {
 			matchLocalLoans(loan(), { institutionId: "x", name: "Banco Pan" }, [legacy]).exact,
 		).toHaveLength(1);
 	});
+	test("the registered institution name also identifies a legacy lender", () => {
+		const legacy = { ...local, institutionId: null, lender: "Nubank" };
+		expect(
+			matchLocalLoans(
+				loan(),
+				{ institutionId: "bank", institutionName: "Nubank", name: "Nu Pagamentos S.A." },
+				[legacy],
+			).exact,
+		).toHaveLength(1);
+	});
+	test("never offers a loan from another lender or with an unrelated value", () => {
+		const nubank = {
+			...local,
+			id: "nubank",
+			institutionId: "nubank",
+			lender: "Nubank",
+			principal: 21171.95,
+			startDate: "2026-04-06",
+			totalInstallments: 85,
+		};
+		const mercadoPago = {
+			...local,
+			id: "mercado-pago",
+			institutionId: "mercado-pago",
+			lender: "Mercado Pago",
+			principal: 600,
+			startDate: "2026-11-30",
+			totalInstallments: 1,
+		};
+		const contract = loan({
+			principal: 21171.95,
+			startDate: "2026-04-06",
+			totalInstallments: 85,
+		});
+		expect(
+			matchLocalLoans(contract, { institutionId: "nubank", name: "Nubank" }, [mercadoPago, nubank]),
+		).toEqual({ exact: [nubank], similar: [] });
+		// Even the same lender's unrelated amount is not a candidate.
+		expect(
+			matchLocalLoans(contract, { institutionId: "nubank", name: "Nubank" }, [
+				{ ...nubank, principal: 600, totalInstallments: 1 },
+			]),
+		).toEqual({ exact: [], similar: [] });
+	});
 	test("each receipt answers one payment", () => {
 		const pairs = matchReceipts(
 			[payment("a", "2026-02-10"), payment("b", "2026-02-12")],

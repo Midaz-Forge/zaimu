@@ -281,6 +281,32 @@ describe("bank loans", () => {
 		expect((await book("payroll")).revision).toBe(revision);
 	}, 60000);
 
+	test("a unique matching payroll contract is linked at once and only asks for the salary", async () => {
+		const own = await localLoan();
+		bank = [contract({ id: "payroll-own", payroll: true })];
+		expect(await run()).toMatchObject({ imported: 0, pending: 1 });
+		expect(await row("payroll-own")).toMatchObject({
+			loanId: own.loanId,
+			reason: "RECURRENCE",
+			state: "PENDING",
+		});
+		expect(await loanCount()).toBe(1);
+
+		// Another sync keeps it linked but does not post payments before the recurrence is chosen.
+		const { revision } = await book("payroll-own");
+		await run();
+		expect((await book("payroll-own")).revision).toBe(revision);
+		expect(await row("payroll-own")).toMatchObject({ loanId: own.loanId, reason: "RECURRENCE" });
+
+		await resolve("payroll-own", { action: "IMPORT", recurrenceId: "salary" });
+		expect(await row("payroll-own")).toMatchObject({
+			loanId: own.loanId,
+			reason: null,
+			state: "LINKED",
+		});
+		expect(await loanCount()).toBe(1);
+	}, 60000);
+
 	test("a recent payroll payment waits for the salary instead of being booked twice", async () => {
 		const day = (ago: number) => new Date(Date.now() - ago * 86400000).toISOString().slice(0, 10);
 		const own = await localLoan();

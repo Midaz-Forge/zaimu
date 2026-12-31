@@ -92,14 +92,22 @@ async function store(
 
 /** Bank contract's lender in Zaimu; reserved institutions await supervision and cannot hold a loan yet. */
 export async function bankLender(userId: string, connectionId: string | null): Promise<LenderIdentity> {
-	const [row] = await queryRaw<{ bankName: string; institutionId: string | null }>(
-		`SELECT c."bankName", i."id" AS "institutionId" FROM "BankSyncConnection" c
+	const [row] = await queryRaw<{
+		bankName: string;
+		institutionId: string | null;
+		institutionName: string | null;
+	}>(
+		`SELECT c."bankName", i."id" AS "institutionId", i."name" AS "institutionName" FROM "BankSyncConnection" c
  LEFT JOIN "FinancialInstitutionProviderLink" l ON l."provider"=c."provider" AND l."externalId"=c."institutionId"
  LEFT JOIN "FinancialInstitution" i ON i."id"=l."institutionId" AND (i."status"='APPROVED' OR i."userId"=$2)
  WHERE c."id"=$1 AND c."userId"=$2`,
 		[connectionId, userId],
 	);
-	return { institutionId: row?.institutionId ?? null, name: row?.bankName ?? "" };
+	return {
+		institutionId: row?.institutionId ?? null,
+		institutionName: row?.institutionName ?? null,
+		name: row?.bankName ?? "",
+	};
 }
 /** The user's contracts no bank contract is linked to, as they were signed. */
 export async function unlinkedLoans(userId: string) {
@@ -308,9 +316,10 @@ async function place(userId: string, row: BankLoanRow): Promise<LoanOutcome> {
 	const [match] = exact;
 	const payroll = remote.payroll && !remote.settledOn;
 	if (exact.length === 1) {
+		await store(row, { loanId: match!.id });
+		// The contract is already this loan; only the salary recurrence still has to be chosen.
 		if (payroll && !(match as LocalLoan & { recurrenceId: string | null }).recurrenceId)
 			return wait("RECURRENCE");
-		await store(row, { loanId: match!.id });
 		await reconcile(userId, row);
 		return "linked";
 	}
@@ -321,6 +330,23 @@ async function place(userId: string, row: BankLoanRow): Promise<LoanOutcome> {
 	await createLoan(userId, row, lender.institutionId);
 	await reconcile(userId, row);
 	return "imported";
+}
+
+async function currentLoanRecurrence(userId: string, loanId: string) {
+	const [loan] = await queryRaw<{ recurrenceId: string | null }>(
+		'SELECT "recurrenceId" FROM "Loan" WHERE "id"=$1 AND "userId"=$2',
+		[loanId, userId],
+	);
+	return loan?.recurrenceId ?? null;
+}
+
+/** A linked payroll contract whose loan still has no salary recurrence must not post payments yet. */
+async function awaitingPayrollRecurrence(userId: string, row: BankLoanRow) {
+	const loanId = row.loanId;
+	if (row.state !== "PENDING" || row.reason !== "RECURRENCE" || !loanId) return false;
+	const remote = row.snapshot;
+	if (!remote.payroll || remote.settledOn) return false;
+	return !(await currentLoanRecurrence(userId, loanId));
 }
 
 /** One contract read from the bank, in its own transaction. */
@@ -348,7 +374,10 @@ export async function processBankLoan(
 		await store(row!, { reason: null, state: "IGNORED" });
 		return "unchanged";
 	}
-	if (row!.loanId) return (await reconcile(userId, row!)) ? "updated" : "unchanged";
+	if (row!.loanId) {
+		if (await awaitingPayrollRecurrence(userId, row!)) return "unchanged";
+		return (await reconcile(userId, row!)) ? "updated" : "unchanged";
+	}
 	return place(userId, row!);
 }
 
@@ -434,7 +463,11 @@ export async function resolveBankLoan(userId: string, id: string, choice: LoanRe
 	}
 	const abandoned = isAbandoned(row.snapshot);
 	const portability = choice.action === "PORTABILITY";
-	if (row.loanId && !portability) throw new HttpException("Contrato já vinculado a um empréstimo", 409);
+	const pendingLink = row.state === "PENDING" && row.reason === "RECURRENCE";
+	if (row.loanId && !portability && !pendingLink)
+		throw new HttpException("Contrato já vinculado a um empréstimo", 409);
+	if (pendingLink && choice.loanId && choice.loanId !== row.loanId)
+		throw new HttpException("Contrato já vinculado a um empréstimo", 409);
 	if (portability && !choice.successorLoanId)
 		throw new HttpException("Selecione o empréstimo que substituiu este contrato", 400);
 	if (portability && !abandoned && !row.snapshot.settledOn)

@@ -58,6 +58,14 @@ test("Pending bank contracts are imported, ported and paid from the bank sync sc
 	let loans: BankLoan[] = [
 		{
 			...base,
+			candidateLoanIds: ["loan-own"],
+			id: "ambiguous",
+			name: "Contrato parecido",
+			reason: "AMBIGUOUS",
+			startDate: "2026-05-01",
+		},
+		{
+			...base,
 			id: "payroll",
 			name: "Crédito Pessoal Consignado",
 			payroll: true,
@@ -176,7 +184,11 @@ test("Pending bank contracts are imported, ported and paid from the bank sync sc
 		else if (path === "/bank-sync/countries") data = { countries: ["BR"] };
 		else if (path === "/country-preferences") data = { preferredCountry: "BR" };
 		else if (path === "/loans")
-			data = [local("loan-new", "Contrato novo"), local("loan-own", "Cadastrado à mão")];
+			data = [
+				local("loan-new", "Contrato novo"),
+				local("loan-own", "Cadastrado à mão"),
+				{ ...local("mercado-pago", "Mercado Pago"), lender: "Mercado Pago", principalAmount: 600 },
+			];
 		else if (path === "/recurring" || path === "/recurrences")
 			data = [
 				{
@@ -213,8 +225,21 @@ test("Pending bank contracts are imported, ported and paid from the bank sync sc
 	await page.locator("article").first().scrollIntoViewIfNeeded();
 	await page.screenshot({ fullPage: true, path: `${SHOTS}-desktop.png` });
 
+	const similar = row("Contrato parecido");
+	await similar.getByRole("button", { name: "Importar" }).click();
+	// Only the compatible local loans are offered; an unrelated Mercado Pago loan never appears.
+	const similarSelect = similar.getByRole("combobox", { name: "Empréstimo no Zaimu" });
+	await expect(similarSelect).toContainText("Cadastrado à mão");
+	await similarSelect.click();
+	await expect(page.getByRole("option")).toHaveCount(2);
+	await expect(page.getByRole("option", { name: /Mercado Pago/ })).toHaveCount(0);
+	await page.keyboard.press("Escape");
+	await similar.getByRole("button", { name: "Descartar" }).click();
+
 	const payroll = row("Crédito Pessoal Consignado");
 	await payroll.getByRole("button", { name: "Importar" }).click();
+	// With no compatible local loan there is nothing to reconcile against.
+	await expect(payroll.getByRole("combobox", { name: "Empréstimo no Zaimu" })).toHaveCount(0);
 	// The only salary recurrence comes selected.
 	await expect(payroll.getByRole("combobox", { name: "Recorrência do salário" })).toContainText("Salário");
 	await payroll.scrollIntoViewIfNeeded();

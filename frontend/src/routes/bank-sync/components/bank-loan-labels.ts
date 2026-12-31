@@ -25,3 +25,18 @@ export const canBePorted = (loan: BankLoan) =>
 /** The salary pays only contracts that are still running. */
 export const needsRecurrence = (loan: BankLoan) =>
 	loan.payroll && !loan.settledOn && loan.reason !== "ABANDONED";
+/**
+ * Local loans compatible with a bank contract, most likely first. Loans the backend did not
+ * match as candidates (another lender, value or period) are never offered for reconciliation.
+ */
+export function candidateLoans<Row extends { id: string }>(
+	candidateIds: string[],
+	locals: Row[],
+	unavailable = new Set<string>(),
+) {
+	const byId = new Map(locals.map(row => [row.id, row]));
+	return candidateIds.flatMap(id => {
+		const row = byId.get(id);
+		return row && !unavailable.has(id) ? [row] : [];
+	});
+}

@@ -170,6 +170,8 @@ export interface LocalLoan {
 export interface LenderIdentity {
 	institutionId: string | null;
 	name: string;
+	/** Registered institution's name, which may differ from the connection's bank name. */
+	institutionName?: string | null;
 }
 const lenderName = (value: string) =>
 	value
@@ -183,10 +185,11 @@ const lenderName = (value: string) =>
 export function matchLocalLoans(loan: RemoteLoan, lender: LenderIdentity, locals: LocalLoan[]) {
 	const exact: LocalLoan[] = [];
 	const similar: LocalLoan[] = [];
+	const lenderNames = [lender.name, lender.institutionName ?? ""].map(lenderName).filter(Boolean);
 	for (const local of locals) {
 		const sameLender =
 			(lender.institutionId !== null && local.institutionId === lender.institutionId) ||
-			lenderName(local.lender) === lenderName(lender.name);
+			lenderNames.includes(lenderName(local.lender));
 		if (!sameLender || local.currency !== loan.currency || !loan.startDate) continue;
 		const apart = daysApart(local.startDate, loan.startDate);
 		if (

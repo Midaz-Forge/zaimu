@@ -12,7 +12,7 @@ import { formatLocalDate } from "@/lib/date";
 import { createCurrencyFormatter } from "@/lib/format-currency";
 import { queryKeys, useCacheIdentity } from "@/lib/query-cache";
 import { payrollRecurrences } from "@/routes/loans/components/loan-payroll";
-import { needsRecurrence } from "./bank-loan-labels";
+import { candidateLoans, needsRecurrence } from "./bank-loan-labels";
 import { useResolveBankLoan } from "./use-resolve-bank-loan";
 
 const NEW_LOAN = "new";
@@ -54,14 +54,17 @@ export function BankLoanForm({
 		queryFn: dataService.recurrences.getAll,
 		queryKey: [...queryKeys.recurring.all(identity!), "owner", ""],
 	});
-	const creating = !loan.loanId && target === NEW_LOAN;
-	const asksInstitution = creating && !loan.institutionId;
+	const needsInstitutionQuery = !loan.loanId && !loan.institutionId;
 	const institutions = useQuery({
-		enabled: Boolean(identity) && asksInstitution,
+		enabled: Boolean(identity) && needsInstitutionQuery,
 		queryFn: () => dataService.financialInstitutions.getAll(),
 		queryKey: ["identity", identity, "loan-institutions"],
 	});
-	if (locals.isPending || (payroll && recurrences.isPending) || (asksInstitution && institutions.isPending))
+	if (
+		locals.isPending ||
+		(payroll && recurrences.isPending) ||
+		(needsInstitutionQuery && institutions.isPending)
+	)
 		return <Skeleton className="h-32" />;
 	const failed = [locals, recurrences, institutions].find(query => query.isError);
 	if (failed)
@@ -81,7 +84,14 @@ export function BankLoanForm({
 	const own = rowsOwnedBy(locals.data ?? [], "").filter(row => (row.currency ?? "BRL") === loan.currency);
 	const linked = new Set(loans.map(row => row.loanId));
 	const existing = own.filter(row => !linked.has(row.id) && row.id !== successor);
-	const linkedRecurrence = own.find(row => row.id === target)?.recurrenceId ?? "";
+	const candidates = candidateLoans(loan.candidateLoanIds, existing);
+	const selected =
+		target === NEW_LOAN || candidates.some(row => row.id === target)
+			? target
+			: (candidates[0]?.id ?? NEW_LOAN);
+	const creating = !loan.loanId && selected === NEW_LOAN;
+	const asksInstitution = creating && !loan.institutionId;
+	const linkedRecurrence = own.find(row => row.id === selected)?.recurrenceId ?? "";
 	const salaries = payrollRecurrences(
 		rowsOwnedBy(recurrences.data ?? [], ""),
 		loan.startDate ?? "",
@@ -101,7 +111,7 @@ export function BankLoanForm({
 						bankSyncApi.resolveLoan(loan.id, {
 							action: mode,
 							institutionId: asksInstitution ? institution : null,
-							loanId: creating || loan.loanId ? null : target,
+							loanId: creating || loan.loanId ? null : selected,
 							recurrenceId: payroll ? recurrence : null,
 							successorLoanId: porting ? successor : null,
 						}),
@@ -110,18 +120,18 @@ export function BankLoanForm({
 				if (done) onClose();
 			}}
 		>
-			{!loan.loanId && (
+			{!loan.loanId && candidates.length > 0 && (
 				<CustomSelect
 					disabled={pending}
 					label="Empréstimo no Zaimu"
 					onValueChange={setTarget}
 					options={[
 						{ label: "Criar a partir do banco", special: true, value: NEW_LOAN },
-						...existing.map(row => ({ label: loanLabel(row), value: row.id })),
+						...candidates.map(row => ({ label: loanLabel(row), value: row.id })),
 					]}
 					placeholder="Selecione o empréstimo"
 					searchable
-					value={target}
+					value={selected}
 				/>
 			)}
 			{asksInstitution && (
