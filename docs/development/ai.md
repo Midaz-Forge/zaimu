@@ -74,13 +74,15 @@ To split a file now: `gh workflow run split-slow-tests.yml -f file=<path>`.
 ([CI gate](cd.md#ci-gate-and-images)). Nothing is merged on its own. Pull requests get the report only: their code never runs near the credentials.
 
 1. `find` decides what to do. If every job failed before its check ran (setup, network, runner), the failed jobs run again once, unless
-   `main` has moved. Otherwise it looks for a fix. A fix that is still open is continued: the work starts from its branch with `main` merged in, and the new commit goes to
+   `main` has moved. Otherwise it looks for a fix. A fix that is still open is continued: the work starts from its branch with `main` merged in, and the new commits go to
    the same pull request with a comment. It is left alone if it conflicts with `main` or changes anything outside application code.
 2. `fix` repeats the failed checks on that code. If they pass, the failure was flaky or is already fixed, and it stops there. If not, Claude Code
    gets the report and the output, with file tools only, no shell. `scripts/testing/fix-check.ts` limits it to application code and tests: no
    dependencies, configuration, migrations, workflows or performance budgets, and no skipped or removed tests, removed assertions or silenced checks. The failed checks
-   and the types must then pass; problems go back to the model up to twice.
-3. `pull-request` checks the patch again on a clean checkout, without executing it, and opens the pull request, whose own CI runs everything.
+   and the types must then pass; problems go back to the model up to twice. The model also plans the pull request title and the atomic commits, grouped by package
+   with Conventional Commit messages; `scripts/testing/fix-commits.ts` checks that every changed path is in exactly one scoped commit.
+3. `pull-request` checks the patch and the commit plan again on a clean checkout, without executing the patch, commits the planned changes atomically and opens the
+   pull request with the planned title, whose own CI runs everything.
 
 When a later push to `main` passes CI, `ci.yml` closes any open fix pull request with a comment: the failure it repaired is gone.
 

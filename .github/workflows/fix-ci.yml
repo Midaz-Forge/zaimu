@@ -162,7 +162,7 @@ jobs:
           permission-contents: write
           permission-pull-requests: write
       # Continuing an open pull request may create a merge commit, so the identity comes first.
-      - name: Check and stage the fix
+      - name: Check and commit the fix
         env:
           PR_HEAD: ${{ needs.find.outputs.head }}
         run: |
@@ -175,8 +175,7 @@ jobs:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           PR_HEAD: ${{ needs.find.outputs.head }}
         run: |
-          title="fix: repair the checks that fail on main"
-          git commit -m "$title"
+          title="$(jq -r '.title' "$RUNNER_TEMP/fix/commits.json")"
           gh auth setup-git
           if [ -z "$PR_HEAD" ]; then
             # Forced: an earlier attempt for the same run may have left its branch behind.

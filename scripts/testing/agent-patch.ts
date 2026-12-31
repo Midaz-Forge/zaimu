@@ -46,17 +46,18 @@ export async function agentsConfigured() {
 	return false;
 }
 
-/** Only file tools, never a shell. The gateway watches the spending. */
+/** Only file tools, never a shell. The gateway watches the spending; returns the final answer. */
 export async function askClaude(prompt: string, ...extra: string[]) {
 	const { AI_EFFORT: effort, AI_MODEL: model } = process.env;
 	if (!effort || !model) throw new Error("AI_MODEL and AI_EFFORT are required (.github/vars/staging.env)");
-	const { code, output } = await execute([
+	const { code, output, stdout } = await execute([
 		...["claude", "--print", prompt, "--model", model, "--effort", effort, ...extra],
 		...["--restricted", "--strict-mcp-config", "--tools", "Read,Edit,Write,Glob,Grep"],
 		...["--permission-mode", "acceptEdits"],
 	]);
 	console.log(output);
 	if (code) throw new Error(`claude failed (${code})`);
+	return stdout;
 }
 
 /** The paths a patch touches, read without applying it. */

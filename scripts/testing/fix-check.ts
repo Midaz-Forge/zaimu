@@ -15,7 +15,7 @@ const FORBIDDEN: [RegExp, string][] = [
 	[/^frontend\/tests\/performance\//, "performance budgets"],
 	[/(^|\/)(generated|out|node_modules)\/|\.gen\.ts$|^frontend\/src-tauri\/gen\//, "generated files"],
 ];
-const MANIFEST = "scripts/testing/test-manifest.json";
+export const MANIFEST = "scripts/testing/test-manifest.json";
 
 export function pathProblems(paths: string[]) {
 	return paths.flatMap(path => {
