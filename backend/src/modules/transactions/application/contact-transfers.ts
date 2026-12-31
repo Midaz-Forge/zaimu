@@ -113,14 +113,16 @@ export async function listAwaitingTransfers(userId: string) {
 	return queryRaw<AwaitingTransferRow>(
 		`SELECT awaiting."id",awaiting."amount"::float8::text AS "amount",awaiting."bookingCurrency" AS "currency",awaiting."date"::text AS "date",
 			to_char(awaiting."time",'HH24:MI') AS "time",awaiting."description",awaiting."awaitingAccountSide" AS "side",
-			person."name" AS "personName",person."image" AS "personImage",
+			COALESCE(CASE WHEN contact_link."requesterId"=awaiting."userId" THEN contact_link."requesterAlias" ELSE contact_link."recipientAlias" END,person."name") AS "personName",person."image" AS "personImage",
 			COALESCE((SELECT json_agg(json_build_object('id',entry."id",'date',entry."date"::text,'description',COALESCE(entry."description",entry."storeName"),
 				'accountId',account."id",'accountName',COALESCE(account."name",account."institutionAlias",institution."name")) ORDER BY abs(entry."date"-awaiting."date"),entry."createdAt")
 				FROM "Transaction" entry
 				JOIN "FinancialAccount" account ON account."id"=CASE awaiting."awaitingAccountSide" WHEN 'ORIGIN' THEN entry."originFinancialAccountId" ELSE entry."destinationFinancialAccountId" END
 				LEFT JOIN "FinancialInstitution" institution ON institution."id"=account."institutionId"
 				WHERE ${candidateSql}),'[]'::json) AS "candidates"
-		FROM "Transaction" awaiting LEFT JOIN "user" person ON person."id"=awaiting."counterpartUserId"
+		FROM "Transaction" awaiting
+		LEFT JOIN "user" person ON person."id"=awaiting."counterpartUserId"
+		LEFT JOIN "Contact" contact_link ON (contact_link."requesterId"=awaiting."userId" AND contact_link."recipientId"=awaiting."counterpartUserId") OR (contact_link."requesterId"=awaiting."counterpartUserId" AND contact_link."recipientId"=awaiting."userId")
 		WHERE awaiting."userId"=$1 AND awaiting."awaitingAccountSide" IS NOT NULL
 		ORDER BY awaiting."date",awaiting."createdAt",awaiting."id"`,
 		[userId],

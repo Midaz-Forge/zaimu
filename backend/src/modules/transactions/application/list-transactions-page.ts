@@ -271,7 +271,7 @@ WITH combined AS (
     ${counterpartOnly(`counterpart."type"::text`)} AS "counterpartAccountType",
     ${counterpartOnly(`COALESCE(counterpart."name", counterpart."institutionAlias", counterpart_institution."name")`)} AS "counterpartAccountName",
     t."counterpartUserId", t."awaitingAccountSide", COALESCE(counterpart."userId", t."counterpartUserId") AS "counterpartOwnerId",
-    counterpart_owner."name" AS "counterpartOwnerName",
+    COALESCE(CASE WHEN contact_link."requesterId"=t."userId" THEN contact_link."requesterAlias" ELSE contact_link."recipientAlias" END, counterpart_owner."name") AS "counterpartOwnerName",
     counterpart_owner."image" AS "counterpartOwnerImage",
     t."recurrenceId", t."paymentCreditCardId",
     debt_source."id" AS "debtSourceId", debt_source."amount"::text AS "debtSourceAmount",
@@ -300,7 +300,7 @@ WITH combined AS (
       ${nullable("destination", `destination."name"`)}, ${nullable("destination", `destination."institutionAlias"`)}, ${nullable("destination", `destination_institution."name"`)},
       ${nullable("payment_account", `payment_account."name"`)}, ${nullable("payment_account", `payment_account."institutionAlias"`)}, ${nullable("payment_account", `payment_institution."name"`)},
       ${nickname("origin")}, ${nickname("destination")}, ${nickname("payment_account")}, ${counterpartOnly(nicknameOf("counterpart"))},
-      CASE WHEN t."counterpartUserId" IS NOT NULL THEN counterpart_owner."name" END,
+      CASE WHEN t."counterpartUserId" IS NOT NULL THEN COALESCE(CASE WHEN contact_link."requesterId"=t."userId" THEN contact_link."requesterAlias" ELSE contact_link."recipientAlias" END, counterpart_owner."name") END,
       CASE WHEN debt_split."id" IS NOT NULL THEN 'Dívida' END,
       (SELECT string_agg(concat_ws(' ', person."name", participant."description"), ' ')
        FROM "DebtSplitParticipant" participant
@@ -318,6 +318,7 @@ WITH combined AS (
   LEFT JOIN "FinancialAccount" counterpart ON counterpart."id" = t."counterpartFinancialAccountId"
   LEFT JOIN "FinancialInstitution" counterpart_institution ON counterpart_institution."id" = counterpart."institutionId"
   LEFT JOIN "user" counterpart_owner ON counterpart_owner."id" = COALESCE(counterpart."userId", t."counterpartUserId")
+  LEFT JOIN "Contact" contact_link ON (contact_link."requesterId"=t."userId" AND contact_link."recipientId"=COALESCE(counterpart."userId", t."counterpartUserId")) OR (contact_link."requesterId"=COALESCE(counterpart."userId", t."counterpartUserId") AND contact_link."recipientId"=t."userId")
   LEFT JOIN "user" creator ON creator."id" = t."createdByUserId"
   LEFT JOIN "CreditCard" payment_card ON payment_card."id" = t."paymentCreditCardId"
   LEFT JOIN "FinancialAccount" payment_account ON payment_account."id" = payment_card."financialAccountId"

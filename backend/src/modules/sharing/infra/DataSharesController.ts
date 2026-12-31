@@ -1,7 +1,13 @@
 import Elysia, { t } from "elysia";
 import { requireUserId } from "~/modules/auth";
 import { listAccountNicknames, setAccountNickname } from "../application/account-nicknames";
-import { inviteContact, listContacts, removeContact, respondContact } from "../application/contacts";
+import {
+	inviteContact,
+	listContacts,
+	removeContact,
+	respondContact,
+	updateContactAlias,
+} from "../application/contacts";
 import {
 	createDataShare,
 	listDataShares,
@@ -11,7 +17,7 @@ import {
 	revokeDataShare,
 	setDataShareColor,
 } from "../application/data-shares";
-import { ContactReturn, InviteContactDTO } from "./ContactsDTO";
+import { ContactReturn, InviteContactDTO, UpdateContactDTO } from "./ContactsDTO";
 import {
 	AccountNicknameDTO,
 	AccountNicknameReturn,
@@ -51,6 +57,17 @@ export const DataSharesController = new Elysia({ prefix: "/shares" })
 		async ({ request, params }) => respondContact(await requireUserId(request), params.id, "DECLINED"),
 		{
 			detail: { operationId: "postSharesContactsByIdDecline", tags: ["Data sharing"] },
+			params,
+			response: ContactReturn,
+		},
+	)
+	.patch(
+		"/contacts/:id",
+		async ({ request, params, body }) =>
+			updateContactAlias(await requireUserId(request), params.id, body.name),
+		{
+			body: UpdateContactDTO,
+			detail: { operationId: "patchSharesContactsById", tags: ["Data sharing"] },
 			params,
 			response: ContactReturn,
 		},

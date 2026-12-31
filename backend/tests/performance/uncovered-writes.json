@@ -26,6 +26,7 @@
 	"PATCH /loans/:id/debt": "loan contract/restructure/receipt/reverse: need a contract fixture per iteration and have no delete endpoint (cleanup via database only for plain loans)",
 	"PATCH /loans/:id/purchase": "loan contract/restructure/receipt/reverse: need a contract fixture per iteration and have no delete endpoint (cleanup via database only for plain loans)",
 	"PATCH /loans/:id/recurrence": "loan contract/restructure/receipt/reverse: need a contract fixture per iteration and have no delete endpoint (cleanup via database only for plain loans)",
+	"PATCH /shares/contacts/:id": "no scenario implemented yet",
 	"PATCH /stores/:id": "no scenario implemented yet",
 	"PATCH /transaction-imports/:id/items/:itemId": "import review/approval variants: need a parsed import per iteration; only parse/approve/reconcile journeys have scenarios",
 	"POST /account-transfers/": "no deterministic setup/cleanup scenario implemented yet for this variant",

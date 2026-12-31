@@ -1,4 +1,5 @@
 import { sendEmail } from "~/modules/auth/email";
+import { normalizeDebtPersonName } from "~/modules/debts/application/debt-ledger";
 import { createEventEnvelope } from "~/shared/application/events";
 import { HttpException } from "~/shared/errors";
 import { PostgresOutbox } from "~/shared/infra/outbox";
@@ -13,7 +14,6 @@ import { lockPair, revokeDataShare } from "./data-shares";
 interface ContactRow extends Record<string, unknown> {
 	createdAt: string;
 	email: string;
-	hasLinkedDebts: boolean;
 	id: string;
 	image: string | null;
 	name: string;
@@ -25,10 +25,92 @@ interface ContactRow extends Record<string, unknown> {
 const outbox = new PostgresOutbox();
 const pairSql = `(("requesterId"=$1 AND "recipientId"=$2) OR ("requesterId"=$2 AND "recipientId"=$1))`;
 
+/** Copies the debt nicknames of both sides into the contact, keeping whichever side has one. */
+export async function syncContactAliasesFromDebtConnection(connectionId: string) {
+	const [connection] = await queryRaw<{ id: string; recipientId: string; requesterId: string }>(
+		`SELECT "id","requesterId","recipientId" FROM "DebtConnection" WHERE "id"=$1`,
+		[connectionId],
+	);
+	if (!connection) return;
+	const people = await queryRaw<{ name: string; userId: string }>(
+		`SELECT "userId","name" FROM "DebtPerson" WHERE "connectionId"=$1 AND "hiddenAt" IS NULL ORDER BY "updatedAt" DESC, "id"`,
+		[connectionId],
+	);
+	const [contact] = await queryRaw<{ id: string; recipientId: string; requesterId: string }>(
+		`SELECT "id","requesterId","recipientId" FROM "Contact" WHERE (( "requesterId"=$1 AND "recipientId"=$2) OR ("requesterId"=$2 AND "recipientId"=$1)) LIMIT 1`,
+		[connection.requesterId, connection.recipientId],
+	);
+	if (!contact) return;
+	const aliasOf = (userId: string) => people.find(person => person.userId === userId)?.name ?? null;
+	await queryRaw(
+		`UPDATE "Contact" SET "requesterAlias"=COALESCE($2,"requesterAlias"),"recipientAlias"=COALESCE($3,"recipientAlias"),"updatedAt"=now() WHERE "id"=$1`,
+		[contact.id, aliasOf(contact.requesterId), aliasOf(contact.recipientId)],
+	);
+}
+
+async function syncContactAliasesForPair(first: string, second: string) {
+	const [connection] = await queryRaw<{ id: string }>(
+		`SELECT "id" FROM "DebtConnection" WHERE "status"='ACCEPTED' AND (("requesterId"=$1 AND "recipientId"=$2) OR ("requesterId"=$2 AND "recipientId"=$1)) ORDER BY "updatedAt" DESC, "id" LIMIT 1`,
+		[first, second],
+	);
+	if (connection) await syncContactAliasesFromDebtConnection(connection.id);
+}
+
+const aliasColumnOf = (direction: "RECEIVED" | "SENT") =>
+	direction === "SENT" ? "requesterAlias" : "recipientAlias";
+
+/** Sets the nickname the user gives the contact and, when a shared debt links them, the same debt person's name. */
+export async function updateContactAlias(userId: string, id: string, name: string | null) {
+	return withRawTransaction(async () => {
+		const initial = await findContact(userId, id);
+		await lockPair(userId, initial.personId);
+		const contact = await findContact(userId, id);
+		const alias = name?.trim().replace(/\s+/g, " ") || null;
+		if (alias && alias.length > 100) throw new HttpException("Apelido muito longo", 400);
+		await queryRaw(
+			`UPDATE "Contact" SET "${aliasColumnOf(contact.direction)}"=$2,"updatedAt"=now() WHERE "id"=$1`,
+			[id, alias],
+		);
+		await syncContactAliasToDebtPerson(userId, contact.personId, alias);
+		return findContact(userId, id);
+	});
+}
+
+async function syncContactAliasToDebtPerson(userId: string, personId: string, alias: string | null) {
+	const [person] = await queryRaw<{ id: string }>(
+		`SELECT person."id" FROM "DebtPerson" person JOIN "DebtConnection" connection ON connection."id"=person."connectionId"
+		WHERE person."userId"=$1 AND person."hiddenAt" IS NULL AND connection."status"='ACCEPTED'
+		AND ((connection."requesterId"=$1 AND connection."recipientId"=$2) OR (connection."requesterId"=$2 AND connection."recipientId"=$1))
+		ORDER BY person."updatedAt" DESC, person."id" LIMIT 1`,
+		[userId, personId],
+	);
+	if (!person) return;
+	const [other] = await queryRaw<{ name: string }>(`SELECT "name" FROM "user" WHERE "id"=$1`, [personId]);
+	const debtName = alias ?? other?.name?.trim().replace(/\s+/g, " ") ?? null;
+	if (!debtName) return;
+	const normalizedName = normalizeDebtPersonName(debtName);
+	const conflict = await queryRaw<{ id: string }>(
+		`SELECT "id" FROM "DebtPerson" WHERE "userId"=$1 AND "normalizedName"=$2 AND "id"<>$3 LIMIT 1`,
+		[userId, normalizedName, person.id],
+	);
+	if (conflict.length) throw new HttpException("Já existe uma pessoa com este nome nas dívidas", 409);
+	await queryRaw(`UPDATE "DebtPerson" SET "name"=$2,"normalizedName"=$3,"updatedAt"=now() WHERE "id"=$1`, [
+		person.id,
+		debtName,
+		normalizedName,
+	]);
+}
+
+/** The debt person was renamed: the contact side of the same user follows it. */
+export async function syncContactAliasFromDebtPerson(connectionId: string) {
+	await syncContactAliasesFromDebtConnection(connectionId);
+}
+
 export async function listContacts(userId: string): Promise<ContactReturn[]> {
 	const rows = await queryRaw<ContactRow>(
-		`SELECT contact."id",contact."status",contact."requesterId",person."id" AS "personId",person."name",person."email",person."image",
-			EXISTS(SELECT 1 FROM "DebtConnection" debt WHERE debt."status"='ACCEPTED' AND ((debt."requesterId"=contact."requesterId" AND debt."recipientId"=contact."recipientId") OR (debt."requesterId"=contact."recipientId" AND debt."recipientId"=contact."requesterId"))) AS "hasLinkedDebts",
+		`SELECT contact."id",contact."status",contact."requesterId",person."id" AS "personId",
+			CASE WHEN contact."requesterId"=$1 THEN COALESCE(contact."requesterAlias",person."name") ELSE COALESCE(contact."recipientAlias",person."name") END AS "name",
+			person."email",person."image",
 			to_char(contact."createdAt",'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "createdAt"
 		FROM "Contact" contact
 		JOIN "user" person ON person."id"=CASE WHEN contact."requesterId"=$1 THEN contact."recipientId" ELSE contact."requesterId" END
@@ -173,12 +255,12 @@ export async function ensureAcceptedContact(requesterId: string, recipientId: st
 	if (updated.length) {
 		await clearInvitationNotice(recipientId, updated[0]!.id);
 		await clearInvitationNotice(requesterId, updated[0]!.id);
-		return;
-	}
-	await queryRaw(
-		`INSERT INTO "Contact" ("id","requesterId","recipientId","status","respondedAt") VALUES ($1,$2,$3,'ACCEPTED',now())`,
-		[crypto.randomUUID(), requesterId, recipientId],
-	);
+	} else
+		await queryRaw(
+			`INSERT INTO "Contact" ("id","requesterId","recipientId","status","respondedAt") VALUES ($1,$2,$3,'ACCEPTED',now())`,
+			[crypto.randomUUID(), requesterId, recipientId],
+		);
+	await syncContactAliasesForPair(requesterId, recipientId);
 }
 
 export async function isAcceptedContact(userId: string, personId: string) {

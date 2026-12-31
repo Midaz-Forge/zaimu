@@ -1,0 +1,139 @@
+[
+  {
+    "id": "column.public.Contact.recipientAlias",
+    "label": "Add column \"recipientAlias\" to \"Contact\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "recipientAlias",
+        "table": "Contact"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"recipientAlias\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Contact",
+          "recipientAlias"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"recipientAlias\" on \"Contact\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"recipientAlias\"",
+        "sql": "ALTER TABLE \"public\".\"Contact\" ADD COLUMN \"recipientAlias\" character varying(100)"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"recipientAlias\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Contact",
+          "recipientAlias"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"recipientAlias\" on \"Contact\""
+        }
+      },
+      {
+        "description": "verify column \"recipientAlias\" has type \"character varying(100)\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "Contact",
+          "recipientAlias",
+          "character varying(100)"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.Contact.requesterAlias",
+    "label": "Add column \"requesterAlias\" to \"Contact\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "requesterAlias",
+        "table": "Contact"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"requesterAlias\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Contact",
+          "requesterAlias"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"requesterAlias\" on \"Contact\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"requesterAlias\"",
+        "sql": "ALTER TABLE \"public\".\"Contact\" ADD COLUMN \"requesterAlias\" character varying(100)"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"requesterAlias\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Contact",
+          "requesterAlias"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"requesterAlias\" on \"Contact\""
+        }
+      },
+      {
+        "description": "verify column \"requesterAlias\" has type \"character varying(100)\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "Contact",
+          "requesterAlias",
+          "character varying(100)"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "contacts.backfillAliases",
+    "invariantId": "contacts.backfillAliases.v1",
+    "label": "Copy debt person nicknames into existing contacts",
+    "operationClass": "data",
+    "target": {
+      "id": "postgres"
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "Fill contact aliases from accepted debt people",
+        "sql": "-- The nickname each side gave a debt person already in an accepted shared debt becomes the contact's alias.\nUPDATE public.\"Contact\" target\nSET \"requesterAlias\"=COALESCE(target.\"requesterAlias\",picked.\"requesterName\"),\n    \"recipientAlias\"=COALESCE(target.\"recipientAlias\",picked.\"recipientName\")\nFROM (\n SELECT source.\"id\",\n  (SELECT person.\"name\" FROM public.\"DebtPerson\" person JOIN public.\"DebtConnection\" connection ON connection.\"id\"=person.\"connectionId\"\n   WHERE connection.\"status\"='ACCEPTED' AND person.\"hiddenAt\" IS NULL AND person.\"userId\"=source.\"requesterId\"\n     AND ((connection.\"requesterId\"=source.\"requesterId\" AND connection.\"recipientId\"=source.\"recipientId\") OR (connection.\"requesterId\"=source.\"recipientId\" AND connection.\"recipientId\"=source.\"requesterId\"))\n   ORDER BY person.\"updatedAt\" DESC,person.\"id\" LIMIT 1) AS \"requesterName\",\n  (SELECT person.\"name\" FROM public.\"DebtPerson\" person JOIN public.\"DebtConnection\" connection ON connection.\"id\"=person.\"connectionId\"\n   WHERE connection.\"status\"='ACCEPTED' AND person.\"hiddenAt\" IS NULL AND person.\"userId\"=source.\"recipientId\"\n     AND ((connection.\"requesterId\"=source.\"requesterId\" AND connection.\"recipientId\"=source.\"recipientId\") OR (connection.\"requesterId\"=source.\"recipientId\" AND connection.\"recipientId\"=source.\"requesterId\"))\n   ORDER BY person.\"updatedAt\" DESC,person.\"id\" LIMIT 1) AS \"recipientName\"\n FROM public.\"Contact\" source\n) picked\nWHERE target.\"id\"=picked.\"id\" AND (picked.\"requesterName\" IS NOT NULL OR picked.\"recipientName\" IS NOT NULL);\n"
+      }
+    ],
+    "postcheck": []
+  }
+]

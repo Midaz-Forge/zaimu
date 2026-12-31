@@ -626,6 +626,10 @@ namespace public {
     requesterId Varchar(36)
     recipientId Varchar(36)
     status Varchar(16) @default("PENDING")
+    /// What the requester calls the recipient; null falls back to the recipient's account name.
+    requesterAlias Varchar(100)?
+    /// What the recipient calls the requester; null falls back to the requester's account name.
+    recipientAlias Varchar(100)?
     createdAt TimestampJsDate(3) @default(now())
     respondedAt TimestampJsDate(3)?
     requester User @relation("ContactRequester", fields: [requesterId], references: [id], onDelete: Cascade, index: false)

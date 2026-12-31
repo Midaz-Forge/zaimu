@@ -17,7 +17,10 @@ import {
 } from "~/modules/debts/application";
 import { calculateDebtSplitOrThrow } from "~/modules/debts/application/debt-splits";
 import { sendDebtInvitationEmail } from "~/modules/debts/application/email";
-import { ensureAcceptedContact } from "~/modules/sharing/application/contacts";
+import {
+	ensureAcceptedContact,
+	syncContactAliasFromDebtPerson,
+} from "~/modules/sharing/application/contacts";
 import {
 	decodePaginationCursor,
 	encodePaginationCursor,
@@ -788,6 +791,8 @@ export const DebtsController = new Elysia({ prefix: "/debts" })
 					.where((fields, functions) => functions.eq(fields.id, person.id))
 					.build(),
 			);
+			if (person.connectionId && !person.hiddenAt)
+				await syncContactAliasFromDebtPerson(person.connectionId);
 			return { success: true };
 		},
 		{

@@ -10,6 +10,8 @@ import {
 	listContacts,
 	removeContact,
 	respondContact,
+	syncContactAliasFromDebtPerson,
+	updateContactAlias,
 } from "../application/contacts";
 import { createDataShare, listDataShares, respondDataShare } from "../application/data-shares";
 
@@ -95,16 +97,43 @@ describe("associated people", () => {
 		expect(await isAcceptedContact(friend, stranger)).toBe(true);
 	});
 
-	test("a debt accepted by both people makes them contacts and shows as linked", async () => {
+	test("a debt accepted by both people makes them contacts and syncs each side's nickname", async () => {
 		await queryRaw(
 			`INSERT INTO "DebtConnection" ("id","requesterId","recipientId","status") VALUES ('ctc-debt',$1,$2,'ACCEPTED')`,
 			[friend, me],
 		);
+		await queryRaw(
+			`INSERT INTO "DebtPerson" ("id","userId","name","normalizedName","connectionId") VALUES
+			 ('ctc-p-friend',$1,'Apelido para o amigo','apelido para o amigo','ctc-debt'),
+			 ('ctc-p-me',$2,'Apelido para mim','apelido para mim','ctc-debt')`,
+			[friend, me],
+		);
 		await ensureAcceptedContact(friend, me);
-		await ensureAcceptedContact(me, friend);
-		const people = (await listContacts(me)).filter(contact => contact.personId === friend);
-		expect(people).toMatchObject([{ hasLinkedDebts: true, status: "ACCEPTED" }]);
-		const other = (await listContacts(me)).find(contact => contact.personId === stranger);
-		expect(other?.hasLinkedDebts).toBe(false);
+		const mine = (await listContacts(me)).find(contact => contact.personId === friend)!;
+		const theirs = (await listContacts(friend)).find(contact => contact.personId === me)!;
+		expect(mine.name).toBe("Apelido para mim");
+		expect(theirs.name).toBe("Apelido para o amigo");
+	});
+
+	test("renaming the debt person or the contact keeps both in sync", async () => {
+		await queryRaw(
+			`UPDATE "DebtPerson" SET "name"='Novo apelido',"normalizedName"='novo apelido' WHERE "id"='ctc-p-me'`,
+		);
+		await syncContactAliasFromDebtPerson("ctc-debt");
+		const contact = (await listContacts(me)).find(row => row.personId === friend)!;
+		expect(contact.name).toBe("Novo apelido");
+		expect((await updateContactAlias(me, contact.id, "  Meu   apelido  ")).name).toBe("Meu apelido");
+		const [person] = await queryRaw<{ name: string; normalizedName: string }>(
+			`SELECT "name","normalizedName" FROM "DebtPerson" WHERE "id"='ctc-p-me'`,
+		);
+		expect(person).toEqual({ name: "Meu apelido", normalizedName: "meu apelido" });
+		await queryRaw(
+			`UPDATE "DebtPerson" SET "name"='Nome do amigo',"normalizedName"='nome do amigo' WHERE "id"='ctc-p-me'`,
+		);
+		await updateContactAlias(me, contact.id, null);
+		expect((await listContacts(me)).find(row => row.personId === friend)?.name).toBe(friend);
+		expect((await listContacts(friend)).find(row => row.personId === me)?.name).toBe(
+			"Apelido para o amigo",
+		);
 	});
 });
