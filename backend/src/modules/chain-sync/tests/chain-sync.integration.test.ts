@@ -7,7 +7,9 @@ import { requireFixtureUrl } from "../../../../../scripts/testing/fixture";
 import type { ChainActivity, ChainExplorer, ChainMovement } from "../domain/explorer";
 
 const url = requireFixtureUrl("DATABASE_TEST_URL");
+const realRateJobs = await import("~/modules/reference-rates/application/reference-rate-jobs");
 mock.module("~/modules/reference-rates/application/reference-rate-jobs", () => ({
+	...realRateJobs,
 	enqueueAccountYieldRecalculation: async () => undefined,
 }));
 // The verified list vouches for USDC only; "0xfake" copies its symbol and is listed nowhere.

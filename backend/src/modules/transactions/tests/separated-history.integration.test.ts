@@ -9,7 +9,9 @@ import { requireFixtureUrl } from "../../../../../scripts/testing/fixture";
 const url = requireFixtureUrl("DATABASE_TEST_URL");
 const realSession = await import("~/modules/auth/session");
 mock.module("~/modules/auth/session", () => ({ ...realSession, requireUserId: async () => "sep-owner" }));
+const realRateJobs = await import("~/modules/reference-rates/application/reference-rate-jobs");
 mock.module("~/modules/reference-rates/application/reference-rate-jobs", () => ({
+	...realRateJobs,
 	enqueueAccountYieldRecalculation: async () => undefined,
 }));
 

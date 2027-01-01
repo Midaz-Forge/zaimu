@@ -15,7 +15,9 @@ let currentUser = "owner";
 const enqueued: unknown[][] = [];
 mock.module("~/modules/auth", () => ({ requireUserId: async () => currentUser }));
 mock.module("~/modules/auth/session", () => ({ requireUserId: async () => currentUser }));
+const realRateJobs = await import("~/modules/reference-rates/application/reference-rate-jobs");
 mock.module("~/modules/reference-rates/application/reference-rate-jobs", () => ({
+	...realRateJobs,
 	enqueueAccountYieldRecalculation: async (...args: unknown[]) => {
 		enqueued.push(args);
 	},
