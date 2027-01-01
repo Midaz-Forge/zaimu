@@ -26,6 +26,7 @@ import { connectionHolderLabel } from "./connection-identity";
 import { connectionStatusTone } from "./connection-status";
 import { PendingAuthorizationNotice } from "./PendingAuthorizationNotice";
 import { ReauthorizeConnection } from "./ReauthorizeConnection";
+import { SyncSearchActions } from "./SyncSearchActions";
 import type { BankSyncConnectionSummary, PendingAuthorization } from "./types";
 
 const plural = (value: number, one: string, other: string) =>
@@ -119,11 +120,14 @@ export function SyncPendenciesDialog({
 				<DialogBody className="m-0 min-h-0 flex-1">
 					<div className={cn(glassDialogBody, "gap-4")}>
 						<section className="space-y-3">
-							<div>
-								<h3 className="text-sm font-semibold">Última busca</h3>
-								<p className="text-muted-foreground text-sm">
-									{run ? runSubtitle(run) : "Nenhuma busca realizada ainda."}
-								</p>
+							<div className="flex flex-wrap items-start justify-between gap-3">
+								<div>
+									<h3 className="text-sm font-semibold">Última busca</h3>
+									<p className="text-muted-foreground text-sm">
+										{run ? runSubtitle(run) : "Nenhuma busca realizada ainda."}
+									</p>
+								</div>
+								<SyncSearchActions />
 							</div>
 							{run && (
 								<dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">

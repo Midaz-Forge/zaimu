@@ -363,6 +363,9 @@ test("Bank sync connection flow, bindings, review, return triggers and disconnec
 	let pendencies = await openPendencies();
 	await expect(pendencies.getByText("Concluída", { exact: false })).toBeVisible();
 	await expect(pendencies.getByRole("heading", { name: "Importações em revisão" })).toBeVisible();
+	await pendencies.getByRole("button", { exact: true, name: "Buscar agora" }).click();
+	await expect.poll(() => syncBodies.at(-1)).toEqual({ force: true, full: false });
+	await expect(pendencies.getByRole("button", { exact: true, name: "Reconsultar tudo" })).toBeVisible();
 	await page.screenshot({ path: "/tmp/zaimu-bank-sync-pendencies.png" });
 	await pendencies.getByRole("button", { name: "Revisar conta Conta local (1 registro)" }).click();
 	const reviewDialog = page.getByRole("dialog").filter({ hasText: "Revisar movimentações" });
