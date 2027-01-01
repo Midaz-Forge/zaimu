@@ -27,7 +27,8 @@ concurrency:
 jobs:
   detect:
     name: Detect
-    runs-on: ubuntu-latest
+    # Planning only: the 1-vCPU runner costs a third of ubuntu-latest and is plenty here.
+    runs-on: ubuntu-slim
     timeout-minutes: 10
     permissions:
       contents: read

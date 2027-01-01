@@ -95,6 +95,7 @@ jobs:
       # One after the other: both download actions/cache, and doing it at the same time can fail.
       - uses: ./.github/actions/setup-bun
       - uses: ./.github/actions/service-images
+      - uses: ./.github/actions/turbo-cache
       - parallel:
           - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
             with:

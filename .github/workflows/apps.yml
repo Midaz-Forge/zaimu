@@ -95,8 +95,9 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: gradle-${{ matrix.variant.slug }}-${{ hashFiles('frontend/src-tauri/Cargo.lock', 'frontend/src-tauri/gen/android/**/*.gradle*', 'frontend/src-tauri/gen/android/gradle/wrapper/gradle-wrapper.properties') }}
-          restore-keys: gradle-${{ matrix.variant.slug }}-
+          # The system after the variant ends its name: `brand` never restores or prunes the cache of `brand-2`.
+          key: gradle-${{ matrix.variant.slug }}-${{ runner.os }}-${{ hashFiles('frontend/src-tauri/Cargo.lock', 'frontend/src-tauri/gen/android/**/*.gradle*', 'frontend/src-tauri/gen/android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-${{ matrix.variant.slug }}-${{ runner.os }}-
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         if: matrix.kind == 'android'
         with:

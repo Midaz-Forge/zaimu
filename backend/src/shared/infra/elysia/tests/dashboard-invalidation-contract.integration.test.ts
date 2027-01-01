@@ -95,6 +95,11 @@ const exceptions: Exception[] = [
 		reason: "A própria operação cerca e invalida o dashboard dos usuários afetados (withWorkerCacheWrite em reviews.ts).",
 	},
 	{
+		method: "DELETE",
+		pattern: /^\/stores\/patterns$/,
+		reason: "Só esquece o padrão que a importação usaria depois; os lançamentos já categorizados mantêm a loja, e a importação grava no worker com withWorkerCacheWrite.",
+	},
+	{
 		method: "POST",
 		pattern: /^\/financial-history\/collections$/,
 		reason: "Só registra demanda de coleta (a mesma chamada que o cálculo do dashboard já faz); o progresso e as cotações chegam pelo worker, que gera a invalidação global ao concluir cada unidade.",

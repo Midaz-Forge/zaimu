@@ -47,7 +47,8 @@ jobs:
   detect:
     name: Detect
     if: github.event_name == 'push' || inputs.target != 'none' || inputs.platform != 'none'
-    runs-on: ubuntu-latest
+    # Planning only: the 1-vCPU runner costs a third of ubuntu-latest and is plenty here.
+    runs-on: ubuntu-slim
     timeout-minutes: 10
     permissions:
       contents: read
@@ -168,7 +169,7 @@ jobs:
             fi
 
             failed=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/jobs?filter=latest&per_page=100" \
-              --jq '[.jobs[] | select(.name != "Failures" and (.conclusion == "failure" or .conclusion == "timed_out" or .conclusion == "cancelled")) | .name] | join(", ")')
+              --jq '[.jobs[] | select((.name | IN("Failures", "Publish test timings", "Close obsolete fixes") | not) and (.conclusion == "failure" or .conclusion == "timed_out" or .conclusion == "cancelled")) | .name] | join(", ")')
             if [ -n "$failed" ]; then
               echo "::error::CI job(s) failed: $failed"
               exit 1
@@ -222,7 +223,7 @@ jobs:
     needs: [ci, wait-ci, plan-images]
     if: >-
       !cancelled() &&
-      needs.plan-images.outputs.builds != '[]' &&
+      needs.plan-images.result == 'success' && needs.plan-images.outputs.builds != '[]' &&
       (needs.ci.result == 'failure' || needs.wait-ci.result == 'failure')
     strategy:
       fail-fast: false

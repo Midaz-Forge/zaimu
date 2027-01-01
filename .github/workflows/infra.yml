@@ -20,7 +20,6 @@ on:
 permissions:
   contents: read
   id-token: write
-  pull-requests: write
 
 concurrency:
   group: infra-${{ github.ref }}
@@ -28,7 +27,10 @@ concurrency:
 
 jobs:
   staging:
+    # Fork pull requests get neither secrets nor an OIDC token, so there is nothing to decrypt, assume or plan against.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     environment: ${{ github.event_name == 'pull_request' && 'infra-plan' || 'infra-staging' }}
     env:
       # Cloudflare provider (webhook domain): a token scoped by the bootstrap, and the zone and account it works on.
@@ -41,8 +43,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - parallel:
           - name: Load SOPS secrets
-            # Fork pull requests get no secrets, so there is no key to decrypt with.
-            if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
             uses: ./.github/actions/sops-env
             with:
               environment: staging
@@ -54,7 +54,7 @@ jobs:
       - uses: ./.github/actions/turbo-cache
       - parallel:
           # Through Turbo so the SQL contract and generated clients the export reads are produced first.
-          - run: bun turbo run export --filter backend --env-mode=loose
+          - run: bunx turbo run export --filter backend --env-mode=loose
           - run: tofu fmt -check -recursive
             working-directory: infra
           - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6
@@ -63,10 +63,14 @@ jobs:
               aws-region: ${{ vars.AWS_REGION }}
       - name: Init
         working-directory: infra/cloud/envs/staging
+        env:
+          STATE_BUCKET: ${{ vars.TOFU_STATE_BUCKET }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
         run: >-
-          tofu init -backend-config="bucket=${{ vars.TOFU_STATE_BUCKET }}"
-          -backend-config="access_key=${{ secrets.R2_ACCESS_KEY_ID }}"
-          -backend-config="secret_key=${{ secrets.R2_SECRET_ACCESS_KEY }}"
+          tofu init -backend-config="bucket=$STATE_BUCKET"
+          -backend-config="access_key=$R2_ACCESS_KEY_ID"
+          -backend-config="secret_key=$R2_SECRET_ACCESS_KEY"
       - run: tofu validate
         working-directory: infra/cloud/envs/staging
       - name: Plan
@@ -92,6 +96,7 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && inputs.prod
     needs: staging
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     # Required reviewers on this environment are the approval gate.
     environment: infra-prod
     env:
@@ -116,17 +121,21 @@ jobs:
       - uses: ./.github/actions/turbo-cache
       - parallel:
           # Through Turbo so the SQL contract and generated clients the export reads are produced first.
-          - run: bun turbo run export --filter backend --env-mode=loose
+          - run: bunx turbo run export --filter backend --env-mode=loose
           - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6
             with:
               role-to-assume: ${{ vars.INFRA_ROLE_ARN }}
               aws-region: ${{ vars.AWS_REGION }}
       - name: Init
         working-directory: infra/cloud/envs/prod
+        env:
+          STATE_BUCKET: ${{ vars.TOFU_STATE_BUCKET }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
         run: >-
-          tofu init -backend-config="bucket=${{ vars.TOFU_STATE_BUCKET }}"
-          -backend-config="access_key=${{ secrets.R2_ACCESS_KEY_ID }}"
-          -backend-config="secret_key=${{ secrets.R2_SECRET_ACCESS_KEY }}"
+          tofu init -backend-config="bucket=$STATE_BUCKET"
+          -backend-config="access_key=$R2_ACCESS_KEY_ID"
+          -backend-config="secret_key=$R2_SECRET_ACCESS_KEY"
       - name: Plan and apply
         working-directory: infra/cloud/envs/prod
         env:

@@ -28,9 +28,10 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Before the point of no return: an APK signed with another key can never be installed over the previous ones.
-  signing:
-    name: Verify the Android signing certificate
+  # Everything apps.yml would reject only after the tag exists: the production settings, and a signing key other than the
+  # published one (an APK signed with another key can never be installed over the previous ones).
+  preflight:
+    name: Verify the production settings
     runs-on: ubuntu-slim
     timeout-minutes: 5
     steps:
@@ -39,7 +40,10 @@ jobs:
         with:
           environment: prod
           age-key: ${{ secrets.SOPS_AGE_KEY_PRODUCTION }}
-      - env:
+      - name: Validate production web URLs
+        run: python .github/scripts/validate-build-urls.py
+      - name: Verify the Android signing certificate
+        env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python .github/scripts/android-certificate.py check
 
@@ -123,7 +127,7 @@ jobs:
   # The point of no return: the release commit and its tag reach `main` together or not at all.
   release:
     name: Release commit and tag
-    needs: [signing, verify]
+    needs: [preflight, verify]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
