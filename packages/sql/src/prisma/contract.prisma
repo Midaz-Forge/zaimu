@@ -572,6 +572,8 @@ namespace public {
     identities BankSyncIdentity[]
     @@index([userId, remoteAccountId, identity], map: "BankSyncRecord_identity_key", unique: true)
     @@index([userId, counterpartyTaxIdHash], map: "BankSyncRecord_counterparty_idx")
+    @@index([localId], map: "BankSyncRecord_localId_idx")
+    @@index([reviewItemId], map: "BankSyncRecord_reviewItemId_idx")
     @@map("BankSyncRecord")
   }
   model BankSyncIdentity {
