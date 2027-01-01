@@ -1,16 +1,9 @@
 import { expect, test } from "bun:test";
-import { context, propagation, trace } from "@opentelemetry/api";
-import { AsyncLocalStorageContextManager } from "@opentelemetry/context-async-hooks";
-import { W3CTraceContextPropagator } from "@opentelemetry/core";
-import { InMemorySpanExporter, SimpleSpanProcessor, TracerProvider } from "@opentelemetry/sdk-trace";
+import { context, trace } from "@opentelemetry/api";
 import { instrumentRequest } from "./http";
 import { markOperationFailed, operation } from "./index";
+import { exporter } from "./test-tracer";
 
-const exporter = new InMemorySpanExporter();
-const provider = new TracerProvider({ spanProcessors: [new SimpleSpanProcessor({ exporter })] });
-context.setGlobalContextManager(new AsyncLocalStorageContextManager().enable());
-trace.setGlobalTracerProvider(provider);
-propagation.setGlobalPropagator(new W3CTraceContextPropagator());
 process.env.OTEL_EXPORTER_OTLP_ENDPOINT = "http://127.0.0.1:1";
 test("concurrent operations retain separate parents", async () => {
 	const ids = await Promise.all(

@@ -1,17 +1,8 @@
 import { afterEach, expect, test } from "bun:test";
-import { context, propagation, trace } from "@opentelemetry/api";
-import { AsyncLocalStorageContextManager } from "@opentelemetry/context-async-hooks";
-import { W3CTraceContextPropagator } from "@opentelemetry/core";
-import { InMemorySpanExporter, SimpleSpanProcessor, TracerProvider } from "@opentelemetry/sdk-trace";
 import { instrumentRequest } from "./http";
+import "./test-tracer";
 import { traceUrl } from "./trace-url";
 
-const provider = new TracerProvider({
-	spanProcessors: [new SimpleSpanProcessor({ exporter: new InMemorySpanExporter() })],
-});
-context.setGlobalContextManager(new AsyncLocalStorageContextManager().enable());
-trace.setGlobalTracerProvider(provider);
-propagation.setGlobalPropagator(new W3CTraceContextPropagator());
 process.env.OTEL_EXPORTER_OTLP_ENDPOINT = "http://127.0.0.1:1";
 
 const TRACE = "0123456789abcdef0123456789abcdef";
