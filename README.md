@@ -371,7 +371,7 @@ The pre-commit hook type-checks the staged packages and the ones that depend on 
 
 - **Why it helps:** breakage shows up before the commit, and a misleading file name cannot leak a secret.
 - **Limits:** the dependency list is written by hand, so new packages must be added to it.
-- **Source:** [`validate-staged.ts`](scripts/validate-staged.ts), [`lint-staged.config.mjs`](lint-staged.config.mjs)
+- **Source:** [`validate-staged.ts`](scripts/validate-staged.ts), [`lefthook.yml`](lefthook.yml)
 
 ### One rule set for every coding agent
 

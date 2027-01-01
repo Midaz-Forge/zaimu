@@ -1,13 +1,4 @@
-import {
-	cpSync,
-	existsSync,
-	lstatSync,
-	mkdirSync,
-	readdirSync,
-	rmdirSync,
-	statSync,
-	symlinkSync,
-} from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readdirSync, rmdirSync, statSync, symlinkSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
@@ -88,10 +79,6 @@ const shareTurboCache = () => {
 };
 
 if (!isMain) {
-	const hooks = ".githooks";
-	if (existsSync(join(main, hooks)) && !existsSync(join(top, hooks))) {
-		cpSync(join(main, hooks), join(top, hooks), { recursive: true });
-	}
 	shareTurboCache();
 }
 
