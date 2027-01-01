@@ -63,7 +63,10 @@ data "aws_iam_policy_document" "infra" {
       "iam:PutRolePolicy", "iam:GetRolePolicy", "iam:DeleteRolePolicy",
       "iam:AttachRolePolicy", "iam:DetachRolePolicy", "iam:UpdateAssumeRolePolicy",
     ]
-    resources = ["arn:aws:iam::${local.account_id}:role/${var.name_prefix}-*-webhooks"]
+    resources = [
+      "arn:aws:iam::${local.account_id}:role/${var.name_prefix}-webhooks",
+      "arn:aws:iam::${local.account_id}:role/${var.name_prefix}-*-webhooks",
+    ]
   }
   statement {
     actions = [
@@ -72,7 +75,10 @@ data "aws_iam_policy_document" "infra" {
       "iam:AttachUserPolicy", "iam:DetachUserPolicy",
       "iam:CreateAccessKey", "iam:DeleteAccessKey", "iam:ListAccessKeys", "iam:UpdateAccessKey", "iam:GetAccessKeyLastUsed",
     ]
-    resources = ["arn:aws:iam::${local.account_id}:user/${var.name_prefix}-*-worker"]
+    resources = [
+      "arn:aws:iam::${local.account_id}:user/${var.name_prefix}-worker",
+      "arn:aws:iam::${local.account_id}:user/${var.name_prefix}-*-worker",
+    ]
   }
   statement {
     actions = [

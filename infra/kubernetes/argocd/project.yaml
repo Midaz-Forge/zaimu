@@ -10,7 +10,7 @@ spec:
     - https://isindir.github.io/sops-secrets-operator/
   destinations:
     - { server: https://kubernetes.default.svc, namespace: zaimu-staging }
-    - { server: https://kubernetes.default.svc, namespace: zaimu-prod }
+    - { server: https://kubernetes.default.svc, namespace: zaimu }
     - { server: https://kubernetes.default.svc, namespace: sops-operator }
   clusterResourceWhitelist:
     - { group: "", kind: Namespace }

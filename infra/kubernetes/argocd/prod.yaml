@@ -4,7 +4,7 @@
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
-  name: zaimu-prod
+  name: zaimu
   namespace: argocd
 spec:
   project: zaimu
@@ -21,6 +21,6 @@ spec:
       path: infra/kubernetes/overlays/prod
   destination:
     server: https://kubernetes.default.svc
-    namespace: zaimu-prod
+    namespace: zaimu
   syncPolicy:
     syncOptions: [CreateNamespace=true]

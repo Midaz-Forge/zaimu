@@ -61,7 +61,7 @@ provider "aws" {
 
 module "webhook_edge" {
   source           = "../../modules/webhook-edge"
-  name_prefix      = "zaimu-prod"
+  name_prefix      = "zaimu"
   lambda_bundle    = var.lambda_bundle
   alarm_topic_arns = var.alarm_topic_arns
   secret_env       = { POLP_WEBHOOK_SECRET = var.polp_webhook_secret }
@@ -69,7 +69,7 @@ module "webhook_edge" {
 
 module "webhook_domain" {
   source                = "../../modules/webhook-domain"
-  name                  = "zaimu-prod-webhooks"
+  name                  = "zaimu-webhooks"
   cloudflare_account_id = var.cloudflare_account_id
   base_domain           = var.base_domain
   hostname              = "webhook.${var.base_domain}"
