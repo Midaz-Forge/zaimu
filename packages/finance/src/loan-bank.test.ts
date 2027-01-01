@@ -210,6 +210,15 @@ describe("bank loan payments", () => {
 			totalPaid: 100,
 		});
 	});
+	test("aligning to another installment updates the quoted one", () => {
+		const quoted = contract("loan", { nominalInstallment: 100 });
+		const { schedule } = quoted.versions[0]!;
+		const installment = (...change: [number?]) =>
+			alignLoanSchedule(quoted, schedule, "2026-04-01", ...change).versions.at(-1)!.terms
+				.nominalInstallment;
+		expect(installment(100.19)).toBe(100.19);
+		expect(installment()).toBe(100);
+	});
 });
 
 describe("closed and ported contracts", () => {

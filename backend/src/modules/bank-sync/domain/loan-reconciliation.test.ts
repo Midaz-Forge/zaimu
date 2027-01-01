@@ -4,6 +4,7 @@ import {
 	bankLoanContract,
 	divergentSchedule,
 	hasPartialPayments,
+	installmentValue,
 	isAbandoned,
 	matchLocalLoans,
 	matchReceipts,
@@ -94,6 +95,43 @@ describe("contract from the bank", () => {
 			index === 0 ? { ...row, interest: 0, principal: 80 } : row,
 		);
 		expect(divergentSchedule(loan({ outstandingBalance: 980, paidInstallments: 0 }), partial)).toBeNull();
+	});
+	test("the installment the bank debits every month wins over a slightly lower quote", () => {
+		const debits = (...amounts: number[]) =>
+			amounts.map((amount, index) => payment(`p${index}`, `2026-0${index + 2}-10`, amount));
+		const quoted = (...amounts: number[]) =>
+			loan({
+				installmentAmount: 147.7,
+				paidInstallments: amounts.length,
+				payments: debits(...amounts),
+			});
+		expect(installmentValue(quoted(147.89, 147.89, 147.89))).toBe(147.89);
+		// Too few debits, a single late charge, or another value altogether do not change the installment.
+		expect(installmentValue(quoted(147.89, 147.89))).toBe(147.7);
+		expect(installmentValue(quoted(147.7, 147.7, 147.89))).toBe(147.7);
+		expect(installmentValue(quoted(160, 160, 160))).toBe(147.7);
+		// Cent rounding keeps the lender's exact installment.
+		expect(
+			installmentValue(
+				loan({
+					installmentAmount: 428.6657,
+					paidInstallments: 3,
+					payments: debits(428.67, 428.67, 428.67),
+				}),
+			),
+		).toBe(428.6657);
+	});
+	test("a schedule built from the lower quote is replaced by the debited installment", () => {
+		const { schedule } = bankLoanContract(loan())!;
+		const remote = loan({
+			outstandingBalance: 727,
+			paidInstallments: 3,
+			payments: ["2026-02-10", "2026-03-10", "2026-04-10"].map(date => payment(date, date, 110.15)),
+		});
+		const rows = divergentSchedule(remote, schedule.slice(3))!;
+		expect(rows).toHaveLength(7);
+		expect(rows.every(row => Math.abs(row.principal + row.interest - 110.15) < 0.001)).toBe(true);
+		expect(divergentSchedule(remote, rows)).toBeNull();
 	});
 	test("more releases than settled installments mean partial payments", () => {
 		expect(

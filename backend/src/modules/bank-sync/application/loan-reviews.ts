@@ -1,5 +1,6 @@
 import { queryRaw } from "~/shared/infra/sql";
 import {
+	installmentValue,
 	type LenderIdentity,
 	matchLocalLoans,
 	remainingInstallments,
@@ -67,7 +68,7 @@ export async function listBankLoans(userId: string) {
 			contractNumber: remote.contractNumber,
 			currency: remote.currency,
 			id: row.id,
-			installmentAmount: remote.installmentAmount,
+			installmentAmount: installmentValue(remote),
 			institutionId: lender.institutionId,
 			kind: remote.kind,
 			loanId: row.loanId,

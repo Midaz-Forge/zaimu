@@ -17,6 +17,7 @@ import {
 	bankLoanContract,
 	divergentSchedule,
 	hasPartialPayments,
+	installmentValue,
 	isAbandoned,
 	type LenderIdentity,
 	type LocalLoan,
@@ -287,7 +288,7 @@ async function reconcile(userId: string, row: BankLoanRow, options: { historical
 			Object.values(ledger).every(entry => entry.status !== "PENDING") &&
 			!liveReceipts(book).some(receipt => receipt.date > recent && !acknowledged.has(receipt.id));
 		const schedule = settled ? divergentSchedule(remote, outstandingLoanSchedule(book)) : null;
-		if (schedule) book = alignLoanSchedule(book, schedule, today);
+		if (schedule) book = alignLoanSchedule(book, schedule, today, installmentValue(remote));
 	}
 	await store(row, { payments: ledger, reason: null, state: "LINKED" });
 	if (book === original) return false;

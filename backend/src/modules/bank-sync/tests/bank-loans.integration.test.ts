@@ -298,6 +298,29 @@ describe("bank loans", () => {
 		});
 	}, 60000);
 
+	test("an installment debited above the bank's quote replaces the quoted one", async () => {
+		bank = [contract({ id: "debited", installment: 110 })];
+		await run();
+		expect(loanContractSummary(await book("debited")).installmentAmount).toBe(110);
+		const releases = ["2026-02-10", "2026-03-10", "2026-04-10"].map(date => ({
+			amount: 110.15,
+			date,
+			id: `debit-${date}`,
+		}));
+		for (const release of releases) await expense(release.id, release.date, release.amount);
+		bank = [contract({ balance: 727, id: "debited", installment: 110, releases })];
+		await run();
+		const aligned = await book("debited");
+		expect(loanContractSummary(aligned)).toMatchObject({
+			installmentAmount: 110.15,
+			remainingInstallments: 7,
+		});
+		expect(aligned.versions.at(-1)!.terms.nominalInstallment).toBe(110.15);
+		const { revision } = aligned;
+		await run();
+		expect((await book("debited")).revision).toBe(revision);
+	}, 60000);
+
 	test("a payroll loan waits for the salary recurrence, which then pays what the bank confirmed", async () => {
 		const releases = [
 			{ amount: 100, date: "2026-02-20", id: "p1" },

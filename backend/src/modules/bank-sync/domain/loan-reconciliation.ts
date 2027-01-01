@@ -26,9 +26,29 @@ const near = (a: number, b: number, tolerance: number) => Math.abs(a - b) <= Mat
 const daysApart = (a: string, b: string) => Math.abs(civilDays(a, b));
 const paidTotal = (loan: RemoteLoan) => loan.payments.reduce((sum, payment) => sum + payment.amount, 0);
 
-/** Face value of an installment: the bank's, or the amount most payments of one installment had. */
+/** Equal debits in a row that show what the bank really charges per installment; fewer may be late charges. */
+const STEADY_DEBITS = 3;
+/** How far above the quoted installment a steady debit may be and still be the same installment. */
+const DEBIT_TOLERANCE = 0.01;
+
+/**
+ * Some banks quote the next installment slightly below what they debit every month. The latest debits, when they
+ * all agree, are the real installment; a difference of mere rounding keeps the quoted value and its precision.
+ */
+function steadyDebit(loan: RemoteLoan, quoted: number): number | null {
+	if (hasPartialPayments(loan)) return null;
+	const latest = loan.payments
+		.filter(payment => payment.installments === 1)
+		.toSorted((a, b) => a.date.localeCompare(b.date))
+		.slice(-STEADY_DEBITS);
+	const debited = latest[0]?.amount;
+	if (latest.length < STEADY_DEBITS || latest.some(payment => payment.amount !== debited)) return null;
+	return debited! > quoted + 0.02 && near(debited!, quoted, DEBIT_TOLERANCE) ? debited! : null;
+}
+
+/** Face value of an installment: the bank's, as it is debited, or the amount most payments of one installment had. */
 export function installmentValue(loan: RemoteLoan): number | null {
-	if (loan.installmentAmount) return loan.installmentAmount;
+	if (loan.installmentAmount) return steadyDebit(loan, loan.installmentAmount) ?? loan.installmentAmount;
 	const counts = new Map<number, number>();
 	for (const payment of loan.payments)
 		if (payment.installments === 1) counts.set(payment.amount, (counts.get(payment.amount) ?? 0) + 1);
@@ -158,10 +178,16 @@ export function divergentSchedule(loan: RemoteLoan, local: ContractInstallment[]
 	const countSame = local.length === remaining;
 	// Accrued interest moves the reported balance a little every day.
 	const balanceSame = balance === null || Math.abs(principal - balance) <= Math.max(1, balance * 0.01);
-	const firstFace = first ? first.principal + first.interest + first.charges : 0;
+	const faceOf = (row: ContractInstallment) => row.principal + row.interest + row.charges;
+	const firstFace = first ? faceOf(first) : 0;
 	// A partially paid installment stays open with less than its face while the bank still reports the full one.
+	// When the next one is just as low, the whole schedule has the wrong installment instead.
 	const partialFirst =
-		countSame && balanceSame && face !== null && firstFace > 0 && firstFace < face - 0.02;
+		countSame &&
+		balanceSame &&
+		face !== null &&
+		firstFace > 0 &&
+		firstFace < Math.min(face, local[1] ? faceOf(local[1]) : face) - 0.02;
 	const same =
 		countSame && balanceSame && (face === null || Math.abs(firstFace - face) <= 0.02 || partialFirst);
 	return same ? null : schedule(loan, balance ?? principal, loan.totalInstallments! - remaining);

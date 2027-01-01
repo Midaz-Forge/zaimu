@@ -241,14 +241,18 @@ export function settleBankPayment(book: LoanContractBook, input: BankPaymentInpu
 	return next;
 }
 
-/** Replaces the installments still due with the bank's; payments and contracted terms stay as they are. */
+/** Replaces the installments still due with the bank's; payments and the other terms stay as they are. */
 export function alignLoanSchedule(
 	book: LoanContractBook,
 	schedule: ContractInstallment[],
 	date: string,
+	/** Installment the schedule was built from; replaces the lender's quote the contract kept. */
+	installment?: number | null,
 ): LoanContractBook {
 	const next = structuredClone(book);
 	pushVersion(next, date, schedule);
+	const { terms } = activeLoanVersion(next);
+	if (installment && terms.nominalInstallment !== undefined) terms.nominalInstallment = installment;
 	return next;
 }
 
