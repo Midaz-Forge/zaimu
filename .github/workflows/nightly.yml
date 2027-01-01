@@ -101,6 +101,10 @@ jobs:
     needs: detect
     if: needs.detect.outputs.ci-state == 'run'
     uses: ./.github/workflows/checks.yml
+    secrets:
+      DATABASE_TEST_URL: ${{ secrets.DATABASE_TEST_URL }}
+      RABBITMQ_TEST_URL: ${{ secrets.RABBITMQ_TEST_URL }}
+      REDIS_TEST_URL: ${{ secrets.REDIS_TEST_URL }}
     with:
       test-matrix: ${{ needs.detect.outputs.test-matrix }}
       test-durations: ${{ needs.detect.outputs.test-durations }}

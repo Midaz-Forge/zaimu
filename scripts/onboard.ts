@@ -5,8 +5,8 @@
  *   bun run onboard                 asks whether you are joining or own the project, then walks through what is missing
  *   bun run onboard --owner         same, without asking (`--member` for someone joining)
  *   bun run onboard status          only reports what is missing; asks and changes nothing
- *   bun run onboard <step>...       runs only those steps, even when they look done: tools, key, access, env, github, aws, secrets,
- *                                   bootstrap
+ *   bun run onboard <step>...       runs only those steps, even when they look done: tools, key, access, github, database, env,
+ *                                   aws, secrets, bootstrap
  *
  * Every step checks the current state first, so the command can be interrupted and repeated. Typed values are erased from
  * the screen on Enter, stored through `sops` from stdin and never printed. Only `bootstrap` creates anything outside this machine, after a confirmation and with
@@ -24,19 +24,40 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { createInterface } from "node:readline";
-import { Writable } from "node:stream";
+import { ask } from "./ask";
+import {
+	enabledServices,
+	missingDestinations,
+	provisionServices,
+	resolveAdminUrl,
+	SERVICES,
+} from "./db-provision";
 import { unquoteValue } from "./dotenv-unquote";
 import { storeVariables, upsertSortedDotenv } from "./github-apps";
+import type { ServiceId } from "./service-adapters";
+
+export { ask };
 
 type Role = "member" | "owner";
 type Env = Record<string, string | undefined>;
+
+interface StepChild {
+	name: string;
+	problem?: string;
+}
+
+interface StepItem {
+	children?: StepChild[];
+	log?: string;
+	name: string;
+	problem?: string;
+}
 
 interface Step {
 	/** What is missing, or undefined when there is nothing to do. */
 	check: (role: Role) => string | undefined;
 	/** What the step checks one by one: a sub-list under the title, each with its own log below it. */
-	items?: (role: Role) => { log?: string; name: string; problem?: string }[];
+	items?: (role: Role) => StepItem[];
 	ownerOnly?: boolean;
 	run?: (role: Role) => Promise<void> | void;
 	title: string;
@@ -140,73 +161,6 @@ async function interactive(command: string[], env: Env = {}) {
 		stdout: "inherit",
 	});
 	return (await child.exited) === 0;
-}
-
-/** Where the cursor ends up after writing `text` from the first column, wrapping like the terminal does. */
-function cursorAfter(text: string, columns: number) {
-	let row = 0;
-	let column = 0;
-	for (const character of text) {
-		const width = Bun.stringWidth(character);
-		if (column + width > columns) {
-			row++;
-			column = 0;
-		}
-		column += width;
-	}
-	return column >= columns ? { column: 0, row: row + 1 } : { column, row };
-}
-
-/** Empty without a terminal, so every question falls back to its default there. `erase` removes the answer from the screen. */
-export function ask(question: string, { erase = false } = {}) {
-	if (!process.stdin.isTTY) return Promise.resolve("");
-	const prompt = `${question} `;
-	const columns = () => process.stdout.columns || 80;
-	// readline only edits the line: its own drawing leaves copies of text that wraps, which could then not be erased.
-	const output = new Writable({ write: (_chunk, _encoding, done) => done() });
-	const terminal = createInterface({ input: process.stdin, output, terminal: true });
-	let beforeCursor = "";
-	let finished = false;
-	const redraw = (text: string) => {
-		const { row } = cursorAfter(beforeCursor, columns());
-		process.stdout.write(`${row ? `\x1b[${row}A` : ""}\r\x1b[J${text}`);
-	};
-	const draw = () => {
-		// Removing the listener does not stop the call for the key being handled.
-		if (finished) return;
-		// A control character, such as a pasted tab, would move the cursor.
-		const visible = (text: string) => prompt + text.replace(/\p{Cc}/gu, " ");
-		const text = visible(terminal.line);
-		const end = cursorAfter(text, columns());
-		const before = visible(terminal.line.slice(0, terminal.cursor));
-		const cursor = cursorAfter(before, columns());
-		const up = end.row - cursor.row;
-		// A full row only wraps when something follows it.
-		redraw(
-			`${text}${end.column ? "" : "\r\n"}${up ? `\x1b[${up}A` : ""}\r${cursor.column ? `\x1b[${cursor.column}C` : ""}`,
-		);
-		beforeCursor = before;
-	};
-	return new Promise<string>(done => {
-		const finish = (shown: string) => {
-			// Now, because the other lines of a multi-line paste arrive right after the first one.
-			finished = true;
-			process.stdin.off("keypress", draw);
-			redraw(`${prompt}${shown}\n`);
-			terminal.close();
-		};
-		terminal.on("SIGINT", () => {
-			finish("");
-			process.exit(130);
-		});
-		terminal.once("line", line => {
-			const answer = line.trim();
-			finish(erase && answer ? "[hidden]" : answer);
-			done(answer);
-		});
-		process.stdin.on("keypress", draw);
-		draw();
-	});
 }
 
 const confirm = async (question: string) => /^y(es)?$/i.test(await ask(`${question} [y/N]`));
@@ -349,7 +303,7 @@ export function missingPersonal(dev: string, existing: string) {
 	const missing: Record<string, string> = {};
 	for (const name of PERSONAL_URLS) {
 		if (!new RegExp(`^[ \\t]*${name}[ \\t]*=`, "m").test(dev)) continue;
-		if (rawValue(existing, name)) continue;
+		if (rawValue(existing, name) !== undefined) continue;
 		missing[name] = "";
 	}
 	return missing;
@@ -621,7 +575,17 @@ const neededTools = (role: Role) =>
 const missingTools = (role: Role) => neededTools(role).filter(name => !Bun.which(name));
 
 /** The order matters (a key before the access, the values before the bootstrap) and the linter sorts the keys of `STEPS`. */
-export const STEP_ORDER = ["tools", "key", "access", "env", "github", "aws", "secrets", "bootstrap"];
+export const STEP_ORDER = [
+	"tools",
+	"key",
+	"access",
+	"github",
+	"database",
+	"env",
+	"aws",
+	"secrets",
+	"bootstrap",
+];
 
 export const STEPS: Record<string, Step> = {
 	access: {
@@ -645,6 +609,39 @@ export const STEPS: Record<string, Step> = {
 		ownerOnly: true,
 		run: bootstrap,
 		title: "Cloud and GitHub resources (OpenTofu)",
+	},
+	database: {
+		check: () => (missingDestinations(root).length ? "missing credentials" : undefined),
+		items: () => {
+			const groups = new Map<ServiceId, StepChild[]>();
+			for (const { environment, service } of missingDestinations(root)) {
+				groups.set(service, [...(groups.get(service) ?? []), { name: environment }]);
+			}
+			return [...groups].map(([service, children]) => ({
+				children,
+				name: SERVICES[service].label,
+			}));
+		},
+		ownerOnly: true,
+		run: async () => {
+			if (!process.stdin.isTTY) throw new Error("needs a terminal");
+			const adminUrls: Partial<Record<ServiceId, string>> = {};
+			for (const service of enabledServices(root)) {
+				const meta = SERVICES[service];
+				const answer =
+					process.env[meta.adminEnv] ??
+					(await ask(
+						`[${service}] ${meta.label} admin URL (or $NAME of an environment variable):`,
+						{ erase: true },
+					));
+				const adminUrl = resolveAdminUrl(answer, process.env);
+				if (!adminUrl) throw new Error(`no admin URL given for ${meta.label}`);
+				adminUrls[service] = adminUrl;
+			}
+			const { messages } = await provisionServices({ adminUrls, root });
+			for (const message of messages) console.log(message);
+		},
+		title: "Service roles and credentials",
 	},
 	env: {
 		check: () =>
@@ -739,6 +736,13 @@ async function main() {
 		// The report is one list; in a run, each step is followed by its own questions.
 		console.log(`${reportOnly ? "" : "\n"}${mark(!problem)} ${step.title}${summarized}`);
 		for (const item of items ?? []) {
+			if (item.children) {
+				console.log(`  ${item.name}`);
+				for (const child of item.children)
+					console.log(`      - ${child.name}${child.problem ? `: ${child.problem}` : ""}`);
+				if (item.log) console.log(`      ${item.log}`);
+				continue;
+			}
 			console.log(`  ${mark(!item.problem)} ${item.name}${item.problem ? `: ${item.problem}` : ""}`);
 			if (item.log) console.log(`      ${item.log}`);
 		}

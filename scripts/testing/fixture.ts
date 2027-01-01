@@ -32,7 +32,7 @@ export function assertFixtureServiceUrl(value: string, kind?: "redis" | "broker"
 	const config = fixture();
 	const url = new URL(value);
 	if (
-		!["redis:", "amqp:"].includes(url.protocol) ||
+		!["redis:", "rediss:", "amqp:", "amqps:"].includes(url.protocol) ||
 		!(kind
 			? value === config[kind]
 			: [config.redis, config.broker, config.unavailableRedis].includes(value))

@@ -180,6 +180,8 @@ Rule evaluation for data sharing lives only in SQL (migration `20261118T2010_dat
 
 Development and staging use the same database, each with its own `SERVICE_NAMESPACE`. Work runs where it was queued: `OutboxEvent`, `BankSyncRun` and `ImportFileJob` record that namespace in `environment`, commands and abandoned jobs are only claimed by the same environment (a NULL value, from before the column, by any), and they wait while that environment is down. New background work that a request queues must follow the same rule. Domain events are the exception: whoever claims one publishes it to `<database>.shared.events`, which every environment binds its cache invalidation queue to.
 
+`bun run services:provision` ([guide](development/secrets.md#service-credentials)) gives each environment its own role, database and broker vhost (`zaimu_prod`, `zaimu_staging`, `zaimu_dev`, `zaimu_test`), so running it separates development from staging: their data and `<database>.shared.events` are no longer shared. It creates empty databases and copies nothing. Each adapter creates least-privilege principals (no superuser; PostgreSQL `CREATEDB` only for `test`, with `PUBLIC` revoked) and only serves the services whose URL key is listed in the SOPS destinations.
+
 ## Adding a migration
 
 A database created from nothing is built by one baseline migration (`packages/sql/migrations/app/*_native_format_baseline`) followed by its successors. `packages/sql/migrations` is the only migration graph; each `migration.json` records its `from`/`to` contract hashes and provided invariants, and `migrate` writes no references.

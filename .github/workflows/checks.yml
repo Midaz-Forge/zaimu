@@ -25,6 +25,16 @@ on:
         type: string
         required: false
         default: '["*"]'
+    secrets:
+      DATABASE_TEST_URL:
+        description: PostgreSQL server for the integration suites (a CREATEDB role, see docs/testing.md); unset starts local containers.
+        required: false
+      RABBITMQ_TEST_URL:
+        description: RabbitMQ server for the integration suites; unset starts a local container.
+        required: false
+      REDIS_TEST_URL:
+        description: Redis server for the integration suites; unset starts a local container.
+        required: false
 
 permissions:
   contents: read
@@ -197,6 +207,9 @@ jobs:
         env:
           PACKAGE: ${{ matrix.package }}
           CATEGORY: ${{ matrix.category }}
+          DATABASE_DEV_URL: ${{ secrets.DATABASE_TEST_URL }}
+          RABBITMQ_DEV_URL: ${{ secrets.RABBITMQ_TEST_URL }}
+          REDIS_DEV_URL: ${{ secrets.REDIS_TEST_URL }}
           SHARD: ${{ matrix.shard }}
           TEST_DURATIONS: ${{ inputs.test-durations }}
           TEST_DURATIONS_OUT: ${{ runner.temp }}/durations/${{ strategy.job-index }}.json

@@ -204,11 +204,18 @@ try {
 		NODE_ENV: "test",
 		SERVICE_NAMESPACE: namespace,
 	};
-	/** Existing servers (global or local .env) are used only through namespaced/ephemeral resources; otherwise start containers. */
+	/**
+	 * Existing servers are used only through namespaced/ephemeral resources; otherwise start containers. They may be remote:
+	 * `requireCi` keeps every suite that needs services off local machines, and CI passes the `zaimu_test` credentials here.
+	 */
 	const devUrl = (name: string) => process.env[name]?.trim() || undefined;
 	const postgresDevUrl = devUrl("DATABASE_DEV_URL") ?? devUrl("POSTGRES_DEV_URL");
 	const redisDevUrl = devUrl("REDIS_DEV_URL");
-	const rabbitmqDevUrl = devUrl("RABBITMQ_DEV_URL");
+	// This file restarts its broker, which is only possible on a container of this run.
+	const restartsBroker = selected.some(([, paths]) =>
+		paths.includes("backend/src/shared/infra/broker/tests/RabbitMqBroker.integration.test.ts"),
+	);
+	const rabbitmqDevUrl = restartsBroker ? undefined : devUrl("RABBITMQ_DEV_URL");
 	for (const key of Object.keys(env))
 		if (
 			/(DATABASE|POSTGRES|REDIS|RABBITMQ|BROKER|SQL|FINANCIAL|CREDIT|RECURRENCE|REFERENCE_RATE|BANK_SYNC|CASHBACK).*_(URL|SOCKET)$/.test(

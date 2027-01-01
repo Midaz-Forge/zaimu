@@ -3,8 +3,10 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
+// "restarts-broker" has a RabbitMQ server configured, which a test that restarts its broker must not use.
+const brokerTest = "backend/src/shared/infra/broker/tests/RabbitMqBroker.integration.test.ts";
 const root = resolve(import.meta.dir, "../..");
-for (const scenario of ["missing-docker", "missing-image", "timeout", "interrupt"]) {
+for (const scenario of ["missing-docker", "missing-image", "timeout", "interrupt", "restarts-broker"]) {
 	test(`runner fails and cleans up: ${scenario}`, async () => {
 		const temporary = await mkdtemp(join(tmpdir(), "zaimu-runner-regression-"));
 		const log = join(temporary, "commands.log");
@@ -30,7 +32,11 @@ exit 0
 			);
 			const chmod = Bun.spawn(["chmod", "+x", join(temporary, "docker")]);
 			expect(await chmod.exited).toBe(0);
-			child = Bun.spawn(["bun", "scripts/test-runner.ts", "sql", "integration"], {
+			const restartsBroker = scenario === "restarts-broker";
+			const selection = restartsBroker
+				? ["backend", "integration", `--file=${brokerTest}`]
+				: ["sql", "integration"];
+			child = Bun.spawn(["bun", "scripts/test-runner.ts", ...selection], {
 				cwd: root,
 				env: {
 					...process.env,
@@ -42,7 +48,7 @@ exit 0
 					FAKE_DOCKER_MODE: scenario,
 					PATH: `${temporary}:${process.env.PATH}`,
 					POSTGRES_DEV_URL: "",
-					RABBITMQ_DEV_URL: "",
+					RABBITMQ_DEV_URL: restartsBroker ? "amqp://user:secret@broker.example.com" : "",
 					REDIS_DEV_URL: "",
 					TEST_SERVICE_TIMEOUT_MS: scenario === "interrupt" ? "60000" : "1",
 				},
@@ -66,7 +72,7 @@ exit 0
 			const code = await child.exited;
 			const commands = await readFile(log, "utf8");
 			expect(code).toBe(scenario === "interrupt" ? 130 : 1);
-			if (scenario === "timeout" || scenario === "interrupt")
+			if (["timeout", "interrupt", "restarts-broker"].includes(scenario))
 				expect(commands.match(/^rm -f -v /gm)?.length).toBe(3);
 			else expect(commands).not.toContain("run --pull");
 		} finally {

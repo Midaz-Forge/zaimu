@@ -72,6 +72,30 @@ describe("test runner boundaries", () => {
 		process.env.SERVICE_NAMESPACE = "zaimu";
 		expect(() => assertFixtureUrl(database)).toThrow("namespace");
 	});
+	test("accepts the CI test servers only as the exact addresses the runner handed over", () => {
+		const remote = `postgresql://zaimu_test:secret@db.example.com/${namespace}_0?sslmode=require`;
+		process.env.SERVICE_NAMESPACE = namespace;
+		process.env.ZAIMU_TEST_FIXTURE = JSON.stringify({
+			broker: "amqps://zaimu_test:secret@broker.example.com/zaimu_test",
+			databases: [remote],
+			namespace,
+			redis: "rediss://zaimu_test:secret@cache.example.com:6379/0",
+		});
+		expect(assertFixtureUrl(remote)).toBe(remote);
+		for (const value of [
+			"amqps://zaimu_test:secret@broker.example.com/zaimu_test",
+			"rediss://zaimu_test:secret@cache.example.com:6379/0",
+		])
+			expect(assertFixtureServiceUrl(value)).toBe(value);
+		for (const value of [
+			"amqps://zaimu_test:secret@broker.example.com/zaimu_prod",
+			"rediss://zaimu_prod:secret@cache.example.com:6379/0",
+		])
+			expect(() => assertFixtureServiceUrl(value)).toThrow("disposable local fixture");
+		expect(() => assertFixtureUrl(remote.replace(`${namespace}_0`, "zaimu_prod"))).toThrow(
+			"disposable local fixture",
+		);
+	});
 	test("direct integration invocation gives runner instruction", () => {
 		delete process.env.DATABASE_TEST_URL;
 		expect(() => requireFixtureUrl("DATABASE_TEST_URL")).toThrow("scripts/test-runner.ts");

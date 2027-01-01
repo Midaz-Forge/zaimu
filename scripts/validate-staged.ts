@@ -4,6 +4,10 @@ const paths = staged.stdout.toString().split("\0");
 if (
 	paths.some(
 		path =>
+			path === "scripts/ask.ts" ||
+			path === "scripts/db-provision.ts" ||
+			path === "scripts/onboard.ts" ||
+			path === "scripts/service-adapters.ts" ||
 			path === "scripts/setup-worktree.ts" ||
 			path === "scripts/ci-failures.ts" ||
 			path === "scripts/ci-plan.ts" ||

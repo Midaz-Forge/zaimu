@@ -23,7 +23,16 @@ beforeEach(() => {
 	root = mkdtempSync(join(tmpdir(), "onboard-"));
 	home = join(root, "home");
 	mkdirSync(join(root, "scripts"));
-	for (const name of ["onboard.ts", "github-apps.ts", "sops-keys.ts", "sops-add.ts", "dotenv-unquote.ts"])
+	for (const name of [
+		"onboard.ts",
+		"ask.ts",
+		"db-provision.ts",
+		"service-adapters.ts",
+		"github-apps.ts",
+		"sops-keys.ts",
+		"sops-add.ts",
+		"dotenv-unquote.ts",
+	])
 		cpSync(join(scripts, name), join(root, "scripts", name));
 	run(["git", "init", "-q"]);
 });
@@ -207,6 +216,16 @@ test("status changes nothing and unknown options are refused", () => {
 	expect(existsSync(dirname(keys()))).toBe(false);
 	expect(onboard("--dry-run").code).toBe(2);
 	expect(onboard("nope").code).toBe(2);
+});
+
+test("service credentials nest the missing environments under each service", () => {
+	if (!available) return;
+	project({
+		"backend/dev.enc.env": "DATABASE_URL=\n",
+		"packages/sql/dev.enc.env": "DATABASE_URL=\n",
+	});
+	const { text } = onboard("status", "--owner");
+	expect(text).toContain("✗ Service roles and credentials\n  PostgreSQL\n      - dev\n      - test\n");
 });
 
 test("each program is checked on its own line, with how to install it below", () => {

@@ -153,7 +153,10 @@ summary), not by tag.
 
 Set `VITE_API_URL` in `.github/vars/staging.env` (nightly apps) and `.github/vars/prod.env` (stable apps) to the HTTPS URL of
 the matching API; the two environments usually differ. It reaches the native builds and Turbo's frontend build cache key.
-Set `DATABASE_URL` for the existing SQL/codegen build pipeline. Dependency install
+Set `DATABASE_URL` for the existing SQL/codegen build pipeline. The CI integration suites read the repository secrets
+`DATABASE_TEST_URL`, `REDIS_TEST_URL` and `RABBITMQ_TEST_URL` (mapped to `DATABASE_DEV_URL`, `REDIS_DEV_URL` and `RABBITMQ_DEV_URL`
+in `checks.yml`), which `bun run services:provision` writes for the dedicated `zaimu_test` credentials
+([guide](secrets.md#service-credentials)); unset, the runner starts local containers instead. Dependency install
 uses the root `packageManager` Bun version and `--frozen-lockfile --ignore-scripts`;
 the explicit build generates contracts. Docker stages use that same Bun version.
 Rust compiler is pinned in `apps.yml`; update deliberately with Cargo.lock.

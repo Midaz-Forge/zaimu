@@ -127,6 +127,34 @@ custom `--order`.
 environment and a local `.env`). It adds one thing: `TF_SECRET`, the OpenTofu state passphrase, is expanded into the `TF_ENCRYPTION`
 key provider. `TF_SECRET` may also come from the machine environment (see `cd.md` for the trade-off of keeping it in SOPS). The AWS credentials come from the CLI (see `cd.md`).
 
+## Service credentials
+
+`bun run services:provision` (alias `db:provision`; also the `database` step of `bun run onboard`) provisions the services whose
+connection URL key is listed in the committed SOPS files, and skips the rest:
+
+| Service    | URL key        | Admin URL variable                                                                                                                  | Provisioned                                                                                                                                                                    |
+| ---------- | -------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| PostgreSQL | `DATABASE_URL` | `POSTGRES_ADMIN_URL`                                                                                                                | Role and database `zaimu_<env>`; `LOGIN NOSUPERUSER NOCREATEROLE NOBYPASSRLS`, `CREATEDB` only for `test`, `REVOKE ALL ON DATABASE ... FROM PUBLIC` and on the `public` schema |
+| MongoDB    | `MONGODB_URL`  | `MONGODB_ADMIN_URL`                                                                                                                 | User and database `zaimu_<env>` with `dbOwner` on that database                                                                                                                |
+| Redis      | `REDIS_URL`    | `REDIS_ADMIN_URL`                                                                                                                   | ACL user `zaimu_<env>` with its own password (`+@all ~*`)                                                                                                                      |
+| RabbitMQ   | `RABBITMQ_URL` | `RABBITMQ_ADMIN_URL` (`amqp(s)://` or `http(s)://` management API; derived or overridden with `?managementUrl=`/`?managementPort=`) | Vhost `zaimu_<env>`, user with permissions on that vhost (`management` tag for `test` so the runner cleans its namespaced queues)                                              |
+| Kafka      | `KAFKA_URL`    | `KAFKA_ADMIN_URL` (`kafka://user:pass@broker1:9092,broker2:9092?...`)                                                               | SCRAM credential through `kafka-configs` (or `KAFKA_CONFIGS_BIN`) and prefixed topic/group ACLs on `zaimu_<env>`                                                               |
+
+The admin URLs come from the machine environment or a `$NAME` prompt in `bun run onboard database`; they are never stored. For
+PostgreSQL the admin URL's database name is ignored: administration connects to the `postgres` maintenance database, and role
+URLs use `zaimu_<env>` on the same server. The generated credentials are written to the existing entries of
+`infra/secrets/<environment>.enc.yaml`, `.github/secrets/<environment>.enc.yaml` and the local `backend/local.enc.env` and
+`packages/sql/local.enc.env`; a service only writes to files that already list its key. The test credentials become the GitHub
+secrets `DATABASE_TEST_URL`, `MONGODB_TEST_URL`, `REDIS_TEST_URL`, `RABBITMQ_TEST_URL` and `KAFKA_TEST_URL` (the test runner
+consumes PostgreSQL, Redis and RabbitMQ). Existing stored credentials are reused on reruns. Kafka URLs use
+`kafka://user:password@host1:port,host2:port?securityProtocol=SASL_SSL&saslMechanism=SCRAM-SHA-256` (the query parameters are
+preserved for the app).
+
+**An environment that already runs under another user or database is not migrated.** A stored URL whose user is not
+`zaimu_<env>` counts as missing, and provisioning replaces it with one for a new, empty database. Development
+and staging share one database today ([rules](../engineering-rules.md#environments-sharing-one-database)) and stop sharing it.
+Copy the data first, and review `git diff` before committing: the next deploy of that environment uses the new URL.
+
 ## Kubernetes (sops-secrets-operator)
 
 `infra/kubernetes/argocd/sops-operator.yaml` installs the operator (Helm chart pinned) into namespace

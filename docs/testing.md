@@ -11,9 +11,11 @@ bunx turbo run test --filter=sql
 bunx turbo run test:unit --filter=backend -- --coverage
 ```
 
-Integrações e E2E exigem Docker funcionando e imagens `postgres:16`, `valkey/valkey:latest` (Redis compatível) e `rabbitmq:latest` já disponíveis localmente. O runner nunca baixa imagens. Ausência de Docker, imagem ou disponibilidade de serviço resulta em falha, sem ignorar testes.
+No CI, os secrets do repositório `DATABASE_TEST_URL`, `REDIS_TEST_URL` e `RABBITMQ_TEST_URL` (mapeados em `checks.yml` para `DATABASE_DEV_URL`, `REDIS_DEV_URL` e `RABBITMQ_DEV_URL`) fornecem as credenciais dedicadas `zaimu_test`, criadas por `bun run services:provision`; o runner só cria e remove recursos próprios nesses servidores, que podem ser remotos. Cada secret ausente (por exemplo, em pull requests de forks) é substituído por um container descartável. O job que contém `RabbitMqBroker.integration.test.ts` sempre usa um container RabbitMQ, porque o teste reinicia o broker.
 
-O runner compartilhado em `scripts/test-runner.ts` cria containers exclusivos por execução, publica portas dinâmicas somente em loopback e prepara bancos e namespaces separados por suíte. Portas escolhidas permanecem fixas durante reinícios do container. URLs herdadas são substituídas por conexões locais; namespaces Redis e RabbitMQ também são exclusivos. Migrações que usam CLI executam em cópia temporária, preservando referências versionadas. Containers e volumes temporários são removidos no sucesso, erro e interrupção.
+Sem esses secrets, integrações e E2E exigem Docker funcionando e imagens `postgres:16`, `valkey/valkey:latest` (Redis compatível) e `rabbitmq:latest` já disponíveis localmente. O runner nunca baixa imagens. Ausência de Docker, imagem ou disponibilidade de serviço resulta em falha, sem ignorar testes.
+
+O runner compartilhado em `scripts/test-runner.ts` cria containers exclusivos por execução para os serviços sem servidor configurado, publica portas dinâmicas somente em loopback e prepara bancos e namespaces separados por suíte. Portas escolhidas permanecem fixas durante reinícios do container. URLs herdadas são substituídas pelas conexões da execução; namespaces Redis e RabbitMQ também são exclusivos. Migrações que usam CLI executam em cópia temporária, preservando referências versionadas. Containers e volumes temporários são removidos no sucesso, erro e interrupção.
 
 Prontidão tem timeout de 60 segundos, ajustável por `TEST_SERVICE_TIMEOUT_MS`. Catálogo de moedas usa um double local determinístico; snapshots cambiais dos cenários são fixtures explícitas. Outros requests HTTP externos são bloqueados. SMTP usa transporte JSON e os testes não iniciam workers de provedores.
 
@@ -25,7 +27,7 @@ Um arquivo de teste nunca é dividido entre shards, então ele limita o tempo m�
 
 Execução direta de testes que exigem serviços falha sem fixture validada do runner. Use o comando do pacote em vez de configurar URLs de bancos ou brokers compartilhados. Nunca aplique fixtures em ambientes de desenvolvimento ou produção.
 
-O pre-commit executa os unitários backend e frontend afetados pelos arquivos alterados e os testes dos pacotes `finance`, `observability` e `polp-api` alterados, além das verificações de tipos e formatação. Alterações no runner também verificam `scripts/tsconfig.json`. CI executa unitários, integrações e E2E dos pacotes afetados em pull requests e em cada push na `main`; o release stable não repete testes, pois só aceita commits cuja execução nightly passou na CI. CI roda as categorias sem secrets de banco ou restrição por branch. Jobs CI preparam imagens locais antes de chamar o mesmo runner; migrações são verificadas pela suíte SQL descartável.
+O pre-commit executa os unitários backend e frontend afetados pelos arquivos alterados e os testes dos pacotes `finance`, `observability` e `polp-api` alterados, além das verificações de tipos e formatação. Alterações no runner também verificam `scripts/tsconfig.json`. CI executa unitários, integrações e E2E dos pacotes afetados em pull requests e em cada push na `main`; o release stable não repete testes, pois só aceita commits cuja execução nightly passou na CI. CI roda as categorias sem restrição por branch; os únicos secrets de serviços são as credenciais `zaimu_test` opcionais. Jobs CI preparam imagens locais antes de chamar o mesmo runner; migrações são verificadas pela suíte SQL descartável.
 
 ## Verificação local - 08/10/2026
 
