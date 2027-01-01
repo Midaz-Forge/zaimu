@@ -102,21 +102,12 @@ plaintext env file has to exist. `sops-run` (1.1.0+) loads `local.enc.env` from 
 only name `dev.enc.env` (`-l/--local <path>` adds other per-person files, `--no-local` disables it). The development stack (`bun run dev:up`, see [the dev stack guide](dev-stack.md)) reads the same two files
 on the host and gives every container only its own variables; a container never sees `sops`, the age key or a plaintext `.env`.
 
-Migrate an existing `.env` once, then delete it. Pipe it through `scripts/dotenv-unquote.ts`: Bun and Vite strip the quotes of
-`KEY="value"` when they load a `.env`, but SOPS keeps a dotenv value verbatim, so encrypting the file as is would hand the
-application `"value"` with the quotes included (a quoted `DATABASE_URL` then fails with `getaddrinfo ENOTFOUND`). The output is
-ciphertext, so it may be written inside the repository:
-
-```sh
-for pkg in backend frontend packages/sql; do
-  bun scripts/dotenv-unquote.ts "$pkg/.env" |
-    sops encrypt --filename-override "$pkg/local.enc.env" --input-type dotenv --output-type dotenv /dev/stdin > "$pkg/local.enc.env"
-done
-shred -u backend/.env frontend/.env packages/sql/.env
-sops backend/local.enc.env   # edit later; keep the variables in dev.enc.env in sync
-```
-
-Shared values (`dev.enc.env`) migrate the same way with `--filename-override <pkg>/dev.enc.env`.
+Migrate an existing `.env` once with `bun run sops:migrate-env [package...]` (default: every package that has a `.env`):
+each `<package>/.env` is unquoted like Bun and Vite do (SOPS would otherwise keep the quotes: a quoted `DATABASE_URL` then fails
+with `getaddrinfo ENOTFOUND`), encrypted into `<package>/local.enc.env` (mode 600) and shredded. Values are piped to `sops` from
+memory and never printed; an existing target is left alone unless `--force` is passed. Use `--shared` to migrate shared values
+into the tracked `<package>/dev.enc.env` instead. Edit later with `sops <package>/local.enc.env`; keep the variables in
+`dev.enc.env` in sync.
 
 Other commands that need the variables (`test`, repair scripts) run the same way:
 `sops-run dev.enc.env -- bun run bank-sync:resync`. `sops-run` also takes several files (dotenv, yaml, json, ini) and a
@@ -166,22 +157,20 @@ each Argo CD `Application` has a second source pointing at `infra/secrets` filte
 operator creates `zaimu-env`. The Deployments, the worker and the PreSync migrate
 Job keep reading `envFrom: zaimu-env`.
 
-One-time bootstrap (by a person; nothing here is automated):
+One-time bootstrap of a cluster, through `bun run cluster:bootstrap` (names are read from `infra/kubernetes`, so a copied
+project needs no edits):
 
-1. Create the key Secret. Staging and prod run in the same cluster, so the operator holds both keys:
-
-    ```sh
-    kubectl create namespace sops-operator
-    cat ~/.config/sops/age/zaimu-staging.txt ~/.config/sops/age/zaimu-prod.txt |
-      kubectl -n sops-operator create secret generic sops-age-keys --from-file=keys.txt=/dev/stdin
-    ```
-
-2. `kubectl apply -f infra/kubernetes/argocd/project.yaml -f infra/kubernetes/argocd/sops-operator.yaml`.
+1. `bun run cluster:bootstrap keys` creates the namespace `sops-operator` and the Secret `sops-age-keys` from the age key
+   files `~/.config/sops/age/<repo>-<env>.txt` present on the machine (`SOPS_KEYS_DIR` overrides the directory). Staging and
+   prod run in the same cluster, so the operator holds both keys; the script pipes them to `kubectl` and never prints them.
+2. `bun run cluster:bootstrap manifests` applies `infra/kubernetes/argocd/project.yaml`, `sops-operator.yaml` and the
+   environment Applications.
 3. Fill the real values. When the environment already runs on a hand-made `zaimu-env`, `bun run sops:import-live <staging|prod>` rebuilds the environment's shared file from that live Secret (values piped to `sops encrypt`, never printed; it applies nothing; add `--from-namespace zaimu-prod` while the production Secret still lives in the former namespace). Otherwise: `sops infra/secrets/<env>.enc.yaml`, commit, push.
 4. Migrating from the hand-made Secret: delete `zaimu-env` right before the first sync (running pods keep their
    loaded environment). The PreSync migrate Job runs before the `SopsSecret` exists on the first sync, so create the
-   Secret first with `argocd app sync <app> --resource isindir.github.com:SopsSecret:zaimu-env` (`zaimu` in prod, `zaimu-staging` in staging), then sync normally.
-   The same applies to a brand-new namespace.
+   Secret first with `bun run cluster:bootstrap first-sync <env>` (it runs `argocd app sync <app> --resource
+isindir.github.com:SopsSecret:zaimu-env` for that environment), then sync normally. The same applies to a brand-new
+   namespace. Traefik's cluster-wide NodePort configuration lives on the cluster node and stays manual ([CD guide](cd.md)).
 
 The isolation between staging and prod is at the repository and CI level; inside the cluster the operator can decrypt
 both. Do not commit the `SopsSecret` with empty required values to an environment that is already running: the operator

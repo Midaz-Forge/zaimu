@@ -13,6 +13,10 @@
  * With `all`, an environment that was never applied (no outputs) is skipped. `infra:bootstrap apply` runs this at the end.
  * Only the file paths are printed; the file holds a secret and is gitignored. Read-only: nothing is applied and no remote state is changed.
  *
+ * Pass `--write` to also store WEBHOOK_QUEUE_URL and the worker's AWS_* in the environment's committed SopsSecret
+ * (`infra/secrets/<env>.enc.yaml`) through `sops set --value-stdin`, so nobody copies them from `tmp/infra/<env>.env` by hand.
+ * Values are never printed.
+ *
  * The state bucket and endpoint come from `TOFU_STATE_BUCKET` / `R2_ENDPOINT` (environment) or the repository variables of the same
  * name (`gh variable get`), and the S3 credentials from `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY` or `tmp/r2-credentials.env`.
  * The environment modules have no state encryption, so no passphrase is needed.
@@ -25,6 +29,14 @@ const root = resolve(import.meta.dir, "..");
 const webhookSources = ["polp"] as const;
 const environments = ["staging", "prod"] as const;
 type Environment = (typeof environments)[number];
+
+/** Worker consumer variables `--write` stores in the environment's committed SopsSecret (values never printed). */
+export const WORKER_SECRET_KEYS = [
+	"AWS_ACCESS_KEY_ID",
+	"AWS_REGION",
+	"AWS_SECRET_ACCESS_KEY",
+	"WEBHOOK_QUEUE_URL",
+] as const;
 
 type TofuOutputs = Record<string, { value?: unknown } | undefined>;
 
@@ -94,6 +106,35 @@ function tofu(env: Record<string, string | undefined>, cwd: string, args: string
 	});
 }
 
+/** Writes `WORKER_SECRET_KEYS` into the environment's SopsSecret with `sops set --value-stdin`, never printing values. */
+export function writeOutputsToSecrets(
+	rootDir: string,
+	environment: Environment,
+	values: Record<string, string>,
+): string[] {
+	const file = `infra/secrets/${environment}.enc.yaml`;
+	const written: string[] = [];
+	for (const key of WORKER_SECRET_KEYS) {
+		const value = values[key];
+		if (value === undefined) continue;
+		const indexPath = `["spec"]["secretTemplates"][0]["stringData"]["${key}"]`;
+		const result = Bun.spawnSync(["sops", "set", "--value-stdin", file, indexPath], {
+			cwd: rootDir,
+			env: process.env,
+			stderr: "pipe",
+			stdin: Buffer.from(JSON.stringify(value)),
+			stdout: "pipe",
+		});
+		if (result.exitCode !== 0) {
+			throw new Error(
+				`sops set failed for ${file} ${key}: ${result.stderr.toString().trim().split("\n")[0]}`,
+			);
+		}
+		written.push(key);
+	}
+	return written.length ? [`${file} (${written.join(", ")})`] : [];
+}
+
 function save(name: string, content: string) {
 	const file = resolve(root, "tmp/infra", `${name}.env`);
 	writeFileSync(file, content, { mode: 0o600 });
@@ -102,15 +143,13 @@ function save(name: string, content: string) {
 }
 
 function main() {
-	const [selection = "all", ...extra] = process.argv.slice(2);
-	if (
-		extra.length > 0 ||
-		selection === "--help" ||
-		selection === "-h" ||
-		!["all", "bootstrap", ...environments].includes(selection)
-	) {
-		console.error("Usage: bun run infra:outputs [bootstrap|staging|prod|all]");
-		process.exit(selection === "--help" || selection === "-h" ? 0 : 2);
+	const args = process.argv.slice(2);
+	const write = args.includes("--write");
+	const help = args.includes("--help") || args.includes("-h");
+	const [selection = "all", ...extra] = args.filter(arg => arg !== "--write");
+	if (extra.length > 0 || help || !["all", "bootstrap", ...environments].includes(selection)) {
+		console.error("Usage: bun run infra:outputs [bootstrap|staging|prod|all] [--write]");
+		process.exit(help ? 0 : 2);
 	}
 	mkdirSync(resolve(root, "tmp/infra"), { recursive: true });
 	if (selection === "all" || selection === "bootstrap") {
@@ -150,7 +189,12 @@ function main() {
 			console.log(`${name}: not applied yet, skipped`);
 			continue;
 		}
-		save(name, outputsToEnv(outputs));
+		const content = outputsToEnv(outputs);
+		save(name, content);
+		if (write) {
+			const written = writeOutputsToSecrets(root, name, parseDotenv(content));
+			if (written.length) console.log(`${name}: wrote ${written.join(", ")}`);
+		}
 	}
 }
 

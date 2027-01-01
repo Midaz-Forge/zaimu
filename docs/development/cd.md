@@ -471,7 +471,7 @@ Staging follows the `staging` branch, not `main`: the `Promote staging` job of `
 that commit's images are published, so a sync never runs a migration from an older image. Argo CD stamps the revision
 on the pod templates (`zaimu.me/revision`), which restarts the pods on every promotion although the tag stays `nightly`.
 Never commit to `staging` directly. After editing an `Application`, apply it with
-`kubectl apply -f infra/kubernetes/argocd/staging.yaml`.
+`kubectl apply -f infra/kubernetes/argocd/staging.yaml` or `bun run cluster:bootstrap manifests`.
 Migrations are an Argo CD `PreSync` Job (`zaimu-migrate`) running `bun run migrate:deploy`, equivalent to
 the compose `migrate` service. Both environments read one Secret, `zaimu-env`, with the variables of
 `backend/dev.enc.env` (`DATABASE_URL`, `BETTER_AUTH_*`, `REDIS_URL`, `RABBITMQ_URL`, ...); it is committed only encrypted
@@ -695,13 +695,14 @@ already served, because cached responses keep the old headers.
 
 3. **Webhook secret:** set `POLP_WEBHOOK_SECRET` with `sops .github/secrets/staging.enc.yaml` (and `prod.enc.yaml`) and commit; the
    workflow reads it from there. It still lands in the OpenTofu state, so keep the R2 bucket private.
-4. After the first workflow apply, run `bun run infra:outputs [bootstrap|staging|prod|all]` (`infra:bootstrap apply` and `adopt` also run it at the end, skipping environments not applied yet). It reads the remote state (R2 credentials from
+4. After the first workflow apply, run `bun run infra:outputs [bootstrap|staging|prod|all] [--write]` (`infra:bootstrap apply` and `adopt` also run it at the end, skipping environments not applied yet). It reads the remote state (R2 credentials from
    `tmp/r2-credentials.env`, bucket and endpoint from `gh variable get`) and writes the gitignored `tmp/infra/<env>.env` (mode 600,
    it holds a secret) with `WEBHOOK_URL` (host only), `WEBHOOK_URL_POLP`, `WEBHOOK_QUEUE_URL` and the worker's `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and
-   `AWS_REGION`. Then, by hand:
+   `AWS_REGION`. With `--write`, `WEBHOOK_QUEUE_URL` and the worker's `AWS_*` are also stored in the environment's committed
+   SopsSecret (`infra/secrets/<env>.enc.yaml`) through `sops set --value-stdin`; values are never printed and the consume policy
+   is already attached to the worker's IAM user. Commit the re-encrypted files. What remains, by hand:
     - register `WEBHOOK_URL_POLP` once in the Polp dashboard: it is the stable `https://<host>/polp` (the Worker adds the `/webhooks`
       prefix the Lambda serves) and no longer changes when the Lambda is replaced;
-    - put `WEBHOOK_QUEUE_URL` and the worker's `AWS_*` in the worker's secrets (`infra/secrets/<env>.enc.yaml`) through `sops`; the consume policy is already attached to the worker's IAM user.
 
     The `infra.yml` job summary prints only the public `WEBHOOK_URL`, `WEBHOOK_URL_POLP` and `WEBHOOK_QUEUE_URL`, never a credential. The worker's access
     key lives in the environment's state (like `POLP_WEBHOOK_SECRET`): keep the R2 bucket private, and rotate it by tainting
