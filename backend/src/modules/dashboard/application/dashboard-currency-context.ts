@@ -52,7 +52,8 @@ export async function dashboardCurrencyContext(
 	const reference = dateKey(today);
 	// East of UTC the user's day starts before the providers' UTC day, which has no quotes yet.
 	const providerDay = businessNow().toISOString().slice(0, 10);
-	const quoteDay = Math.min(reference, providerDay);
+	// Sorted, not a ternary: the linter rewrites that into Math.min, which is NaN for ISO days.
+	const quoteDay = [reference, providerDay].toSorted()[0]!;
 	// First-match lookups by id, built once instead of scanned per row.
 	const accountsById = firstById(loaded.accounts);
 	const cardsById = firstById(loaded.cards);
