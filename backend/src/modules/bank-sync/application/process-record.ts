@@ -24,6 +24,7 @@ import {
 import { claimAwaitingTransfer } from "~/modules/transactions/application/contact-transfers";
 import { HttpException } from "~/shared/errors";
 import { executeRaw, queryRaw, withRawTransaction, withTransaction } from "~/shared/infra/sql";
+import { comparableReadings } from "../domain/forecast-calendar";
 import { externalReference, type NormalizedRecord } from "../domain/normalize";
 import { type Binding, findCandidates } from "./candidates";
 import { type LocalKind, localSnapshot, sameSnapshot } from "./local-snapshot";
@@ -752,10 +753,15 @@ export async function processRecord(
 	await addAliases(userId, binding.remoteAccountId, record.id, remote.aliases);
 	if (record.state === "DISCARDED") return "unchanged";
 	// The bill id and the reading of a line's kind are not corrections of the bank: they never reopen an entry.
-	const unchangedRemote = sameSnapshot(
-		{ ...record.snapshot, aliases: [], billId: undefined, identity: "", operation: undefined },
-		{ ...remote, aliases: [], billId: undefined, identity: "", operation: undefined },
-	);
+	const sameReading = (previous: NormalizedRecord, next: NormalizedRecord) =>
+		sameSnapshot(
+			{ ...previous, aliases: [], billId: undefined, identity: "", operation: undefined },
+			{ ...next, aliases: [], billId: undefined, identity: "", operation: undefined },
+		);
+	// A draft follows the forecast to its statement; an entry already in the book only follows the bank.
+	const readings = comparableReadings(record.snapshot, remote);
+	const unchangedRemote =
+		record.state === "APPLIED" ? sameReading(...readings) : sameReading(record.snapshot, remote);
 	await executeRaw(
 		`UPDATE "BankSyncRecord" SET "snapshot"=$2::jsonb, "counterpartyTaxIdHash"=COALESCE($3, "counterpartyTaxIdHash"), "updatedAt"=now() WHERE "id"=$1`,
 		[record.id, JSON.stringify(remote), context?.counterpartyTaxIdHash ?? null],
@@ -829,7 +835,7 @@ export async function processRecord(
 				entity.financialAccountId === binding.financialAccountId;
 		if (unchangedRemote) return "unchanged";
 		// Only the provider's enrichment changed (e.g. the record predates it): fill the blanks, never review.
-		if (accountCompatible && sameSnapshot(enrichmentless(record.snapshot), enrichmentless(source))) {
+		if (accountCompatible && sameSnapshot(enrichmentless(readings[0]), enrichmentless(readings[1]))) {
 			await enrichApplied(userId, binding, remote, record.localKind, record.localId);
 			context?.touch?.("entries");
 			return "unchanged";

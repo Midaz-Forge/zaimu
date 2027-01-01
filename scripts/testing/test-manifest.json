@@ -226,6 +226,7 @@
 		"backend/src/modules/bank-sync/domain/card-tax-match.test.ts",
 		"backend/src/modules/bank-sync/domain/closed-bill-totals.test.ts",
 		"backend/src/modules/bank-sync/domain/category-tags.test.ts",
+		"backend/src/modules/bank-sync/domain/forecast-calendar.test.ts",
 		"backend/src/modules/bank-sync/domain/holder.test.ts",
 		"backend/src/modules/bank-sync/domain/infer-holder.test.ts",
 		"backend/src/modules/bank-sync/domain/tax-id-hash.test.ts",

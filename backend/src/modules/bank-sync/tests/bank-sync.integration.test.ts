@@ -521,6 +521,58 @@ describe("bank sync local integration", () => {
 			),
 		).toBe("pending");
 	});
+	test("editing the card's due day never sends installments already in the book back to review", async () => {
+		await sql.executeRaw(`WITH inserted_accounts AS (INSERT INTO "FinancialAccount" ("id","userId","type") VALUES ('forecast-account','owner','CREDIT_CARD') RETURNING "id") INSERT INTO "FinancialAccountAsset" ("financialAccountId","assetCode","balance") VALUES ('forecast-account','BRL',0);
+   INSERT INTO "CreditCard" ("id","financialAccountId","creditLimit","dueDay","statementDay") VALUES ('forecast-card','forecast-account',1000,5,28);`);
+		const cardBinding = {
+			...binding,
+			creditCardId: "forecast-card",
+			financialAccountId: null,
+			remoteAccountId: "remote-forecast",
+		};
+		// Installments the bank lists without a bill: their statement comes from the card's rules.
+		const installment = (number: number, dueDay: string, changes = {}) => ({
+			...normalizeTransaction(
+				{
+					accountId: "remote-forecast",
+					amount: 50,
+					date: "2026-01-15",
+					description: number === 1 ? "Loja" : "LOJA BR",
+					id: `forecast-${number}`,
+					installmentNumber: number,
+					provider: "POLP",
+					purchaseDate: "2026-01-15",
+					totalAmount: 100,
+					totalInstallments: 2,
+				},
+				true,
+			),
+			dueDate: `2026-0${number + 1}-${dueDay}`,
+			incomplete: [],
+			statementDate: `2026-0${number}-28`,
+			...changes,
+		});
+		expect(await processRemote(installment(1, "05"), cardBinding)).toBe("imported");
+		expect(await processRemote(installment(2, "05"), cardBinding)).toBe("linked");
+		// What the edit does to the purchase: it no longer equals what the sync had applied.
+		await sql.executeRaw(
+			`UPDATE "CreditInstallmentPlan" SET "dueDate"="dueDate"+2, "updatedAt"=now() WHERE "purchaseId" IN (SELECT "id" FROM "CreditPurchaseRecord" WHERE "creditCardId"='forecast-card')`,
+		);
+		for (const number of [1, 2])
+			expect(await processRemote(installment(number, "07"), cardBinding)).toBe("unchanged");
+		const records = await sql.queryRaw<{ reviewItemId: string | null; state: string }>(
+			`SELECT "reviewItemId","state" FROM "BankSyncRecord" WHERE "remoteAccountId"='remote-forecast'`,
+		);
+		expect(records).toEqual([
+			{ reviewItemId: null, state: "APPLIED" },
+			{ reviewItemId: null, state: "APPLIED" },
+		]);
+		// A value the bank changed on the edited purchase is still the user's to review.
+		expect(await processRemote(installment(2, "07", { amount: 60 }), cardBinding)).toBe("pending");
+		await sql.executeRaw(`DELETE FROM "CreditCardImport" WHERE "creditCardId"='forecast-card'`);
+		await sql.executeRaw(`DELETE FROM "BankSyncRecord" WHERE "remoteAccountId"='remote-forecast'`);
+		await sql.executeRaw(`DELETE FROM "FinancialAccount" WHERE "id"='forecast-account'`);
+	});
 	test("closed bills record the bank's statement total and open ones do not", async () => {
 		await sql.executeRaw(`WITH inserted_accounts AS (INSERT INTO "FinancialAccount" ("id","userId","type") VALUES ('total-account','owner','CREDIT_CARD') RETURNING "id") INSERT INTO "FinancialAccountAsset" ("financialAccountId","assetCode","balance") VALUES ('total-account','BRL',0);
    INSERT INTO "CreditCard" ("id","financialAccountId","creditLimit","dueDay","statementDay") VALUES ('total-card','total-account',1000,10,1);`);

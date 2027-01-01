@@ -663,6 +663,9 @@ configurados no calendário: parcela ainda não cobrada usa a fatura registrada 
 configurado mais próximo, e o fechamento informado pelo banco move a fatura prevista.
 Na sincronização bancária sem fatura informada, cada parcela vai para o ciclo da sua própria
 competência, nunca todas para o ciclo da primeira.
+Essa fatura prevista vem das regras do cartão, não do banco: mudar o fechamento ou o vencimento
+do cartão não conta como correção do banco e nunca devolve à revisão parcelas já lançadas. Só uma
+fatura informada pelo banco corrige o calendário de um lançamento existente.
 
 ## Ajuste de vencimento para dia útil
 
