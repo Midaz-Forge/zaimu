@@ -398,6 +398,7 @@ export function rabbitManagementUrls(adminUrl: string): string[] {
 	if (managementUrl) add(managementUrl);
 	const managementPort = parsed.searchParams.get("managementPort");
 	if (managementPort) add(`${scheme}//${parsed.hostname}:${managementPort}`);
+	add(`https://${parsed.hostname}`);
 	const standard = secure ? "15671" : "15672";
 	const port = parsed.port;
 	if (port === "5672") add(`${scheme}//${parsed.hostname}:${standard}`);

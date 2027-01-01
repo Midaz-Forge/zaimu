@@ -350,15 +350,20 @@ test("URL builders and parsers keep the service-specific connection shape", () =
 		"amqp://zaimu_prod:secret@rabbit:5672/zaimu_prod",
 	);
 	expect(rabbitManagementUrls("amqp://admin:pass@rabbit:8501")).toEqual([
+		"https://rabbit",
 		"http://rabbit:8501",
 		"http://rabbit:15672",
 	]);
 	expect(rabbitManagementUrls("amqp://admin:pass@rabbit:8501?managementUrl=https://mgmt.example")).toEqual([
 		"https://mgmt.example",
+		"https://rabbit",
 		"http://rabbit:8501",
 		"http://rabbit:15672",
 	]);
-	expect(rabbitManagementUrls("amqps://admin:pass@rabbit:5671")).toEqual(["https://rabbit:15671"]);
+	expect(rabbitManagementUrls("amqps://admin:pass@rabbit:5671")).toEqual([
+		"https://rabbit",
+		"https://rabbit:15671",
+	]);
 	expect(rabbitManagementUrls("https://admin:pass@rabbit:15671")).toEqual(["https://rabbit:15671"]);
 	expect(new RabbitMqSession("amqp://admin:pass@rabbit:8501").buildUrl("", "zaimu_prod", "secret")).toBe(
 		"amqp://zaimu_prod:secret@rabbit:8501/zaimu_prod",
@@ -557,7 +562,8 @@ test("RabbitMQ accepts an amqp admin URL and resolves the management API", async
 	const fakeFetch = (async (input: string | URL | Request) => {
 		const url = String(input);
 		requested.push(url);
-		if (url.startsWith("http://rabbit:8501")) throw new Error("not http");
+		if (url.startsWith("http://rabbit:8501") || url.startsWith("https://rabbit"))
+			throw new Error("not http");
 		if (url === "http://rabbit:15672/api/overview") return new Response("{}", { status: 200 });
 		if (url === "http://rabbit:15672/api/users")
 			return new Response(JSON.stringify([{ name: "zaimu_dev" }]), { status: 200 });
@@ -565,7 +571,7 @@ test("RabbitMQ accepts an amqp admin URL and resolves the management API", async
 	}) as unknown as typeof fetch;
 	const session = new RabbitMqSession("amqp://admin:pass@rabbit:8501", fakeFetch);
 	expect([...(await session.existing(["zaimu_dev", "zaimu_prod"]))]).toEqual(["zaimu_dev"]);
-	expect(requested[0]).toBe("http://rabbit:8501/api/overview");
+	expect(requested[0]).toBe("https://rabbit/api/overview");
 	expect(requested).toContain("http://rabbit:15672/api/overview");
 	expect(requested).toContain("http://rabbit:15672/api/users");
 });
