@@ -113,6 +113,8 @@ describe("associated people", () => {
 		const theirs = (await listContacts(friend)).find(contact => contact.personId === me)!;
 		expect(mine.name).toBe("Apelido para mim");
 		expect(theirs.name).toBe("Apelido para o amigo");
+		expect(mine.accountName).toBe(me);
+		expect(theirs.accountName).toBe(friend);
 	});
 
 	test("renaming the debt person or the contact keeps both in sync", async () => {

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
 	accountIdOf,
 	contactIdOf,
+	contactSearchKeywords,
 	contactSideValue,
 	ownTransferSide,
 	splitTransferSides,
@@ -31,6 +32,18 @@ describe("transfer sides with associated people", () => {
 			{ personId: "friend", stillLinked: false },
 		);
 		expect(dropped.contactUserId).toBeNull();
+	});
+
+	test("a contact stays searchable by account name while shown under a nickname", () => {
+		const contact = { accountName: "Betto Leite", email: "betto@example.test", name: "Painho" };
+		const keywords = contactSearchKeywords(contact);
+		expect(keywords).toContain("Betto Leite");
+		const matches = (term: string) =>
+			[contact.name, ...keywords].some(text =>
+				text.toLocaleLowerCase("pt-BR").includes(term.toLocaleLowerCase("pt-BR")),
+			);
+		expect(matches("bett")).toBe(true);
+		expect(matches("painho")).toBe(true);
 	});
 
 	test("the owner's side is known before an account is chosen", () => {

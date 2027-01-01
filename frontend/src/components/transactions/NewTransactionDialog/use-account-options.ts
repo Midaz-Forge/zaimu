@@ -3,7 +3,7 @@ import { useOwnerLabel } from "@/components/sharing";
 import { primaryCurrency } from "@/lib/account-assets";
 import type { CreditCard, FinancialAccount } from "@/lib/api";
 import type { Contact } from "@/lib/api/data-shares";
-import { contactSideValue } from "@/lib/contact-side";
+import { contactSearchKeywords, contactSideValue } from "@/lib/contact-side";
 import { getCreditCardDisplayName } from "@/lib/credit-card";
 import {
 	getFinancialAccountDisplayName,
@@ -96,7 +96,7 @@ export function useAccountOptions() {
 	const contact = (item: Contact): PickerOption => ({
 		avatar: item.image ? { logoUrl: item.image } : { color: "#a78bfa", icon: LuUser },
 		description: "Conhecido",
-		keywords: [item.email],
+		keywords: contactSearchKeywords(item),
 		label: item.name,
 		value: contactSideValue(item.personId),
 	});

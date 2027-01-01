@@ -55,6 +55,8 @@ export interface AccountNickname {
 
 /** Mutual association between two people; by itself it exposes no financial data. */
 export interface Contact {
+	/** The person's account name, unaffected by the nickname the user gave them. */
+	accountName: string;
 	createdAt: string;
 	direction: "RECEIVED" | "SENT";
 	email: string;

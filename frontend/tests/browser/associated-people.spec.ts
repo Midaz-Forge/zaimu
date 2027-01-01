@@ -3,6 +3,7 @@ import { expect, type Page, test } from "@playwright/test";
 test.use({ actionTimeout: 20_000 });
 
 const person = (personId: string, name: string, extra = {}) => ({
+	accountName: name,
 	createdAt: "2026-12-01T00:00:00.000Z",
 	direction: "SENT",
 	email: `${personId}@example.com`,

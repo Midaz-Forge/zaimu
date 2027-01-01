@@ -9,6 +9,8 @@ export const UpdateContactDTO = t.Object({
 export type UpdateContactDTO = typeof UpdateContactDTO.static;
 
 export const ContactReturn = t.Object({
+	/** The person's account name, unaffected by the nickname the user gave them. */
+	accountName: t.String(),
 	createdAt: t.String(),
 	direction: t.Union([t.Literal("RECEIVED"), t.Literal("SENT")]),
 	email: t.String(),

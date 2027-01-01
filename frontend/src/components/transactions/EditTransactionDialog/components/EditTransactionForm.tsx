@@ -26,6 +26,7 @@ import type { DebtSplitInput, FinancialAccount, FinancialFee, Transaction } from
 import {
 	accountIdOf,
 	contactIdOf,
+	contactSearchKeywords,
 	contactSideValue,
 	ownTransferSide,
 	splitTransferSides,
@@ -398,6 +399,7 @@ export function EditTransactionForm({
 		return offered
 			? contacts.map(person => ({
 					group: "Conhecidos",
+					keywords: contactSearchKeywords(person),
 					label: person.name,
 					value: contactSideValue(person.personId),
 				}))

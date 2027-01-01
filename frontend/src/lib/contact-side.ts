@@ -1,6 +1,13 @@
 import type { Transaction } from "@/lib/api";
+import type { Contact } from "@/lib/api/data-shares";
 
 const prefix = "contact:";
+
+/** Search terms of a contact picker: the person stays findable by account name and email even under a nickname. */
+export const contactSearchKeywords = (contact: Pick<Contact, "accountName" | "email">) => [
+	contact.accountName,
+	contact.email,
+];
 
 /** Account pickers offer associated people next to accounts; their values never collide with account ids. */
 export const contactSideValue = (personId: string) => `${prefix}${personId}`;

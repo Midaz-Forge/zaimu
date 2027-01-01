@@ -12,6 +12,7 @@ import { lockPair, revokeDataShare } from "./data-shares";
  * financial data by itself; data shares and shared debts are separate decisions on top of it.
  */
 interface ContactRow extends Record<string, unknown> {
+	accountName: string;
 	createdAt: string;
 	email: string;
 	id: string;
@@ -109,6 +110,7 @@ export async function syncContactAliasFromDebtPerson(connectionId: string) {
 export async function listContacts(userId: string): Promise<ContactReturn[]> {
 	const rows = await queryRaw<ContactRow>(
 		`SELECT contact."id",contact."status",contact."requesterId",person."id" AS "personId",
+			person."name" AS "accountName",
 			CASE WHEN contact."requesterId"=$1 THEN COALESCE(contact."requesterAlias",person."name") ELSE COALESCE(contact."recipientAlias",person."name") END AS "name",
 			person."email",person."image",
 			to_char(contact."createdAt",'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "createdAt"

@@ -3,6 +3,7 @@ import type { Contact, DataShare } from "@/lib/api/data-shares";
 import { associatedPeople, matchesPeopleFilter, type PeopleFilter } from "./people";
 
 const contact = (personId: string, extra: Partial<Contact> = {}): Contact => ({
+	accountName: personId,
 	createdAt: "2026-01-01",
 	direction: "SENT",
 	email: `${personId}@x`,
