@@ -90,6 +90,7 @@
 		"backend/src/modules/transactions/tests/shared-transactions.integration.test.ts",
 		"backend/src/modules/transactions/tests/shared-writes.integration.test.ts",
 		"backend/src/modules/transactions/tests/cross-owner-transfer.integration.test.ts",
+		"backend/src/modules/transactions/tests/contact-transfer-debt.integration.test.ts",
 		"backend/src/modules/transactions/tests/contact-transfers.integration.test.ts",
 		"backend/src/modules/bank-sync/tests/contact-transfer-match.integration.test.ts",
 		"backend/src/modules/transactions/tests/loan-purchases.integration.test.ts",

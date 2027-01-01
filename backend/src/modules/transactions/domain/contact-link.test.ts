@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { ownSideOf, resolveContactEdit, sideOfAmount, transferPrincipal } from "./contact-link";
+import { debtTypeOf, ownSideOf, resolveContactEdit, sideOfAmount, transferPrincipal } from "./contact-link";
 
 const sent = {
 	awaitingAccountSide: null,
@@ -112,4 +112,17 @@ test("sides follow the account already chosen and the sign of the movement", () 
 	expect(ownSideOf(sent)).toBe("ORIGIN");
 	expect(sideOfAmount(-10)).toBe("ORIGIN");
 	expect(sideOfAmount(10)).toBe("DESTINATION");
+});
+
+test("each side of a transfer between people carries a debt like an expense or an income", () => {
+	expect(debtTypeOf({ originFinancialAccountId: "mine", type: "TRANSFER" }, true)).toBe("EXPENSE");
+	expect(debtTypeOf({ destinationFinancialAccountId: "mine", type: "TRANSFER" }, true)).toBe("INCOME");
+	expect(debtTypeOf({ type: "TRANSFER" }, true)).toBe("TRANSFER");
+	expect(
+		debtTypeOf(
+			{ destinationFinancialAccountId: "a", originFinancialAccountId: "b", type: "TRANSFER" },
+			false,
+		),
+	).toBe("TRANSFER");
+	expect(debtTypeOf({ destinationFinancialAccountId: "mine", type: "INCOME" }, false)).toBe("INCOME");
 });

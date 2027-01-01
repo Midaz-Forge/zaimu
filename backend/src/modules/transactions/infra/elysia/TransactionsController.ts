@@ -65,6 +65,7 @@ import {
 	requireContact,
 } from "~/modules/transactions/application/contact-transfers";
 import {
+	assertDebtNotOnCounterpart,
 	copyTransactionTags,
 	counterpartRowOf,
 	crossOwnerTransferOwners,
@@ -89,7 +90,7 @@ import {
 	type TransactionKind,
 } from "~/modules/transactions/application/transaction-networks";
 import { transferCandidatePairs } from "~/modules/transactions/application/transfer-candidate-pairs";
-import { type AccountSide, resolveContactEdit } from "~/modules/transactions/domain/contact-link";
+import { type AccountSide, debtTypeOf, resolveContactEdit } from "~/modules/transactions/domain/contact-link";
 import { HttpException } from "~/shared/errors";
 import { distributedCache } from "~/shared/infra/cache";
 import { rejectLegacyFinancialFields } from "~/shared/infra/elysia/strict-json-body";
@@ -893,13 +894,11 @@ export const TransactionsController = new Elysia({
 					);
 				await assertContactTransfer(actor, {
 					accountId: body.originFinancialAccountId ?? body.destinationFinancialAccountId,
-					debtSplit: Boolean(body.debtSplit),
 					ownerId: userId,
 					personId: body.contactUserId,
 					restricted: Boolean(
 						body.paymentCreditCardId || body.recurrenceId || body.matchDebtEventId,
 					),
-					side: contactSide,
 				});
 			}
 			if (
@@ -1172,11 +1171,7 @@ export const TransactionsController = new Elysia({
 						description: body.description ?? undefined,
 						matchEventId: body.matchDebtEventId,
 						transactionId: transaction.id,
-						// Money sent to another person's account is owed back by them, like an expense split.
-						type:
-							crossOwners || (body.contactUserId && contactSide === "ORIGIN")
-								? "EXPENSE"
-								: (body.type ?? "EXPENSE"),
+						type: debtTypeOf(transaction, Boolean(crossOwners || body.contactUserId)),
 						userId,
 					});
 				const source = { transactionId: transaction.id };
@@ -1347,16 +1342,19 @@ export const TransactionsController = new Elysia({
 						contactEdit.side === "ORIGIN"
 							? (body.originFinancialAccountId ?? existing.originFinancialAccountId)
 							: (body.destinationFinancialAccountId ?? existing.destinationFinancialAccountId),
-					debtSplit: Boolean(body.debtSplit),
 					ownerId: userId,
 					personId: contactEdit.personId,
 					restricted: Boolean(
 						body.paymentCreditCardId || existing.recurrenceId || body.matchDebtEventId,
 					),
-					side: contactEdit.side,
 				});
 				relinked = Boolean(existing.counterpartTransactionId);
 			}
+			if (body.debtSplit && !body.editsLinkedDebt && !relinked && transactionType === "TRANSFER")
+				await assertDebtNotOnCounterpart(
+					existing.counterpartTransactionId,
+					body.debtSplit.participants.map(participant => participant.debtPersonId),
+				);
 			// Picking an account of another person turns the transfer into two linked one-sided rows: this row
 			// keeps its owner's side and the other person's side is created after the update.
 			let foreignSide: { accountId: string; ownerId: string; role: "destination" | "origin" } | null =
@@ -1385,12 +1383,6 @@ export const TransactionsController = new Elysia({
 					)
 						throw new HttpException(
 							"Transferências entre pessoas não aceitam cartão, recorrência nem conciliação de dívida",
-							400,
-						);
-					// Only the sending side owns the debt: the receiver's row is plain money in.
-					if (body.debtSplit && crossOwners.originOwnerId !== userId)
-						throw new HttpException(
-							"Somente o lado que enviou a transferência pode ser vinculado a uma dívida",
 							400,
 						);
 					foreignSide =
@@ -1735,13 +1727,9 @@ export const TransactionsController = new Elysia({
 				),
 			];
 			if (changedCards.length) await refreshCardPayments(changedCards);
-			// The sending row of a transfer between two people carries a debt like an expense does.
-			const sentToAnotherPerson =
-				transaction.type === "TRANSFER" &&
-				Boolean(transaction.originFinancialAccountId) &&
-				(foreignSide
-					? foreignSide.role === "destination"
-					: contactEdit.action === "LINK" || Boolean(transaction.counterpartTransactionId));
+			const betweenPeople = Boolean(
+				foreignSide || contactEdit.action === "LINK" || transaction.counterpartTransactionId,
+			);
 			const debtSource = foreignSide ? null : await linkedDebtSource(actor, transaction);
 			if (!isCryptoAsset(transaction.bookingCurrency))
 				await syncTransactionDebtEvent({
@@ -1757,9 +1745,7 @@ export const TransactionsController = new Elysia({
 					description: transaction.description ?? undefined,
 					matchEventId: body.matchDebtEventId,
 					transactionId: transaction.id,
-					type: sentToAnotherPerson
-						? "EXPENSE"
-						: (transaction.type as "EXPENSE" | "INCOME" | "TRANSFER"),
+					type: debtTypeOf(transaction, betweenPeople),
 					userId,
 				});
 			if (inputTags !== undefined) {
@@ -1833,6 +1819,16 @@ export const TransactionsController = new Elysia({
 					mirrored?.destinationFinancialAccountId,
 				])
 					if (accountId) linkedAccountIds.push(accountId);
+				// A debt the receiver registered on their own row follows the mirrored amount and date.
+				if (mirrored?.destinationFinancialAccountId && !isCryptoAsset(mirrored.bookingCurrency))
+					await syncTransactionDebtEvent({
+						amount: Number(mirrored.amount),
+						date: transaction.date,
+						description: transaction.description ?? undefined,
+						transactionId: mirrored.id,
+						type: "INCOME",
+						userId: mirrored.ownerId,
+					});
 			}
 			await restoreSeparatedHistory(separated);
 			// After mirroring, so the debt follows the sending row's new amount and date.
@@ -2024,11 +2020,9 @@ async function assertContactTransfer(
 	actor: string,
 	input: {
 		accountId?: string | null;
-		debtSplit: boolean;
 		ownerId: string;
 		personId: string;
 		restricted: boolean;
-		side: AccountSide;
 	},
 ) {
 	if (input.ownerId !== actor)
@@ -2036,11 +2030,6 @@ async function assertContactTransfer(
 	if (input.restricted)
 		throw new HttpException(
 			"Transferências entre pessoas não aceitam cartão, recorrência nem conciliação de dívida",
-			400,
-		);
-	if (input.debtSplit && input.side !== "ORIGIN")
-		throw new HttpException(
-			"Somente o lado que enviou a transferência pode ser vinculado a uma dívida",
 			400,
 		);
 	if (await isPointsAccount(input.accountId))

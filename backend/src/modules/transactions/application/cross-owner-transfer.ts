@@ -2,7 +2,7 @@ import { requireVisibleOwner, resolveAccess } from "~/modules/auth/ownership";
 import { isAcceptedContact } from "~/modules/sharing/application/contacts";
 import { replaceEntityTags, tagEntityType } from "~/modules/tags/application/tag-assignments";
 import { HttpException } from "~/shared/errors";
-import { db, executeStatement, nullableNumeric, numeric, queryFirst } from "~/shared/infra/sql";
+import { db, executeStatement, nullableNumeric, numeric, queryFirst, queryRaw } from "~/shared/infra/sql";
 import { transferPrincipal } from "../domain/contact-link";
 
 /**
@@ -186,20 +186,47 @@ export async function editableCounterpart(actor: string, counterpartTransactionI
 }
 
 /**
- * A debt belongs to the sending row. For the receiving row of a transfer between two people, returns that row when
- * the actor may still change it, so the debt can be read and edited from either side.
+ * For the receiving row of a transfer between two people, returns the sending row when the actor may still change it,
+ * so the sender's debt can be read and edited from either side. A receiving row with its own debt answers for itself.
  */
 export async function linkedDebtSource(
 	actor: string,
 	row: {
 		counterpartTransactionId?: string | null;
+		id: string;
 		originFinancialAccountId?: string | null;
 		type: string;
 	},
 ) {
 	if (row.type !== "TRANSFER" || row.originFinancialAccountId) return null;
 	const source = await editableCounterpart(actor, row.counterpartTransactionId);
-	return source?.originFinancialAccountId ? source : null;
+	if (!source?.originFinancialAccountId) return null;
+	const ownSplit = await queryFirst(
+		db.sql.public.DebtSplit.select("id")
+			.where((fields, functions) => functions.eq(fields.transactionId, row.id))
+			.limit(1)
+			.build(),
+	);
+	return ownSplit ? null : source;
+}
+
+/**
+ * Connected people share one ledger, so a transfer between them counts once: refuses a debt when the other side
+ * already registered one in the same connection. Separate ledgers keep their own.
+ */
+export async function assertDebtNotOnCounterpart(
+	counterpartTransactionId: string | null | undefined,
+	debtPersonIds: readonly string[],
+) {
+	if (!counterpartTransactionId || !debtPersonIds.length) return;
+	const [registered] = await queryRaw<{ id: string }>(
+		`SELECT event."id" FROM "DebtTransactionLink" link
+		JOIN "DebtEvent" event ON event."id"=link."eventId" AND event."deletedAt" IS NULL
+		JOIN "DebtPerson" person ON person."connectionId"=event."connectionId"
+		WHERE link."transactionId"=$1 AND link."isCreator"=true AND person."id"=ANY($2) LIMIT 1`,
+		[counterpartTransactionId, [...debtPersonIds]],
+	);
+	if (registered) throw new HttpException("A outra pessoa já registrou a dívida desta transferência", 409);
 }
 
 /** Mirrors what both people see of the same transfer (when, what and how much) onto the linked row. */

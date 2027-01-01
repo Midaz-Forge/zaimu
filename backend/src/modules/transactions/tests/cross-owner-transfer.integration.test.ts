@@ -97,7 +97,7 @@ describe("transfers between people", () => {
 			`UPDATE "Transaction" SET "destinationFinancialAccountId"='cot-mine' WHERE "id"='cot-e'`,
 		);
 		expect((await editableCounterpart(editor, "cot-o"))?.ownerId).toBe(owner);
-		const receiving = { counterpartTransactionId: "cot-o", type: "TRANSFER" };
+		const receiving = { counterpartTransactionId: "cot-o", id: "cot-d", type: "TRANSFER" };
 		expect((await linkedDebtSource(editor, receiving))?.ownerId).toBe(owner);
 		expect(
 			await linkedDebtSource(editor, { ...receiving, originFinancialAccountId: "cot-mine" }),

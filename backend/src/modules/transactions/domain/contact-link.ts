@@ -65,6 +65,24 @@ export function transferPrincipal(row: {
 	return String(converted || row.originalAmount == null ? row.amount : row.originalAmount);
 }
 
+/**
+ * How a movement counts in the debt ledger. Each side of a transfer between two people is plain money out or in for
+ * its owner, so it carries a debt like an expense or an income; a transfer between own accounts never does.
+ */
+export function debtTypeOf(
+	row: {
+		destinationFinancialAccountId?: string | null;
+		originFinancialAccountId?: string | null;
+		type: string;
+	},
+	betweenPeople: boolean,
+) {
+	if (row.type !== "TRANSFER") return row.type as "EXPENSE" | "INCOME";
+	if (!betweenPeople) return "TRANSFER";
+	if (row.originFinancialAccountId) return "EXPENSE";
+	return row.destinationFinancialAccountId ? "INCOME" : "TRANSFER";
+}
+
 /** Money side of a bank movement: what came in fills a destination, what left fills an origin. */
 export const sideOfAmount = (signedAmount: number): AccountSide =>
 	signedAmount < 0 ? "ORIGIN" : "DESTINATION";

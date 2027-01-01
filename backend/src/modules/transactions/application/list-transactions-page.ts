@@ -415,7 +415,9 @@ WITH combined AS (
   LEFT JOIN "FinancialAccount" payment_account ON payment_account."id" = payment_card."financialAccountId"
   LEFT JOIN "FinancialInstitution" payment_institution ON payment_institution."id" = payment_account."institutionId"
   LEFT JOIN "Transaction" debt_source ON debt_source."id" = t."counterpartTransactionId" AND t."type" = 'TRANSFER'
-    AND t."originFinancialAccountId" IS NULL AND ${accessSql("debt_source", "Transaction", scopeParams)} <> 'VIEW'
+    AND t."originFinancialAccountId" IS NULL
+    AND NOT EXISTS (SELECT 1 FROM "DebtSplit" own_split WHERE own_split."transactionId" = t."id")
+    AND ${accessSql("debt_source", "Transaction", scopeParams)} <> 'VIEW'
   LEFT JOIN "DebtSplit" debt_split ON debt_split."transactionId" = COALESCE(debt_source."id", t."id")
     AND debt_split."userId" = COALESCE(debt_source."userId", t."userId")
   WHERE ${movementScopeSql(view, "t", scopeParams, "TRANSACTION")}${linkedTwinHiddenSql(view, "t", scopeParams)}
