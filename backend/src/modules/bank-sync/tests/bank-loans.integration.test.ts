@@ -348,6 +348,38 @@ describe("bank loans", () => {
 		expect((await book("payroll")).revision).toBe(revision);
 	}, 60000);
 
+	test("a salary payment booked for another amount takes the bank's, with its expense", async () => {
+		const input = {
+			first: "2026-02-20",
+			id: "real-debit",
+			payroll: true,
+			releases: [
+				{ amount: 100, date: "2026-02-20", id: "p1" },
+				{ amount: 100, date: "2026-03-20", id: "p2" },
+			],
+		};
+		bank = [contract(input)];
+		await run();
+		await resolve("real-debit", { action: "IMPORT", recurrenceId: "salary" });
+		bank = [
+			contract({ ...input, releases: input.releases.map(release => ({ ...release, amount: 100.5 })) }),
+		];
+		await run();
+		const { receipts, revision } = await book("real-debit");
+		expect(receipts.map(receipt => [receipt.amount, receipt.accountAmount])).toEqual([
+			[100.5, 100.5],
+			[100.5, 100.5],
+		]);
+		const expenses = await sql.queryRaw<{ amount: string }>(
+			`SELECT "amount"::text AS "amount" FROM "Transaction" WHERE "id"=ANY($1::text[])`,
+			[receipts.map(receipt => receipt.transactionId)],
+		);
+		expect(expenses.map(row => Number(row.amount))).toEqual([100.5, 100.5]);
+		expect(loanContractSummary(await book("real-debit")).paidInstallments).toBe(2);
+		await run();
+		expect((await book("real-debit")).revision).toBe(revision);
+	}, 60000);
+
 	test("a unique matching payroll contract is linked at once and only asks for the salary", async () => {
 		const own = await localLoan();
 		bank = [contract({ id: "payroll-own", payroll: true })];

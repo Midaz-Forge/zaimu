@@ -2,6 +2,7 @@ import { civilDays, shiftMonths } from "./financial-indicators";
 import {
 	activeLoanVersion,
 	type ContractInstallment,
+	correctLoanReceiptAmount,
 	type LoanAllocation,
 	type LoanContractBook,
 	type LoanReceipt,
@@ -238,6 +239,48 @@ export function settleBankPayment(book: LoanContractBook, input: BankPaymentInpu
 	const open = outstandingLoanSchedule(next);
 	if (!open.length && rows.length > 1) entry.kind = "PAYOFF";
 	pushVersion(next, input.date, open, input.id);
+	return next;
+}
+
+/**
+ * Makes a payment already registered cost what the bank debited; the installments it settled stay settled. Equal to
+ * the contract's `installment`, the whole amount is principal and interest; otherwise the excess is a late charge and
+ * the shortfall a discount. Returns the same book when nothing changes.
+ */
+export function confirmReceiptDebit(
+	book: LoanContractBook,
+	receiptId: string,
+	input: { amount: number; accountAmount: number | null; installment: number | null },
+): LoanContractBook {
+	const { currency } = activeLoanVersion(book).terms;
+	const amount = roundMoney(input.amount, currency);
+	const current = book.receipts.find(row => row.id === receiptId);
+	if (!current) return book;
+	if (current.kind !== "PAYMENT" || current.allocations.some(row => row.discount))
+		return current.amount === amount
+			? book
+			: correctLoanReceiptAmount(book, receiptId, { accountAmount: input.accountAmount, amount });
+	const extra = roundMoney(
+		amount -
+			current.allocations.reduce((sum, row) => sum + row.principal + row.interest + row.charges, 0),
+		currency,
+	);
+	const late = Math.max(0, extra);
+	if (current.amount === amount && !late) return book;
+	const regular =
+		late > 0 &&
+		current.allocations.length === 1 &&
+		input.installment !== null &&
+		amount === roundMoney(input.installment, currency);
+	if (current.amount === amount && !regular) return book;
+	const next = structuredClone(book);
+	const receipt = next.receipts.find(row => row.id === receiptId)!;
+	const [first] = receipt.allocations;
+	receipt.accountAmount = input.accountAmount;
+	receipt.amount = amount;
+	receipt.lateCharges = regular ? 0 : late;
+	if (first && regular) first.interest = roundMoney(first.interest + late, currency);
+	if (first && extra < 0) first.discount = -extra;
 	return next;
 }
 

@@ -4,6 +4,7 @@ import {
 	bankDueDates,
 	bankLoanSchedule,
 	closeLoanContract,
+	confirmReceiptDebit,
 	impliedLoanRate,
 	linkLoanSuccessor,
 	settleBankPayment,
@@ -209,6 +210,34 @@ describe("bank loan payments", () => {
 			totalInstallments: 10,
 			totalPaid: 100,
 		});
+	});
+	test("a registered payment takes the amount the bank debited, without reopening installments", () => {
+		const settle = (book: ReturnType<typeof contract>, id: string, amount: number) =>
+			settleBankPayment(book, { ...none, amount, date: "2026-02-10", id, installments: 1 });
+		// Another payment came after it: only the newest could be corrected by allocating it again.
+		const book = settle(settle(contract(), "a", 100), "b", 100.19);
+		const confirm = (id: string, amount: number, installment: number | null = 100.19) =>
+			confirmReceiptDebit(book, id, { accountAmount: amount, amount, installment });
+		const fixed = confirm("a", 100.19);
+		expect(fixed.receipts[0]).toMatchObject({
+			accountAmount: 100.19,
+			allocations: [{ discount: 0, interest: 0.19, principal: 100 }],
+			amount: 100.19,
+			lateCharges: 0,
+		});
+		expect(outstandingLoanSchedule(fixed)).toEqual(outstandingLoanSchedule(book));
+		expect(loanContractSummary(fixed).totalPaid).toBe(200.38);
+		expect(
+			confirmReceiptDebit(fixed, "a", { accountAmount: 100.19, amount: 100.19, installment: 100.19 }),
+		).toBe(fixed);
+		// The regular installment was never a fine; any other excess is one, and a shortfall is a discount.
+		expect(confirm("b", 100.19).receipts[1]).toMatchObject({
+			allocations: [{ interest: 0.19 }],
+			lateCharges: 0,
+		});
+		expect(confirm("a", 101.5).receipts[0]).toMatchObject({ amount: 101.5, lateCharges: 1.5 });
+		expect(confirm("a", 99).receipts[0]).toMatchObject({ allocations: [{ discount: 1 }], amount: 99 });
+		expect(confirm("b", 100.19, 100)).toBe(book);
 	});
 	test("aligning to another installment updates the quoted one", () => {
 		const quoted = contract("loan", { nominalInstallment: 100 });

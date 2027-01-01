@@ -1,6 +1,7 @@
 import {
 	alignLoanSchedule,
 	closeLoanContract,
+	confirmReceiptDebit,
 	linkLoanSuccessor,
 	settleBankPayment,
 } from "@zaimu/finance/loan-bank";
@@ -201,6 +202,61 @@ const dayBefore = (date: string, days: number) =>
 	new Date(Date.parse(`${date}T12:00:00Z`) - days * 86400000).toISOString().slice(0, 10);
 
 /**
+ * The bank's debit is the real cost of a payment. One booked for another amount (the salary recurrence pays the
+ * expected installment) takes the bank's, and so does its expense, unless the account statement vouches for it.
+ */
+async function applyRealDebits(
+	userId: string,
+	book: LoanContractBook,
+	remote: RemoteLoan,
+	ledger: PaymentLedger,
+) {
+	// With split installments a release is not comparable to a receipt's whole installments.
+	if (hasPartialPayments(remote)) return book;
+	const receipts = new Map(liveReceipts(book).map(receipt => [receipt.id, receipt]));
+	const matched = remote.payments.flatMap(payment => {
+		const entry = ledger[payment.id];
+		const receipt = entry?.status === "MATCHED" ? receipts.get(entry.receiptId!) : undefined;
+		return receipt ? [{ payment, receipt }] : [];
+	});
+	const expenses = matched.flatMap(({ payment, receipt }) =>
+		receipt.amount !== payment.amount &&
+		receipt.transactionId &&
+		receipt.accountCurrency === remote.currency
+			? [{ amount: payment.amount, id: receipt.transactionId }]
+			: [],
+	);
+	const corrected = new Set(
+		expenses.length
+			? (
+					await queryRaw<{ id: string }>(
+						`UPDATE "Transaction" t SET "amount"=real."amount","updatedAt"=now() FROM unnest($2::text[],$3::numeric[]) AS real("id","amount")
+ WHERE t."id"=real."id" AND t."userId"=$1
+ AND NOT EXISTS (SELECT 1 FROM "TransactionExternalReference" r WHERE r."transactionId"=t."id")
+ AND NOT EXISTS (SELECT 1 FROM "BankSyncRecord" r WHERE r."localId"=t."id" AND r."state"='APPLIED') RETURNING t."id"`,
+						[
+							userId,
+							expenses.map(expense => expense.id),
+							expenses.map(expense => expense.amount),
+						],
+					)
+				).map(expense => expense.id)
+			: [],
+	);
+	const installment = installmentValue(remote);
+	let next = book;
+	for (const { payment, receipt } of matched)
+		next = confirmReceiptDebit(next, receipt.id, {
+			accountAmount: corrected.has(receipt.transactionId ?? "")
+				? payment.amount
+				: receipt.accountAmount,
+			amount: payment.amount,
+			installment,
+		});
+	return next;
+}
+
+/**
  * Brings the linked contract to what the bank reports: books the payments it confirmed, then makes the
  * installments still due the bank's. Idempotent. Returns whether the contract changed.
  */
@@ -277,6 +333,7 @@ async function reconcile(userId: string, row: BankLoanRow, options: { historical
 		});
 		ledger[payment.id] = { receiptId: id, status: "MATCHED" };
 	}
+	book = await applyRealDebits(userId, book, remote, ledger);
 	if (remote.settledOn) {
 		if (outstandingLoanSchedule(book).length)
 			book = closeLoanContract(book, { date: remote.settledOn, id: receiptId(loanId, "close") });
