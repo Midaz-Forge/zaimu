@@ -130,6 +130,8 @@ Run type-check and build for affected packages before a PR or merge. Local valid
 
 **Never hardcode catalog or domain data.** Network restrictions, asset price references and conversion factors, contract addresses, token allowlists and rules about a specific network, asset or provider stay out of source code. They belong in administrator configuration, user decisions or a fetched source; code implements the general rule.
 
+**Production is the default name.** Whatever belongs to production uses the bare project name, never a `prod` suffix: databases, roles, vhosts, namespaces, cloud resources, Compose projects. Only the other environments are suffixed (`<project>_staging`, `<project>-staging`, `<project>-dev`). File names, SOPS keys and GitHub environments that select an environment keep `prod`. Anything that grants access by name prefix includes the separator (`<project>.`), so production never reaches the suffixed names.
+
 **Reuse before creating.** Before writing a UI primitive, widget or utility, or adding a dependency for it, search the whole codebase for an existing one, including feature folders such as `routes/**/components`. Promote it to the shared location when a second place needs it.
 
 **The project's logo lives at the repository root as `icon.png`.** It is a square PNG, the one uploaded to GitHub Apps and other vendor settings; `scripts/github-apps.ts` reads its edge colour for the badge background.
