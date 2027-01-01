@@ -28,6 +28,8 @@ interface Contract {
 	total?: number;
 	paid?: number;
 	installment?: number;
+	/** Percent per month. */
+	rate?: number;
 	balance?: number;
 	settled?: string;
 	releases?: Release[];
@@ -46,7 +48,9 @@ const contract = (input: Contract) => {
 		first_instalment_due_date: first,
 		id: `polp-${input.id}`,
 		instalment_periodicity: "MENSAL",
-		interest_rates: [],
+		interest_rates: input.rate
+			? [{ pre_fixed_rate: (input.rate / 100).toFixed(6), tax_periodicity: "AM" }]
+			: [],
 		ipoc_code: `ipoc-${input.id}`,
 		next_instalment_amount: (input.installment ?? principal / total).toFixed(4),
 		payments: {
@@ -298,24 +302,25 @@ describe("bank loans", () => {
 		});
 	}, 60000);
 
-	test("an installment debited above the bank's quote replaces the quoted one", async () => {
-		bank = [contract({ id: "debited", installment: 110 })];
+	test("an installment the contract confirms above the bank's quote replaces the quoted one", async () => {
+		const terms = { first: "2026-02-20", id: "debited", installment: 111.9, rate: 2 };
+		bank = [contract(terms)];
 		await run();
-		expect(loanContractSummary(await book("debited")).installmentAmount).toBe(110);
-		const releases = ["2026-02-10", "2026-03-10", "2026-04-10"].map(date => ({
-			amount: 110.15,
+		expect(loanContractSummary(await book("debited")).installmentAmount).toBe(111.9);
+		const releases = ["2026-02-20", "2026-03-20", "2026-04-20"].map(date => ({
+			amount: 112.06,
 			date,
 			id: `debit-${date}`,
 		}));
 		for (const release of releases) await expense(release.id, release.date, release.amount);
-		bank = [contract({ balance: 727, id: "debited", installment: 110, releases })];
+		bank = [contract({ ...terms, balance: 727, releases })];
 		await run();
 		const aligned = await book("debited");
 		expect(loanContractSummary(aligned)).toMatchObject({
-			installmentAmount: 110.15,
+			installmentAmount: 112.06,
 			remainingInstallments: 7,
 		});
-		expect(aligned.versions.at(-1)!.terms.nominalInstallment).toBe(110.15);
+		expect(aligned.versions.at(-1)!.terms.nominalInstallment).toBe(112.06);
 		const { revision } = aligned;
 		await run();
 		expect((await book("debited")).revision).toBe(revision);

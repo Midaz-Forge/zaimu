@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { LoanReceipt } from "@zaimu/finance/loan-contract";
 import {
 	bankLoanContract,
+	contractedInstallment,
 	divergentSchedule,
 	hasPartialPayments,
 	installmentValue,
@@ -96,42 +97,45 @@ describe("contract from the bank", () => {
 		);
 		expect(divergentSchedule(loan({ outstandingBalance: 980, paidInstallments: 0 }), partial)).toBeNull();
 	});
-	test("the installment the bank debits every month wins over a slightly lower quote", () => {
-		const debits = (...amounts: number[]) =>
-			amounts.map((amount, index) => payment(`p${index}`, `2026-0${index + 2}-10`, amount));
-		const quoted = (...amounts: number[]) =>
+	describe("a quote below the contract's installment", () => {
+		// Signed 10 days before the month of the first installment: 10,000 at 1.35% gives 198.14, not the 197.88 quoted.
+		const signed = (debits: number[], changes: Partial<RemoteLoan> = {}) =>
 			loan({
-				installmentAmount: 147.7,
-				paidInstallments: amounts.length,
-				payments: debits(...amounts),
+				firstDueDate: "2026-03-01",
+				installmentAmount: 197.88,
+				lastDueDate: "2033-04-01",
+				monthlyRate: 1.35,
+				outstandingBalance: 9850,
+				paidInstallments: debits.length,
+				payments: debits.map((amount, index) =>
+					payment(`p${index}`, `2026-0${index + 3}-01`, amount),
+				),
+				principal: 10_000,
+				startDate: "2026-01-22",
+				totalInstallments: 86,
+				...changes,
 			});
-		expect(installmentValue(quoted(147.89, 147.89, 147.89))).toBe(147.89);
-		// Too few debits, a single late charge, or another value altogether do not change the installment.
-		expect(installmentValue(quoted(147.89, 147.89))).toBe(147.7);
-		expect(installmentValue(quoted(147.7, 147.7, 147.89))).toBe(147.7);
-		expect(installmentValue(quoted(160, 160, 160))).toBe(147.7);
-		// Cent rounding keeps the lender's exact installment.
-		expect(
-			installmentValue(
-				loan({
-					installmentAmount: 428.6657,
-					paidInstallments: 3,
-					payments: debits(428.67, 428.67, 428.67),
-				}),
-			),
-		).toBe(428.6657);
-	});
-	test("a schedule built from the lower quote is replaced by the debited installment", () => {
-		const { schedule } = bankLoanContract(loan())!;
-		const remote = loan({
-			outstandingBalance: 727,
-			paidInstallments: 3,
-			payments: ["2026-02-10", "2026-03-10", "2026-04-10"].map(date => payment(date, date, 110.15)),
+		test("is replaced by the debit the contract confirms", () => {
+			expect(contractedInstallment(signed([]))).toBe(198.14);
+			expect(installmentValue(signed([198.14]))).toBe(198.14);
 		});
-		const rows = divergentSchedule(remote, schedule.slice(3))!;
-		expect(rows).toHaveLength(7);
-		expect(rows.every(row => Math.abs(row.principal + row.interest - 110.15) < 0.001)).toBe(true);
-		expect(divergentSchedule(remote, rows)).toBeNull();
+		test("stands when the contract does not explain the debit, however often it repeats", () => {
+			expect(installmentValue(signed([]))).toBe(197.88);
+			expect(installmentValue(signed([198.5, 198.5, 198.5]))).toBe(197.88);
+			expect(installmentValue(signed([198.14], { monthlyRate: null }))).toBe(197.88);
+			expect(installmentValue(signed([198.14], { startDate: "2026-01-29" }))).toBe(197.88);
+		});
+		test("stands when it is far from the contract, as after a renegotiated installment", () => {
+			expect(installmentValue(signed([198.14], { installmentAmount: 150 }))).toBe(150);
+		});
+		test("realigns a schedule built from it once", () => {
+			const remote = signed([198.14, 198.14]);
+			const { schedule } = bankLoanContract(signed([]))!;
+			const rows = divergentSchedule(remote, schedule.slice(2))!;
+			expect(rows).toHaveLength(84);
+			expect(rows.every(row => Math.abs(row.principal + row.interest - 198.14) < 0.001)).toBe(true);
+			expect(divergentSchedule(remote, rows)).toBeNull();
+		});
 	});
 	test("more releases than settled installments mean partial payments", () => {
 		expect(

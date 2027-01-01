@@ -1,4 +1,4 @@
-import { civilDays } from "@zaimu/finance/financial-indicators";
+import { civilDays, shiftMonths } from "@zaimu/finance/financial-indicators";
 import { bankDueDates, bankLoanSchedule, impliedLoanRate } from "@zaimu/finance/loan-bank";
 import type { ContractInstallment, LoanContractTerms, LoanReceipt } from "@zaimu/finance/loan-contract";
 import { roundMoney } from "@zaimu/finance/money";
@@ -26,29 +26,40 @@ const near = (a: number, b: number, tolerance: number) => Math.abs(a - b) <= Mat
 const daysApart = (a: string, b: string) => Math.abs(civilDays(a, b));
 const paidTotal = (loan: RemoteLoan) => loan.payments.reduce((sum, payment) => sum + payment.amount, 0);
 
-/** Equal debits in a row that show what the bank really charges per installment; fewer may be late charges. */
-const STEADY_DEBITS = 3;
-/** How far above the quoted installment a steady debit may be and still be the same installment. */
-const DEBIT_TOLERANCE = 0.01;
+/** How far above the quoted installment the contract's own one may be and still be the same installment. */
+const QUOTE_TOLERANCE = 0.01;
 
 /**
- * Some banks quote the next installment slightly below what they debit every month. The latest debits, when they
- * all agree, are the real installment; a difference of mere rounding keeps the quoted value and its precision.
+ * Level installment by the contract itself: interest runs by day (30-day months) from the signature to one month
+ * before the first due date, then by whole months. Null when the bank did not report enough to calculate it.
  */
-function steadyDebit(loan: RemoteLoan, quoted: number): number | null {
-	if (hasPartialPayments(loan)) return null;
+export function contractedInstallment(loan: RemoteLoan): number | null {
+	const { firstDueDate, monthlyRate, principal, startDate, totalInstallments } = loan;
+	if (loan.amortization !== "PRICE" || loan.periodMonths !== 1) return null;
+	if (!monthlyRate || !startDate || !firstDueDate || !totalInstallments) return null;
+	const rate = monthlyRate / 100;
+	const graceDays = civilDays(startDate, shiftMonths(firstDueDate, -1));
+	const financed = principal * (1 + rate) ** (graceDays / 30);
+	return roundMoney((financed * rate) / (1 - (1 + rate) ** -totalInstallments), loan.currency);
+}
+
+/**
+ * Some banks quote the next installment slightly below the contract's. A debit alone proves nothing (it may carry
+ * late charges): it only replaces the quote when the contract's principal, rate and dates give the same amount.
+ */
+function confirmedDebit(loan: RemoteLoan, quoted: number): number | null {
 	const latest = loan.payments
 		.filter(payment => payment.installments === 1)
 		.toSorted((a, b) => a.date.localeCompare(b.date))
-		.slice(-STEADY_DEBITS);
-	const debited = latest[0]?.amount;
-	if (latest.length < STEADY_DEBITS || latest.some(payment => payment.amount !== debited)) return null;
-	return debited! > quoted + 0.02 && near(debited!, quoted, DEBIT_TOLERANCE) ? debited! : null;
+		.at(-1)?.amount;
+	if (!latest || latest <= quoted + 0.02 || !near(latest, quoted, QUOTE_TOLERANCE)) return null;
+	const contracted = contractedInstallment(loan);
+	return contracted !== null && Math.abs(latest - contracted) < 0.015 ? latest : null;
 }
 
-/** Face value of an installment: the bank's, as it is debited, or the amount most payments of one installment had. */
+/** Face value of an installment: the bank's, corrected by a debit the contract confirms, or the amount most payments of one installment had. */
 export function installmentValue(loan: RemoteLoan): number | null {
-	if (loan.installmentAmount) return steadyDebit(loan, loan.installmentAmount) ?? loan.installmentAmount;
+	if (loan.installmentAmount) return confirmedDebit(loan, loan.installmentAmount) ?? loan.installmentAmount;
 	const counts = new Map<number, number>();
 	for (const payment of loan.payments)
 		if (payment.installments === 1) counts.set(payment.amount, (counts.get(payment.amount) ?? 0) + 1);
