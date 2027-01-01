@@ -119,7 +119,7 @@ test("saving unchanged conditions adds no version and keeps earlier payments ass
 	expect(saved.versions).toHaveLength(1);
 	const transactionId = crypto.randomUUID();
 	await queryRaw(
-		`INSERT INTO "Transaction" ("id","userId","type","amount","currency","bookingCurrency","date","originFinancialAccountId","updatedAt") VALUES ($1,'led-owner','EXPENSE',100,'BRL','BRL','2026-12-01','led-account',now())`,
+		`INSERT INTO "Transaction" ("id","userId","type","amount","currency","bookingCurrency","date","originFinancialAccountId","updatedAt") VALUES ($1,'led-owner','EXPENSE',100,'BRL','BRL','2026-12-15','led-account',now())`,
 		[transactionId],
 	);
 	const associated = await call("POST", "/associate-transaction", {
