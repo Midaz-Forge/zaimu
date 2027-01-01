@@ -30,6 +30,7 @@ import {
 	contactSideValue,
 	ownTransferSide,
 	splitTransferSides,
+	transferWithPerson,
 } from "@/lib/contact-side";
 import { getCreditCardDisplayName } from "@/lib/credit-card";
 import { dataService } from "@/lib/dataService";
@@ -346,22 +347,26 @@ export function EditTransactionForm({
 			: null;
 	const canRelink = !transaction.linkedByUserId || transaction.linkedByUserId === currentUserId;
 	const lockedSide = canRelink ? null : linkedSide;
-	// Money sent to another person's account is owed back by them, so only the sending row takes a debt.
 	// The account list follows the active view, so another person's account may be missing from it while the
 	// transfer still points at it: once the list has loaded, an unlisted account counts as theirs.
 	const sideOwner = (accountId: string, listed: FinancialAccount | undefined) =>
 		listed || !accountId || !accounts ? ownerKey(listed) : `unlisted:${accountId}`;
-	const sentToAnotherPerson =
-		draft.type === "TRANSFER" &&
-		Boolean(accountIdOf(draft.originFinancialAccountId)) &&
-		(linkedSide === "destination" ||
-			(Boolean(draft.destinationFinancialAccountId) &&
-				sideOwner(draft.originFinancialAccountId, originAccount) !==
-					sideOwner(draft.destinationFinancialAccountId, destinationAccount)));
-	// The receiving row of a transfer between people edits the debt kept on the sending row.
+	// Either side of a transfer between people takes a debt: money sent is owed back, money received settles or is owed.
+	const personTransfer =
+		draft.type === "TRANSFER"
+			? transferWithPerson({
+					destination: draft.destinationFinancialAccountId,
+					destinationOwner: sideOwner(draft.destinationFinancialAccountId, destinationAccount),
+					linkedSide,
+					origin: draft.originFinancialAccountId,
+					originOwner: sideOwner(draft.originFinancialAccountId, originAccount),
+					rowOwner: ownerKey(transaction),
+				})
+			: null;
+	// The receiving row edits the debt kept on the sending row when it has access to it and none of its own.
 	const linkedDebt =
 		draft.type === "TRANSFER" && !draft.originFinancialAccountId ? transaction.linkedDebt : null;
-	const debtApplies = draft.type !== "TRANSFER" || sentToAnotherPerson || Boolean(linkedDebt);
+	const debtApplies = draft.type !== "TRANSFER" || personTransfer !== null || Boolean(linkedDebt);
 	const debtCurrency = linkedDebt?.currency ?? transaction.bookingCurrency ?? "BRL";
 	// The sending side may have paid fees on top of the received amount.
 	const debtAmountOf = (amount: string) => {
@@ -593,7 +598,6 @@ export function EditTransactionForm({
 									}
 									onTypeChange={type => {
 										if (type === "YIELD") return;
-										if (type === "TRANSFER") setIsDebt(false);
 										setDraft(current =>
 											current
 												? {
@@ -701,7 +705,10 @@ export function EditTransactionForm({
 															linkedDebt.ownerId
 														: ownerKey(transaction)) || undefined
 												}
-												showParticipantDescriptions={draft.type !== "INCOME"}
+												showParticipantDescriptions={
+													draft.type !== "INCOME" &&
+													(personTransfer !== "received" || Boolean(linkedDebt))
+												}
 												value={debtSplit}
 											/>
 										) : null}

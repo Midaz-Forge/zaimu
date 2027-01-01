@@ -41,6 +41,20 @@ const sent: Transaction = {
 	type: "TRANSFER",
 };
 
+/** An income already linked to a debt, about to become a transfer. */
+const income: Transaction = {
+	access: "OWNER",
+	amount: 250,
+	bookingCurrency: "BRL",
+	createdAt: "2026-12-20",
+	currency: "BRL",
+	date: "2026-12-20",
+	destinationFinancialAccountId: "checking",
+	destinationName: "Nubank",
+	id: "income",
+	type: "INCOME",
+};
+
 const emptyTransfer = {
 	amount: "",
 	currency: "BRL",
@@ -53,6 +67,8 @@ function Screen() {
 	if (screen === "new")
 		return <NewTransactionDialog onOpenChange={() => {}} open transferPreset={emptyTransfer} />;
 	if (screen === "edit") return <EditTransactionDialog onOpenChange={() => {}} open transaction={sent} />;
+	if (screen === "income")
+		return <EditTransactionDialog onOpenChange={() => {}} open transaction={income} />;
 	return (
 		<div className="mx-auto max-w-3xl space-y-4 p-4">
 			<PendingNotices contactTransfers shareInvitations />

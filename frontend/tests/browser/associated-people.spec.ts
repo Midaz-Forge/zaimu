@@ -102,6 +102,10 @@ async function open(page: Page, baseURL: string | undefined, screen: string) {
 			});
 		}
 		const answers: Record<string, unknown> = {
+			"/debts": {
+				people: [{ balances: [], events: [], id: "ana-person", name: "Ana Lima" }],
+				totals: [],
+			},
 			"/financial-accounts": [account("checking", "Nubank"), account("savings", "Inter")],
 			"/shares": [share],
 			"/shares/contacts": [
@@ -111,6 +115,24 @@ async function open(page: Page, baseURL: string | undefined, screen: string) {
 			],
 			"/transactions/contact-transfers": transfers,
 			// The detail names nobody: the person comes from the listed row.
+			"/transactions/income": {
+				amount: "250",
+				bookingCurrency: "BRL",
+				createdAt: "2026-12-20",
+				currency: "BRL",
+				date: "2026-12-20",
+				debtSplit: {
+					mode: "SHARES",
+					ownerAmount: 0,
+					ownerShares: null,
+					participants: [
+						{ amount: 250, debtPersonId: "ana-person", debtPersonName: "Ana Lima", shares: 1 },
+					],
+				},
+				destinationFinancialAccountId: "checking",
+				id: "income",
+				type: "INCOME",
+			},
 			"/transactions/sent": {
 				amount: "250",
 				bookingCurrency: "BRL",
@@ -233,6 +255,46 @@ for (const width of [1280, 390]) {
 				path: "/transactions/",
 			});
 			expect(writes[0]!.body).not.toHaveProperty("destinationFinancialAccountId");
+		});
+
+		test("an income with a debt keeps it when it becomes a transfer from a person", async ({
+			baseURL,
+			page,
+		}) => {
+			const writes = await open(page, baseURL, "income");
+			const debt = page.getByText("Esta movimentação é de uma dívida");
+			await expect(debt).toBeVisible();
+			await page.getByText("Transferência", { exact: true }).click();
+			await expect(debt).toHaveCount(0);
+			await page.getByRole("combobox").filter({ hasText: "Selecione a conta" }).click();
+			await page.getByRole("option", { name: /Ana Lima/ }).click();
+			await expect(debt).toBeVisible();
+			await expect(page.getByText("Forma de divisão")).toBeVisible();
+			await debt.scrollIntoViewIfNeeded();
+			await shot(page, "income-debt");
+			await page.getByRole("button", { name: "Salvar" }).click();
+			await expect.poll(() => writes.length).toBe(1);
+			expect(writes[0]).toMatchObject({
+				body: {
+					contactUserId: "ana",
+					debtSplit: { participants: [{ debtPersonId: "ana-person" }] },
+					destinationFinancialAccountId: "checking",
+					type: "TRANSFER",
+				},
+				method: "PATCH",
+			});
+		});
+
+		test("a new transfer received from a person may carry a debt", async ({ baseURL, page }) => {
+			await open(page, baseURL, "new");
+			await page.locator("#transaction-origin").click();
+			await page.getByRole("option", { name: /Ana Lima/ }).click();
+			await page.locator("#transaction-destination").click();
+			await page.getByRole("option", { name: /Nubank/ }).click();
+			await page.getByRole("button", { name: /Extras/ }).click();
+			await page.getByText("É de uma dívida").click();
+			await expect(page.getByText("Forma de divisão")).toBeVisible();
+			await shot(page, "new-debt");
 		});
 
 		test("editing shows the person and replaces them with an own account", async ({ baseURL, page }) => {

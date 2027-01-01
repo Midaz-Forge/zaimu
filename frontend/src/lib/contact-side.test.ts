@@ -6,6 +6,7 @@ import {
 	contactSideValue,
 	ownTransferSide,
 	splitTransferSides,
+	transferWithPerson,
 } from "./contact-side";
 
 describe("transfer sides with associated people", () => {
@@ -50,5 +51,28 @@ describe("transfer sides with associated people", () => {
 		expect(ownTransferSide({ awaitingAccountSide: "ORIGIN" })).toBe("origin");
 		expect(ownTransferSide({ awaitingAccountSide: "DESTINATION" })).toBe("destination");
 		expect(ownTransferSide({ originFinancialAccountId: "mine" })).toBe("origin");
+	});
+
+	test("both directions of a transfer with a person are recognized, own transfers are not", () => {
+		const own = { destinationOwner: "", originOwner: "", rowOwner: "" };
+		const ana = contactSideValue("ana");
+		expect(transferWithPerson({ ...own, destination: "mine", origin: ana })).toBe("received");
+		expect(transferWithPerson({ ...own, destination: ana, origin: "mine" })).toBe("sent");
+		expect(transferWithPerson({ ...own, destination: "mine", linkedSide: "origin", origin: "" })).toBe(
+			"received",
+		);
+		expect(
+			transferWithPerson({ ...own, destination: "", linkedSide: "destination", origin: "mine" }),
+		).toBe("sent");
+		expect(transferWithPerson({ ...own, destination: "savings", origin: "mine" })).toBeNull();
+		expect(transferWithPerson({ ...own, destination: "", origin: ana })).toBeNull();
+		expect(transferWithPerson({ ...own, destination: "", linkedSide: "origin", origin: "" })).toBeNull();
+	});
+
+	test("between two people's accounts the edited row decides the direction; a new one is the sender's", () => {
+		const sides = { destination: "mine", destinationOwner: "", origin: "theirs", originOwner: "ana" };
+		expect(transferWithPerson({ ...sides, rowOwner: "" })).toBe("received");
+		expect(transferWithPerson({ ...sides, rowOwner: "ana" })).toBe("sent");
+		expect(transferWithPerson(sides)).toBe("sent");
 	});
 });

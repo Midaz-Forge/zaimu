@@ -25,7 +25,7 @@ import { useAcceptedContacts } from "@/hooks/use-contacts";
 import { useDebouncedInput } from "@/hooks/use-debounced-input";
 import { primaryCurrency } from "@/lib/account-assets";
 import type { DebtSplitInput, FinancialAccount, FinancialFee, Transaction } from "@/lib/api";
-import { accountIdOf, contactIdOf, splitTransferSides } from "@/lib/contact-side";
+import { accountIdOf, contactIdOf, splitTransferSides, transferWithPerson } from "@/lib/contact-side";
 import { activeCurrency } from "@/lib/currency-context";
 import { dataService } from "@/lib/dataService";
 import { getCurrentLocalTime, getLocalDateKey } from "@/lib/date";
@@ -225,17 +225,20 @@ export function TransactionFlow({
 		account && kind !== "TRANSFER" ? account.id : rawDraft.destinationFinancialAccountId;
 	const originAccount = findAccount(originAccountId);
 	const destinationAccount = findAccount(destinationAccountId);
-	// A transfer to another person's account is money they owe back; it belongs to the sender's ledger.
-	const destinationContactId = contactIdOf(destinationAccountId);
-	const contactId = destinationContactId ?? contactIdOf(originAccountId);
-	const sentToAnotherPerson =
-		kind === "TRANSFER" &&
-		Boolean(originAccount) &&
-		(Boolean(destinationContactId) ||
-			(Boolean(destinationAccount) && ownerKey(originAccount) !== ownerKey(destinationAccount)));
+	const contactId = contactIdOf(destinationAccountId) ?? contactIdOf(originAccountId);
+	// Money sent to someone is owed back by them; between two people's accounts the debt is in the sender's ledger.
+	const personTransfer =
+		kind === "TRANSFER"
+			? transferWithPerson({
+					destination: destinationAccountId,
+					destinationOwner: ownerKey(destinationAccount),
+					origin: originAccountId,
+					originOwner: ownerKey(originAccount),
+				})
+			: null;
 	const debtOwnerId =
 		kind === "TRANSFER"
-			? ownerKey(originAccount) || undefined
+			? ownerKey(personTransfer === "received" ? destinationAccount : originAccount) || undefined
 			: ownerKey(originAccount) || ownerKey(destinationAccount) || undefined;
 	// Assets, networks and fees follow the chosen accounts: derived on render, never stored.
 	const draft = useMemo(
@@ -328,7 +331,7 @@ export function TransactionFlow({
 		!contactId &&
 		!pointsConversion.counterpart &&
 		destinationCurrency !== draft.currency;
-	const showDebt = (kind !== "TRANSFER" && kind !== "YIELD") || sentToAnotherPerson;
+	const showDebt = (kind !== "TRANSFER" && kind !== "YIELD") || personTransfer !== null;
 	const debtBlocked = isCryptoAsset(draft.currency) || Boolean(selectedStatement);
 	const debtOn = isDebt && showDebt && !debtBlocked;
 	const showFees = kind !== "YIELD" && sides.feeAssetKind !== null;
@@ -1134,9 +1137,11 @@ export function TransactionFlow({
 									? "Indisponível ao pagar uma fatura"
 									: debtBlocked
 										? "Rateios de dívidas exigem moeda fiduciária"
-										: sentToAnotherPerson
+										: personTransfer === "sent"
 											? "A pessoa que recebeu passa a dever este valor"
-											: "Dividida ou paga por outra pessoa"
+											: personTransfer === "received"
+												? "Abate o que a pessoa deve ou você passa a dever"
+												: "Dividida ou paga por outra pessoa"
 							}
 							disabled={debtBlocked}
 							icon={LuHandCoins}
@@ -1153,7 +1158,9 @@ export function TransactionFlow({
 									currencyCode={draft.currency}
 									onChange={setDebtSplit}
 									ownerId={debtOwnerId}
-									showParticipantDescriptions={kind !== "INCOME"}
+									showParticipantDescriptions={
+										kind !== "INCOME" && personTransfer !== "received"
+									}
 									value={debtSplit}
 								/>
 							</div>

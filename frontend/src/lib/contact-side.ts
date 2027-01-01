@@ -32,6 +32,29 @@ export function ownTransferSide(transaction: LinkedTransfer): Side {
 }
 
 /**
+ * Direction of a transfer between two people as seen by the row's owner, or `null` for a transfer between own accounts
+ * or one without an own account yet. Only these transfers may carry a debt.
+ */
+export function transferWithPerson(input: {
+	destination: string;
+	destinationOwner: string;
+	/** Side kept by the other person on an already linked row. */
+	linkedSide?: Side | null;
+	origin: string;
+	originOwner: string;
+	/** Owner of the edited row; a new transfer between two people's accounts belongs to the sender. */
+	rowOwner?: string;
+}): "received" | "sent" | null {
+	const { destination, destinationOwner, linkedSide, origin, originOwner, rowOwner } = input;
+	const received = () => (accountIdOf(destination) ? "received" : null);
+	const sent = () => (accountIdOf(origin) ? "sent" : null);
+	if (contactIdOf(origin) || linkedSide === "origin") return received();
+	if (contactIdOf(destination) || linkedSide === "destination") return sent();
+	if (!origin || !destination || originOwner === destinationOwner) return null;
+	return destinationOwner === rowOwner ? received() : sent();
+}
+
+/**
  * Accounts and person sent to the API from two picker values. `contactUserId` is `undefined` when the person on the
  * other side did not change, and `null` when an existing link is dropped.
  */
