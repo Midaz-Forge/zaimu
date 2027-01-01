@@ -270,6 +270,8 @@ afterEach(() => {
 });
 
 test("admin URLs accept a literal or $NAME and never print the value", () => {
+	expect(valueFromDotenv("DATABASE_URL=\nREDIS_URL=redis://x\n")).toBeUndefined();
+	expect(valueFromYaml('DATABASE_URL: ""\nREDIS_URL: redis://x\n')).toBeUndefined();
 	expect(resolveAdminUrl("postgresql://admin:secret@localhost/postgres")).toBe(
 		"postgresql://admin:secret@localhost/postgres",
 	);

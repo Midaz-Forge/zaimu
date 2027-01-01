@@ -94,18 +94,20 @@ export function resolveAdminUrl(input: string | undefined, env: NodeJS.ProcessEn
 
 /** Whether the encrypted source already assigns a value to `key` (SOPS keeps key names and empty values readable). */
 export function looksFilled(text: string, key = DATABASE_KEY): boolean {
-	const value = new RegExp(`^\\s*(?:export\\s+)?${key}\\s*[:=]\\s*(.*)$`, "m").exec(text)?.[1]?.trim();
+	const value = new RegExp(`^[ \\t]*(?:export[ \\t]+)?${key}[ \\t]*[:=][ \\t]*(.*)$`, "m")
+		.exec(text)?.[1]
+		?.trim();
 	return Boolean(value && value !== '""' && value !== "''");
 }
 
 export function valueFromDotenv(text: string, key = DATABASE_KEY): string | undefined {
-	const value = new RegExp(`^\\s*(?:export\\s+)?${key}\\s*=\\s*(.*)$`, "m").exec(text)?.[1];
+	const value = new RegExp(`^[ \\t]*(?:export[ \\t]+)?${key}[ \\t]*=[ \\t]*(.*)$`, "m").exec(text)?.[1];
 	const unquoted = value === undefined ? "" : unquoteValue(value);
 	return unquoted || undefined;
 }
 
 export function valueFromYaml(text: string, key = DATABASE_KEY): string | undefined {
-	const raw = new RegExp(`^\\s*${key}\\s*:\\s*(.*)$`, "m").exec(text)?.[1]?.trim();
+	const raw = new RegExp(`^[ \\t]*${key}[ \\t]*:[ \\t]*(.*)$`, "m").exec(text)?.[1]?.trim();
 	if (!raw || raw === '""' || raw === "''") return undefined;
 	if (raw.startsWith('"') && raw.endsWith('"')) {
 		try {
@@ -122,7 +124,7 @@ const valueFrom = (text: string, format: FileDestination["format"], key: string)
 	format === "dotenv" ? valueFromDotenv(text, key) : valueFromYaml(text, key);
 
 export function setYamlScalar(text: string, key: string, value: string): string {
-	const pattern = new RegExp(`^(\\s*)${key}\\s*:.*$`, "gm");
+	const pattern = new RegExp(`^([ \\t]*)${key}[ \\t]*:.*$`, "gm");
 	const matches = [...text.matchAll(pattern)];
 	if (matches.length !== 1) throw new Error(`expected exactly one ${key} entry in the YAML file`);
 	return text.replace(pattern, (_line, indent: string) => `${indent}${key}: ${JSON.stringify(value)}`);
@@ -131,7 +133,7 @@ export function setYamlScalar(text: string, key: string, value: string): string 
 /** Updates one dotenv key in place, keeping comments and every other line; a new key is inserted in alphabetical order. */
 export function setDotenvValue(text: string, key: string, value: string) {
 	const lines = text.split("\n");
-	const pattern = new RegExp(`^\\s*(?:export\\s+)?${key}\\s*=`);
+	const pattern = new RegExp(`^[ \\t]*(?:export[ \\t]+)?${key}[ \\t]*=`);
 	const index = lines.findIndex(line => pattern.test(line));
 	const entry = `${key}=${value}`;
 	if (index !== -1) {
@@ -252,7 +254,7 @@ export function writeDestination(root: string, destination: FileDestination, key
 }
 
 const declares = (text: string, key: string) =>
-	new RegExp(`^\\s*(?:export\\s+)?${key}\\s*[:=]`, "m").test(text);
+	new RegExp(`^[ \\t]*(?:export[ \\t]+)?${key}[ \\t]*[:=]`, "m").test(text);
 
 export function destinationDeclares(root: string, destination: FileDestination, key: string) {
 	const declared = join(root, destination.declaredBy ?? destination.file);
