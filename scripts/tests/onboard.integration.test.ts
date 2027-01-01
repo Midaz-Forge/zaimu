@@ -11,7 +11,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { emptyDocument, emptyKeys, missingPersonal, STEP_ORDER, STEPS } from "../onboard";
+import { emptyDocument, emptyKeys, fillableKeys, missingPersonal, STEP_ORDER, STEPS } from "../onboard";
 
 const available = Boolean(Bun.which("sops") && Bun.which("age-keygen") && Bun.which("git"));
 const scripts = join(import.meta.dir, "..");
@@ -94,6 +94,15 @@ test("only personal addresses listed in dev.enc.env and absent locally are missi
 	expect(missingPersonal(dev, "")).toEqual({ DATABASE_URL: "", REDIS_URL: "" });
 	expect(missingPersonal(dev, "DATABASE_URL=ENC[y]\n")).toEqual({ REDIS_URL: "" });
 	expect(missingPersonal(dev, "DATABASE_URL=postgres://mine\nREDIS_URL=redis://mine\n")).toEqual({});
+});
+
+test("dev secret prompts skip per-person service URLs", () => {
+	expect(
+		fillableKeys("backend/dev.enc.env", "DATABASE_URL=\nDATABASE_DEV_URL=\nBETTER_AUTH_SECRETS=\n"),
+	).toEqual(["BETTER_AUTH_SECRETS"]);
+	expect(fillableKeys("infra/compose/production.enc.env", "DATABASE_URL=\nBETTER_AUTH_SECRETS=\n")).toEqual(
+		["DATABASE_URL", "BETTER_AUTH_SECRETS"],
+	);
 });
 
 test("key creates a private key sops can use and is repeatable", () => {

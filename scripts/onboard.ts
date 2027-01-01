@@ -465,6 +465,19 @@ async function setUpAws() {
 /** Names whose value is empty. SOPS leaves names and empty values in plaintext, so nothing is decrypted. */
 export const emptyKeys = (text: string) =>
 	[...text.matchAll(/^(?!sops_)([A-Za-z_]\w*)(?:=|: "")$/gm)].map(match => match[1] as string);
+
+const PERSONAL_DEV_KEYS = new Set([
+	...PERSONAL_URLS,
+	"DATABASE_DEV_URL",
+	"RABBITMQ_DEV_URL",
+	"REDIS_DEV_URL",
+]);
+
+/** Keys an encrypted file still needs; the dev files never ask for per-person service URLs (the env step writes them). */
+export function fillableKeys(file: string, text: string) {
+	const names = emptyKeys(text);
+	return DEV_FILES.includes(file) ? names.filter(name => !PERSONAL_DEV_KEYS.has(name)) : names;
+}
 const isFilled = (text: string, name: string) => new RegExp(`^${name}=.`, "m").test(text);
 const missingRequired = () =>
 	has(BOOTSTRAP) ? REQUIRED.filter(name => !isFilled(read(BOOTSTRAP), name) && !process.env[name]) : [];
