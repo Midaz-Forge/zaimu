@@ -427,7 +427,8 @@ async function setUpAws() {
 	const profiles = capture(["aws", "configure", "list-profiles"], { env: awsEnv })
 		.out.split("\n")
 		.filter(Boolean);
-	if (!awsIdentity({ prompt: true }).ok && !profiles.includes(profile)) {
+	let identity = awsIdentity({ prompt: true });
+	if (!identity.ok && !profiles.includes(profile)) {
 		console.log(`The bootstrap uses an AWS CLI profile named "${profile}", able to create IAM roles. How do you sign in?
   1) with the AWS console's user and password
   2) with IAM Identity Center (SSO)
@@ -445,10 +446,14 @@ async function setUpAws() {
 			for (const [name, value] of Object.entries(settings))
 				capture(["aws", "configure", "set", name, value, "--profile", profile], { env: awsEnv });
 		}
+		identity = awsIdentity({ prompt: true });
 	}
-	if (!awsIdentity({ prompt: true }).ok) await awsLogin(awsGet("source_profile", profile) || profile);
-	const identity = awsIdentity({ prompt: true });
-	if (!identity.ok) return console.log(identity.error);
+	if (!identity.ok) {
+		if (!(await awsLogin(awsGet("source_profile", profile) || profile)))
+			throw new Error("AWS login failed");
+		identity = awsIdentity({ prompt: true });
+	}
+	if (!identity.ok) throw new Error(identity.error);
 	const { Account, Arn } = JSON.parse(identity.out) as { Account: string; Arn: string };
 	console.log(
 		`Signed in to account ${Account} as ${Arn}. Check that this is where the project should live.`,
@@ -655,7 +660,8 @@ export const STEPS: Record<string, Step> = {
 		check: () => (capture(["gh", "auth", "status"]).ok ? undefined : "gh is not signed in"),
 		ownerOnly: true,
 		run: async () => {
-			if (!capture(["gh", "auth", "status"]).ok) await interactive(["gh", "auth", "login"]);
+			if (!capture(["gh", "auth", "status"]).ok && !(await interactive(["gh", "auth", "login"])))
+				throw new Error("GitHub sign-in failed");
 		},
 		title: "GitHub",
 	},
@@ -747,12 +753,18 @@ async function main() {
 			if (item.log) console.log(`      ${item.log}`);
 		}
 		if (!reportOnly && (problem || explicit)) {
-			try {
-				await step.run?.(role);
-			} catch (error) {
-				console.error(`onboard: ${(error as Error).message}`);
+			while (true) {
+				let failed = false;
+				try {
+					await step.run?.(role);
+				} catch (error) {
+					failed = true;
+					console.error(`onboard: ${(error as Error).message}`);
+				}
+				problem = step.check(role);
+				if (!failed || !problem || !process.stdin.isTTY || !step.run) break;
+				console.log(`Retrying ${step.title}...`);
 			}
-			problem = step.check(role);
 		}
 		if (!problem) continue;
 		pending.push(name);

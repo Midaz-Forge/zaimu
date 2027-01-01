@@ -228,6 +228,42 @@ test("service credentials nest the missing environments under each service", () 
 	expect(text).toContain("✗ Service roles and credentials\n  PostgreSQL\n      - dev\n      - test\n");
 });
 
+test("a step that errors retries instead of moving on", async () => {
+	if (!available) return;
+	write(
+		"bin/gh",
+		`#!/bin/sh
+case "$1 $2" in
+  "auth status") [ -f "${root}/gh-ok" ] ;;
+  "auth login")
+    if [ -f "${root}/gh-fail-once" ]; then rm "${root}/gh-fail-once"; exit 1; fi
+    touch "${root}/gh-ok" ;;
+  *) exit 1 ;;
+esac
+`,
+	);
+	run(["chmod", "+x", join(root, "bin/gh")]);
+	write("gh-fail-once", "");
+	let screen = "";
+	const child = Bun.spawn([process.execPath, join(root, "scripts/onboard.ts"), "github"], {
+		cwd: root,
+		env: { HOME: home, PATH: `${join(root, "bin")}:${process.env.PATH}`, TERM: "xterm" },
+		terminal: {
+			cols: 120,
+			data: (_terminal, chunk) => {
+				screen += new TextDecoder().decode(chunk);
+			},
+			rows: 30,
+		},
+	});
+	const code = await child.exited;
+	child.terminal?.close();
+	expect(code).toBe(0);
+	expect(existsSync(join(root, "gh-ok"))).toBe(true);
+	expect(screen).toContain("onboard: ");
+	expect(screen).toContain("Retrying GitHub");
+});
+
 test("each program is checked on its own line, with how to install it below", () => {
 	for (const name of ["age-keygen", "git"]) {
 		write(`bin/${name}`, "#!/bin/sh\n");
