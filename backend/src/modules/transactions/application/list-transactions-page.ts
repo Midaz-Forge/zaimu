@@ -247,6 +247,7 @@ const mirrorSourceSql = (view: ViewContext, candidatesJoin: string) => `
     AND mirror_event."deletedAt" IS NULL AND mirror_event."createdByUserId" <> $1 AND mirror_event."effect" <> 0
   ${candidatesJoin}
   JOIN "user" mirror_creator ON mirror_creator."id"=mirror_event."createdByUserId"
+  LEFT JOIN "Contact" mirror_contact ON (mirror_contact."requesterId"=$1 AND mirror_contact."recipientId"=mirror_event."createdByUserId") OR (mirror_contact."requesterId"=mirror_event."createdByUserId" AND mirror_contact."recipientId"=$1)
   LEFT JOIN "DebtTransactionLink" mirror_tx_link ON mirror_tx_link."eventId"=mirror_event."id" AND mirror_tx_link."isCreator"=true AND mirror_tx_link."userId"=mirror_event."createdByUserId"
   LEFT JOIN "Transaction" mirror_src_tx ON mirror_src_tx."id"=mirror_tx_link."transactionId" AND mirror_src_tx."userId"=mirror_event."createdByUserId"
   LEFT JOIN "DebtPurchaseLink" mirror_pu_link ON mirror_pu_link."eventId"=mirror_event."id" AND mirror_pu_link."isCreator"=true AND mirror_pu_link."userId"=mirror_event."createdByUserId"
@@ -394,7 +395,8 @@ WITH combined AS (
   LEFT JOIN "user" creator ON creator."id" = t."createdByUserId"
   LEFT JOIN LATERAL (
     SELECT reuse_event."id" AS "eventId", abs(reuse_event."effect")::text AS "amount",
-      reuse_event."createdByUserId" AS "ownerId", reuse_creator."name" AS "ownerName",
+      reuse_event."createdByUserId" AS "ownerId",
+      COALESCE(CASE WHEN reuse_contact."requesterId"=$1 THEN reuse_contact."requesterAlias" ELSE reuse_contact."recipientAlias" END, reuse_creator."name") AS "ownerName",
       reuse_src."id" AS "sourceId"
     FROM "DebtTransactionLink" reuse_link
     JOIN "DebtEvent" reuse_event ON reuse_event."id"=reuse_link."eventId" AND reuse_event."deletedAt" IS NULL
@@ -403,6 +405,7 @@ WITH combined AS (
       AND (reuse_conn."requesterId"=$1 OR reuse_conn."recipientId"=$1)
     JOIN "Transaction" reuse_src ON reuse_src."id"=reuse_link."transactionId" AND reuse_src."userId"=reuse_event."createdByUserId"
     JOIN "user" reuse_creator ON reuse_creator."id"=reuse_event."createdByUserId"
+    LEFT JOIN "Contact" reuse_contact ON (reuse_contact."requesterId"=$1 AND reuse_contact."recipientId"=reuse_event."createdByUserId") OR (reuse_contact."requesterId"=reuse_event."createdByUserId" AND reuse_contact."recipientId"=$1)
     WHERE t."userId"=$1 AND t."counterpartTransactionId" IS NOT NULL
       AND reuse_link."transactionId"=t."counterpartTransactionId" AND reuse_link."isCreator"=true AND reuse_link."userId"=reuse_event."createdByUserId"
     ORDER BY reuse_event."id"
@@ -656,7 +659,9 @@ WITH combined AS (
     NULL::text AS "counterpartFinancialAccountId", NULL::text AS "counterpartTransactionId", NULL::text AS "linkedByUserId",
     NULL::text AS "counterpartAccountType", NULL::text AS "counterpartAccountName",
     NULL::text AS "counterpartUserId", NULL::text AS "awaitingAccountSide",
-    mirror_event."createdByUserId" AS "counterpartOwnerId", mirror_creator."name" AS "counterpartOwnerName", mirror_creator."image" AS "counterpartOwnerImage",
+    mirror_event."createdByUserId" AS "counterpartOwnerId",
+    COALESCE(CASE WHEN mirror_contact."requesterId"=$1 THEN mirror_contact."requesterAlias" ELSE mirror_contact."recipientAlias" END, mirror_creator."name") AS "counterpartOwnerName",
+    mirror_creator."image" AS "counterpartOwnerImage",
     NULL::text AS "recurrenceId", NULL::text AS "paymentCreditCardId",
     NULL::text AS "debtSourceId", NULL::text AS "debtSourceAmount",
     NULL::text AS "loanDebtPersonName", NULL::text AS "loanDebtAmount",
@@ -670,6 +675,7 @@ WITH combined AS (
       concat('R$ ', translate(to_char(abs(mirror_event."effect"), 'FM999,999,999,990.00'), ',.', '.,')),
       to_char(${mirrorDateSql}, 'DD/MM/YYYY'), to_char(${mirrorDateSql}, 'YYYY-MM-DD'),
       mirror_event."description", mirror_creator."name",
+      COALESCE(CASE WHEN mirror_contact."requesterId"=$1 THEN mirror_contact."requesterAlias" ELSE mirror_contact."recipientAlias" END, ''),
       CASE WHEN -mirror_event."effect" > 0 THEN 'Entrada' ELSE 'Saída' END,
       'Dívida',
       CASE WHEN mirror_src_tx."id" IS NOT NULL THEN 'Transação' WHEN mirror_purchase."id" IS NOT NULL THEN 'Compra' ELSE 'Empréstimo' END,
@@ -679,7 +685,7 @@ WITH combined AS (
     mirror_event."id" AS "debtShareEventId",
     true AS "debtShareMirror",
     mirror_event."createdByUserId" AS "debtShareOwnerId",
-    mirror_creator."name" AS "debtShareOwnerName",
+    COALESCE(CASE WHEN mirror_contact."requesterId"=$1 THEN mirror_contact."requesterAlias" ELSE mirror_contact."recipientAlias" END, mirror_creator."name") AS "debtShareOwnerName",
     COALESCE(mirror_src_tx."id", mirror_purchase."id", mirror_loan."id") AS "debtShareSourceId",
     ${mirrorSourceTypeSql} AS "debtShareSourceType",
     abs(mirror_event."effect")::text AS "debtShareAmount",

@@ -92,6 +92,11 @@ beforeAll(async () => {
 		`INSERT INTO "DebtConnection" ("id","requesterId","recipientId","status") VALUES ('dsm-connection',$1,$2,'ACCEPTED')`,
 		[owner, viewer],
 	);
+	// The viewer's nickname for the other person replaces their account name wherever the debt names them.
+	await queryRaw(
+		`INSERT INTO "Contact" ("id","requesterId","recipientId","status","recipientAlias") VALUES ('dsm-contact',$1,$2,'ACCEPTED','Painho')`,
+		[owner, viewer],
+	);
 	await queryRaw(
 		`INSERT INTO "DebtPerson" ("id","userId","name","normalizedName","connectionId") VALUES ('dsm-person',$1,'Bob','bob','dsm-connection')`,
 		[owner],
@@ -165,15 +170,19 @@ describe("debt share mirrors in the transactions list", () => {
 				eventId: "dsm-e-expense",
 				mirror: true,
 				ownerId: owner,
-				ownerName: owner,
+				ownerName: "Painho",
 				sourceId: "dsm-tx-expense",
 				sourceType: "TRANSACTION",
 			},
-			debtSplitSummary: { ownerAmount: 0, participants: [{ amount: 40, debtPersonName: owner }] },
+			debtSplitSummary: { ownerAmount: 0, participants: [{ amount: 40, debtPersonName: "Painho" }] },
 			description: "Compra rateada",
 			source: "FINANCIAL_ACCOUNT",
 			type: "EXPENSE",
 		});
+		expect(expense).toMatchObject({ counterpartOwnerName: "Painho" });
+		expect(await items(ownView(viewer), { search: "painho" })).toContainEqual(
+			expect.objectContaining({ id: "dsm-e-expense" }),
+		);
 		expect(expense?.debtShare?.accountId).toBeUndefined();
 		expect(expense).not.toHaveProperty("originFinancialAccountId");
 		expect(findItem(rows, "dsm-e-income")).toMatchObject({ amount: 20, type: "INCOME" });
@@ -200,7 +209,7 @@ describe("debt share mirrors in the transactions list", () => {
 				eventId: "dsm-e-transfer",
 				mirror: false,
 				ownerId: owner,
-				ownerName: owner,
+				ownerName: "Painho",
 				sourceId: "dsm-transfer-src",
 				sourceType: "TRANSACTION",
 			},
@@ -209,7 +218,7 @@ describe("debt share mirrors in the transactions list", () => {
 		});
 		expect(transfer?.debtSplitSummary).toEqual({
 			ownerAmount: 0,
-			participants: [{ amount: 30, debtPersonName: owner }],
+			participants: [{ amount: 30, debtPersonName: "Painho" }],
 		});
 		expect(rows.filter(row => row.id === "dsm-e-transfer")).toEqual([]);
 	});
