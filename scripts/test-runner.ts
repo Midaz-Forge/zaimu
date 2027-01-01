@@ -362,6 +362,7 @@ try {
 	});
 	let index = 0;
 	const measured: Durations = {};
+	const failed: string[] = [];
 	for (const [key, paths] of selected) {
 		const groups = key.endsWith(":unit") ? (paths.length ? [paths] : []) : paths.map(file => [file]);
 		for (const group of groups) {
@@ -402,7 +403,11 @@ try {
 			);
 			const code = await child.exited;
 			child = undefined;
-			if (code) throw new Error(`Suite ${group.join(", ")} failed (${code})`);
+			if (code) {
+				// The other suites still run, so one execution shows every failure.
+				if (!interrupted) failed.push(`${group.join(", ")} (${code})`);
+				continue;
+			}
 			const xml = await readFile(report, "utf8").catch(() => "");
 			// --changed legitimately selects nothing when no test depends on the modified files.
 			if (args.includes("--changed") && !/<testcase\b/.test(xml)) continue;
@@ -411,6 +416,8 @@ try {
 				measured[group[0]!] = Number(((performance.now() - startedAt) / 1000).toFixed(1));
 		}
 	}
+	if (interrupted) throw new Error("Test execution interrupted");
+	if (failed.length) throw new Error(`Suites failed:\n  ${failed.join("\n  ")}`);
 	// CI collects these to balance the shards of the next runs (scripts/test-durations.ts).
 	if (process.env.TEST_DURATIONS_OUT)
 		await Bun.write(process.env.TEST_DURATIONS_OUT, JSON.stringify(measured));
