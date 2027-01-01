@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { installBusinessClock } from "@zaimu/finance/time-zone";
 import { DashboardConversionUnavailable, dashboardCurrencyContext } from "./dashboard-currency-context";
 import type { loadDashboardData } from "./load-dashboard-data";
 
@@ -305,3 +306,29 @@ for (const mode of ["hit", "miss", "failure"])
 		expect(context.convert(120, "USD", "2026-10-08")).toBe(720);
 		expect(context.publishedDates.USD).toBe("2026-10-07");
 	});
+
+test("a user's day ahead of UTC never asks providers for a future date", async () => {
+	const restore = installBusinessClock(() => new Date("2026-10-07T20:00:00.000Z"));
+	try {
+		const data = loaded();
+		data.flows = [];
+		data.balanceRows = [{ accountId: "usd", assetCode: "USD", balance: "10", date: "2026-10-08" }];
+		const dates: string[] = [];
+		await dashboardCurrencyContext(data, "BRL", today, true, {
+			assetConvert: async (amount, _source, _target, date) => {
+				dates.push(String(date));
+				return amount;
+			},
+			estimate: async () => null,
+			historical: async () => 1,
+			latest: async () => ({ date: "2026-10-07", rate: 5 }),
+			request: async (_kind, _codes, date) => {
+				dates.push(String(date));
+				return null;
+			},
+		});
+		expect(dates).toEqual(["2026-10-07", "2026-10-07"]);
+	} finally {
+		restore();
+	}
+});

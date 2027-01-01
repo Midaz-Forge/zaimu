@@ -100,7 +100,7 @@ import {
 } from "~/modules/stores/application/restricted-store";
 import { withStoreTags } from "~/modules/stores/application/store-tags";
 import { TagList } from "~/modules/tags/infra/elysia/TagsDTO";
-import { userFinancialTime } from "~/shared/application/financial-date";
+import { userFinancialDate, userFinancialTime } from "~/shared/application/financial-date";
 import { HttpException } from "~/shared/errors";
 import { distributedCache } from "~/shared/infra/cache";
 import { pickDeclared } from "~/shared/infra/elysia/pick-declared";
@@ -350,12 +350,8 @@ ORDER BY account."name" ASC, card."id" ASC`,
 					const replayCards = rows
 						.filter(row => row.kind === "card")
 						.map(row => row.data) as unknown as CreditOverviewCard[];
-					const statements = replayOverviewStatements(
-						userId,
-						replayCards,
-						rows,
-						businessNow().toISOString().slice(0, 10),
-					);
+					const today = await userFinancialDate(userId);
+					const statements = replayOverviewStatements(userId, replayCards, rows, today);
 					const byCard = new Map<string, typeof statements>();
 					for (const statement of statements) {
 						const items = byCard.get(statement.creditCardId) ?? [];
@@ -365,8 +361,7 @@ ORDER BY account."name" ASC, card."id" ASC`,
 					const managedRules = await cardRulesByAccount(cards.map(card => card.financialAccountId));
 					return cards.map((card): typeof CreditCardOverviewReturn.static => {
 						const effectiveStatements = byCard.get(card.id) ?? [];
-						const currentStatement =
-							currentPaymentStatement(effectiveStatements, businessNow()) ?? null;
+						const currentStatement = currentPaymentStatement(effectiveStatements, today) ?? null;
 						const resolvedCard = { ...card, ...managedRules.get(card.financialAccountId) };
 						const period = resolvedCard.cashbackYieldPeriod;
 						if (period !== null && period !== "MONTHLY" && period !== "YEARLY")

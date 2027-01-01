@@ -1,11 +1,10 @@
-import { businessNow } from "@zaimu/finance/time-zone";
-import { startOfDay } from "date-fns";
 import Elysia, { t } from "elysia";
 import { requireUserId } from "~/modules/auth";
 import { requireEditableOwner, resolveCreateOwner } from "~/modules/auth/ownership";
 import { requireViewContext } from "~/modules/auth/view-context";
 import { defaultCurrency } from "~/modules/currencies/application/currency-defaults";
 import { dateKey } from "~/modules/dashboard/application";
+import { userFinancialDay } from "~/shared/application/financial-date";
 import { distributedCache } from "~/shared/infra/cache";
 import { getMonthlyBudgetSummary } from "../application/monthly-budget-summary";
 import {
@@ -33,6 +32,7 @@ export const MonthlyBudgetsController = new Elysia({ prefix: "/monthly-budgets" 
 		async ({ request, query, set }) => {
 			const userId = await requireUserId(request);
 			const locationCurrency = request.headers.get("X-Currency");
+			const today = await userFinancialDay(userId);
 			// The summary reads exactly what the dashboard loader reads, so it shares the "dashboard" namespace and
 			// every event that invalidates the dashboard also retires it. The business day is part of the key
 			// because the summary splits known and projected amounts at today.
@@ -40,7 +40,7 @@ export const MonthlyBudgetsController = new Elysia({ prefix: "/monthly-budgets" 
 				userId,
 				"dashboard",
 				{
-					day: dateKey(startOfDay(businessNow())),
+					day: dateKey(today),
 					locationCurrency,
 					month: query.month,
 					resource: "monthly-budget-summary",
@@ -50,6 +50,7 @@ export const MonthlyBudgetsController = new Elysia({ prefix: "/monthly-budgets" 
 						userId,
 						query.month,
 						await defaultCurrency(userId, locationCurrency),
+						today,
 					),
 			);
 			set.headers.etag = cached.etag;

@@ -11,6 +11,7 @@ import { installPerformanceClock, PERFORMANCE_REFERENCE_DATE } from "./clock";
 import { PERFORMANCE_DATABASE, PERFORMANCE_POSTGRES_PORT, PERFORMANCE_REDIS_URL } from "./endpoints";
 
 installPerformanceClock();
+const today = new Date(`${PERFORMANCE_REFERENCE_DATE}T00:00:00`);
 const target = new URL(process.env.PERFORMANCE_DATABASE_URL ?? "");
 if (
 	target.hostname !== "127.0.0.1" ||
@@ -50,6 +51,7 @@ try {
 					output[`${userId}:${position}:${currency}`] = await getDashboardComparison(
 						userId,
 						query,
+						today,
 						undefined,
 						currency,
 					);
@@ -65,6 +67,7 @@ try {
 			await getDashboardComparison(
 				userId,
 				{ periodsAfter: 0, periodsBefore: 1 },
+				today,
 				async (...args: Parameters<typeof loadDashboardData>) => {
 					const loadStart = performance.now();
 					const loaded = await loadDashboardData(...args);

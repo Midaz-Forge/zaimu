@@ -1,13 +1,4 @@
-import { startOfDay } from "date-fns";
 import { CACHE_MAX_AGE_MS, type CacheFreshness, eventBoundedMaxAgeMs } from "~/shared/infra/cache";
-import { dateKey } from "./dashboard-calculations";
-
-/**
- * Business day the dashboard calculations use as `today` (`startOfDay(businessNow())`). It is part of
- * the cache key of every response that depends on `today`, so the key and the calculation can never
- * disagree and the key changes by itself when the day turns.
- */
-export const dashboardCacheDay = (now: Date) => dateKey(startOfDay(now));
 
 /** The part of a dashboard result that can still move without any invalidation event. */
 export interface DashboardInputState {

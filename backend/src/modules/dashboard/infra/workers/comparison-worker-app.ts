@@ -10,6 +10,8 @@ export interface ComparisonJob {
 	businessTimestamp: string;
 	currency: string;
 	query: DashboardComparisonQuery;
+	/** Civil day (`yyyy-MM-dd`) of the user who asked; the worker clock only knows the server day. */
+	today: string;
 	userId: string;
 	view?: ViewContext;
 }
@@ -21,18 +23,26 @@ export interface ComparisonJobResult {
 }
 
 serveWorker(
-	async ({ businessTimestamp, currency, query, userId, view }: ComparisonJob) => {
+	async ({ businessTimestamp, currency, query, today, userId, view }: ComparisonJob) => {
 		const timestamp = new Date(businessTimestamp);
 		const restore = installBusinessClock(() => timestamp);
 		try {
 			let inputs: DashboardInputState | undefined;
-			const periods = await getDashboardComparison(userId, query, undefined, currency, view, money => {
-				inputs = {
-					forecastAvailable: money.forecastAvailable,
-					historyStates: money.collections.map(row => row.progress.state),
-					publishedDates: money.publishedDates,
-				};
-			});
+			const periods = await getDashboardComparison(
+				userId,
+				query,
+				new Date(`${today}T00:00:00`),
+				undefined,
+				currency,
+				view,
+				money => {
+					inputs = {
+						forecastAvailable: money.forecastAvailable,
+						historyStates: money.collections.map(row => row.progress.state),
+						publishedDates: money.publishedDates,
+					};
+				},
+			);
 			return { inputs, periods } satisfies ComparisonJobResult;
 		} finally {
 			restore();

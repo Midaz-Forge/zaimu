@@ -1,6 +1,7 @@
 import { matchesBudgetCommitment, monthEnd } from "@zaimu/finance/monthly-budget";
 import { shiftRecurrenceDate } from "@zaimu/finance/recurrence";
 import { pendingRecurrenceDates } from "@zaimu/finance/recurrence-projection";
+import { businessNow } from "@zaimu/finance/time-zone";
 import { convertAssetAmount } from "~/modules/currencies/infra/asset-exchange";
 import {
 	ensureCurrencyRates,
@@ -49,6 +50,9 @@ export async function dashboardCurrencyContext(
 	forecastThrough = `${today.getFullYear() + 2}-12-31`,
 ) {
 	const reference = dateKey(today);
+	// East of UTC the user's day starts before the providers' UTC day, which has no quotes yet.
+	const providerDay = businessNow().toISOString().slice(0, 10);
+	const quoteDay = Math.min(reference, providerDay);
 	// First-match lookups by id, built once instead of scanned per row.
 	const accountsById = firstById(loaded.accounts);
 	const cardsById = firstById(loaded.cards);
@@ -56,7 +60,7 @@ export async function dashboardCurrencyContext(
 	const nonYieldBalances = new Map<string, number>();
 	for (const row of loaded.balanceRows) {
 		if (!row.assetCode) continue;
-		const date = row.date.localeCompare(reference) < 0 ? row.date : reference;
+		const date = row.date.localeCompare(quoteDay) < 0 ? row.date : quoteDay;
 		try {
 			const target = accountsById.get(row.accountId)?.currency ?? currency;
 			const converted = await (dependencies.assetConvert ?? convertAssetAmount)(
@@ -76,7 +80,7 @@ export async function dashboardCurrencyContext(
 	}
 	for (const row of loaded.flows) {
 		if (typeof row.amount !== "string") continue;
-		const date = dateKey(row.date) > reference ? reference : dateKey(row.date);
+		const date = dateKey(row.date) > quoteDay ? quoteDay : dateKey(row.date);
 		const source = row.currency ?? "BRL";
 		try {
 			row.nativeCurrency = source;
@@ -103,7 +107,7 @@ export async function dashboardCurrencyContext(
 	for (const row of loaded.forecastTransactions ?? []) {
 		if (typeof row.amount !== "string") continue;
 		const source = row.currency ?? "BRL";
-		const date = dateKey(row.date) > reference ? reference : dateKey(row.date);
+		const date = dateKey(row.date) > quoteDay ? quoteDay : dateKey(row.date);
 		try {
 			row.amount = Number(
 				await (dependencies.assetConvert ?? convertAssetAmount)(row.amount, source, currency, date, {
@@ -225,7 +229,7 @@ export async function dashboardCurrencyContext(
 	// Register forecast demand only. Reads of progress never schedule a fresh window.
 	if (forecasting)
 		for (const source of forecastForeign) {
-			const collection = await dependencies.request("CURRENCY", [source, currency], reference);
+			const collection = await dependencies.request("CURRENCY", [source, currency], quoteDay);
 			if (!collection) continue;
 			const estimate = await dependencies.estimate(collection, currency);
 			if (estimate) {

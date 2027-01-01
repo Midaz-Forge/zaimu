@@ -107,7 +107,8 @@
 		"backend/src/modules/dashboard/tests/dashboard-purchase-payload.integration.test.ts",
 		"backend/src/shared/infra/cache/tests/dashboard-invalidation.integration.test.ts",
 		"backend/src/shared/infra/elysia/tests/dashboard-invalidation-contract.integration.test.ts",
-		"backend/src/modules/dashboard/tests/dashboard-cache-validity.integration.test.ts"
+		"backend/src/modules/dashboard/tests/dashboard-cache-validity.integration.test.ts",
+		"backend/src/modules/dashboard/tests/dashboard-user-day.integration.test.ts"
 	],
 	"backend:performance": [
 		"backend/tests/performance/reads.performance.test.ts",

@@ -2,15 +2,13 @@ import { businessNow } from "@zaimu/finance/time-zone";
 import Elysia, { t } from "elysia";
 import { requireViewContext } from "~/modules/auth/view-context";
 import { defaultCurrency } from "~/modules/currencies/application/currency-defaults";
+import { dateKey } from "~/modules/dashboard/application/dashboard-calculations";
 import { DashboardComparisonQuery, PeriodReturn } from "~/modules/dashboard/application/dashboard-dtos";
 import { viewCacheParameters } from "~/modules/sharing/application/shared-scope";
+import { userFinancialDay } from "~/shared/application/financial-date";
 import { distributedCache } from "~/shared/infra/cache";
 import { ComputeBusyError, ComputeTimeoutError, offload } from "~/shared/infra/compute/offload";
-import {
-	dashboardCacheDay,
-	dashboardCacheFreshness,
-	dashboardInputsSettled,
-} from "../../application/dashboard-cache-freshness";
+import { dashboardCacheFreshness, dashboardInputsSettled } from "../../application/dashboard-cache-freshness";
 import { comparisonStandby, createComparisonWorker } from "../workers/comparison-standby";
 import type { ComparisonJob, ComparisonJobResult } from "../workers/comparison.worker";
 
@@ -33,13 +31,14 @@ export const DashboardComparisonController = new Elysia().get(
 		const locationCurrency = request.headers.get("X-Currency");
 		// One reading of the business clock feeds both the key and the calculation, so they never disagree.
 		const now = businessNow();
+		const today = dateKey(await userFinancialDay(userId, now));
 		let settled = false;
 		const cached = await distributedCache
 			.remember(
 				userId,
 				"dashboard",
 				viewCacheParameters(view, {
-					businessDay: dashboardCacheDay(now),
+					businessDay: today,
 					resource: "comparison",
 					...query,
 					locationCurrency,
@@ -50,6 +49,7 @@ export const DashboardComparisonController = new Elysia().get(
 						businessTimestamp: now.toISOString(),
 						currency: await defaultCurrency(userId, locationCurrency),
 						query,
+						today,
 						userId,
 						view,
 					});

@@ -12,7 +12,7 @@ import {
 	recurrencePeriodStart,
 } from "@zaimu/finance/recurrence";
 import { businessNow } from "@zaimu/finance/time-zone";
-import { addDays, startOfDay } from "date-fns";
+import { addDays } from "date-fns";
 import Elysia, { t } from "elysia";
 import { requireViewContext } from "~/modules/auth/view-context";
 import { defaultCurrency } from "~/modules/currencies/application/currency-defaults";
@@ -28,12 +28,9 @@ import {
 	summarizeMovements,
 } from "~/modules/dashboard/application";
 import { viewCacheParameters } from "~/modules/sharing/application/shared-scope";
+import { userFinancialDay } from "~/shared/application/financial-date";
 import { distributedCache } from "~/shared/infra/cache";
-import {
-	dashboardCacheDay,
-	dashboardCacheFreshness,
-	dashboardInputsSettled,
-} from "../../application/dashboard-cache-freshness";
+import { dashboardCacheFreshness, dashboardInputsSettled } from "../../application/dashboard-cache-freshness";
 import {
 	DashboardConversionUnavailable,
 	dashboardCurrencyContext,
@@ -57,20 +54,20 @@ export const DashboardController = new Elysia({ prefix: "/dashboard" })
 			const locationCurrency = request.headers.get("X-Currency");
 			// One reading of the business clock feeds both the key and the calculation, so they never disagree.
 			const now = businessNow();
+			const today = await userFinancialDay(userId, now);
 			let settled = false;
 			const cached = await distributedCache.remember(
 				userId,
 				"dashboard",
 				viewCacheParameters(view, {
 					...query,
-					businessDay: dashboardCacheDay(now),
+					businessDay: dateKey(today),
 					locationCurrency,
 					view: "currency-context-v5",
 				}),
 				async () => {
 					const consolidatedCurrency = await defaultCurrency(userId, locationCurrency);
-					const today = startOfDay(now);
-					const range = resolveDashboardRange(query.startDate, query.endDate, now);
+					const range = resolveDashboardRange(query.startDate, query.endDate, today);
 					const comparisonEnd = new Date(
 						Math.max(comparisonRangeEnd(range).getTime(), range.end.getTime()),
 					);

@@ -1,7 +1,7 @@
 import { decimalToUnits } from "@zaimu/finance/asset-amount";
 import { registerAssetDecimals } from "@zaimu/finance/money";
-import { businessNow } from "@zaimu/finance/time-zone";
 import { assertNetworkAcceptsHolding } from "~/modules/networks/application/network-rules";
+import { userFinancialDate } from "~/shared/application/financial-date";
 import { HttpException } from "~/shared/errors";
 import { queryRawDecimal } from "~/shared/infra/sql";
 import { businessDateSql } from "~/shared/infra/sql/business-date";
@@ -37,7 +37,7 @@ const toHolding = (row: HoldingRow): AccountHolding => ({
 export async function accountHoldings(userId: string, accountId: string) {
 	const rows = await queryRawDecimal<HoldingRow>(monetaryBalancesSqlFor('account."id"=$3'), [
 		userId,
-		[businessNow().toISOString().slice(0, 10)],
+		[await userFinancialDate(userId)],
 		accountId,
 	]);
 	return rows.map(toHolding);
@@ -47,7 +47,7 @@ export async function accountHoldings(userId: string, accountId: string) {
 export async function accountHoldingsByAccount(userId: string) {
 	const rows = await queryRawDecimal<HoldingRow>(monetaryBalancesSql, [
 		userId,
-		[businessNow().toISOString().slice(0, 10)],
+		[await userFinancialDate(userId)],
 	]);
 	const grouped = new Map<string, AccountHolding[]>();
 	for (const row of rows) {

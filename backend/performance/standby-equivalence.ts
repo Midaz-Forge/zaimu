@@ -47,7 +47,13 @@ for (let index = 0; index < users; index++) {
 		for (const currency of ["BRL", "USD"])
 			jobs.push([
 				`${userId}:${position}:${currency}`,
-				{ businessTimestamp: PERFORMANCE_REFERENCE_TIMESTAMP, currency, query, userId },
+				{
+					businessTimestamp: PERFORMANCE_REFERENCE_TIMESTAMP,
+					currency,
+					query,
+					today: PERFORMANCE_REFERENCE_DATE,
+					userId,
+				},
 			]);
 }
 
