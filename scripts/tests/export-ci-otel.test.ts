@@ -70,9 +70,18 @@ print(json.dumps({"traces": traces, "metrics": metrics}))
 	expect(spans.some((s: { name: string }) => s.name === "queue: Build macOS")).toBe(true);
 
 	const metricList = metrics.resourceMetrics[0].scopeMetrics[0].metrics;
+	// Projects share one Prometheus, so every sample names its repository.
+	for (const metric of metricList)
+		for (const point of metric.gauge.dataPoints)
+			expect(point.attributes).toContainEqual({
+				key: "repository",
+				value: { stringValue: "hyoretsu/zaimu" },
+			});
 	const byName = Object.fromEntries(metricList.map((m: { name: string }) => [m.name, m]));
 	expect(byName.ci_workflow_duration_seconds.gauge.dataPoints[0].asDouble).toBe(120);
 	expect(byName.ci_workflow_run_status.gauge.dataPoints[0].asDouble).toBe(0);
+	// A unit of "1" would make Prometheus rename the metric to ci_workflow_run_status_ratio.
+	expect(byName.ci_workflow_run_status.unit).toBe("");
 	expect(byName.ci_job_queue_seconds.gauge.dataPoints[0].asDouble).toBe(20);
 	// 90s -> ceil(1.5) = 2 min * 10x macOS = 20 billable minutes
 	expect(byName.ci_job_billable_minutes.gauge.dataPoints[0].asDouble).toBe(20);

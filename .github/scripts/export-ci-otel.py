@@ -153,6 +153,7 @@ def build_otlp_payloads(
     )
 
     wf_attrs = [
+        otlp_attr("repository", repo),
         otlp_attr("workflow", workflow_name),
         otlp_attr("event", event),
         otlp_attr("branch", branch),
@@ -168,6 +169,7 @@ def build_otlp_payloads(
     metric_points["ci_workflow_run_status"].append(
         {
             "attributes": [
+                otlp_attr("repository", repo),
                 otlp_attr("workflow", workflow_name),
                 otlp_attr("event", event),
                 otlp_attr("branch", branch),
@@ -243,6 +245,7 @@ def build_otlp_payloads(
             )
 
         job_attrs = [
+            otlp_attr("repository", repo),
             otlp_attr("workflow", workflow_name),
             otlp_attr("job", job_name),
             otlp_attr("runner", runner),
@@ -258,6 +261,7 @@ def build_otlp_payloads(
         metric_points["ci_job_queue_seconds"].append(
             {
                 "attributes": [
+                    otlp_attr("repository", repo),
                     otlp_attr("workflow", workflow_name),
                     otlp_attr("job", job_name),
                     otlp_attr("runner", runner),
@@ -310,6 +314,7 @@ def build_otlp_payloads(
             metric_points["ci_step_duration_seconds"].append(
                 {
                     "attributes": [
+                        otlp_attr("repository", repo),
                         otlp_attr("workflow", workflow_name),
                         otlp_attr("job", job_name),
                         otlp_attr("step", step_name),
@@ -340,7 +345,8 @@ def build_otlp_payloads(
 
     metric_defs = [
         ("ci_workflow_duration_seconds", "Workflow run duration in seconds", "s"),
-        ("ci_workflow_run_status", "Workflow run status (1=success, 0=non-success)", "1"),
+        # Prometheus appends a suffix for the unit, and "_ratio" for "1": the status carries none so its name stays as written.
+        ("ci_workflow_run_status", "Workflow run status (1=success, 0=non-success)", ""),
         ("ci_job_duration_seconds", "Job execution duration in seconds", "s"),
         ("ci_job_queue_seconds", "Job queue wait time in seconds", "s"),
         ("ci_job_billable_minutes", "Estimated GitHub Actions billable minutes for the job", "min"),
