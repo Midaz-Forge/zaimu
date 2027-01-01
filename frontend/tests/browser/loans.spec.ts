@@ -22,6 +22,7 @@ const loan = (id: string, lender: string, paidInstallments: number) => ({
 	paidInstallments,
 	principalAmount: 1000,
 	remainingInstallments: 12 - paidInstallments,
+	remainingPrincipal: (12 - paidInstallments) * 75,
 	remainingTotal: (12 - paidInstallments) * 100,
 	startDate: "2026-02-10",
 	totalInstallments: 12,
@@ -66,6 +67,7 @@ test("Settled loans stay in their own collapsible section, without filters", asy
 			};
 		else if (path === "/bank-sync") data = { connections: [], country: "BR", providers: [] };
 		else if (path === "/country-preferences") data = { preferredCountry: "BR" };
+		else if (path === "/currency-preferences") data = { preferredCurrency: "BRL" };
 		else if (path === "/yield-calendar") data = { countries: [], coverage: [] };
 		else if (path === "/loans") data = loans;
 		return route.fulfill({ body: JSON.stringify(data), contentType: "application/json", status: 200 });
@@ -77,6 +79,15 @@ test("Settled loans stay in their own collapsible section, without filters", asy
 
 	await page.goto(`${baseURL}/loans`, { waitUntil: "commit" });
 	await expect(page.getByText("Banco ativo")).toBeVisible();
+	const summary = page.locator("dl").first();
+	await expect(summary).toContainText("Restante");
+	await expect(summary).toContainText("R$ 1.000,00");
+	await expect(summary).toContainText("Para quitar");
+	await expect(summary).toContainText("R$ 750,00");
+	await expect(summary).toContainText("Parcelas por mês");
+	await expect(summary).toContainText("R$ 100,00");
+	await expect(summary).toContainText("Meses restantes");
+	await expect(summary.getByText("10", { exact: true })).toBeVisible();
 	await expect(page.getByText("Filtros")).toHaveCount(0);
 	await expect(page.getByText("2 empréstimos", { exact: true })).toBeVisible();
 	await expect(page.getByText(/Banco quitado/)).toHaveCount(0);

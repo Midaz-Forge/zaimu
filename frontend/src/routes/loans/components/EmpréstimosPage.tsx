@@ -1,8 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { lazy, Suspense, useState } from "react";
+import { financialReferenceResolver } from "@zaimu/finance/financial-indicators";
+import { lazy, Suspense, useMemo, useState } from "react";
 import { LuChartNoAxesCombined, LuCircleCheck, LuPlus, LuScale } from "react-icons/lu";
-import { PreferredMoneyAmount } from "@/components/currency/PreferredMoneyAmount";
 import { isReadOnly, ViewScopeSelect } from "@/components/sharing";
 import { ActionGroup } from "@/components/ui/ActionGroup";
 import { Button } from "@/components/ui/Button";
@@ -13,17 +13,20 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { useBackgroundModalRecovery } from "@/hooks/use-background-modal-recovery";
 import { useUrlModalSelection } from "@/hooks/use-url-modal-selection";
 import { useUrlViewState } from "@/hooks/use-url-view-state";
-import type { Loan } from "@/lib/api";
+import { type Loan, loanContractsApi } from "@/lib/api";
 import { useModalRecoveryStore } from "@/lib/background-modal-actions";
 import { dataService } from "@/lib/dataService";
+import { getLocalDateKey } from "@/lib/date";
 import { queryKeys, useCacheIdentity } from "@/lib/query-cache";
 import { viewBoolean } from "@/lib/view-state";
 import { LoanCard, LoanCreateDialog, LoanPaymentsDialog } from "@/routes/loans/components";
 import { BankLoansNotice } from "./BankLoansNotice";
+import { loanRemainingInstallments, summarizeActiveLoans } from "./loan-summary";
 import { LoanContractDialog } from "./LoanContractDialog";
 import { LoanContractEditor } from "./LoanContractEditor";
 import { LoanDeleteDialog } from "./LoanDeleteDialog";
 import type { LoanPaymentRecovery } from "./LoanPaymentsDialog";
+import { LoanSummary } from "./LoanSummary";
 const LoanPlannerDialog = lazy(() =>
 	import("./LoanPlannerDialog").then(module => ({ default: module.LoanPlannerDialog })),
 );
@@ -65,13 +68,26 @@ export function EmpréstimosPage() {
 		queryKey: queryKeys.loans.list(identity!),
 	});
 	const selected = loans.data?.find(loan => loan.id === selectedId);
-	const remaining = (loan: Loan) => loan.remainingInstallments ?? loan.totalInstallments;
 	const items = (loans.data ?? []).toSorted((a, b) => a.lender.localeCompare(b.lender, "pt-BR"));
-	const active = items.filter(loan => remaining(loan) > 0);
-	const settled = items.filter(loan => remaining(loan) === 0);
+	const active = items.filter(loan => loanRemainingInstallments(loan) > 0);
+	const settled = items.filter(loan => loanRemainingInstallments(loan) === 0);
+	const today = getLocalDateKey();
+	const needsReference = active.some(loan => !!loan.contractBook?.versions.at(-1)?.terms.rate.indicator);
+	const indicators = useQuery({
+		enabled: needsReference,
+		queryFn: () => loanContractsApi.indicators(),
+		queryKey: ["public", "loan-comparison-indicators"],
+		retry: 1,
+		staleTime: 60 * 60 * 1000,
+	});
+	const reference = useMemo(
+		() => (indicators.data ? financialReferenceResolver(indicators.data) : undefined),
+		[indicators.data],
+	);
+	const summary = summarizeActiveLoans(active, today, reference);
 	const renderCard = (loan: Loan) => (
 		<LoanCard
-			isPaid={remaining(loan) === 0}
+			isPaid={loanRemainingInstallments(loan) === 0}
 			key={loan.id}
 			loan={loan}
 			onDelete={isReadOnly(loan) ? undefined : () => setDeleting(loan)}
@@ -109,18 +125,8 @@ export function EmpréstimosPage() {
 				title="Empréstimos"
 			/>
 			<BankLoansNotice />
-			{!loans.isPending && !(loans.isError && loans.data === undefined) && (
-				<div className="space-y-1">
-					<p className="text-muted-foreground text-sm">Restante</p>
-					<div className="text-3xl font-bold">
-						<PreferredMoneyAmount
-							values={active.map(loan => ({
-								amount: loan.remainingTotal ?? remaining(loan) * loan.installmentAmount,
-								currency: loan.currency ?? "BRL",
-							}))}
-						/>
-					</div>
-				</div>
+			{!loans.isPending && !(loans.isError && loans.data === undefined) && active.length > 0 && (
+				<LoanSummary summary={summary} />
 			)}
 			<QueryRefreshStatus
 				error={loans.isError && loans.data !== undefined}

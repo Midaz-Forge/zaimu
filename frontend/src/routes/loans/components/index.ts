@@ -1,5 +1,6 @@
 export { EmpréstimosPage } from "./EmpréstimosPage";
 export { LoanCard } from "./LoanCard";
+export { LoanSummary } from "./LoanSummary";
 export { LoanCreateDialog } from "./LoanCreateDialog";
 export { LoanPaymentDialog } from "./LoanPaymentDialog";
 export { LoanPaymentsDialog } from "./LoanPaymentsDialog";
