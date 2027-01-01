@@ -11,8 +11,13 @@ import {
 import { normalizeMercadoPagoText } from "@zaimu/finance/statement-parsing/mercado-pago-text";
 import { StatementParseError } from "@zaimu/finance/statement-parsing/statement-parse-error";
 import type { PDFParse as PdfParser, TextResult } from "pdf-parse";
-import pdfWorkerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
 import { ocrStatementText } from "./ocr-statement-text";
+
+/** PDF.js refuses a worker of another version, so this is the one `pdf-parse` ships (its `exports` hide the file). */
+const pdfWorkerUrl = new URL(
+	"../../../node_modules/pdf-parse/dist/pdf-parse/esm/pdf.worker.mjs",
+	import.meta.url,
+).href;
 
 let parserModule: Promise<typeof import("pdf-parse")> | undefined;
 
