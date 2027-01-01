@@ -110,6 +110,89 @@ test("Settled loans stay in their own collapsible section, without filters", asy
 	expect(errors).toEqual([]);
 });
 
+test("Large totals never overlap in the loans summary", async ({ page, baseURL }, info) => {
+	await page.routeWebSocket("**", socket => socket.close());
+	await page.route("**/*", async route => {
+		const url = new URL(route.request().url());
+		const path = url.pathname.replace(/^\/api(?=\/)/, "").replace(/(?<=.)\/$/, "");
+		if (url.origin === baseURL) return route.continue();
+		if (
+			!["127.0.0.1", "localhost"].includes(url.hostname) &&
+			!["fetch", "xhr"].includes(route.request().resourceType())
+		)
+			return route.abort();
+		let data: unknown = [];
+		if (path.includes("/auth/get-session"))
+			data = {
+				session: { expiresAt: "2099-01-01T00:00:00Z", id: "test-session", userId: "owner" },
+				user: {
+					createdAt: "2026-01-01",
+					email: "owner@example.test",
+					emailVerified: true,
+					id: "owner",
+					name: "Owner",
+					updatedAt: "2026-01-01",
+				},
+			};
+		else if (path === "/bank-sync") data = { connections: [], country: "BR", providers: [] };
+		else if (path === "/country-preferences") data = { preferredCountry: "BR" };
+		else if (path === "/currency-preferences") data = { preferredCurrency: "BRL" };
+		else if (path === "/yield-calendar") data = { countries: [], coverage: [] };
+		else if (path === "/loans")
+			data = [
+				{
+					...loan("large", "Banco", 0),
+					installmentAmount: 14725.29,
+					remainingInstallments: 746,
+					remainingPrincipal: 2205132.76,
+					remainingTotal: 3311303.84,
+					totalInstallments: 746,
+				},
+			];
+		return route.fulfill({ body: JSON.stringify(data), contentType: "application/json", status: 200 });
+	});
+	await page.goto(`${baseURL}/loans`, { waitUntil: "commit" });
+	const summary = page.locator("dl").first();
+	await expect(summary).toContainText("R$ 3.311.303,84");
+	await expect(summary).toContainText("R$ 14.725,29");
+	await page.evaluate(() => document.fonts.ready);
+	const widths = info.project.name === "mobile" ? [360, 412] : [640, 768, 1025, 1280, 1690];
+	for (const width of widths) {
+		await page.setViewportSize({ height: 900, width });
+		const problems = await summary.evaluate(list => {
+			const bounds = list.getBoundingClientRect();
+			// The rendered text, since an overflowing amount is wider than its own box.
+			const boxes = [...list.children].map(stat => {
+				const range = document.createRange();
+				range.selectNodeContents(stat);
+				const rects = [...range.getClientRects()];
+				return {
+					bottom: Math.max(...rects.map(rect => rect.bottom)),
+					left: Math.min(...rects.map(rect => rect.left)),
+					right: Math.max(...rects.map(rect => rect.right)),
+					text: stat.textContent,
+					top: Math.min(...rects.map(rect => rect.top)),
+				};
+			});
+			return boxes.flatMap((box, index) => [
+				...(box.right > bounds.right + 1 ? [`${box.text} leaves the card`] : []),
+				...boxes
+					.slice(index + 1)
+					.filter(
+						other =>
+							box.left < other.right &&
+							other.left < box.right &&
+							box.top < other.bottom &&
+							other.top < box.bottom,
+					)
+					.map(other => `${box.text} overlaps ${other.text}`),
+			]);
+		});
+		expect(problems, `at ${width}px`).toEqual([]);
+		if (SHOTS) await page.screenshot({ path: `${SHOTS}/large-totals-${width}.png` });
+	}
+});
+
 test("A payoff far below the debt needs confirmation and keeps what was contracted", async ({
 	page,
 	baseURL,
