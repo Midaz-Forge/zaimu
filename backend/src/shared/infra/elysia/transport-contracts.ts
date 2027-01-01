@@ -11,10 +11,13 @@ const CardRulesReturn = t.Object({
 	cashback: t.Union([
 		t.Null(),
 		t.Object({
+			assetCode: t.Optional(t.String()),
 			conversionAmount: t.Union([t.Null(), t.Number()]),
 			conversionPoints: t.Union([t.Null(), t.Number()]),
 			kind: t.Union([t.Literal("CASHBACK"), t.Literal("POINTS")]),
 			rate: t.Number(),
+			spendAmount: t.Optional(t.Number()),
+			spendCurrency: t.Optional(t.String()),
 			yieldPeriod: t.Union([t.Null(), t.Literal("MONTHLY"), t.Literal("YEARLY")]),
 			yieldReferencePercentage: t.Union([t.Null(), t.Number()]),
 			yieldReferenceRate: t.Union([t.Null(), t.Number()]),

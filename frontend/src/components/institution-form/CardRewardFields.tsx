@@ -14,6 +14,7 @@ export const newReward = (kind: CardReward["kind"]): CardReward => ({
 	conversionPoints: null,
 	kind,
 	rate: 1,
+	...(kind === "POINTS" ? { spendAmount: 1, spendCurrency: "BRL" } : {}),
 	yieldPeriod: null,
 	yieldReferencePercentage: null,
 	yieldReferenceRate: null,
@@ -65,14 +66,37 @@ export function CardRewardFields({
 					value={String(reward.rate || "")}
 				/>
 			) : (
-				<NumericField
-					id={`${id}-reward-rate`}
-					label="Pontos a cada 100 unidades da moeda do cartão gastas"
-					onValueChange={rate => setReward({ rate: Number(rate) })}
-					placeholder="100"
-					required
-					value={String(reward.rate || "")}
-				/>
+				<div className="grid gap-2">
+					<FormFieldRow className="sm:grid-cols-3 [&>*:first-child]:col-span-full sm:[&>*:first-child]:col-span-1">
+						<CurrencySelect
+							assetKind="fiat"
+							label="Moeda do gasto"
+							onValueChange={spendCurrency =>
+								setReward({ spendAmount: reward.spendAmount ?? 100, spendCurrency })
+							}
+							value={reward.spendCurrency ?? ""}
+						/>
+						<NumericField
+							id={`${id}-reward-spend-amount`}
+							label="Valor gasto"
+							onValueChange={amount => setReward({ spendAmount: Number(amount) })}
+							placeholder="1,00"
+							required
+							value={String((reward.spendAmount ?? 100) || "")}
+						/>
+						<NumericField
+							id={`${id}-reward-rate`}
+							label="Pontos ganhos"
+							onValueChange={rate => setReward({ rate: Number(rate) })}
+							placeholder="1,2"
+							required
+							value={String(reward.rate || "")}
+						/>
+					</FormFieldRow>
+					<p className="text-muted-foreground text-xs">
+						Compras em outra moeda são convertidas pela cotação da data da compra.
+					</p>
+				</div>
 			)}
 			{reward.kind === "POINTS" && (
 				<>

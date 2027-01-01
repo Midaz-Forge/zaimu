@@ -1,13 +1,21 @@
 import { describe, expect, test } from "bun:test";
 import { defaultCardRules, withCardRule } from "@zaimu/finance/institution-card-rules";
 import {
+	cardRewardSummary,
 	describeInstitutionCardRules,
 	describeProfileRules,
 	institutionInvoiceSummary,
 	loanRulesSummary,
 } from "./card-rules-summary";
+import { newReward } from "./CardRewardFields";
 import { definedRuleLabels } from "./defined-rules";
-import { buildProposalBody, initialFormState, profileNameProblem, renameProfile } from "./proposal";
+import {
+	buildProposalBody,
+	initialFormState,
+	invalidCardRules,
+	profileNameProblem,
+	renameProfile,
+} from "./proposal";
 import type { PolicyDraft } from "./types";
 
 const institution = { id: "bank", name: "Banco" };
@@ -17,6 +25,21 @@ const profiles = [
 ];
 const draft = (key: string, target: Pick<PolicyDraft, "profileId" | "profileName">) =>
 	({ key, policy: {}, ...target }) as PolicyDraft;
+
+test("a points rule states points, amount and currency; older rules stay valid until edited", () => {
+	const rules = (patch: object) => ({
+		...defaultCardRules,
+		cashback: { ...newReward("POINTS"), rate: 1.2, ...patch },
+	});
+	const dollar = rules({ spendCurrency: "USD" });
+	expect(invalidCardRules(dollar)).toBe(false);
+	expect(cardRewardSummary(dollar)).toBe("Pontos - 1,2 a cada $1.00");
+	expect(invalidCardRules(rules({ spendAmount: 0 }))).toBe(true);
+	expect(invalidCardRules(rules({ spendCurrency: undefined }))).toBe(true);
+	const older = rules({ spendAmount: undefined, spendCurrency: undefined });
+	expect(invalidCardRules(older)).toBe(false);
+	expect(cardRewardSummary(older)).toBe("Pontos - 1,2 a cada 100 na moeda do cartão");
+});
 
 describe("default and defined rules", () => {
 	const found = { accountTypes: null, id: "found", name: "CREDI TESTE", status: "RESERVED" };

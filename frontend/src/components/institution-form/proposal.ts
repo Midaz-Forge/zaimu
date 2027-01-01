@@ -199,6 +199,8 @@ export function invalidCardRules(rules: Rules) {
 	if (!reward) return false;
 	return (
 		!(reward.rate > 0) ||
+		(reward.spendAmount === undefined) !== (reward.spendCurrency === undefined) ||
+		(reward.spendAmount !== undefined && !(reward.spendAmount > 0)) ||
 		(reward.conversionPoints !== null &&
 			(!(reward.conversionPoints > 0) || !(reward.conversionAmount! > 0))) ||
 		(reward.yieldPeriod !== null &&

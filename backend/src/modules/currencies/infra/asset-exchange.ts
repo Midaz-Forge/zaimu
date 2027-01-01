@@ -113,13 +113,17 @@ export interface ConversionNetworks {
 	to?: string | null;
 }
 
-/** Historical conversion with exact quantities and one final half-away-from-zero rounding. */
+/**
+ * Historical conversion with exact quantities and one final half-away-from-zero rounding, to the precision
+ * of `precisionAsset` (the target by default).
+ */
 export async function convertAssetAmount(
 	amount: string,
 	fromInput: string,
 	toInput: string,
 	dateInput: string | Date,
 	networks: ConversionNetworks = {},
+	precisionAsset = toInput,
 ): Promise<string> {
 	const from = normalizeCurrency(fromInput),
 		to = normalizeCurrency(toInput);
@@ -149,9 +153,9 @@ export async function convertAssetAmount(
 		numerator *= price.scale;
 		denominator *= price.units;
 	}
-	numerator *= 10n ** BigInt(currencyDigits(to));
+	numerator *= 10n ** BigInt(currencyDigits(precisionAsset));
 	const negative = numerator < 0n;
 	const absolute = negative ? -numerator : numerator;
 	const rounded = absolute / denominator + ((absolute % denominator) * 2n >= denominator ? 1n : 0n);
-	return unitsToDecimal(negative ? -rounded : rounded, to);
+	return unitsToDecimal(negative ? -rounded : rounded, precisionAsset);
 }

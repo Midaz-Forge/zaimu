@@ -7,6 +7,7 @@ import {
 	mergeProfileRules,
 } from "@zaimu/finance/institution-card-rules";
 import { CARD_NETWORK_LABELS } from "@/lib/card-network";
+import { formatAssetAmount } from "@/lib/format-currency";
 import { refundPolicyLabel } from "@/lib/refund-policies";
 
 export interface RuleLine {
@@ -106,7 +107,11 @@ export function describeCardRules(rules: InstitutionCardRules | null | undefined
 		lines.push({
 			keys: ["cashback"],
 			label: "Recompensa",
-			value: `Pontos - ${String(reward.rate)} a cada 100 gastos${
+			value: `Pontos - ${String(reward.rate).replace(".", ",")} a cada ${
+				reward.spendAmount && reward.spendCurrency
+					? formatAssetAmount(String(reward.spendAmount), reward.spendCurrency)
+					: "100 na moeda do cartão"
+			}${
 				reward.conversionPoints !== null
 					? `, ${reward.conversionPoints} pontos valem ${reward.conversionAmount}`
 					: ""

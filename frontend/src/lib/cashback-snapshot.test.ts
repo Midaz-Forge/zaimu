@@ -38,6 +38,24 @@ test("guest rewards convert on purchase date to native ISO precision and preserv
 	);
 	expect(result).toMatchObject({ cashbackAmount: 150, cashbackCurrency: "JPY" });
 	expect(calls).toEqual([["2026-01-02", "USD", "JPY"]]);
+	const points = await guestCashbackSnapshot(
+		{
+			cashbackAccountId: "reward",
+			cashbackRate: 1.2,
+			cashbackSpendAmount: 1,
+			cashbackSpendCurrency: "USD",
+		},
+		500,
+		"BRL",
+		"2026-01-02",
+		async (date, from, to) => {
+			calls.push([date, from, to]);
+			return 0.2;
+		},
+		owner,
+	);
+	expect(points).toMatchObject({ cashbackAmount: 120, cashbackCurrency: "JPY" });
+	expect(calls.at(-1)).toEqual(["2026-01-02", "BRL", "USD"]);
 	await expect(
 		guestCashbackSnapshot(
 			{ cashbackAccountId: "reward", cashbackRate: 1 },

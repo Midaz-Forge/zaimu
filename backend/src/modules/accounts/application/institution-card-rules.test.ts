@@ -1,0 +1,27 @@
+import { expect, test } from "bun:test";
+import type { InstitutionCardRules } from "@zaimu/finance/institution-card-rules";
+import { assertInstitutionCardRules } from "./institution-card-rules";
+
+const check = (patch: Partial<NonNullable<InstitutionCardRules["cashback"]>>) => () =>
+	assertInstitutionCardRules({
+		cashback: {
+			conversionAmount: null,
+			conversionPoints: null,
+			kind: "POINTS",
+			rate: 1.2,
+			yieldPeriod: null,
+			yieldReferencePercentage: null,
+			yieldReferenceRate: null,
+			...patch,
+		},
+		workingDueDate: false,
+	});
+
+test("points state the spent amount and its fiat currency together", () => {
+	expect(check({ spendAmount: 1, spendCurrency: "USD" })).not.toThrow();
+	expect(check({})).not.toThrow();
+	expect(check({ spendAmount: 1 })).toThrow("juntos");
+	expect(check({ spendCurrency: "USD" })).toThrow("juntos");
+	expect(check({ spendAmount: 1, spendCurrency: "BTC" })).toThrow("fiduciária");
+	expect(check({ kind: "CASHBACK", spendAmount: 1, spendCurrency: "USD" })).toThrow("exclusivos");
+});

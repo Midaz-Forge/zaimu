@@ -40,6 +40,9 @@ export const InstitutionCardRulesDTO = t.Object({
 			conversionPoints: t.Nullable(Positive),
 			kind: t.Union([t.Literal("CASHBACK"), t.Literal("POINTS")]),
 			rate: Positive,
+			/** Points only: `rate` points are earned at each `spendAmount` of `spendCurrency`. */
+			spendAmount: t.Optional(Positive),
+			spendCurrency: t.Optional(t.String({ pattern: "^[A-Z]{3}$" })),
 			yieldPeriod: t.Nullable(t.Union([t.Literal("MONTHLY"), t.Literal("YEARLY")])),
 			yieldReferencePercentage: t.Nullable(Positive),
 			yieldReferenceRate: t.Nullable(Positive),

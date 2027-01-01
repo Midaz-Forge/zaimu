@@ -5,6 +5,7 @@ import {
 	defaultLoanRules,
 	type InstitutionCardRules,
 	type InstitutionProfileRules,
+	rewardSpending,
 } from "@zaimu/finance/institution-card-rules";
 import { isCryptoAsset } from "@zaimu/finance/money";
 import { businessNow } from "@zaimu/finance/time-zone";
@@ -79,6 +80,12 @@ export function assertInstitutionCardRules(rules: InstitutionCardRules | Institu
 		throw new HttpException("Informe pontos e valor da conversão juntos", 400);
 	if (reward.kind === "CASHBACK" && reward.conversionPoints !== null)
 		throw new HttpException("Conversão é exclusiva para pontos", 400);
+	if ((reward.spendAmount === undefined) !== (reward.spendCurrency === undefined))
+		throw new HttpException("Informe moeda e valor gasto juntos", 400);
+	if (reward.kind === "CASHBACK" && reward.spendCurrency !== undefined)
+		throw new HttpException("Moeda e valor gasto são exclusivos para pontos", 400);
+	if (reward.spendCurrency !== undefined && isCryptoAsset(reward.spendCurrency))
+		throw new HttpException("O gasto que gera pontos deve usar moeda fiduciária", 400);
 }
 
 export type RawQuery = Parameters<Parameters<typeof withRawTransaction>[0]>[0];
@@ -177,6 +184,7 @@ export async function cardRulesForPurchase(cardId: string, userId: string, date:
 	const rules = await accountCardRules(card.financialAccountId, date);
 	return {
 		...cardRuleValues(rules),
+		...rewardSpending(rules),
 		cashbackAccountId: await rewardAccountForRules(card.financialAccountId, rules),
 	};
 }

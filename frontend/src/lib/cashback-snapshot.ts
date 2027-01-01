@@ -1,4 +1,4 @@
-import { cardRuleValues } from "@zaimu/finance/institution-card-rules";
+import { cardRuleValues, rewardSpending } from "@zaimu/finance/institution-card-rules";
 import { roundMoney } from "@zaimu/finance/money";
 import { primaryCurrency } from "./account-assets";
 import type { CreditCard } from "./api";
@@ -17,7 +17,8 @@ export async function guestCashbackSnapshot(
 			| "cashbackYieldReferencePercentage"
 			| "cashbackYieldReferenceRate"
 		>
-	>,
+	> &
+		ReturnType<typeof rewardSpending>,
 	total: number,
 	source: string,
 	date: string,
@@ -31,6 +32,7 @@ export async function guestCashbackSnapshot(
 		card = {
 			...card,
 			...cardRuleValues(rules),
+			...rewardSpending(rules),
 			cashbackAccountId: await localRuleRewardAccount(sourceAccount.data, rules, owner),
 		};
 	}
@@ -38,10 +40,14 @@ export async function guestCashbackSnapshot(
 	const account = await localAccounts.getById(card.cashbackAccountId, owner);
 	if (!account) throw new Error("Conta de recompensa indisponível");
 	const currency = primaryCurrency(account.data) ?? "BRL";
-	const factor = currency === source ? 1 : await rate(date, source, currency);
+	const spent = card.cashbackSpendCurrency ?? currency;
+	const factor = spent === source ? 1 : await rate(date, source, spent);
 	return {
 		cashbackAccountId: card.cashbackAccountId,
-		cashbackAmount: roundMoney(((total * card.cashbackRate) / 100) * factor, currency),
+		cashbackAmount: roundMoney(
+			((total * card.cashbackRate) / (card.cashbackSpendAmount ?? 100)) * factor,
+			currency,
+		),
 		cashbackCurrency: currency,
 		cashbackYieldPeriod: card.cashbackYieldPeriod ?? null,
 		cashbackYieldReferencePercentage: card.cashbackYieldReferencePercentage ?? null,

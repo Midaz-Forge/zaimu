@@ -18,9 +18,6 @@ export function InstitutionCardRuleFields({
 	onChange: (value: InstitutionCardRules) => void;
 }) {
 	const reward = value.cashback;
-	const setReward = (patch: Partial<NonNullable<InstitutionCardRules["cashback"]>>) => {
-		if (reward) onChange({ ...value, cashback: { ...reward, ...patch } });
-	};
 	return (
 		<div className="space-y-4">
 			<CustomSelect
@@ -80,11 +77,14 @@ export function InstitutionCardRuleFields({
 					<CustomSelect
 						label="Tipo de recompensa"
 						onValueChange={kind =>
-							setReward({
-								assetCode: undefined,
-								conversionAmount: null,
-								conversionPoints: null,
-								kind: kind as "CASHBACK" | "POINTS",
+							onChange({
+								...value,
+								cashback: {
+									...newReward(kind as "CASHBACK" | "POINTS"),
+									yieldPeriod: reward.yieldPeriod,
+									yieldReferencePercentage: reward.yieldReferencePercentage,
+									yieldReferenceRate: reward.yieldReferenceRate,
+								},
 							})
 						}
 						options={[

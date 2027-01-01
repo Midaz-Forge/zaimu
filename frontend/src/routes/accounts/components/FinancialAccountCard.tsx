@@ -256,7 +256,7 @@ export function FinancialAccountCard({
 			</div>
 			<div className="mt-3.5 flex flex-col gap-1 border-t border-white/7 pt-3">
 				{account.type === "CREDIT_CARD" ? (
-					<CreditCardAccountSummary accountId={account.id} />
+					<CreditCardAccountSummary account={account} />
 				) : account.type === "REWARDS" && account.rewardsAccount?.kind === "POINTS" ? (
 					<>
 						<p className="m-0 text-xs text-[#8b8b9e]">Pontos acumulados</p>

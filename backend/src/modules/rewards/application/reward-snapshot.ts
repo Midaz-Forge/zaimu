@@ -6,6 +6,9 @@ import { queryRaw } from "~/shared/infra/sql";
 export interface RewardTerms {
 	cashbackAccountId: string | null;
 	cashbackRate: number | null;
+	/** Points: `cashbackRate` is earned at each amount of this currency, instead of being a percentage. */
+	cashbackSpendAmount?: number;
+	cashbackSpendCurrency?: string;
 	cashbackYieldPeriod?: "MONTHLY" | "YEARLY" | null;
 	cashbackYieldReferencePercentage?: number | null;
 	cashbackYieldReferenceRate?: number | null;
@@ -26,9 +29,19 @@ export async function rewardAssetCode(
 	return account.assetCode;
 }
 
-/** Fiat purchase inputs are numbers; multiplication starts from their decimal text. */
-export function rewardPrincipal(total: number, rate: number): string {
-	if (!Number.isFinite(total) || total < 0 || !Number.isFinite(rate) || rate < 0)
+/**
+ * Fiat purchase inputs are numbers; multiplication starts from their decimal text. `rate` is earned at each
+ * `per` of the total: a percentage by default.
+ */
+export function rewardPrincipal(total: number, rate: number, per = 100): string {
+	if (
+		!Number.isFinite(total) ||
+		total < 0 ||
+		!Number.isFinite(rate) ||
+		rate < 0 ||
+		!Number.isFinite(per) ||
+		per <= 0
+	)
 		throw new HttpException("Valor de recompensa inválido", 400);
 	const decimal = (value: number) => {
 		const [coefficient, exponent = "0"] = String(value).toLowerCase().split("e");
@@ -41,9 +54,16 @@ export function rewardPrincipal(total: number, rate: number): string {
 	};
 	const left = decimal(total),
 		right = decimal(rate);
-	const digits = left.digits + right.digits + 2;
-	const text = (left.units * right.units).toString().padStart(digits + 1, "0");
-	return `${text.slice(0, -digits)}.${text.slice(-digits)}`;
+	const text = (units: bigint, digits: number) => {
+		const padded = units.toString().padStart(digits + 1, "0");
+		return `${padded.slice(0, -digits)}.${padded.slice(-digits)}`;
+	};
+	if (per === 100) return text(left.units * right.units, left.digits + right.digits + 2);
+	// Other divisors may not terminate: 18 digits is the most a conversion accepts.
+	const divisor = decimal(per);
+	const numerator = left.units * right.units * 10n ** BigInt(divisor.digits + 18);
+	const denominator = divisor.units * 10n ** BigInt(left.digits + right.digits);
+	return text((numerator * 2n + denominator) / (denominator * 2n), 18);
 }
 
 /**
@@ -56,15 +76,18 @@ export async function buildRewardSnapshot(
 	total: number,
 	source: string,
 	date: string,
+	convert: typeof convertAssetAmount = convertAssetAmount,
 ) {
 	if (!terms.cashbackAccountId || !terms.cashbackRate) return {};
 	return {
 		cashbackAccountId: terms.cashbackAccountId,
-		cashbackAmount: await convertAssetAmount(
-			rewardPrincipal(total, terms.cashbackRate),
+		cashbackAmount: await convert(
+			rewardPrincipal(total, terms.cashbackRate, terms.cashbackSpendAmount),
 			source,
-			currency,
+			terms.cashbackSpendCurrency ?? currency,
 			date,
+			{},
+			currency,
 		),
 		cashbackCurrency: currency,
 		cashbackYieldPeriod: terms.cashbackYieldPeriod,

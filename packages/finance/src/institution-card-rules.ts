@@ -30,7 +30,11 @@ export interface InstitutionCardRules {
 	cashback: null | {
 		kind: "CASHBACK" | "POINTS";
 		assetCode?: string;
+		/** Percentage of the purchase, or points earned at each `spendAmount` of `spendCurrency`. */
 		rate: number;
+		/** Points only, always with `spendCurrency`; absent in older rules: each 100 of the card's currency. */
+		spendAmount?: number;
+		spendCurrency?: string;
 		conversionPoints: number | null;
 		conversionAmount: number | null;
 		yieldPeriod: "MONTHLY" | "YEARLY" | null;
@@ -169,6 +173,16 @@ export function resolveInstitutionInvoiceRules(
 		sameStatementRefundPolicy: rules.creditRefundSameStatementPolicy ?? null,
 		statementClosingInclusive: rules.creditStatementClosingInclusive ?? false,
 	};
+}
+
+/** Spending that earns the points of a card reward; empty for cashback and older points rules. */
+export function rewardSpending(rules: InstitutionCardRules): {
+	cashbackSpendAmount?: number;
+	cashbackSpendCurrency?: string;
+} {
+	const reward = rules.cashback;
+	if (reward?.kind !== "POINTS" || !reward.spendAmount || !reward.spendCurrency) return {};
+	return { cashbackSpendAmount: reward.spendAmount, cashbackSpendCurrency: reward.spendCurrency };
 }
 
 export function cardRuleValues(rules: InstitutionCardRules) {
