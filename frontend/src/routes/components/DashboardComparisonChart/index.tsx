@@ -163,7 +163,6 @@ export function DashboardComparisonChart() {
 				/>
 				<ChartStepper
 					label="Posteriores"
-					max={12}
 					min={0}
 					onChange={periodsAfter => setSettings({ ...settings, periodsAfter })}
 					value={settings.periodsAfter}
