@@ -108,5 +108,6 @@ the entrypoint. Without named specs it runs only the scenarios the changed files
 the routes it visits and the modals its `covers()` declares, so a shared component runs every page and component
 scenario that uses it and nothing else. CI passes the changed files through `BROWSER_CHANGED_FILES`; locally they are
 the working tree and the branch commits since `main`/`master`; `--all` runs everything and named specs or a `-g`
-filter select explicitly. If a CI job needs more Playwright workers, set `BROWSER_BUDGET_WORKERS` and
+filter select explicitly. The `browser plan` job counts the
+selected scenarios and splits them in shards of up to 45, each in its own runner. If a CI job needs more Playwright workers, set `BROWSER_BUDGET_WORKERS` and
 `BROWSER_BUDGET_SLOTS` in that job's environment instead of bypassing the wrapper.

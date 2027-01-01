@@ -23,6 +23,8 @@ Arquivos estão classificados explicitamente em `scripts/testing/test-manifest.j
 
 No CI, integrações e E2E são divididas em shards: `scripts/ci-plan.ts` cria um job a cada 150 segundos de testes (`SHARD_TARGET_SECONDS` em `scripts/testing/shards.ts`) e o runner recebe `--shard=1/3`. Os arquivos são distribuídos pela duração medida; arquivo sem medição pesa a mediana. O balanceamento é automático: cada nightly com CI aprovada publica o artefato `test-durations` com os tempos medidos e a detecção da execução seguinte o repassa a todos os shards. `scripts/testing/test-durations.json` é só o fallback de quando não há artefato; `bun run test:durations` o atualiza.
 
+Uma suíte que falha não interrompe as seguintes: o runner executa todas e lista as que falharam no fim. O job `Script tests` roda `test:runner` em todo CI, com SOPS e age instalados, porque os scripts não pertencem a nenhum pacote afetado.
+
 Um arquivo de teste nunca é dividido entre shards, então ele limita o tempo mínimo da CI. Regra: arquivo de integração ou E2E não passa de 75 segundos (`SLOW_FILE_SECONDS`, metade de um shard); acima disso, divida-o por assunto em vários arquivos e classifique cada um no manifesto. Cada job da CI, inclusive em pull requests, mede os arquivos, lista os mais lentos no resumo e emite um aviso para os que passam do limite. É aviso e não falha, porque um runner sobrecarregado também deixa o arquivo lento. Confirmado em duas medições, o Claude Code abre um pull request com a divisão ([guia](development/ai.md#splitting-slow-test-files)).
 
 Execução direta de testes que exigem serviços falha sem fixture validada do runner. Use o comando do pacote em vez de configurar URLs de bancos ou brokers compartilhados. Nunca aplique fixtures em ambientes de desenvolvimento ou produção.
@@ -38,6 +40,8 @@ Uma execução completa e uma execução backend de integração passaram simult
 ## Navegador
 
 `bun run test:browser` gera antes o cliente da API e o contrato SQL (dependência no Turbo) e executa os cenários funcionais de `frontend/tests/browser` em Chromium headless, com um único servidor Vite e requisições externas interceptadas. Sem nomes, o script roda só os cenários que os arquivos alterados alcançam: um cenário depende dos módulos que importa, das páginas de fixture que abre, das rotas que visita e dos modais que declara em `covers()`, então um componente compartilhado roda todas as páginas e componentes que o usam e mais nada. No CI os arquivos alterados vêm de `BROWSER_CHANGED_FILES`; localmente são a árvore de trabalho e os commits da branch desde `main`/`master`. Nomeie os arquivos para escolher à mão (`bun run test:browser toasts.spec.ts`, ou `bun -F frontend test:browser toasts.spec.ts`); `--all` roda a suíte inteira e `--headed` abre a janela. O servidor de cada configuração Playwright lê a porta de `BROWSER_PORT` (com o valor atual como padrão), para execuções simultâneas não colidirem. Exige `bunx playwright install chromium` (ou `BROWSER_CHROMIUM_PATH`).
+
+No CI, o job `browser plan` gera as fontes uma vez e conta os cenários selecionados; cada shard recebe até 45 (`TESTS_PER_SHARD` em `frontend/scripts/browser-selection.ts`, cerca de cinco minutos), executa `test:browser --shard=1/5` e guarda os traces das falhas no artefato `browser-traces-*`.
 
 ## Performance do frontend
 

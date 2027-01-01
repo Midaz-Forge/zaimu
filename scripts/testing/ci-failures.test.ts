@@ -38,7 +38,11 @@ test("each check has the command that repeats it, and setup failures have none",
 	expect(commandsOf("Build images / frontend (image)", "Build and publish")).toEqual(
 		turbo("build", "frontend"),
 	);
-	expect(commandsOf("CI / Browser / frontend (browser scenarios)", "Run the browser scenarios")).toEqual([
+	expect(commandsOf("CI / Script tests", "Run the script tests")).toEqual([
+		["bun", "check", "--project", "scripts/tsconfig.json"],
+		["bun", "run", "test:runner"],
+	]);
+	expect(commandsOf("CI / frontend (browser scenarios 2/5)", "Run the browser scenarios")).toEqual([
 		["bun", "run", "test:browser", "--", "--all"],
 	]);
 	expect(commandsOf("CI / Native tests / site-update (Rust tests)", "Run tests")[0]?.[0]).toBe("cargo");

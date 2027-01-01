@@ -40,15 +40,15 @@ export function commandsOf(job: string, step: string): string[][] {
 	if (step === "Generate sources")
 		return [["bunx", "turbo", "run", "export", "generate", "--filter=frontend..."]];
 	if (step === "Run the browser scenarios") return [["bun", "run", "test:browser", "--", "--all"]];
-	if (step === "Run the performance budgets") return [["bun", "run", "test:performance"]];
-	const name = job.split(" / ").at(-1)!;
-	const [, target, detail] = /^(\S+) \((.+)\)$/.exec(name) ?? [];
-	if (!target || !detail) return [];
-	if (step === "Check shared runner types and failure regressions")
+	if (step === "Run the script tests")
 		return [
 			["bun", "check", "--project", "scripts/tsconfig.json"],
 			["bun", "run", "test:runner"],
 		];
+	if (step === "Run the performance budgets") return [["bun", "run", "test:performance"]];
+	const name = job.split(" / ").at(-1)!;
+	const [, target, detail] = /^(\S+) \((.+)\)$/.exec(name) ?? [];
+	if (!target || !detail) return [];
 	if (step === "Run tests") {
 		if (target === "site-update")
 			return [

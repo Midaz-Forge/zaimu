@@ -67,3 +67,16 @@ test("jobs after CI run although one of its two jobs is skipped", () => {
 	expect(afterCi.length).toBeGreaterThan(1);
 	for (const job of afterCi) expect(job.if).toMatch(/!cancelled\(\)|always\(\)/);
 });
+
+test("the verdict of the checks waits for every one of them", async () => {
+	const { passed, ...checks } = await jobsOf("checks.yml");
+	expect(needsOf(passed!).sort()).toEqual(Object.keys(checks).sort());
+});
+
+test("the browser scenarios are split in the planned shards", async () => {
+	const { browser } = await jobsOf("checks.yml");
+	expect(browser!.name).toContain("matrix.shard");
+	expect(browser!.strategy!.matrix).toEqual({
+		shard: "${{ fromJSON(needs.browser-plan.outputs.shards) }}",
+	});
+});

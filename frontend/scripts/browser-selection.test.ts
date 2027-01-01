@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { resolve } from "node:path";
-import { choosesTests } from "./browser-selection";
+import { choosesTests, planShards } from "./browser-selection";
 
 const frontend = resolve(import.meta.dir, "..");
 const script = "scripts/test-browser.ts";
@@ -25,4 +25,13 @@ test("without named specs the script runs nothing when no changed file reaches a
 	});
 	expect(result.exitCode).toBe(0);
 	expect(result.stdout.toString()).toContain("No browser scenario depends on the changed files");
+});
+
+test("the shards follow the number of scenarios, never more than the files that hold them", () => {
+	expect(planShards("Listing tests:\nTotal: 1 test in 1 file\n")).toEqual(["1/1"]);
+	expect(planShards("Total: 45 tests in 9 files")).toEqual(["1/1"]);
+	expect(planShards("Total: 46 tests in 9 files")).toEqual(["1/2", "2/2"]);
+	expect(planShards("Total: 217 tests in 48 files")).toHaveLength(5);
+	expect(planShards("Total: 400 tests in 2 files")).toEqual(["1/2", "2/2"]);
+	expect(() => planShards("Error: no tests found")).toThrow("No browser scenario was listed");
 });

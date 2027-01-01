@@ -25,3 +25,14 @@ export function needsFixtures(args: string[], specs: Record<string, string>) {
 			text.includes("/tests/browser/fixtures/"),
 	);
 }
+
+/** About five minutes of a CI runner, which runs one scenario at a time. */
+const TESTS_PER_SHARD = 45;
+
+/** The shards (`1/3`) that split what `playwright test --list` printed. Playwright keeps each file in one shard. */
+export function planShards(listing: string) {
+	const [, tests, files] = /^Total: (\d+) tests? in (\d+) files?/m.exec(listing) ?? [];
+	if (!Number(tests)) throw new Error(`No browser scenario was listed:\n${listing}`);
+	const count = Math.min(Number(files), Math.ceil(Number(tests) / TESTS_PER_SHARD));
+	return Array.from({ length: count }, (_, index) => `${index + 1}/${count}`);
+}
