@@ -4,7 +4,10 @@
  * Secret of that environment, so the sops-secrets-operator takes over a hand-made Secret without dropping or blanking
  * any variable.
  *
- *   bun run sops:import-live <staging|prod> [--context <kubectl context>]
+ *   bun run sops:import-live <staging|prod> [--context <kubectl context>] [--from-namespace <namespace>]
+ *
+ * `--from-namespace` reads the Secret from another namespace, such as the former `zaimu-prod`; the file always targets the
+ * environment's own namespace.
  *
  * The values are read with `kubectl`, kept in memory and piped to `sops encrypt` (public recipients from `.sops.yaml`, so no
  * private key is needed). They are never printed or written in plaintext; the encrypted file replaces the overlay's one only
@@ -15,6 +18,10 @@ import { resolve } from "node:path";
 export type Environment = "prod" | "staging";
 
 const ENVIRONMENTS: Environment[] = ["staging", "prod"];
+
+/** Production is the default and takes the bare project name. */
+export const namespaceOf = (environment: Environment) =>
+	environment === "prod" ? "zaimu" : `zaimu-${environment}`;
 
 export function buildSopsSecret(data: Record<string, string>, namespace?: string): string {
 	const entries = Object.keys(data)
@@ -71,40 +78,33 @@ async function run(cmd: string[], stdin?: string) {
 
 async function main() {
 	const args = process.argv.slice(2);
-	const environment = args.find(arg => !arg.startsWith("--")) as Environment | undefined;
+	const environment = args[0] as Environment | undefined;
 	if (!environment || !ENVIRONMENTS.includes(environment)) {
-		throw new Error(`usage: bun run sops:import-live <${ENVIRONMENTS.join("|")}> [--context <name>]`);
+		throw new Error(
+			`usage: bun run sops:import-live <${ENVIRONMENTS.join("|")}> [--context <name>] [--from-namespace <name>]`,
+		);
 	}
 	const contextIndex = args.indexOf("--context");
 	const context = contextIndex === -1 ? [] : ["--context", args[contextIndex + 1] ?? ""];
 
-	const live = await run([
-		"kubectl",
-		...context,
-		"-n",
-		`zaimu-${environment}`,
-		"get",
-		"secret",
-		"zaimu-env",
-		"-o",
-		"json",
-	]);
+	const fromIndex = args.indexOf("--from-namespace");
+	const source = fromIndex === -1 ? namespaceOf(environment) : (args[fromIndex + 1] ?? "");
+
+	const live = await run(["kubectl", ...context, "-n", source, "get", "secret", "zaimu-env", "-o", "json"]);
 	const data = decodeSecretData(live);
 	const keys = Object.keys(data);
 	if (keys.length === 0) {
-		throw new Error(`zaimu-${environment}/zaimu-env has no data`);
+		throw new Error(`${source}/zaimu-env has no data`);
 	}
 
 	const target = `infra/secrets/${environment}.enc.yaml`;
 	const encrypted = await run(
 		["sops", "encrypt", "--filename-override", target, "--input-type", "yaml", "--output-type", "yaml"],
-		buildSopsSecret(data, `zaimu-${environment}`),
+		buildSopsSecret(data, namespaceOf(environment)),
 	);
 	await Bun.write(resolve(target), encrypted);
 
-	console.log(
-		`${target}: ${keys.length} keys encrypted from zaimu-${environment}/zaimu-env (values not shown).`,
-	);
+	console.log(`${target}: ${keys.length} keys encrypted from ${source}/zaimu-env (values not shown).`);
 }
 
 if (import.meta.main) {

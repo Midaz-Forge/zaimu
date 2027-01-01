@@ -728,7 +728,11 @@ async function kafkaConfigs(parsed: ParsedKafkaUrl, args: string[]) {
 	}
 }
 
-async function kafkaAcls(role: string) {
+/**
+ * Topics and groups are named `<role>.<name>`. The separator is part of the prefix because production's role is the bare project
+ * name: without it, `app` would also reach the topics of `app_staging` and `app_dev`.
+ */
+export async function kafkaAcls(role: string) {
 	const { AclOperationTypes, AclPermissionTypes, AclResourceTypes, ResourcePatternTypes } =
 		await import("kafkajs");
 	const common = {
@@ -736,7 +740,7 @@ async function kafkaAcls(role: string) {
 		operation: AclOperationTypes.ALL,
 		permissionType: AclPermissionTypes.ALLOW,
 		principal: `User:${role}`,
-		resourceName: role,
+		resourceName: `${role}.`,
 		resourcePatternType: ResourcePatternTypes.PREFIXED,
 	} as const;
 	return [

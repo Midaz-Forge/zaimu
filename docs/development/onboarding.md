@@ -41,7 +41,7 @@ GitHub variables (`.github/vars/<environment>.env`) are not secret and are edite
 
 `database` provisions every service whose connection URL key appears in the committed SOPS files — `DATABASE_URL`
 (PostgreSQL), `MONGODB_URL` (MongoDB), `REDIS_URL` (Redis), `RABBITMQ_URL` (RabbitMQ) and `KAFKA_URL` (Kafka) — and skips the
-others. Adding a key through `sops` enables that service. It creates `zaimu_prod`, `zaimu_staging`, `zaimu_dev` and
+others. Adding a key through `sops` enables that service. It creates `zaimu` (prod), `zaimu_staging`, `zaimu_dev` and
 `zaimu_test` principals with a generated password (see the [secrets guide](secrets.md#service-credentials)), writes the URLs
 to the encrypted files that list the key and the local `local.enc.env` overlays, and sets the service's GitHub test secret.
 

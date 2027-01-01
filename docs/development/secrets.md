@@ -7,15 +7,15 @@ output, and agents cannot write `*.enc.*` or `*.dec.*` (`scripts/agent-hooks/blo
 
 ## Files
 
-| File                                            | Consumer                                                                                           | Decrypted by                                      | age recipients    |
-| ----------------------------------------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------- | ----------------- |
-| `infra/secrets/staging.enc.yaml`                | SopsSecret `zaimu-env`, namespace `zaimu-staging` (Argo CD); consulted for Compose                 | sops-secrets-operator                             | personal, staging |
-| `infra/secrets/prod.enc.yaml`                   | SopsSecret `zaimu-env`, namespace `zaimu-prod` (Argo CD); `deploy:compose` decrypts it for Compose | sops-secrets-operator; `sops` in `deploy:compose` | personal, prod    |
-| `.github/secrets/staging.enc.yaml`              | nightly and CI workflows                                                                           | `.github/actions/sops-env`                        | personal, staging |
-| `.github/secrets/prod.enc.yaml`                 | stable workflows                                                                                   | `.github/actions/sops-env`                        | personal, prod    |
-| `backend/dev.enc.env`, `frontend/dev.enc.env`   | local `dev` (replaces `.env`)                                                                      | `sops-run`, `scripts/dev-up.ts`                   | personal          |
-| `{backend,frontend,packages/sql}/local.enc.env` | per-person variables (replace `.env`); **untracked**                                               | same                                              | personal          |
-| `infra/cloud/bootstrap.enc.env`                 | OpenTofu bootstrap (`bootstrap`)                                                                   | `sops exec-env`                                   | personal          |
+| File                                            | Consumer                                                                                      | Decrypted by                                      | age recipients    |
+| ----------------------------------------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------- | ----------------- |
+| `infra/secrets/staging.enc.yaml`                | SopsSecret `zaimu-env`, namespace `zaimu-staging` (Argo CD); consulted for Compose            | sops-secrets-operator                             | personal, staging |
+| `infra/secrets/prod.enc.yaml`                   | SopsSecret `zaimu-env`, namespace `zaimu` (Argo CD); `deploy:compose` decrypts it for Compose | sops-secrets-operator; `sops` in `deploy:compose` | personal, prod    |
+| `.github/secrets/staging.enc.yaml`              | nightly and CI workflows                                                                      | `.github/actions/sops-env`                        | personal, staging |
+| `.github/secrets/prod.enc.yaml`                 | stable workflows                                                                              | `.github/actions/sops-env`                        | personal, prod    |
+| `backend/dev.enc.env`, `frontend/dev.enc.env`   | local `dev` (replaces `.env`)                                                                 | `sops-run`, `scripts/dev-up.ts`                   | personal          |
+| `{backend,frontend,packages/sql}/local.enc.env` | per-person variables (replace `.env`); **untracked**                                          | same                                              | personal          |
+| `infra/cloud/bootstrap.enc.env`                 | OpenTofu bootstrap (`bootstrap`)                                                              | `sops exec-env`                                   | personal          |
 
 Each environment has **one** runtime file (`infra/secrets/<environment>.enc.yaml`): the same SopsSecret is applied
 to Kubernetes and is the only source for the Compose deploy, so no variables are duplicated. Both files carry the same
@@ -132,17 +132,19 @@ key provider. `TF_SECRET` may also come from the machine environment (see `cd.md
 `bun run services:provision` (alias `db:provision`; also the `database` step of `bun run onboard`) provisions the services whose
 connection URL key is listed in the committed SOPS files, and skips the rest:
 
-| Service    | URL key        | Admin URL variable                                                                                                                  | Provisioned                                                                                                                                                                    |
-| ---------- | -------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| PostgreSQL | `DATABASE_URL` | `POSTGRES_ADMIN_URL`                                                                                                                | Role and database `zaimu_<env>`; `LOGIN NOSUPERUSER NOCREATEROLE NOBYPASSRLS`, `CREATEDB` only for `test`, `REVOKE ALL ON DATABASE ... FROM PUBLIC` and on the `public` schema |
-| MongoDB    | `MONGODB_URL`  | `MONGODB_ADMIN_URL`                                                                                                                 | User and database `zaimu_<env>` with `dbOwner` on that database                                                                                                                |
-| Redis      | `REDIS_URL`    | `REDIS_ADMIN_URL`                                                                                                                   | ACL user `zaimu_<env>` with its own password (`+@all ~*`)                                                                                                                      |
-| RabbitMQ   | `RABBITMQ_URL` | `RABBITMQ_ADMIN_URL` (`amqp(s)://` or `http(s)://` management API; derived or overridden with `?managementUrl=`/`?managementPort=`) | Vhost `zaimu_<env>`, user with permissions on that vhost (`management` tag for `test` so the runner cleans its namespaced queues)                                              |
-| Kafka      | `KAFKA_URL`    | `KAFKA_ADMIN_URL` (`kafka://user:pass@broker1:9092,broker2:9092?...`)                                                               | SCRAM credential through `kafka-configs` (or `KAFKA_CONFIGS_BIN`) and prefixed topic/group ACLs on `zaimu_<env>`                                                               |
+`<role>` is `zaimu` in prod and `zaimu_staging`, `zaimu_dev` or `zaimu_test` elsewhere.
+
+| Service    | URL key        | Admin URL variable                                                                                                                  | Provisioned                                                                                                                                                               |
+| ---------- | -------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| PostgreSQL | `DATABASE_URL` | `POSTGRES_ADMIN_URL`                                                                                                                | Role and database `<role>`; `LOGIN NOSUPERUSER NOCREATEROLE NOBYPASSRLS`, `CREATEDB` only for `test`, `REVOKE ALL ON DATABASE ... FROM PUBLIC` and on the `public` schema |
+| MongoDB    | `MONGODB_URL`  | `MONGODB_ADMIN_URL`                                                                                                                 | User and database `<role>` with `dbOwner` on that database                                                                                                                |
+| Redis      | `REDIS_URL`    | `REDIS_ADMIN_URL`                                                                                                                   | ACL user `<role>` with its own password (`+@all ~*`)                                                                                                                      |
+| RabbitMQ   | `RABBITMQ_URL` | `RABBITMQ_ADMIN_URL` (`amqp(s)://` or `http(s)://` management API; derived or overridden with `?managementUrl=`/`?managementPort=`) | Vhost `<role>`, user with permissions on that vhost (`management` tag for `test` so the runner cleans its namespaced queues)                                              |
+| Kafka      | `KAFKA_URL`    | `KAFKA_ADMIN_URL` (`kafka://user:pass@broker1:9092,broker2:9092?...`)                                                               | SCRAM credential through `kafka-configs` (or `KAFKA_CONFIGS_BIN`) and topic/group ACLs on the prefix `<role>.`                                                            |
 
 The admin URLs come from the machine environment or a `$NAME` prompt in `bun run onboard database`; they are never stored. For
 PostgreSQL the admin URL's database name is ignored: administration connects to the `postgres` maintenance database, and role
-URLs use `zaimu_<env>` on the same server. The generated credentials are written to the existing entries of
+URLs use `<role>` on the same server. The generated credentials are written to the existing entries of
 `infra/secrets/<environment>.enc.yaml`, `.github/secrets/<environment>.enc.yaml` and the local `backend/local.enc.env` and
 `packages/sql/local.enc.env`; a service only writes to files that already list its key. The test credentials become the GitHub
 secrets `DATABASE_TEST_URL`, `MONGODB_TEST_URL`, `REDIS_TEST_URL`, `RABBITMQ_TEST_URL` and `KAFKA_TEST_URL` (the test runner
@@ -151,7 +153,7 @@ consumes PostgreSQL, Redis and RabbitMQ). Existing stored credentials are reused
 preserved for the app).
 
 **An environment that already runs under another user or database is not migrated.** A stored URL whose user is not
-`zaimu_<env>` counts as missing, and provisioning replaces it with one for a new, empty database. Development
+`<role>` counts as missing, and provisioning replaces it with one for a new, empty database. Development
 and staging share one database today ([rules](../engineering-rules.md#environments-sharing-one-database)) and stop sharing it.
 Copy the data first, and review `git diff` before committing: the next deploy of that environment uses the new URL.
 
@@ -175,10 +177,10 @@ One-time bootstrap (by a person; nothing here is automated):
     ```
 
 2. `kubectl apply -f infra/kubernetes/argocd/project.yaml -f infra/kubernetes/argocd/sops-operator.yaml`.
-3. Fill the real values. When the environment already runs on a hand-made `zaimu-env`, `bun run sops:import-live <staging|prod>` rebuilds the environment's shared file from that live Secret (values piped to `sops encrypt`, never printed; it applies nothing). Otherwise: `sops infra/secrets/<env>.enc.yaml`, commit, push.
+3. Fill the real values. When the environment already runs on a hand-made `zaimu-env`, `bun run sops:import-live <staging|prod>` rebuilds the environment's shared file from that live Secret (values piped to `sops encrypt`, never printed; it applies nothing; add `--from-namespace zaimu-prod` while the production Secret still lives in the former namespace). Otherwise: `sops infra/secrets/<env>.enc.yaml`, commit, push.
 4. Migrating from the hand-made Secret: delete `zaimu-env` right before the first sync (running pods keep their
    loaded environment). The PreSync migrate Job runs before the `SopsSecret` exists on the first sync, so create the
-   Secret first with `argocd app sync zaimu-<env> --resource isindir.github.com:SopsSecret:zaimu-env`, then sync normally.
+   Secret first with `argocd app sync <app> --resource isindir.github.com:SopsSecret:zaimu-env` (`zaimu` in prod, `zaimu-staging` in staging), then sync normally.
    The same applies to a brand-new namespace.
 
 The isolation between staging and prod is at the repository and CI level; inside the cluster the operator can decrypt

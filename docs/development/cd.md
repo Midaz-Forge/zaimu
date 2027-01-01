@@ -464,7 +464,7 @@ the k3s default.
 
 Manifests live in `infra/kubernetes/` (Kustomize): `base/` holds the migrate hook, backend, worker, frontend and
 Ingress (class `traefik`); `overlays/staging` (namespace `zaimu-staging`, image tag `nightly`,
-`staging.zaimu.me` / `staging-api.zaimu.me`) and `overlays/prod` (namespace `zaimu-prod`, tag `stable`,
+`staging.zaimu.me` / `staging-api.zaimu.me`) and `overlays/prod` (namespace `zaimu`, tag `stable`,
 `zaimu.me` / `api.zaimu.me`, 2 replicas of backend and frontend) only patch tag, hosts and replicas.
 `infra/kubernetes/argocd/` has the `AppProject` and the two `Application`s (staging syncs automatically, prod manually).
 Staging follows the `staging` branch, not `main`: the `Promote staging` job of `nightly.yml` moves it to a commit after
@@ -517,9 +517,9 @@ Staging and prod must not share a database. The frontend is built once per commi
 the API URL in its ConfigMap (see [API URL per environment](#api-url-per-environment)).
 Production follows releases without an extra commit per release: `argocd/prod.yaml` uses `targetRevision: "*"`, so Argo CD
 reads the manifests of the highest semver tag (`vX.Y.Z`), and the overlay keeps the moving `stable` image tag (`imagePullPolicy: Always`).
-To release: run `stable.yml`, then sync `zaimu-prod` (the sync also restarts nothing by itself when only the image changed:
-run `kubectl -n zaimu-prod rollout restart deploy` afterwards, or sync with a manifest change). Rollback is syncing an older tag
-with `argocd app set zaimu-prod --revision vX.Y.Z`, but the `stable` image is not versioned: pin a digest or `X.Y.Z` in the overlay
+To release: run `stable.yml`, then sync `zaimu` (the sync also restarts nothing by itself when only the image changed:
+run `kubectl -n zaimu rollout restart deploy` afterwards, or sync with a manifest change). Rollback is syncing an older tag
+with `argocd app set zaimu --revision vX.Y.Z`, but the `stable` image is not versioned: pin a digest or `X.Y.Z` in the overlay
 only when an exactly reproducible rollout is required.
 
 ## Infrastructure (OpenTofu)

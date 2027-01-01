@@ -8,7 +8,7 @@
  *
  * PostgreSQL, MongoDB, Redis, RabbitMQ and Kafka each have an adapter. A service only runs when its connection URL key
  * (DATABASE_URL, MONGODB_URL, REDIS_URL, RABBITMQ_URL, KAFKA_URL) is present in the committed SOPS files; adding the key
- * there enables it. Each enabled service gets `<project>_prod`, `<project>_staging`, `<project>_dev` and `<project>_test`
+ * there enables it. Each enabled service gets `<project>` (prod), `<project>_staging`, `<project>_dev` and `<project>_test`
  * credentials and URLs are written to every destination that already lists the key (plus the service's GitHub test secret).
  * The admin URLs come from the machine environment, or a `$NAME` prompt on onboarding, and are never stored or printed.
  */
@@ -76,7 +76,9 @@ export function projectName(root: string): string {
 	return "zaimu";
 }
 
-export const roleName = (project: string, environment: Environment) => `${project}_${environment}`;
+/** Production is the default and takes the bare project name; every other environment is suffixed. */
+export const roleName = (project: string, environment: Environment) =>
+	environment === "prod" ? project : `${project}_${environment}`;
 
 /** `$NAME` reads the variable from the machine environment; a literal URL is used as given. Neither is stored. */
 export function resolveAdminUrl(input: string | undefined, env: NodeJS.ProcessEnv = process.env) {

@@ -4,11 +4,13 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import {
 	enabledServices,
+	ENVIRONMENTS,
 	looksFilled,
 	missingDestinations,
 	parseProvisionArgs,
 	provisionServices,
 	resolveAdminUrl,
+	roleName,
 	setDotenvValue,
 	setYamlScalar,
 	valueFromDotenv,
@@ -16,6 +18,7 @@ import {
 } from "../db-provision";
 import {
 	buildKafkaUrl,
+	kafkaAcls,
 	MongoSession,
 	parseKafkaUrl,
 	type PostgresAdmin,
@@ -340,15 +343,13 @@ test("URL builders and parsers keep the service-specific connection shape", () =
 		"postgresql://admin:pass@db:5432/postgres?sslmode=require",
 		{} as PostgresAdmin,
 	);
-	expect(postgres.buildUrl("", "zaimu_prod", "secret")).toBe(
-		"postgresql://zaimu_prod:secret@db:5432/zaimu_prod?sslmode=require",
+	expect(postgres.buildUrl("", "zaimu", "secret")).toBe(
+		"postgresql://zaimu:secret@db:5432/zaimu?sslmode=require",
 	);
 	const redis = new RedisSession("redis://:adminpass@cache:6379/0");
-	expect(redis.buildUrl("", "zaimu_prod", "secret")).toBe("redis://zaimu_prod:secret@cache:6379/0");
+	expect(redis.buildUrl("", "zaimu", "secret")).toBe("redis://zaimu:secret@cache:6379/0");
 	const rabbit = new RabbitMqSession("http://admin:pass@rabbit:15672");
-	expect(rabbit.buildUrl("", "zaimu_prod", "secret")).toBe(
-		"amqp://zaimu_prod:secret@rabbit:5672/zaimu_prod",
-	);
+	expect(rabbit.buildUrl("", "zaimu", "secret")).toBe("amqp://zaimu:secret@rabbit:5672/zaimu");
 	expect(rabbitManagementUrls("amqp://admin:pass@rabbit:8501")).toEqual([
 		"https://rabbit",
 		"http://rabbit:8501",
@@ -365,19 +366,17 @@ test("URL builders and parsers keep the service-specific connection shape", () =
 		"https://rabbit:15671",
 	]);
 	expect(rabbitManagementUrls("https://admin:pass@rabbit:15671")).toEqual(["https://rabbit:15671"]);
-	expect(new RabbitMqSession("amqp://admin:pass@rabbit:8501").buildUrl("", "zaimu_prod", "secret")).toBe(
-		"amqp://zaimu_prod:secret@rabbit:8501/zaimu_prod",
+	expect(new RabbitMqSession("amqp://admin:pass@rabbit:8501").buildUrl("", "zaimu", "secret")).toBe(
+		"amqp://zaimu:secret@rabbit:8501/zaimu",
 	);
-	expect(new RabbitMqSession("https://admin:pass@rabbit:15671").buildUrl("", "zaimu_prod", "secret")).toBe(
-		"amqps://zaimu_prod:secret@rabbit:5671/zaimu_prod",
+	expect(new RabbitMqSession("https://admin:pass@rabbit:15671").buildUrl("", "zaimu", "secret")).toBe(
+		"amqps://zaimu:secret@rabbit:5671/zaimu",
 	);
 	const secureRabbit = new RabbitMqSession("https://admin:pass@rabbit:15672");
-	expect(secureRabbit.buildUrl("", "zaimu_prod", "secret")).toBe(
-		"amqps://zaimu_prod:secret@rabbit:5671/zaimu_prod",
-	);
+	expect(secureRabbit.buildUrl("", "zaimu", "secret")).toBe("amqps://zaimu:secret@rabbit:5671/zaimu");
 	const mongo = new MongoSession("mongodb://admin:pass@mongo:27017/admin?replicaSet=rs0");
-	expect(mongo.buildUrl("", "zaimu_prod", "secret")).toBe(
-		"mongodb://zaimu_prod:secret@mongo:27017/zaimu_prod?replicaSet=rs0&authSource=zaimu_prod",
+	expect(mongo.buildUrl("", "zaimu", "secret")).toBe(
+		"mongodb://zaimu:secret@mongo:27017/zaimu?replicaSet=rs0&authSource=zaimu",
 	);
 	const kafkaAdmin =
 		"kafka://admin:pass@kafka1:9092,kafka2:9092?securityProtocol=SASL_SSL&saslMechanism=SCRAM-SHA-512";
@@ -385,14 +384,32 @@ test("URL builders and parsers keep the service-specific connection shape", () =
 	expect(parsed.brokers).toEqual(["kafka1:9092", "kafka2:9092"]);
 	expect(parsed.protocol).toBe("SASL_SSL");
 	expect(parsed.mechanism).toBe("SCRAM-SHA-512");
-	const kafkaUrl = buildKafkaUrl(kafkaAdmin, "zaimu_prod", "secret");
+	const kafkaUrl = buildKafkaUrl(kafkaAdmin, "zaimu", "secret");
 	expect(kafkaUrl).toBe(
-		"kafka://zaimu_prod:secret@kafka1:9092,kafka2:9092?securityProtocol=SASL_SSL&saslMechanism=SCRAM-SHA-512",
+		"kafka://zaimu:secret@kafka1:9092,kafka2:9092?securityProtocol=SASL_SSL&saslMechanism=SCRAM-SHA-512",
 	);
-	expect(serviceUsername("kafka", kafkaUrl)).toBe("zaimu_prod");
+	expect(serviceUsername("kafka", kafkaUrl)).toBe("zaimu");
 	expect(servicePassword("kafka", kafkaUrl)).toBe("secret");
 	expect(serviceUsername("postgres", "postgresql://zaimu_dev:p@host/db")).toBe("zaimu_dev");
 	expect(servicePassword("postgres", "postgresql://zaimu_dev:p@host/db")).toBe("p");
+});
+
+test("production takes the bare project name and other environments are suffixed", () => {
+	expect(ENVIRONMENTS.map(environment => roleName("zaimu", environment))).toEqual([
+		"zaimu",
+		"zaimu_staging",
+		"zaimu_dev",
+		"zaimu_test",
+	]);
+});
+
+test("Kafka ACLs of the production role do not reach the other environments", async () => {
+	for (const acl of await kafkaAcls(roleName("zaimu", "prod"))) {
+		expect(acl.principal).toBe("User:zaimu");
+		expect("zaimu.orders".startsWith(acl.resourceName)).toBe(true);
+		for (const environment of ["staging", "dev", "test"] as const)
+			expect(`${roleName("zaimu", environment)}.orders`.startsWith(acl.resourceName)).toBe(false);
+	}
 });
 
 test("only services whose URL key is listed in SOPS are enabled and missing", () => {
@@ -455,11 +472,11 @@ test("provisioning runs enabled adapters, writes every destination and reuses cr
 
 	const prodRuntime = decrypt("infra/secrets/prod.enc.yaml");
 	expect(prodRuntime).toContain("#DATABASE_URL comment");
-	expect(valueFromYaml(prodRuntime, "DATABASE_URL")).toStartWith("postgresql://zaimu_prod:");
-	expect(valueFromYaml(prodRuntime, "REDIS_URL")).toStartWith("redis://zaimu_prod:");
-	expect(valueFromYaml(prodRuntime, "RABBITMQ_URL")).toStartWith("amqp://zaimu_prod:");
+	expect(valueFromYaml(prodRuntime, "DATABASE_URL")).toStartWith("postgresql://zaimu:");
+	expect(valueFromYaml(prodRuntime, "REDIS_URL")).toStartWith("redis://zaimu:");
+	expect(valueFromYaml(prodRuntime, "RABBITMQ_URL")).toStartWith("amqp://zaimu:");
 	const prodGithub = decrypt(".github/secrets/prod.enc.yaml");
-	expect(valueFromYaml(prodGithub, "DATABASE_URL")).toStartWith("postgresql://zaimu_prod:");
+	expect(valueFromYaml(prodGithub, "DATABASE_URL")).toStartWith("postgresql://zaimu:");
 	expect(prodGithub).not.toContain("REDIS_URL");
 	const backendLocal = decrypt("backend/local.enc.env");
 	expect(backendLocal).toBe(
@@ -570,7 +587,7 @@ test("RabbitMQ accepts an amqp admin URL and resolves the management API", async
 		return new Response("{}", { status: 200 });
 	}) as unknown as typeof fetch;
 	const session = new RabbitMqSession("amqp://admin:pass@rabbit:8501", fakeFetch);
-	expect([...(await session.existing(["zaimu_dev", "zaimu_prod"]))]).toEqual(["zaimu_dev"]);
+	expect([...(await session.existing(["zaimu_dev", "zaimu"]))]).toEqual(["zaimu_dev"]);
 	expect(requested[0]).toBe("https://rabbit/api/overview");
 	expect(requested).toContain("http://rabbit:15672/api/overview");
 	expect(requested).toContain("http://rabbit:15672/api/users");
@@ -580,13 +597,13 @@ test("PostgreSQL session creates roles and databases with least privilege and re
 	const adminUrl = "postgresql://postgres:super-secret@db.internal:5432/postgres?sslmode=require";
 	const admin = new FakePostgresAdmin();
 	const session = new PostgresSession(adminUrl, admin);
-	await session.existing(["zaimu_prod", "zaimu_test"]);
+	await session.existing(["zaimu", "zaimu_test"]);
 	await session.apply({
 		credentialChanged: true,
 		environment: "prod",
 		exists: false,
 		password: "prodpass",
-		role: "zaimu_prod",
+		role: "zaimu",
 		rotate: false,
 	});
 	await session.apply({
@@ -599,24 +616,24 @@ test("PostgreSQL session creates roles and databases with least privilege and re
 	});
 	const statements = admin.statements.join("\n");
 	expect(statements).toContain(
-		`CREATE ROLE "zaimu_prod" WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS PASSWORD 'prodpass'`,
+		`CREATE ROLE "zaimu" WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS PASSWORD 'prodpass'`,
 	);
 	expect(statements).toContain(
 		`CREATE ROLE "zaimu_test" WITH LOGIN NOSUPERUSER CREATEDB NOCREATEROLE NOBYPASSRLS PASSWORD 'testpass'`,
 	);
-	expect(statements).toContain('CREATE DATABASE "zaimu_prod" OWNER "zaimu_prod"');
-	expect(statements).toContain('REVOKE ALL ON DATABASE "zaimu_prod" FROM PUBLIC');
+	expect(statements).toContain('CREATE DATABASE "zaimu" OWNER "zaimu"');
+	expect(statements).toContain('REVOKE ALL ON DATABASE "zaimu" FROM PUBLIC');
 	expect(statements).toContain('GRANT CONNECT ON DATABASE postgres TO "zaimu_test"');
 	expect(admin.inDatabase).toContainEqual({
 		database: "zaimu_test",
 		sql: "REVOKE ALL ON SCHEMA public FROM PUBLIC",
 	});
-	expect(session.buildUrl(adminUrl, "zaimu_prod", "prodpass")).toBe(
-		"postgresql://zaimu_prod:prodpass@db.internal:5432/zaimu_prod?sslmode=require",
+	expect(session.buildUrl(adminUrl, "zaimu", "prodpass")).toBe(
+		"postgresql://zaimu:prodpass@db.internal:5432/zaimu?sslmode=require",
 	);
 	expect(session.usernameFromUrl("postgresql://zaimu_dev:p@host/db")).toBe("zaimu_dev");
 	expect(session.passwordFromUrl("postgresql://zaimu_dev:p@host/db")).toBe("p");
-	await session.verify("postgresql://zaimu_prod:prodpass@db.internal:5432/zaimu_prod");
+	await session.verify("postgresql://zaimu:prodpass@db.internal:5432/zaimu");
 	expect(admin.verified).toHaveLength(1);
 	await session.close();
 	expect(admin.closed).toBe(true);
@@ -624,26 +641,26 @@ test("PostgreSQL session creates roles and databases with least privilege and re
 
 test("PostgreSQL session enforces role attributes on an existing role", async () => {
 	const admin = new FakePostgresAdmin();
-	admin.roles.set("zaimu_prod", {
+	admin.roles.set("zaimu", {
 		bypassrls: true,
 		createdb: true,
 		createrole: true,
 		superuser: true,
 	});
-	admin.databases.set("zaimu_prod", "zaimu_prod");
+	admin.databases.set("zaimu", "zaimu");
 	const session = new PostgresSession("postgresql://postgres:p@db/postgres", admin);
-	await session.existing(["zaimu_prod"]);
+	await session.existing(["zaimu"]);
 	await session.apply({
 		credentialChanged: true,
 		environment: "prod",
 		exists: true,
 		password: "newpass",
-		role: "zaimu_prod",
+		role: "zaimu",
 		rotate: true,
 	});
 	expect(admin.statements).toContain(
-		`ALTER ROLE "zaimu_prod" WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS`,
+		`ALTER ROLE "zaimu" WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS`,
 	);
-	expect(admin.statements).toContain(`ALTER ROLE "zaimu_prod" WITH PASSWORD 'newpass'`);
-	expect(admin.databases.get("zaimu_prod")).toBe("zaimu_prod");
+	expect(admin.statements).toContain(`ALTER ROLE "zaimu" WITH PASSWORD 'newpass'`);
+	expect(admin.databases.get("zaimu")).toBe("zaimu");
 });

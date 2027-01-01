@@ -88,11 +88,11 @@ describe("test runner boundaries", () => {
 		])
 			expect(assertFixtureServiceUrl(value)).toBe(value);
 		for (const value of [
-			"amqps://zaimu_test:secret@broker.example.com/zaimu_prod",
-			"rediss://zaimu_prod:secret@cache.example.com:6379/0",
+			"amqps://zaimu_test:secret@broker.example.com/zaimu",
+			"rediss://zaimu:secret@cache.example.com:6379/0",
 		])
 			expect(() => assertFixtureServiceUrl(value)).toThrow("disposable local fixture");
-		expect(() => assertFixtureUrl(remote.replace(`${namespace}_0`, "zaimu_prod"))).toThrow(
+		expect(() => assertFixtureUrl(remote.replace(`${namespace}_0`, "zaimu"))).toThrow(
 			"disposable local fixture",
 		);
 	});
