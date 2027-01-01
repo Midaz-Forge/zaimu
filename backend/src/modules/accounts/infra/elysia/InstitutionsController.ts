@@ -99,7 +99,7 @@ const ProfileReturn = t.Object(
 const ChangeReturn = t.Object(
 	{
 		/** Null means the change has been in force since the beginning of history. */
-		effectiveDate: t.Nullable(t.Union([t.Date(), t.String()])),
+		effectiveDate: t.Nullable(DateDTO),
 		id: t.String(),
 		linkId: t.String(),
 		name: t.Optional(t.String()),
@@ -367,7 +367,7 @@ export const InstitutionsController = new Elysia({ prefix: "/financial-instituti
 			const userId = await requireUserId(request);
 			await visibleInstitution(userId, params.id);
 			return queryRaw(
-				`SELECT c."id",c."linkId",c."profileId",c."createdAt",c."updatedAt",CASE WHEN c."effectiveDate"=DATE '0001-01-01' THEN NULL ELSE c."effectiveDate"::text END AS "effectiveDate",p."name" FROM "UserInstitutionProfileChange" c JOIN "UserFinancialInstitution" l ON l."id"=c."linkId" JOIN "FinancialInstitutionProfile" p ON p."id"=c."profileId" WHERE l."userId"=$1 AND l."institutionId"=$2 ORDER BY c."effectiveDate"`,
+				`SELECT c."id",c."linkId",c."profileId",c."createdAt",c."updatedAt",CASE WHEN c."effectiveDate"=DATE '0001-01-01' THEN NULL ELSE to_char(c."effectiveDate",'YYYY-MM-DD') END AS "effectiveDate",p."name" FROM "UserInstitutionProfileChange" c JOIN "UserFinancialInstitution" l ON l."id"=c."linkId" JOIN "FinancialInstitutionProfile" p ON p."id"=c."profileId" WHERE l."userId"=$1 AND l."institutionId"=$2 ORDER BY c."effectiveDate"`,
 				[userId, params.id],
 			);
 		},
@@ -393,7 +393,7 @@ export const InstitutionsController = new Elysia({ prefix: "/financial-instituti
 					[crypto.randomUUID(), userId, params.id, body.effectiveDate],
 				);
 				const [change] = await query<typeof ChangeReturn.static>(
-					`INSERT INTO "UserInstitutionProfileChange" ("id","linkId","profileId","effectiveDate","updatedAt") VALUES ($1,$2,$3,$4,NOW()) ON CONFLICT ("linkId","effectiveDate") DO UPDATE SET "profileId"=EXCLUDED."profileId","updatedAt"=NOW() RETURNING *`,
+					`INSERT INTO "UserInstitutionProfileChange" ("id","linkId","profileId","effectiveDate","updatedAt") VALUES ($1,$2,$3,$4,NOW()) ON CONFLICT ("linkId","effectiveDate") DO UPDATE SET "profileId"=EXCLUDED."profileId","updatedAt"=NOW() RETURNING "id","linkId","profileId","createdAt","updatedAt",to_char("effectiveDate",'YYYY-MM-DD') AS "effectiveDate"`,
 					[crypto.randomUUID(), link.id, body.profileId, body.effectiveDate],
 				);
 				await new PostgresOutbox().append(
