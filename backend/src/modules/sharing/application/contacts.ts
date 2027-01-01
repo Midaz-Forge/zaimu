@@ -44,7 +44,7 @@ export async function syncContactAliasesFromDebtConnection(connectionId: string)
 	if (!contact) return;
 	const aliasOf = (userId: string) => people.find(person => person.userId === userId)?.name ?? null;
 	await queryRaw(
-		`UPDATE "Contact" SET "requesterAlias"=COALESCE($2,"requesterAlias"),"recipientAlias"=COALESCE($3,"recipientAlias"),"updatedAt"=now() WHERE "id"=$1`,
+		`UPDATE "Contact" SET "requesterAlias"=COALESCE($2,"requesterAlias"),"recipientAlias"=COALESCE($3,"recipientAlias") WHERE "id"=$1`,
 		[contact.id, aliasOf(contact.requesterId), aliasOf(contact.recipientId)],
 	);
 }
@@ -68,10 +68,10 @@ export async function updateContactAlias(userId: string, id: string, name: strin
 		const contact = await findContact(userId, id);
 		const alias = name?.trim().replace(/\s+/g, " ") || null;
 		if (alias && alias.length > 100) throw new HttpException("Apelido muito longo", 400);
-		await queryRaw(
-			`UPDATE "Contact" SET "${aliasColumnOf(contact.direction)}"=$2,"updatedAt"=now() WHERE "id"=$1`,
-			[id, alias],
-		);
+		await queryRaw(`UPDATE "Contact" SET "${aliasColumnOf(contact.direction)}"=$2 WHERE "id"=$1`, [
+			id,
+			alias,
+		]);
 		await syncContactAliasToDebtPerson(userId, contact.personId, alias);
 		return findContact(userId, id);
 	});
