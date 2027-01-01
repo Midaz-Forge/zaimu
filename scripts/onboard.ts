@@ -550,7 +550,7 @@ async function fillSecrets() {
 		await fillFile(BOOTSTRAP, required);
 	}
 	for (const file of [...DEV_FILES, ...CI_FILES].filter(has)) {
-		const names = emptyKeys(read(file));
+		const names = fillableKeys(file, read(file));
 		if (
 			names.length &&
 			(await confirm(`\n${file} (${DESTINATIONS[file]?.use}): ${names.length} empty. Fill some now?`))
