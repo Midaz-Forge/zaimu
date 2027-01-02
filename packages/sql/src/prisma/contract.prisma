@@ -245,6 +245,8 @@ namespace public {
     contract Varchar(200)?
     symbol Varchar(100)
     tokenName Varchar(200)
+    /// Contract decimals reported by the explorer; null for records written before they were stored.
+    decimals Int2?
     counterparty Varchar(120)?
     occurredAt TimestampJsDate(3)
     amount NumericString(38, 18)
@@ -263,6 +265,26 @@ namespace public {
     @@index([transactionId])
     @@index([addressId, state])
     @@map("ChainSyncRecord")
+  }
+
+  /// A user suggestion for a new crypto asset. The asset row stays private to its author while PENDING.
+  model CryptoAssetProposal {
+    id Varchar(36) @id
+    assetCode Varchar(12)
+    authorId Varchar(36)
+    status Varchar(16) @default("PENDING")
+    reviewerId Varchar(36)?
+    reason String?
+    reviewedAt TimestampJsDate(3)?
+    createdAt TimestampJsDate(3) @default(now())
+    updatedAt TimestampJsDate(3) @default(now())
+    asset Asset @relation(fields: [assetCode], references: [code], onDelete: Cascade, index: false)
+    author User @relation("CryptoAssetProposalAuthor", fields: [authorId], references: [id], onDelete: Cascade, index: false)
+    reviewer User? @relation("CryptoAssetProposalReviewer", fields: [reviewerId], references: [id], onDelete: SetNull, index: false)
+    @@index([assetCode])
+    @@index([authorId])
+    @@index([status, createdAt])
+    @@map("CryptoAssetProposal")
   }
 
   model CryptoNetworkProposal {
@@ -832,6 +854,9 @@ namespace public {
     reviewedInstitutionProposals FinancialInstitutionProposal[] @relation("ProposalReviewer")
     institutionReviewAudits InstitutionReviewAudit[]
     cryptoNetworks CryptoNetwork[]
+    cryptoAssetProposals CryptoAssetProposal[] @relation("CryptoAssetProposalAuthor")
+    reviewedCryptoAssetProposals CryptoAssetProposal[] @relation("CryptoAssetProposalReviewer")
+    cryptoAssets Asset[] @relation("CryptoAssetProposer")
     cryptoNetworkProposals CryptoNetworkProposal[] @relation("NetworkProposalAuthor")
     reviewedCryptoNetworkProposals CryptoNetworkProposal[] @relation("NetworkProposalReviewer")
     storeProposals StoreProposal[] @relation("StoreProposalAuthor")
@@ -1160,11 +1185,16 @@ namespace public {
     /** Fiat currency one unit is assumed to be worth when no manual quote exists for the date. */
     pegCurrency Varchar(3)?
     quoteProvider Varchar(40)?
+    /// APPROVED is public; PENDING and REJECTED_PRIVATE belong to the author (userId) who suggested it.
+    status Varchar(24) @default("APPROVED")
+    userId Varchar(36)?
+    user User? @relation("CryptoAssetProposer", fields: [userId], references: [id], onDelete: SetNull, index: false)
     createdAt TimestampJsDate(3) @default(now())
     updatedAt TimestampJsDate(3) @default(now())
     holdings FinancialAccountAsset[]
     cryptoHoldings CryptoAccountHolding[]
     quotes AssetQuoteSnapshot[]
+    proposals CryptoAssetProposal[]
     tokenDecisions CryptoTokenDecision[]
     @@map("Asset")
   }
