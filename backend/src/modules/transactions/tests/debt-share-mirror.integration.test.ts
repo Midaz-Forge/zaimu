@@ -43,7 +43,11 @@ const items = async (
 		{ endDate: "2026-04-30", limit: 100, startDate: "2026-04-01", ...input },
 		view,
 	);
-	return page.days.flatMap(day => day.transactions) as unknown as Item[];
+	// Raw rows keep NUMERIC as text so asset quantities are never rounded; compare the value.
+	return (page.days.flatMap(day => day.transactions) as unknown as Item[]).map((item): Item => ({
+		...item,
+		amount: Number(item.amount),
+	}));
 };
 const findItem = (rows: Item[], eventId: string) =>
 	rows.find(row => row.id === eventId || row.debtShare?.eventId === eventId);
@@ -261,7 +265,7 @@ describe("debt share mirrors in the transactions list", () => {
 			tags: ["Alimentação", "Painho"],
 		});
 		expect(expense).not.toHaveProperty("destinationName");
-		expect(String(expense?.date)).toContain("2026-04-10");
+		expect(expense?.date).toEqual(new Date("2026-04-10T00:00:00.000Z"));
 		expect(await items(ownView(viewer), { financialAccountId: "dsm-bob-account" })).toContainEqual(
 			expect.objectContaining({ id: "dsm-e-expense" }),
 		);

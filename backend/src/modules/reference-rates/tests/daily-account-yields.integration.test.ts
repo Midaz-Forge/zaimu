@@ -56,9 +56,6 @@ beforeAll(async () => {
 	await client.connect();
 	try {
 		await installContractFixture(client, contract);
-		await client.query(
-			`INSERT INTO "Asset" ("code","kind","name","decimals") VALUES ('BRL','FIAT','Brazilian real',2),('USD','FIAT','US dollar',2) ON CONFLICT DO NOTHING`,
-		);
 	} finally {
 		await client.end();
 	}
@@ -66,7 +63,11 @@ beforeAll(async () => {
 afterAll(() => closeDatabase());
 afterEach(() => setSystemTime());
 beforeEach(async () => {
+	// An asset may belong to the user who suggested it, so the cascade empties "Asset" too.
 	await queryRaw(`TRUNCATE "user", "ReferenceRate", "OutboxEvent" CASCADE`);
+	await queryRaw(
+		`INSERT INTO "Asset" ("code","kind","name","decimals") VALUES ('BRL','FIAT','Brazilian real',2),('USD','FIAT','US dollar',2)`,
+	);
 	await queryRaw(
 		`INSERT INTO "user" ("id","email","name","role") VALUES ('owner','yield@test.invalid','Owner','USER')`,
 	);
