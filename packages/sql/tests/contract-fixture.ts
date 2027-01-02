@@ -102,7 +102,7 @@ export async function installContractFixture(client: Client, input: unknown) {
 			await client.query(
 				`ALTER TABLE ${quote(name)} ADD CONSTRAINT ${quote(fk.name ?? `${name}_${fk.source.columns.join("_")}_fkey`)} FOREIGN KEY (${fk.source.columns.map(quote).join(",")}) REFERENCES ${quote(fk.target.tableName)} (${fk.target.columns.map(quote).join(",")}) ON DELETE ${action[fk.onDelete] ?? "NO ACTION"} ON UPDATE ${action[fk.onUpdate] ?? "NO ACTION"}`,
 			);
-	// Data sharing scope functions ship with the migration; older contract snapshots predate them.
-	if (tables.DataShare)
+	// The current data sharing functions read Contact; older contract snapshots predate it.
+	if (tables.DataShare && tables.Contact)
 		await client.query(readFileSync(new URL("../scripts/data-sharing.sql", import.meta.url), "utf8"));
 }
