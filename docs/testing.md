@@ -49,8 +49,9 @@ No CI, o job `browser plan` gera as fontes uma vez e conta os cenários selecion
 
 - tela carregada sem animação infinita (inclusive placeholder que nunca sai) nem animação de propriedade de layout;
 - sem `backdrop-filter` em conteúdo que rola, apenas em camadas flutuantes (`fixed`/`sticky`);
-- menos de 4000 nós no DOM por tela, em 1440x900 e 390x844;
-- limite de commits do React por interação.
+- menos de 4000 nós no DOM por tela, em 1440x900 e 390x844, para todas as telas visitáveis no modo visitante (principal, secundárias, públicas e de autenticação; as administrativas exigem identidade de administrador e ficam fora);
+- limite de commits do React por interação;
+- sessão longa com 50 trocas de aba, 50 aberturas e fechamentos de diálogo e 50 idas e voltas do background sem acumular DOM, diálogos ou overlays montados, listeners, requisições de dados, travamento de rolagem ou heap acima do orçamento.
 
 Uma tela ou interação nova entra nas listas do próprio spec. Ao elevar um limite, registre o motivo no commit.
 
