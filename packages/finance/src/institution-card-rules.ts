@@ -63,7 +63,9 @@ export interface InstitutionInvoiceRules {
 }
 /**
  * What a profile changes in its institution's rules. An absent key follows the institution, including its
- * future changes; a present one replaces it, and `null` states that the profile has none.
+ * future changes; a present one replaces it, and `null` states that the profile has none. `cashbackRules`
+ * is additive: the profile's rules join the institution's list, and a rule with the same id overrides the
+ * institution's rule with that id.
  */
 export interface InstitutionProfileRules
 	extends
@@ -123,7 +125,25 @@ export function withCardRule<Rule extends ConfirmableCardRule>(
 	};
 }
 
-/** The institution's rules with the ones the profile changes on top. */
+/**
+ * Institution rules followed by the profile's own additions: a profile rule with the same id replaces the
+ * institution's rule in place. Mirrors the SQL resolution in `institutionCardRulesSql`.
+ */
+export function mergeCashbackRules(
+	base: readonly CashbackRule[] | undefined,
+	own: readonly CashbackRule[] | undefined,
+): CashbackRule[] {
+	if (!own?.length) return [...(base ?? [])];
+	const ownById = new Map<string, CashbackRule>();
+	for (const rule of own) ownById.set(rule.id, rule);
+	const baseIds = new Set((base ?? []).map(rule => rule.id));
+	return [
+		...(base ?? []).map(rule => ownById.get(rule.id) ?? rule),
+		...own.filter(rule => !baseIds.has(rule.id)),
+	];
+}
+
+/** The institution's rules with the ones the profile changes on top; profile cashback rules add to the list. */
 export function mergeProfileRules(
 	institution: InstitutionCardRules | null | undefined,
 	profile: InstitutionProfileRules | null | undefined,
@@ -134,10 +154,13 @@ export function mergeProfileRules(
 		creditRefundLaterStatementPolicy: _later,
 		creditRefundSameStatementPolicy: _same,
 		creditStatementClosingInclusive: _closing,
+		cashbackRules,
 		loan,
 		...own
 	} = profile ?? {};
 	const merged: InstitutionCardRules = { ...defaultCardRules, ...institution, ...own };
+	if (cashbackRules !== undefined)
+		merged.cashbackRules = mergeCashbackRules(institution?.cashbackRules, cashbackRules);
 	if (cardNetwork) merged.cardNetwork = cardNetwork;
 	else if (cardNetwork === null) delete merged.cardNetwork;
 	if (loan) merged.loan = { ...defaultLoanRules, ...institution?.loan, ...loan };

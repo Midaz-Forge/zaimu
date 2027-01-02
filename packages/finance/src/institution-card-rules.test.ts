@@ -1,9 +1,11 @@
 import { describe, expect, test } from "bun:test";
+import type { CashbackRule } from "./cashback-rules";
 import {
 	cardRuleValues,
 	defaultCardRules,
 	type InstitutionCardRules,
 	isRuleDefined,
+	mergeCashbackRules,
 	mergeProfileRules,
 	resolveInstitutionCardRules,
 	resolveInstitutionInvoiceRules,
@@ -58,6 +60,43 @@ describe("institution card benefit inheritance", () => {
 		expect(mergeProfileRules(base, profile)).toEqual({ ...base, transitionMode: "EXTRA_CYCLE" });
 		expect(mergeProfileRules({ ...base, workingDueDate: false }, profile).workingDueDate).toBe(false);
 		expect(mergeProfileRules(base, { cardNetwork: null }).cardNetwork).toBeUndefined();
+	});
+	test("profile cashback rules add to the institution's list and same-id rules override in place", () => {
+		const baseRule = (id: string): CashbackRule => ({
+			cumulative: false,
+			destinationType: "CASH",
+			estimatedDays: null,
+			id,
+			name: id,
+			paymentScope: "ANY",
+			rate: 1,
+			stores: [],
+		});
+		const platinum = baseRule("platinum");
+		const black = baseRule("black");
+		const institutionRules: InstitutionCardRules = {
+			...defaultCardRules,
+			cashbackRules: [platinum, black],
+		};
+		const added = { ...baseRule("mais"), cumulative: true, rate: 0.3 };
+		expect(mergeProfileRules(institutionRules, { cashbackRules: [added] }).cashbackRules).toEqual([
+			platinum,
+			black,
+			added,
+		]);
+		const override = { ...platinum, rate: 0.8 };
+		expect(mergeProfileRules(institutionRules, { cashbackRules: [override] }).cashbackRules).toEqual([
+			override,
+			black,
+		]);
+		expect(mergeProfileRules(institutionRules, { cashbackRules: [] }).cashbackRules).toEqual([
+			platinum,
+			black,
+		]);
+		expect(mergeCashbackRules([platinum, black], [{ ...baseRule("platinum"), rate: 2 }])).toEqual([
+			{ ...baseRule("platinum"), rate: 2 },
+			black,
+		]);
 	});
 	test("a rule equal to the default is defined only once confirmed", () => {
 		expect(isRuleDefined(defaultCardRules, "cashback")).toBe(false);
