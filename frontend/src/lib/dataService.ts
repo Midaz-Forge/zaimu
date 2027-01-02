@@ -1694,6 +1694,7 @@ export const dataService = {
 						money.amount,
 						card.currency ?? primaryCurrency(account) ?? "BRL",
 						data.purchaseDate,
+						{ purchaseCurrency: money.currency },
 					);
 			let purchaseId = "";
 			await mutateLocalCreditBook(cardId, book => {
@@ -2519,6 +2520,14 @@ export const dataService = {
 								: data.totalAmount,
 							targetRewardCard.currency ?? "BRL",
 							"purchaseDate" in data ? data.purchaseDate : sourceRewardPurchase.purchaseDate,
+							{
+								purchaseCurrency:
+									money?.currency ??
+									("currency" in data ? data.currency : undefined) ??
+									sourceRewardPurchase.currency ??
+									targetRewardCard.currency ??
+									"BRL",
+							},
 						)
 					: {};
 			const update = (book: CreditBook) => {

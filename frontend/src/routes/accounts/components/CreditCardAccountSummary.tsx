@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { rewardYieldRate } from "@zaimu/finance/institution-card-rules";
 import { PreferredMoneyAmount } from "@/components/currency/PreferredMoneyAmount";
 import { cardRewardSummary } from "@/components/institution-form/card-rules-summary";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -33,7 +34,11 @@ export function CreditCardAccountSummary({ account }: { account: FinancialAccoun
 	const currentBill = Math.max(0, card.currentStatement?.balanceAmount ?? 0);
 	const limit = card.limit;
 	const rules = localAccountCardRules(account);
-	const earnsPoints = rules.cashback?.kind === "POINTS";
+	const reward = rules.cashback;
+	const earnsPoints = reward?.kind === "POINTS";
+	const yieldRate = rewardYieldRate(reward);
+	const percent = (value: number) =>
+		`${new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 4 }).format(value)}%`;
 
 	return (
 		<div className="grid gap-4 min-[420px]:grid-cols-2">
@@ -57,15 +62,19 @@ export function CreditCardAccountSummary({ account }: { account: FinancialAccoun
 					}
 				</p>
 			</div>
-			{card.cashbackRate ? (
+			{reward ? (
 				<div className="min-[420px]:col-span-2">
 					<p className="text-muted-foreground text-xs">{earnsPoints ? "Recompensa" : "Cashback"}</p>
 					<p className="mt-1 text-sm font-semibold">
 						{earnsPoints
 							? cardRewardSummary(rules)
-							: `${new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 4 }).format(card.cashbackRate)}%`}
-						{card.cashbackYieldReferenceRate
-							? ` · rende ${new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 4 }).format(card.cashbackYieldReferencePercentage ?? 100)}% de ${new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 4 }).format(card.cashbackYieldReferenceRate)}% ${card.cashbackYieldPeriod === "YEARLY" ? "ao ano" : "ao mês"}`
+							: `${percent(reward.rate)}${
+									reward.internationalRate !== undefined
+										? ` nacional · ${percent(reward.internationalRate)} internacional`
+										: ""
+								}`}
+						{yieldRate
+							? ` · rende ${percent(yieldRate)} ${reward.yieldPeriod === "YEARLY" ? "ao ano" : "ao mês"}`
 							: ""}
 					</p>
 				</div>

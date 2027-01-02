@@ -2,6 +2,7 @@ import { CARD_NETWORKS, type CardNetwork } from "@zaimu/finance/card-identity";
 import {
 	type InstitutionCardRules,
 	isRuleDefined,
+	rewardYieldRate,
 	withCardRule,
 } from "@zaimu/finance/institution-card-rules";
 import { CustomSelect } from "@/components/ui/CustomSelect";
@@ -95,9 +96,8 @@ export function InstitutionCardRuleFields({
 								...value,
 								cashback: {
 									...newReward(kind as "CASHBACK" | "POINTS"),
+									yieldFixedRate: rewardYieldRate(reward),
 									yieldPeriod: reward.yieldPeriod,
-									yieldReferencePercentage: reward.yieldReferencePercentage,
-									yieldReferenceRate: reward.yieldReferenceRate,
 								},
 							})
 						}

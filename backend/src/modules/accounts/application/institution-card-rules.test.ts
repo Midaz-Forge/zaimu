@@ -38,3 +38,29 @@ test("points conversion names a fiat reference currency of its own", () => {
 	expect(check({ ...conversion, conversionCurrency: "BTC" })).toThrow("fiduciária");
 	expect(check({ ...conversion, kind: "CASHBACK" })).toThrow("exclusiva");
 });
+
+const checkCashback = (patch: Partial<NonNullable<InstitutionCardRules["cashback"]>>) => () =>
+	assertInstitutionCardRules({
+		cashback: {
+			conversionAmount: null,
+			conversionPoints: null,
+			kind: "CASHBACK",
+			rate: 1.3,
+			yieldFixedRate: null,
+			yieldPeriod: null,
+			...patch,
+		},
+		workingDueDate: false,
+	});
+
+test("cashback states national and international rates and a fixed yield", () => {
+	expect(checkCashback({ internationalRate: 4 })).not.toThrow();
+	expect(checkCashback({ internationalRate: 0 })).toThrow("internacional");
+	expect(checkCashback({ internationalRate: 4, kind: "POINTS" })).toThrow("exclusivo");
+	expect(checkCashback({ yieldFixedRate: 5, yieldPeriod: "MONTHLY" })).not.toThrow();
+	expect(checkCashback({ yieldPeriod: "MONTHLY" })).toThrow("juntos");
+	expect(checkCashback({ yieldFixedRate: 5 })).toThrow("juntos");
+	expect(
+		checkCashback({ yieldPeriod: "MONTHLY", yieldReferencePercentage: 50, yieldReferenceRate: 10 }),
+	).not.toThrow();
+});

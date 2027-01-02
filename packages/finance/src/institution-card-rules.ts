@@ -32,8 +32,10 @@ export interface InstitutionCardRules {
 	cashback: null | {
 		kind: "CASHBACK" | "POINTS";
 		assetCode?: string;
-		/** Percentage of the purchase, or points earned at each `spendAmount` of `spendCurrency`. */
+		/** Percentage of national purchases (same currency as the card), or points earned at each `spendAmount` of `spendCurrency`. */
 		rate: number;
+		/** Percentage of international purchases (currency other than the card's); absent uses `rate`. */
+		internationalRate?: number;
 		/** Points only, always with `spendCurrency`; absent in older rules: each 100 of the card's currency. */
 		spendAmount?: number;
 		spendCurrency?: string;
@@ -42,8 +44,11 @@ export interface InstitutionCardRules {
 		conversionPoints: number | null;
 		conversionAmount: number | null;
 		yieldPeriod: "MONTHLY" | "YEARLY" | null;
-		yieldReferenceRate: number | null;
-		yieldReferencePercentage: number | null;
+		/** Fixed yield percentage per period; replaces the legacy reference fields. */
+		yieldFixedRate?: number | null;
+		/** Legacy reference-based yield; `yieldFixedRate` replaces it. */
+		yieldReferenceRate?: number | null;
+		yieldReferencePercentage?: number | null;
 	};
 }
 /** Invoice rules the institution keeps in its own columns, under the same names. */
@@ -190,12 +195,38 @@ export function rewardSpending(rules: InstitutionCardRules): {
 	return { cashbackSpendAmount: reward.spendAmount, cashbackSpendCurrency: reward.spendCurrency };
 }
 
+/** International cashback percentage of a card reward; absent while the rule follows the national rate. */
+export function rewardInternationalRate(rules: InstitutionCardRules): {
+	cashbackInternationalRate?: number;
+} {
+	const reward = rules.cashback;
+	if (reward?.kind !== "CASHBACK" || reward.internationalRate === undefined) return {};
+	return { cashbackInternationalRate: reward.internationalRate };
+}
+
+/** Yield of a card reward as a fixed percentage per period, reading legacy reference rules too. */
+export function rewardYieldRate(
+	reward:
+		| Pick<
+				NonNullable<InstitutionCardRules["cashback"]>,
+				"yieldFixedRate" | "yieldReferencePercentage" | "yieldReferenceRate"
+		  >
+		| null
+		| undefined,
+) {
+	if (!reward) return null;
+	if (reward.yieldFixedRate !== undefined && reward.yieldFixedRate !== null) return reward.yieldFixedRate;
+	if (reward.yieldReferenceRate == null || reward.yieldReferencePercentage == null) return null;
+	return (reward.yieldReferenceRate * reward.yieldReferencePercentage) / 100;
+}
+
 export function cardRuleValues(rules: InstitutionCardRules) {
+	const yieldRate = rewardYieldRate(rules.cashback);
 	return {
 		cashbackRate: rules.cashback?.rate ?? null,
 		cashbackYieldPeriod: rules.cashback?.yieldPeriod ?? null,
-		cashbackYieldReferencePercentage: rules.cashback?.yieldReferencePercentage ?? null,
-		cashbackYieldReferenceRate: rules.cashback?.yieldReferenceRate ?? null,
+		cashbackYieldReferencePercentage: yieldRate === null ? null : 100,
+		cashbackYieldReferenceRate: yieldRate,
 		workingDueDate: rules.workingDueDate,
 	};
 }

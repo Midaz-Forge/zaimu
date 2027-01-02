@@ -7,6 +7,7 @@ import {
 	type InstitutionProfileRules,
 	isRuleDefined,
 	mergeProfileRules,
+	rewardYieldRate,
 } from "@zaimu/finance/institution-card-rules";
 import { CARD_NETWORK_LABELS } from "@/lib/card-network";
 import { formatAssetAmount } from "@/lib/format-currency";
@@ -82,13 +83,17 @@ const rewardLines = (reward: InstitutionCardRules["cashback"]): { label: string;
 			: [
 					{
 						label: "Recompensa",
-						value: `Cashback ${percent(reward.rate)}${reward.assetCode ? ` em ${reward.assetCode}` : ""}`,
+						value: `Cashback ${percent(reward.rate)}${
+							reward.internationalRate !== undefined
+								? ` nacional, ${percent(reward.internationalRate)} internacional`
+								: ""
+						}${reward.assetCode ? ` em ${reward.assetCode}` : ""}`,
 					},
 				];
 	if (reward.yieldPeriod !== null)
 		lines.push({
 			label: "Rendimento da recompensa",
-			value: `${percent(reward.yieldReferencePercentage ?? 0)} de ${percent(reward.yieldReferenceRate ?? 0)} ${
+			value: `${percent(rewardYieldRate(reward) ?? 0)} ${
 				reward.yieldPeriod === "YEARLY" ? "ao ano" : "ao mês"
 			}`,
 		});

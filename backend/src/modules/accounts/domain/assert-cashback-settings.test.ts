@@ -31,6 +31,6 @@ describe("assertCashbackSettings", () => {
 				cashbackRate: 1,
 				cashbackYieldReferenceRate: 0.5,
 			}),
-		).toThrow("Informe a referência, o percentual e o período do rendimento juntos");
+		).toThrow("Informe a taxa e o período do rendimento juntos");
 	});
 });

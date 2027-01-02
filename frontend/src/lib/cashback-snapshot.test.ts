@@ -30,11 +30,13 @@ test("guest rewards convert on purchase date to native ISO precision and preserv
 		100,
 		"USD",
 		"2026-01-02",
-		async (date, from, to) => {
-			calls.push([date, from, to]);
-			return 149.95;
+		{
+			owner,
+			rate: async (date, from, to) => {
+				calls.push([date, from, to]);
+				return 149.95;
+			},
 		},
-		owner,
 	);
 	expect(result).toMatchObject({ cashbackAmount: 150, cashbackCurrency: "JPY" });
 	expect(calls).toEqual([["2026-01-02", "USD", "JPY"]]);
@@ -48,22 +50,36 @@ test("guest rewards convert on purchase date to native ISO precision and preserv
 		500,
 		"BRL",
 		"2026-01-02",
-		async (date, from, to) => {
-			calls.push([date, from, to]);
-			return 0.2;
+		{
+			owner,
+			rate: async (date, from, to) => {
+				calls.push([date, from, to]);
+				return 0.2;
+			},
 		},
-		owner,
 	);
 	expect(points).toMatchObject({ cashbackAmount: 120, cashbackCurrency: "JPY" });
 	expect(calls.at(-1)).toEqual(["2026-01-02", "BRL", "USD"]);
+	const international = await guestCashbackSnapshot(
+		{ cashbackAccountId: "reward", cashbackInternationalRate: 4, cashbackRate: 1.3 },
+		100,
+		"BRL",
+		"2026-01-02",
+		{ owner, purchaseCurrency: "USD", rate: async () => 5 },
+	);
+	expect(international).toMatchObject({ cashbackAmount: 20, cashbackCurrency: "JPY" });
+	const national = await guestCashbackSnapshot(
+		{ cashbackAccountId: "reward", cashbackInternationalRate: 4, cashbackRate: 1.3 },
+		200,
+		"BRL",
+		"2026-01-02",
+		{ owner, purchaseCurrency: "BRL", rate: async () => 5 },
+	);
+	expect(national).toMatchObject({ cashbackAmount: 13, cashbackCurrency: "JPY" });
 	await expect(
-		guestCashbackSnapshot(
-			{ cashbackAccountId: "reward", cashbackRate: 1 },
-			100,
-			"USD",
-			"2026-01-02",
-			async () => 150,
-			"guest:other",
-		),
+		guestCashbackSnapshot({ cashbackAccountId: "reward", cashbackRate: 1 }, 100, "USD", "2026-01-02", {
+			owner: "guest:other",
+			rate: async () => 150,
+		}),
 	).rejects.toThrow("Conta de recompensa");
 });

@@ -37,6 +37,8 @@ export interface CashbackSourceRow extends Record<string, unknown> {
 	eligible: boolean;
 	id: string;
 	institutionId: string | null;
+	/** Currency the purchase was made in; differs from the card's on international purchases. */
+	originalCurrency: string;
 	storeName: string | null;
 	tags: string[];
 	total: string;
@@ -54,10 +56,10 @@ const sourceKey = (source: CashbackSource) =>
 		: { column: "transactionId" as const, id: source.transactionId };
 
 const sourceSql = {
-	creditPurchaseId: `SELECT p."id",p."userId",p."creditCardId" AS "cardId",c."cardTier",p."bookingCurrency" AS "currency",to_char(p."purchaseDate",'YYYY-MM-DD') AS "date",a."institutionId",p."storeName",p."totalAmount"::text AS "total",COALESCE((SELECT array_agg(ta."tag" ORDER BY ta."tag") FROM "TagAssignment" ta WHERE ta."entityType"='CREDIT_PURCHASE' AND ta."entityId"=p."id"),'{}'::text[]) AS "tags",
+	creditPurchaseId: `SELECT p."id",p."userId",p."creditCardId" AS "cardId",c."cardTier",p."bookingCurrency" AS "currency",p."currency" AS "originalCurrency",to_char(p."purchaseDate",'YYYY-MM-DD') AS "date",a."institutionId",p."storeName",p."totalAmount"::text AS "total",COALESCE((SELECT array_agg(ta."tag" ORDER BY ta."tag") FROM "TagAssignment" ta WHERE ta."entityType"='CREDIT_PURCHASE' AND ta."entityId"=p."id"),'{}'::text[]) AS "tags",
 		 (p."refinancingFeeAmount" IS NULL AND NOT EXISTS(SELECT 1 FROM "CreditInstallmentRecord" i WHERE i."settledByPurchaseId"=p."id") AND NOT EXISTS(SELECT 1 FROM "CreditStatementCharge" c WHERE c."settledByPurchaseId"=p."id")) AS "eligible"
 		 FROM "CreditPurchaseRecord" p JOIN "CreditCard" c ON c."id"=p."creditCardId" JOIN "FinancialAccount" a ON a."id"=c."financialAccountId" WHERE p."id"=ANY($1::varchar[])`,
-	transactionId: `SELECT t."id",t."userId",NULL::text AS "cardId",NULL::text AS "cardTier",t."bookingCurrency" AS "currency",to_char(t."date",'YYYY-MM-DD') AS "date",a."institutionId",t."storeName",t."amount"::text AS "total",COALESCE((SELECT array_agg(ta."tag" ORDER BY ta."tag") FROM "TagAssignment" ta WHERE ta."entityType"='TRANSACTION' AND ta."entityId"=t."id"),'{}'::text[]) AS "tags",
+	transactionId: `SELECT t."id",t."userId",NULL::text AS "cardId",NULL::text AS "cardTier",t."bookingCurrency" AS "currency",t."bookingCurrency" AS "originalCurrency",to_char(t."date",'YYYY-MM-DD') AS "date",a."institutionId",t."storeName",t."amount"::text AS "total",COALESCE((SELECT array_agg(ta."tag" ORDER BY ta."tag") FROM "TagAssignment" ta WHERE ta."entityType"='TRANSACTION' AND ta."entityId"=t."id"),'{}'::text[]) AS "tags",
 		 (t."type"='EXPENSE' AND t."paymentCreditCardId" IS NULL AND COALESCE(btrim(t."storeName"),'')<>'' AND asset."kind"='FIAT'
 		 AND NOT EXISTS(SELECT 1 FROM "LoanPayment" l WHERE l."transactionId"=t."id")) AS "eligible"
 		 FROM "Transaction" t LEFT JOIN "FinancialAccount" a ON a."id"=t."originFinancialAccountId" LEFT JOIN "Asset" asset ON asset."code"=t."bookingCurrency" WHERE t."id"=ANY($1::varchar[])`,
@@ -247,7 +249,14 @@ async function settleCardCashback(
 	if (!replaced && !wasReplaced) return;
 	const snapshot = replaced
 		? {}
-		: await rewardSnapshot({ id: row.cardId! }, Number(row.total), row.currency, row.date, row.userId);
+		: await rewardSnapshot(
+				{ id: row.cardId! },
+				Number(row.total),
+				row.currency,
+				row.date,
+				row.userId,
+				row.originalCurrency,
+			);
 	const value = snapshot as Record<string, unknown>;
 	await query(
 		`UPDATE "CreditPurchaseRecord" SET "cashbackAccountId"=$2,"cashbackAmount"=$3,"cashbackCurrency"=$4,"cashbackYieldPeriod"=$5::"CashbackYieldPeriod","cashbackYieldReferenceRate"=$6,"cashbackYieldReferencePercentage"=$7 WHERE "id"=$1`,

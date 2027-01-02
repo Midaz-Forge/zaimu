@@ -9,16 +9,19 @@ test("approval reuses policies while rounding each reward and isolating date, cu
 		source,
 		date,
 		userId,
+		purchaseCurrency,
 	) => {
 		loads++;
 		return {
 			card: {
 				...cardRuleValues(defaultCardRules),
 				cashbackAccountId: `${userId}-${card.id}`,
+				cashbackInternationalRate: 4,
 				cashbackRate: 1,
 			},
 			currency: source,
 			date,
+			purchaseCurrency,
 			source,
 		};
 	};
@@ -36,6 +39,10 @@ test("approval reuses policies while rounding each reward and isolating date, cu
 		"other-card",
 	);
 	expect(loads).toBe(5);
-	await createRewardSnapshotLoader(context)({ id: "card" }, 100, "BRL", "2024-01-01", "owner");
+	expect((await reward({ id: "card" }, 100, "BRL", "2024-01-01", "owner", "USD")).cashbackAmount).toBe(
+		"4.00",
+	);
 	expect(loads).toBe(6);
+	await createRewardSnapshotLoader(context)({ id: "card" }, 100, "BRL", "2024-01-01", "owner");
+	expect(loads).toBe(7);
 });

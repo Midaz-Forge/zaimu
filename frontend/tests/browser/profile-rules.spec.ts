@@ -69,6 +69,17 @@ for (const width of [1280, 390])
 			.poll(async () => (await proposal(page)).profiles)
 			.toEqual([{ creditCardRules: { transitionMode: "EXTRA_CYCLE" }, id: "epic" }]);
 		await choose("Recompensa do cartão", "Cashback em dinheiro");
+		await dialog.getByRole("textbox", { name: "Cashback nacional" }).fill("1,30");
+		await dialog.getByRole("textbox", { name: "Cashback internacional" }).fill("4,00");
+		await expect
+			.poll(async () => (await proposal(page)).profiles)
+			.toMatchObject([
+				{
+					creditCardRules: {
+						cashback: { internationalRate: 4, kind: "CASHBACK", rate: 1.3 },
+					},
+				},
+			]);
 		await page.screenshot({ path: `/tmp/zaimu-profile-rules-card-${width}.png` });
 		await choose("Recompensa do cartão", "Pontos");
 		await dialog.getByRole("textbox", { name: "Pontos ganhos" }).fill("1,2");

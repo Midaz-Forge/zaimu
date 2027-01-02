@@ -1,4 +1,4 @@
-import type { InstitutionCardRules } from "@zaimu/finance/institution-card-rules";
+import { type InstitutionCardRules, rewardYieldRate } from "@zaimu/finance/institution-card-rules";
 import { useId } from "react";
 import { CurrencySelect } from "@/components/currency";
 import { CheckboxField } from "@/components/ui/CheckboxField";
@@ -13,11 +13,10 @@ export const newReward = (kind: CardReward["kind"]): CardReward => ({
 	conversionAmount: null,
 	conversionPoints: null,
 	kind,
-	rate: 1,
+	rate: kind === "CASHBACK" ? 0 : 1,
 	...(kind === "POINTS" ? { spendAmount: 1, spendCurrency: "BRL" } : {}),
+	yieldFixedRate: null,
 	yieldPeriod: null,
-	yieldReferencePercentage: null,
-	yieldReferenceRate: null,
 });
 
 /** Settings of a card reward whose kind is already chosen, for the institution or one of its profiles. */
@@ -30,6 +29,12 @@ export function CardRewardFields({
 }) {
 	const id = useId();
 	const setReward = (patch: Partial<CardReward>) => onChange({ ...reward, ...patch });
+	// Editing the yield rewrites legacy reference rules as a fixed rate.
+	const setYield = (patch: Partial<CardReward>) => {
+		const { yieldReferencePercentage: _percentage, yieldReferenceRate: _rate, ...rest } = reward;
+		onChange({ ...rest, ...patch });
+	};
+	const fixedYield = rewardYieldRate(reward);
 	return (
 		<>
 			{reward.kind === "CASHBACK" && (
@@ -57,14 +62,33 @@ export function CardRewardFields({
 				</div>
 			)}
 			{reward.kind === "CASHBACK" ? (
-				<PercentageField
-					id={`${id}-reward-rate`}
-					label="Cashback"
-					onValueChange={rate => setReward({ rate: Number(rate) })}
-					placeholder="1,50%"
-					required
-					value={String(reward.rate || "")}
-				/>
+				<div className="grid gap-2">
+					<FormFieldRow className="sm:grid-cols-2">
+						<PercentageField
+							id={`${id}-reward-rate`}
+							label="Cashback nacional"
+							onValueChange={rate => setReward({ rate: Number(rate) })}
+							placeholder="1,30%"
+							required
+							value={String(reward.rate || "")}
+						/>
+						<PercentageField
+							id={`${id}-reward-international-rate`}
+							label="Cashback internacional"
+							onValueChange={rate =>
+								setReward({
+									internationalRate: rate === "" ? undefined : Number(rate),
+								})
+							}
+							placeholder="4,00%"
+							value={reward.internationalRate ? String(reward.internationalRate) : ""}
+						/>
+					</FormFieldRow>
+					<p className="text-muted-foreground text-xs">
+						Nacional vale para compras na mesma moeda do cartão; internacional, para compras em
+						outra moeda. Sem taxa internacional, vale a nacional.
+					</p>
+				</div>
 			) : (
 				<div className="grid gap-2">
 					<FormFieldRow className="sm:grid-cols-3 [&>*:first-child]:col-span-full sm:[&>*:first-child]:col-span-1">
@@ -146,10 +170,9 @@ export function CardRewardFields({
 				checkboxProps={{
 					checked: reward.yieldPeriod !== null,
 					onCheckedChange: checked =>
-						setReward({
+						setYield({
+							yieldFixedRate: checked === true ? 10 : null,
 							yieldPeriod: checked === true ? "YEARLY" : null,
-							yieldReferencePercentage: checked === true ? 100 : null,
-							yieldReferenceRate: checked === true ? 10 : null,
 						}),
 				}}
 			>
@@ -157,29 +180,17 @@ export function CardRewardFields({
 			</CheckboxField>
 			{reward.yieldPeriod !== null && (
 				<div className="space-y-4">
-					<FormFieldRow className="sm:grid-cols-2">
-						<PercentageField
-							id={`${id}-reward-yield-rate`}
-							label="Taxa de referência"
-							onValueChange={rate => setReward({ yieldReferenceRate: Number(rate) })}
-							placeholder="10%"
-							required
-							value={String(reward.yieldReferenceRate || "")}
-						/>
-						<PercentageField
-							id={`${id}-reward-yield-percentage`}
-							label="Percentual da referência"
-							onValueChange={percentage =>
-								setReward({ yieldReferencePercentage: Number(percentage) })
-							}
-							placeholder="100%"
-							required
-							value={String(reward.yieldReferencePercentage || "")}
-						/>
-					</FormFieldRow>
+					<PercentageField
+						id={`${id}-reward-yield-rate`}
+						label="Taxa fixa"
+						onValueChange={rate => setYield({ yieldFixedRate: Number(rate) })}
+						placeholder="10%"
+						required
+						value={String(fixedYield || "")}
+					/>
 					<CustomSelect
 						label="Período do rendimento"
-						onValueChange={period => setReward({ yieldPeriod: period as "MONTHLY" | "YEARLY" })}
+						onValueChange={period => setYield({ yieldPeriod: period as "MONTHLY" | "YEARLY" })}
 						options={[
 							{ label: "Mensal", value: "MONTHLY" },
 							{ label: "Anual", value: "YEARLY" },

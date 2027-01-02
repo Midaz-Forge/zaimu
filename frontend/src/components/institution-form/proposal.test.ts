@@ -59,6 +59,33 @@ test("points conversion states its own reference currency; older conversions sta
 	expect(cardRewardSummary(rules({ conversionCurrency: undefined }))).toContain("1000 pontos valem 10");
 });
 
+test("cashback states national and international rates and a fixed yield", () => {
+	const rules = (reward: object) => ({
+		...defaultCardRules,
+		cashback: { ...newReward("CASHBACK"), rate: 1.3, ...reward },
+	});
+	expect(newReward("CASHBACK")).toMatchObject({ rate: 0 });
+	expect(invalidCardRules({ ...defaultCardRules, cashback: newReward("CASHBACK") })).toBe(true);
+	expect(invalidCardRules(rules({}))).toBe(false);
+	expect(cardRewardSummary(rules({}))).toBe("Cashback 1,3%");
+	expect(cardRewardSummary(rules({ internationalRate: 4 }))).toBe(
+		"Cashback 1,3% nacional, 4% internacional",
+	);
+	expect(invalidCardRules(rules({ internationalRate: 0 }))).toBe(true);
+	const fixed = rules({ yieldFixedRate: 5, yieldPeriod: "MONTHLY" });
+	expect(invalidCardRules(fixed)).toBe(false);
+	expect(
+		describeInstitutionCardRules(fixed).find(line => line.label === "Rendimento da recompensa")?.value,
+	).toBe("5% ao mês");
+	expect(invalidCardRules(rules({ yieldPeriod: "MONTHLY" }))).toBe(true);
+	const legacy = rules({ yieldPeriod: "MONTHLY", yieldReferencePercentage: 50, yieldReferenceRate: 10 });
+	expect(invalidCardRules(legacy)).toBe(false);
+	expect(
+		describeInstitutionCardRules(legacy).find(line => line.label === "Rendimento da recompensa")
+			?.value,
+	).toBe("5% ao mês");
+});
+
 describe("default and defined rules", () => {
 	const found = { accountTypes: null, id: "found", name: "CREDI TESTE", status: "RESERVED" };
 

@@ -5,6 +5,7 @@ import {
 	defaultLoanRules,
 	type InstitutionCardRules,
 	type InstitutionProfileRules,
+	rewardInternationalRate,
 	rewardSpending,
 } from "@zaimu/finance/institution-card-rules";
 import { isCryptoAsset } from "@zaimu/finance/money";
@@ -92,6 +93,10 @@ export function assertInstitutionCardRules(rules: InstitutionCardRules | Institu
 		throw new HttpException("Moeda e valor gasto são exclusivos para pontos", 400);
 	if (reward.spendCurrency !== undefined && isCryptoAsset(reward.spendCurrency))
 		throw new HttpException("O gasto que gera pontos deve usar moeda fiduciária", 400);
+	if (reward.kind === "POINTS" && reward.internationalRate !== undefined)
+		throw new HttpException("Cashback internacional é exclusivo de cashback", 400);
+	if (reward.internationalRate !== undefined && !(reward.internationalRate > 0))
+		throw new HttpException("O cashback internacional deve ser maior que zero", 400);
 }
 
 export type RawQuery = Parameters<Parameters<typeof withRawTransaction>[0]>[0];
@@ -192,6 +197,7 @@ export async function cardRulesForPurchase(cardId: string, userId: string, date:
 	return {
 		...cardRuleValues(rules),
 		...rewardSpending(rules),
+		...rewardInternationalRate(rules),
 		cashbackAccountId: await rewardAccountForRules(card.financialAccountId, rules),
 	};
 }
@@ -199,8 +205,9 @@ export async function cardRulesForPurchase(cardId: string, userId: string, date:
 export function cardRuleValuesSql(account = "account") {
 	// Resolve the profile once: repeating this expression inflates PostgreSQL JIT compilation.
 	const rules = institutionCardRulesSql(account);
+	const yieldRate = `COALESCE((value#>>'{cashback,yieldFixedRate}')::numeric,CASE WHEN value#>>'{cashback,yieldReferenceRate}' IS NOT NULL AND value#>>'{cashback,yieldReferencePercentage}' IS NOT NULL THEN (value#>>'{cashback,yieldReferenceRate}')::numeric*(value#>>'{cashback,yieldReferencePercentage}')::numeric/100 END)`;
 	return `(WITH resolved_card_rules AS MATERIALIZED (SELECT ${rules} AS value)
- SELECT jsonb_build_object('workingDueDate',COALESCE((value->>'workingDueDate')::boolean,false),'cashbackRate',(value#>>'{cashback,rate}')::numeric,'cashbackYieldPeriod',value#>>'{cashback,yieldPeriod}','cashbackYieldReferenceRate',(value#>>'{cashback,yieldReferenceRate}')::numeric,'cashbackYieldReferencePercentage',(value#>>'{cashback,yieldReferencePercentage}')::numeric)
+ SELECT jsonb_build_object('workingDueDate',COALESCE((value->>'workingDueDate')::boolean,false),'cashbackRate',(value#>>'{cashback,rate}')::numeric,'cashbackYieldPeriod',value#>>'{cashback,yieldPeriod}','cashbackYieldReferenceRate',${yieldRate},'cashbackYieldReferencePercentage',CASE WHEN ${yieldRate} IS NULL THEN NULL ELSE 100 END)
  FROM resolved_card_rules)`;
 }
 

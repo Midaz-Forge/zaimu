@@ -18,7 +18,8 @@ export function assertCashbackSettings(settings: CashbackSettings) {
 		settings.cashbackYieldReferencePercentage !== null;
 	const hasYieldRate =
 		settings.cashbackYieldReferenceRate !== undefined && settings.cashbackYieldReferenceRate !== null;
-	const hasYieldPeriod = settings.cashbackYieldPeriod !== undefined && settings.cashbackYieldPeriod !== null;
+	const hasYieldPeriod =
+		settings.cashbackYieldPeriod !== undefined && settings.cashbackYieldPeriod !== null;
 	if (
 		settings.cashbackYieldPeriod !== undefined &&
 		settings.cashbackYieldPeriod !== null &&
@@ -27,7 +28,7 @@ export function assertCashbackSettings(settings: CashbackSettings) {
 	)
 		throw new HttpException("Selecione um período de rendimento válido", 400);
 	if (hasYieldRate !== hasYieldPercentage || hasYieldRate !== hasYieldPeriod)
-		throw new HttpException("Informe a referência, o percentual e o período do rendimento juntos", 400);
+		throw new HttpException("Informe a taxa e o período do rendimento juntos", 400);
 	if (
 		(hasYieldRate && settings.cashbackYieldReferenceRate! <= 0) ||
 		(hasYieldPercentage && settings.cashbackYieldReferencePercentage! <= 0)

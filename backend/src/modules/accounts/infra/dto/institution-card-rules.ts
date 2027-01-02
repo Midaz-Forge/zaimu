@@ -45,14 +45,20 @@ export const InstitutionCardRulesDTO = t.Object({
 			/** Points only: fiat currency of the display conversion. */
 			conversionCurrency: t.Optional(t.String({ pattern: "^[A-Z]{3}$" })),
 			conversionPoints: t.Nullable(Positive),
+			/** Cashback: percentage of purchases in a currency other than the card's; absent uses `rate`. */
+			internationalRate: t.Optional(Positive),
 			kind: t.Union([t.Literal("CASHBACK"), t.Literal("POINTS")]),
+			/** Cashback: percentage of national purchases (same currency as the card). Points: points earned at each spend unit. */
 			rate: Positive,
 			/** Points only: `rate` points are earned at each `spendAmount` of `spendCurrency`. */
 			spendAmount: t.Optional(Positive),
 			spendCurrency: t.Optional(t.String({ pattern: "^[A-Z]{3}$" })),
+			/** Fixed yield percentage per period; replaces the legacy reference fields. */
+			yieldFixedRate: t.Optional(t.Nullable(Positive)),
 			yieldPeriod: t.Nullable(t.Union([t.Literal("MONTHLY"), t.Literal("YEARLY")])),
-			yieldReferencePercentage: t.Nullable(Positive),
-			yieldReferenceRate: t.Nullable(Positive),
+			/** Legacy reference-based yield, still read from older rules. */
+			yieldReferencePercentage: t.Optional(t.Nullable(Positive)),
+			yieldReferenceRate: t.Optional(t.Nullable(Positive)),
 		}),
 	),
 	cashbackRules: t.Optional(t.Array(CashbackRuleDTO, { maxItems: 50 })),

@@ -2,6 +2,7 @@ import {
 	defaultCardRules,
 	type InstitutionCardRules,
 	type InstitutionProfileRules,
+	rewardYieldRate,
 } from "@zaimu/finance/institution-card-rules";
 import { INSTITUTION_ACCOUNT_TYPE_OPTIONS, offeredAccountTypes } from "@/lib/account-types";
 import { OPEN_START } from "@/routes/accounts/components/InstitutionYieldDialog/policy-selection";
@@ -199,13 +200,13 @@ export function invalidCardRules(rules: Rules) {
 	if (!reward) return false;
 	return (
 		!(reward.rate > 0) ||
+		(reward.internationalRate !== undefined && !(reward.internationalRate > 0)) ||
 		(reward.spendAmount === undefined) !== (reward.spendCurrency === undefined) ||
 		(reward.spendAmount !== undefined && !(reward.spendAmount > 0)) ||
 		(reward.conversionPoints !== null &&
 			(!(reward.conversionPoints > 0) ||
 				!(reward.conversionAmount! > 0) ||
 				!reward.conversionCurrency)) ||
-		(reward.yieldPeriod !== null &&
-			(!(reward.yieldReferenceRate! > 0) || !(reward.yieldReferencePercentage! > 0)))
+		(reward.yieldPeriod !== null && !((rewardYieldRate(reward) ?? 0) > 0))
 	);
 }

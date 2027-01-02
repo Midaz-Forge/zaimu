@@ -49,13 +49,13 @@ test("guest snapshots use dated profile benefits, auto destination and preserve 
 	await localAccounts.put(source, source.id, owner);
 	const card = { cashbackAccountId: "forged", cashbackRate: 99, financialAccountId: source.id };
 	const rate = async () => 1;
-	expect(await guestCashbackSnapshot(card, 100, "BRL", "2026-10-19", rate, owner)).toEqual({});
-	const active = await guestCashbackSnapshot(card, 100, "BRL", "2026-10-20", rate, owner);
+	expect(await guestCashbackSnapshot(card, 100, "BRL", "2026-10-19", { owner, rate })).toEqual({});
+	const active = await guestCashbackSnapshot(card, 100, "BRL", "2026-10-20", { owner, rate });
 	expect(active.cashbackAmount).toBe(2);
 	expect(active.cashbackAccountId).not.toBe("forged");
-	const again = await guestCashbackSnapshot(card, 50, "BRL", "2026-10-21", rate, owner);
+	const again = await guestCashbackSnapshot(card, 50, "BRL", "2026-10-21", { owner, rate });
 	expect(again.cashbackAccountId).toBe(active.cashbackAccountId);
-	expect(await guestCashbackSnapshot(card, 100, "BRL", "2026-11-01", rate, owner)).toEqual({});
+	expect(await guestCashbackSnapshot(card, 100, "BRL", "2026-11-01", { owner, rate })).toEqual({});
 	expect(active.cashbackAmount).toBe(2);
 	expect((await localAccounts.getById(active.cashbackAccountId!, owner))?.data.rewardsAccount?.kind).toBe(
 		"CASHBACK",

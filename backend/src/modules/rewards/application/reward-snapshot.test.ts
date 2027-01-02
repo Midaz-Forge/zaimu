@@ -14,9 +14,11 @@ test("points follow the spending currency on the purchase date, not the card's c
 		500,
 		"BRL",
 		"2026-12-30",
-		async (...args) => {
-			calls.push(args);
-			return "120.00";
+		{
+			convert: async (...args) => {
+				calls.push(args);
+				return "120.00";
+			},
 		},
 	);
 	expect(calls).toEqual([["600.000000000000000000", "BRL", "USD", "2026-12-30", {}, "BRL"]]);
@@ -53,4 +55,27 @@ test("older rules keep earning at each 100 of the account's currency", async () 
 			"2026-12-30",
 		),
 	).toMatchObject({ cashbackAmount: "2.50" });
+});
+
+test("cashback uses the international rate only on purchases in another currency", async () => {
+	const terms = {
+		cashbackAccountId: "rewards",
+		cashbackInternationalRate: 4,
+		cashbackRate: 1.3,
+	};
+	const national = await buildRewardSnapshot(terms, "BRL", 100, "BRL", "2026-12-30");
+	const international = await buildRewardSnapshot(terms, "BRL", 100, "BRL", "2026-12-30", {
+		purchaseCurrency: "USD",
+	});
+	const legacy = await buildRewardSnapshot(
+		{ cashbackAccountId: "rewards", cashbackRate: 1.3 },
+		"BRL",
+		100,
+		"BRL",
+		"2026-12-30",
+		{ purchaseCurrency: "USD" },
+	);
+	expect(national).toMatchObject({ cashbackAmount: "1.30" });
+	expect(international).toMatchObject({ cashbackAmount: "4.00" });
+	expect(legacy).toMatchObject({ cashbackAmount: "1.30" });
 });
