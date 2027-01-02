@@ -63,200 +63,6 @@
     ]
   },
   {
-    "id": "dropConstraint.DebtPerson.DebtPerson_connectionId_fkey",
-    "label": "Drop constraint \"DebtPerson_connectionId_fkey\" on \"DebtPerson\"",
-    "operationClass": "widening",
-    "target": {
-      "id": "postgres",
-      "details": {
-        "schema": "public",
-        "objectType": "foreignKey",
-        "name": "DebtPerson_connectionId_fkey",
-        "table": "DebtPerson"
-      }
-    },
-    "precheck": [
-      {
-        "description": "ensure constraint \"DebtPerson_connectionId_fkey\" exists",
-        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
-        "params": [
-          "DebtPerson_connectionId_fkey",
-          "public",
-          "\"public\".\"DebtPerson\""
-        ],
-        "expectation": {
-          "expects": "present",
-          "object": "constraint \"DebtPerson_connectionId_fkey\" on \"DebtPerson\""
-        }
-      }
-    ],
-    "execute": [
-      {
-        "description": "drop constraint \"DebtPerson_connectionId_fkey\"",
-        "sql": "ALTER TABLE \"public\".\"DebtPerson\" DROP CONSTRAINT \"DebtPerson_connectionId_fkey\""
-      }
-    ],
-    "postcheck": [
-      {
-        "description": "verify constraint \"DebtPerson_connectionId_fkey\" does not exist",
-        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
-        "params": [
-          "DebtPerson_connectionId_fkey",
-          "public",
-          "\"public\".\"DebtPerson\""
-        ],
-        "expectation": {
-          "expects": "absent",
-          "object": "constraint \"DebtPerson_connectionId_fkey\" on \"DebtPerson\""
-        }
-      }
-    ]
-  },
-  {
-    "id": "dropIndex.DebtPerson.DebtPerson_connectionId_idx",
-    "label": "Drop index \"DebtPerson_connectionId_idx\"",
-    "operationClass": "widening",
-    "target": {
-      "id": "postgres",
-      "details": {
-        "schema": "public",
-        "objectType": "index",
-        "name": "DebtPerson_connectionId_idx",
-        "table": "DebtPerson"
-      }
-    },
-    "precheck": [
-      {
-        "description": "ensure index \"DebtPerson_connectionId_idx\" exists",
-        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
-        "params": [
-          "\"public\".\"DebtPerson_connectionId_idx\""
-        ],
-        "expectation": {
-          "expects": "present",
-          "object": "index \"DebtPerson_connectionId_idx\""
-        }
-      }
-    ],
-    "execute": [
-      {
-        "description": "drop index \"DebtPerson_connectionId_idx\"",
-        "sql": "DROP INDEX \"public\".\"DebtPerson_connectionId_idx\"",
-        "params": []
-      }
-    ],
-    "postcheck": [
-      {
-        "description": "verify index \"DebtPerson_connectionId_idx\" does not exist",
-        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
-        "params": [
-          "\"public\".\"DebtPerson_connectionId_idx\""
-        ],
-        "expectation": {
-          "expects": "absent",
-          "object": "index \"DebtPerson_connectionId_idx\""
-        }
-      }
-    ]
-  },
-  {
-    "id": "dropColumn.DebtPerson.connectionId",
-    "label": "Drop column \"connectionId\" from \"DebtPerson\"",
-    "operationClass": "destructive",
-    "target": {
-      "id": "postgres",
-      "details": {
-        "schema": "public",
-        "objectType": "column",
-        "name": "connectionId",
-        "table": "DebtPerson"
-      }
-    },
-    "precheck": [
-      {
-        "description": "ensure column \"connectionId\" exists",
-        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
-        "params": [
-          "public",
-          "DebtPerson",
-          "connectionId"
-        ],
-        "expectation": {
-          "expects": "present",
-          "object": "column \"connectionId\" on \"DebtPerson\""
-        }
-      }
-    ],
-    "execute": [
-      {
-        "description": "drop column \"connectionId\"",
-        "sql": "ALTER TABLE \"public\".\"DebtPerson\" DROP COLUMN \"connectionId\""
-      }
-    ],
-    "postcheck": [
-      {
-        "description": "verify column \"connectionId\" does not exist",
-        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
-        "params": [
-          "public",
-          "DebtPerson",
-          "connectionId"
-        ],
-        "expectation": {
-          "expects": "absent",
-          "object": "column \"connectionId\" on \"DebtPerson\""
-        }
-      }
-    ]
-  },
-  {
-    "id": "dropIndex.DebtPerson.DebtPerson_userId_normalizedName_key",
-    "label": "Drop index \"DebtPerson_userId_normalizedName_key\"",
-    "operationClass": "widening",
-    "target": {
-      "id": "postgres",
-      "details": {
-        "schema": "public",
-        "objectType": "index",
-        "name": "DebtPerson_userId_normalizedName_key",
-        "table": "DebtPerson"
-      }
-    },
-    "precheck": [
-      {
-        "description": "ensure index \"DebtPerson_userId_normalizedName_key\" exists",
-        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
-        "params": [
-          "\"public\".\"DebtPerson_userId_normalizedName_key\""
-        ],
-        "expectation": {
-          "expects": "present",
-          "object": "index \"DebtPerson_userId_normalizedName_key\""
-        }
-      }
-    ],
-    "execute": [
-      {
-        "description": "drop index \"DebtPerson_userId_normalizedName_key\"",
-        "sql": "DROP INDEX \"public\".\"DebtPerson_userId_normalizedName_key\"",
-        "params": []
-      }
-    ],
-    "postcheck": [
-      {
-        "description": "verify index \"DebtPerson_userId_normalizedName_key\" does not exist",
-        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
-        "params": [
-          "\"public\".\"DebtPerson_userId_normalizedName_key\""
-        ],
-        "expectation": {
-          "expects": "absent",
-          "object": "index \"DebtPerson_userId_normalizedName_key\""
-        }
-      }
-    ]
-  },
-  {
     "id": "column.public.Contact.directInviteById",
     "label": "Add column \"directInviteById\" to \"Contact\"",
     "operationClass": "additive",
@@ -311,6 +117,126 @@
           "public",
           "Contact",
           "directInviteById",
+          "character varying(36)"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.DataShare.contactId",
+    "label": "Add column \"contactId\" to \"DataShare\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "contactId",
+        "table": "DataShare"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"contactId\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "DataShare",
+          "contactId"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"contactId\" on \"DataShare\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"contactId\"",
+        "sql": "ALTER TABLE \"public\".\"DataShare\" ADD COLUMN \"contactId\" character varying(36)"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"contactId\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "DataShare",
+          "contactId"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"contactId\" on \"DataShare\""
+        }
+      },
+      {
+        "description": "verify column \"contactId\" has type \"character varying(36)\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "DataShare",
+          "contactId",
+          "character varying(36)"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.DebtConnection.contactId",
+    "label": "Add column \"contactId\" to \"DebtConnection\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "contactId",
+        "table": "DebtConnection"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"contactId\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "DebtConnection",
+          "contactId"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"contactId\" on \"DebtConnection\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"contactId\"",
+        "sql": "ALTER TABLE \"public\".\"DebtConnection\" ADD COLUMN \"contactId\" character varying(36)"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"contactId\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "DebtConnection",
+          "contactId"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"contactId\" on \"DebtConnection\""
+        }
+      },
+      {
+        "description": "verify column \"contactId\" has type \"character varying(36)\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "DebtConnection",
+          "contactId",
           "character varying(36)"
         ]
       }
@@ -377,10 +303,35 @@
     ]
   },
   {
-    "id": "column.DataShare.contactId",
-    "label": "Add column contactId to DataShare",
-    "summary": "Adds column contactId to table DataShare",
-    "operationClass": "additive",
+    "id": "contacts.rootBackfill",
+    "invariantId": "contacts.rootBackfill.v1",
+    "label": "Link every share, debt connection and debt person to one Contact per pair",
+    "operationClass": "data",
+    "target": {
+      "id": "postgres"
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "Create and link the root Contact rows",
+        "sql": "-- One Contact row per unordered user pair, shared by every association flow.\n-- Keep one existing row per pair (prefer accepted, then pending, then oldest).\nWITH ranked AS (\n  SELECT \"id\",\n    row_number() OVER (\n      PARTITION BY LEAST(\"requesterId\",\"recipientId\"), GREATEST(\"requesterId\",\"recipientId\")\n      ORDER BY CASE \"status\" WHEN 'ACCEPTED' THEN 0 WHEN 'PENDING' THEN 1 ELSE 2 END, \"createdAt\", \"id\"\n    ) AS rn\n  FROM public.\"Contact\"\n)\nDELETE FROM public.\"Contact\" c USING ranked r WHERE c.\"id\"=r.\"id\" AND r.rn>1;\n\n-- Create the missing Contact for every pair present in the child tables.\nWITH source AS (\n  SELECT \"ownerId\" AS \"requesterId\",\"recipientId\",\"status\"::text AS \"status\",\"respondedAt\",\"createdAt\" FROM public.\"DataShare\"\n  UNION ALL\n  SELECT \"requesterId\",\"recipientId\",\"status\"::text AS \"status\",\"respondedAt\",\"createdAt\" FROM public.\"DebtConnection\"\n), normalized AS (\n  SELECT \"requesterId\",\"recipientId\",\n    CASE \"status\" WHEN 'ENDED' THEN 'REVOKED' ELSE \"status\" END AS \"status\",\n    \"respondedAt\",\"createdAt\"\n  FROM source\n), picked AS (\n  SELECT DISTINCT ON (LEAST(\"requesterId\",\"recipientId\"), GREATEST(\"requesterId\",\"recipientId\"))\n    \"requesterId\",\"recipientId\",\"status\",\"respondedAt\",\"createdAt\"\n  FROM normalized\n  ORDER BY LEAST(\"requesterId\",\"recipientId\"), GREATEST(\"requesterId\",\"recipientId\"),\n    CASE \"status\" WHEN 'ACCEPTED' THEN 0 WHEN 'PENDING' THEN 1 ELSE 2 END,\n    \"createdAt\",\"requesterId\",\"recipientId\"\n)\nINSERT INTO public.\"Contact\" (\"id\",\"requesterId\",\"recipientId\",\"status\",\"respondedAt\",\"createdAt\")\nSELECT gen_random_uuid()::text,p.\"requesterId\",p.\"recipientId\",p.\"status\",p.\"respondedAt\",p.\"createdAt\"\nFROM picked p\nWHERE NOT EXISTS (\n  SELECT 1 FROM public.\"Contact\" c\n  WHERE (c.\"requesterId\"=p.\"requesterId\" AND c.\"recipientId\"=p.\"recipientId\")\n     OR (c.\"requesterId\"=p.\"recipientId\" AND c.\"recipientId\"=p.\"requesterId\")\n);\n\n-- An accepted child makes the pair accepted.\nUPDATE public.\"Contact\" c SET \"status\"='ACCEPTED', \"respondedAt\"=COALESCE(c.\"respondedAt\", now())\nWHERE c.\"status\" <> 'ACCEPTED' AND (\n  EXISTS (\n    SELECT 1 FROM public.\"DataShare\" s WHERE s.\"status\"='ACCEPTED'\n      AND ((s.\"ownerId\"=c.\"requesterId\" AND s.\"recipientId\"=c.\"recipientId\")\n        OR (s.\"ownerId\"=c.\"recipientId\" AND s.\"recipientId\"=c.\"requesterId\"))\n  ) OR EXISTS (\n    SELECT 1 FROM public.\"DebtConnection\" d WHERE d.\"status\"='ACCEPTED'\n      AND ((d.\"requesterId\"=c.\"requesterId\" AND d.\"recipientId\"=c.\"recipientId\")\n        OR (d.\"requesterId\"=c.\"recipientId\" AND d.\"recipientId\"=c.\"requesterId\"))\n  )\n);\n\nUPDATE public.\"DataShare\" s SET \"contactId\"=c.\"id\"\nFROM public.\"Contact\" c\nWHERE (c.\"requesterId\"=s.\"ownerId\" AND c.\"recipientId\"=s.\"recipientId\")\n   OR (c.\"requesterId\"=s.\"recipientId\" AND c.\"recipientId\"=s.\"ownerId\");\n\nUPDATE public.\"DebtConnection\" d SET \"contactId\"=c.\"id\"\nFROM public.\"Contact\" c\nWHERE (c.\"requesterId\"=d.\"requesterId\" AND c.\"recipientId\"=d.\"recipientId\")\n   OR (c.\"requesterId\"=d.\"recipientId\" AND c.\"recipientId\"=d.\"requesterId\");\n\nUPDATE public.\"DebtPerson\" p SET \"contactId\"=d.\"contactId\"\nFROM public.\"DebtConnection\" d\nWHERE p.\"connectionId\"=d.\"id\";\n\n-- The nicknames each side already gave a linked debt person become the contact aliases when still empty.\nUPDATE public.\"Contact\" c SET\n \"requesterAlias\"=COALESCE(c.\"requesterAlias\", (\n   SELECT p.\"name\" FROM public.\"DebtPerson\" p JOIN public.\"DebtConnection\" d ON d.\"id\"=p.\"connectionId\"\n   WHERE d.\"contactId\"=c.\"id\" AND p.\"userId\"=c.\"requesterId\" AND p.\"hiddenAt\" IS NULL\n   ORDER BY p.\"updatedAt\" DESC, p.\"id\" LIMIT 1)),\n \"recipientAlias\"=COALESCE(c.\"recipientAlias\", (\n   SELECT p.\"name\" FROM public.\"DebtPerson\" p JOIN public.\"DebtConnection\" d ON d.\"id\"=p.\"connectionId\"\n   WHERE d.\"contactId\"=c.\"id\" AND p.\"userId\"=c.\"recipientId\" AND p.\"hiddenAt\" IS NULL\n   ORDER BY p.\"updatedAt\" DESC, p.\"id\" LIMIT 1))\nWHERE c.\"requesterAlias\" IS NULL OR c.\"recipientAlias\" IS NULL;\n"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "Every share has a contact",
+        "sql": "SELECT NOT EXISTS (SELECT 1 FROM public.\"DataShare\" WHERE \"contactId\" IS NULL) AS result"
+      },
+      {
+        "description": "Every debt connection has a contact",
+        "sql": "SELECT NOT EXISTS (SELECT 1 FROM public.\"DebtConnection\" WHERE \"contactId\" IS NULL) AS result"
+      }
+    ]
+  },
+  {
+    "id": "alterNullability.setNotNull.DataShare.contactId",
+    "label": "Set NOT NULL on \"DataShare\".\"contactId\"",
+    "operationClass": "widening",
     "target": {
       "id": "postgres",
       "details": {
@@ -392,40 +343,7 @@
     },
     "precheck": [
       {
-        "description": "ensure column \"contactId\" is missing",
-        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
-        "params": [
-          "public",
-          "DataShare",
-          "contactId"
-        ],
-        "expectation": {
-          "expects": "absent",
-          "object": "column \"contactId\" on \"DataShare\""
-        }
-      },
-      {
-        "description": "ensure table \"DataShare\" is empty before adding NOT NULL column without default",
-        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"public\".\"DataShare\" LIMIT 1) AS \"result\"",
-        "params": [],
-        "meta": {
-          "requiredColumn": {
-            "table": "DataShare",
-            "column": "contactId",
-            "reason": "newField"
-          }
-        }
-      }
-    ],
-    "execute": [
-      {
-        "description": "add column \"contactId\"",
-        "sql": "ALTER TABLE \"public\".\"DataShare\" ADD COLUMN \"contactId\" character varying(36) NOT NULL"
-      }
-    ],
-    "postcheck": [
-      {
-        "description": "verify column \"contactId\" exists",
+        "description": "ensure column \"contactId\" exists",
         "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
         "params": [
           "public",
@@ -438,6 +356,26 @@
         }
       },
       {
+        "description": "ensure no NULL values in \"contactId\"",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"public\".\"DataShare\" WHERE \"contactId\" IS NULL) AS \"result\"",
+        "params": [],
+        "meta": {
+          "requiredColumn": {
+            "table": "DataShare",
+            "column": "contactId",
+            "reason": "nullValues"
+          }
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "set NOT NULL on \"contactId\"",
+        "sql": "ALTER TABLE \"public\".\"DataShare\" ALTER COLUMN \"contactId\" SET NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
         "description": "verify column \"contactId\" is NOT NULL",
         "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
         "params": [
@@ -446,24 +384,13 @@
           "contactId",
           "NO"
         ]
-      },
-      {
-        "description": "verify column \"contactId\" has type \"character varying(36)\"",
-        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
-        "params": [
-          "public",
-          "DataShare",
-          "contactId",
-          "character varying(36)"
-        ]
       }
     ]
   },
   {
-    "id": "column.DebtConnection.contactId",
-    "label": "Add column contactId to DebtConnection",
-    "summary": "Adds column contactId to table DebtConnection",
-    "operationClass": "additive",
+    "id": "alterNullability.setNotNull.DebtConnection.contactId",
+    "label": "Set NOT NULL on \"DebtConnection\".\"contactId\"",
+    "operationClass": "widening",
     "target": {
       "id": "postgres",
       "details": {
@@ -475,40 +402,7 @@
     },
     "precheck": [
       {
-        "description": "ensure column \"contactId\" is missing",
-        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
-        "params": [
-          "public",
-          "DebtConnection",
-          "contactId"
-        ],
-        "expectation": {
-          "expects": "absent",
-          "object": "column \"contactId\" on \"DebtConnection\""
-        }
-      },
-      {
-        "description": "ensure table \"DebtConnection\" is empty before adding NOT NULL column without default",
-        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"public\".\"DebtConnection\" LIMIT 1) AS \"result\"",
-        "params": [],
-        "meta": {
-          "requiredColumn": {
-            "table": "DebtConnection",
-            "column": "contactId",
-            "reason": "newField"
-          }
-        }
-      }
-    ],
-    "execute": [
-      {
-        "description": "add column \"contactId\"",
-        "sql": "ALTER TABLE \"public\".\"DebtConnection\" ADD COLUMN \"contactId\" character varying(36) NOT NULL"
-      }
-    ],
-    "postcheck": [
-      {
-        "description": "verify column \"contactId\" exists",
+        "description": "ensure column \"contactId\" exists",
         "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
         "params": [
           "public",
@@ -521,6 +415,26 @@
         }
       },
       {
+        "description": "ensure no NULL values in \"contactId\"",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"public\".\"DebtConnection\" WHERE \"contactId\" IS NULL) AS \"result\"",
+        "params": [],
+        "meta": {
+          "requiredColumn": {
+            "table": "DebtConnection",
+            "column": "contactId",
+            "reason": "nullValues"
+          }
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "set NOT NULL on \"contactId\"",
+        "sql": "ALTER TABLE \"public\".\"DebtConnection\" ALTER COLUMN \"contactId\" SET NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
         "description": "verify column \"contactId\" is NOT NULL",
         "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
         "params": [
@@ -528,16 +442,6 @@
           "DebtConnection",
           "contactId",
           "NO"
-        ]
-      },
-      {
-        "description": "verify column \"contactId\" has type \"character varying(36)\"",
-        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
-        "params": [
-          "public",
-          "DebtConnection",
-          "contactId",
-          "character varying(36)"
         ]
       }
     ]
@@ -935,6 +839,222 @@
           "n",
           "c"
         ]
+      }
+    ]
+  },
+  {
+    "id": "dropConstraint.DebtPerson.DebtPerson_connectionId_fkey",
+    "label": "Drop constraint \"DebtPerson_connectionId_fkey\" on \"DebtPerson\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "DebtPerson_connectionId_fkey",
+        "table": "DebtPerson"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"DebtPerson_connectionId_fkey\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "DebtPerson_connectionId_fkey",
+          "public",
+          "\"public\".\"DebtPerson\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "constraint \"DebtPerson_connectionId_fkey\" on \"DebtPerson\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop constraint \"DebtPerson_connectionId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"DebtPerson\" DROP CONSTRAINT \"DebtPerson_connectionId_fkey\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify constraint \"DebtPerson_connectionId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "DebtPerson_connectionId_fkey",
+          "public",
+          "\"public\".\"DebtPerson\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"DebtPerson_connectionId_fkey\" on \"DebtPerson\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "dropIndex.DebtPerson.DebtPerson_connectionId_idx",
+    "label": "Drop index \"DebtPerson_connectionId_idx\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "DebtPerson_connectionId_idx",
+        "table": "DebtPerson"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"DebtPerson_connectionId_idx\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"DebtPerson_connectionId_idx\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "index \"DebtPerson_connectionId_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop index \"DebtPerson_connectionId_idx\"",
+        "sql": "DROP INDEX \"public\".\"DebtPerson_connectionId_idx\"",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"DebtPerson_connectionId_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"DebtPerson_connectionId_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"DebtPerson_connectionId_idx\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "dropColumn.DebtPerson.connectionId",
+    "label": "Drop column \"connectionId\" from \"DebtPerson\"",
+    "operationClass": "destructive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "connectionId",
+        "table": "DebtPerson"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"connectionId\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "DebtPerson",
+          "connectionId"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"connectionId\" on \"DebtPerson\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop column \"connectionId\"",
+        "sql": "ALTER TABLE \"public\".\"DebtPerson\" DROP COLUMN \"connectionId\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"connectionId\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "DebtPerson",
+          "connectionId"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"connectionId\" on \"DebtPerson\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "dropIndex.DebtPerson.DebtPerson_userId_normalizedName_key",
+    "label": "Drop index \"DebtPerson_userId_normalizedName_key\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "DebtPerson_userId_normalizedName_key",
+        "table": "DebtPerson"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"DebtPerson_userId_normalizedName_key\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"DebtPerson_userId_normalizedName_key\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "index \"DebtPerson_userId_normalizedName_key\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop index \"DebtPerson_userId_normalizedName_key\"",
+        "sql": "DROP INDEX \"public\".\"DebtPerson_userId_normalizedName_key\"",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"DebtPerson_userId_normalizedName_key\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"DebtPerson_userId_normalizedName_key\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"DebtPerson_userId_normalizedName_key\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "contacts.rootGuards",
+    "invariantId": "contacts.rootGuards.v1",
+    "label": "Enforce the Contact root pair, local debt names and statuses",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres"
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "Create pair indexes, status check and child guards",
+        "sql": "ALTER TABLE public.\"Contact\" DROP CONSTRAINT IF EXISTS \"Contact_status_check\",\n ADD CONSTRAINT \"Contact_status_check\" CHECK (\"status\" IN ('PENDING','ACCEPTED','DECLINED','REVOKED'));\n\nCREATE UNIQUE INDEX IF NOT EXISTS \"Contact_pair_key\" ON public.\"Contact\"\n (LEAST(\"requesterId\",\"recipientId\"), GREATEST(\"requesterId\",\"recipientId\"));\n\nCREATE UNIQUE INDEX IF NOT EXISTS \"DebtPerson_userId_normalizedName_key\" ON public.\"DebtPerson\"\n (\"userId\",\"normalizedName\") WHERE \"contactId\" IS NULL;\n\nCREATE OR REPLACE FUNCTION public.zaimu_contact_child_guard()\nRETURNS trigger LANGUAGE plpgsql AS $function$\nDECLARE\n linked record;\n first_id text;\n second_id text;\nBEGIN\n IF TG_TABLE_NAME='DebtPerson' THEN\n  IF NEW.\"contactId\" IS NULL THEN RETURN NEW; END IF;\n  SELECT \"requesterId\",\"recipientId\" INTO linked FROM public.\"Contact\" WHERE \"id\"=NEW.\"contactId\";\n  IF NOT FOUND OR (linked.\"requesterId\"<>NEW.\"userId\" AND linked.\"recipientId\"<>NEW.\"userId\") THEN\n   RAISE EXCEPTION 'Contact does not belong to the debt person user' USING ERRCODE='23514';\n  END IF;\n  RETURN NEW;\n END IF;\n IF TG_TABLE_NAME='DataShare' THEN\n  first_id := NEW.\"ownerId\"; second_id := NEW.\"recipientId\";\n ELSIF TG_TABLE_NAME='DebtConnection' THEN\n  first_id := NEW.\"requesterId\"; second_id := NEW.\"recipientId\";\n ELSE\n  RAISE EXCEPTION 'zaimu_contact_child_guard: unsupported table %', TG_TABLE_NAME;\n END IF;\n SELECT \"requesterId\",\"recipientId\" INTO linked FROM public.\"Contact\" WHERE \"id\"=NEW.\"contactId\";\n IF NOT FOUND OR NOT ((linked.\"requesterId\"=first_id AND linked.\"recipientId\"=second_id)\n   OR (linked.\"requesterId\"=second_id AND linked.\"recipientId\"=first_id)) THEN\n  RAISE EXCEPTION 'Contact does not match the user pair' USING ERRCODE='23514';\n END IF;\n RETURN NEW;\nEND $function$;\n\nDROP TRIGGER IF EXISTS \"zaimu_contact_child_guard\" ON public.\"DataShare\";\nCREATE TRIGGER \"zaimu_contact_child_guard\" BEFORE INSERT OR UPDATE ON public.\"DataShare\"\n FOR EACH ROW EXECUTE FUNCTION public.zaimu_contact_child_guard();\n\nDROP TRIGGER IF EXISTS \"zaimu_contact_child_guard\" ON public.\"DebtConnection\";\nCREATE TRIGGER \"zaimu_contact_child_guard\" BEFORE INSERT OR UPDATE ON public.\"DebtConnection\"\n FOR EACH ROW EXECUTE FUNCTION public.zaimu_contact_child_guard();\n\nDROP TRIGGER IF EXISTS \"zaimu_contact_child_guard\" ON public.\"DebtPerson\";\nCREATE TRIGGER \"zaimu_contact_child_guard\" BEFORE INSERT OR UPDATE ON public.\"DebtPerson\"\n FOR EACH ROW EXECUTE FUNCTION public.zaimu_contact_child_guard();\n"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "The child guard function is present",
+        "sql": "SELECT to_regprocedure('public.zaimu_contact_child_guard()') IS NOT NULL AS result"
       }
     ]
   }

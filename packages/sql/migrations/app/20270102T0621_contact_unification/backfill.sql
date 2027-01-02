@@ -12,13 +12,18 @@ DELETE FROM public."Contact" c USING ranked r WHERE c."id"=r."id" AND r.rn>1;
 
 -- Create the missing Contact for every pair present in the child tables.
 WITH source AS (
-  SELECT "ownerId" AS "requesterId","recipientId","status","respondedAt","createdAt" FROM public."DataShare"
+  SELECT "ownerId" AS "requesterId","recipientId","status"::text AS "status","respondedAt","createdAt" FROM public."DataShare"
   UNION ALL
-  SELECT "requesterId","recipientId","status","respondedAt","createdAt" FROM public."DebtConnection"
+  SELECT "requesterId","recipientId","status"::text AS "status","respondedAt","createdAt" FROM public."DebtConnection"
+), normalized AS (
+  SELECT "requesterId","recipientId",
+    CASE "status" WHEN 'ENDED' THEN 'REVOKED' ELSE "status" END AS "status",
+    "respondedAt","createdAt"
+  FROM source
 ), picked AS (
   SELECT DISTINCT ON (LEAST("requesterId","recipientId"), GREATEST("requesterId","recipientId"))
     "requesterId","recipientId","status","respondedAt","createdAt"
-  FROM source
+  FROM normalized
   ORDER BY LEAST("requesterId","recipientId"), GREATEST("requesterId","recipientId"),
     CASE "status" WHEN 'ACCEPTED' THEN 0 WHEN 'PENDING' THEN 1 ELSE 2 END,
     "createdAt","requesterId","recipientId"
