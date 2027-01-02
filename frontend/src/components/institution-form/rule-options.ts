@@ -38,3 +38,7 @@ export const YES_NO_OPTIONS = [
 	{ label: "Sim", value: true },
 	{ label: "Não", value: false },
 ];
+
+/** Label of the option holding a value, for `inherited`. */
+export const optionLabel = <Value>(options: { label: string; value: Value }[], value: Value) =>
+	options.find(option => option.value === value)?.label ?? "Não definido";

@@ -1,11 +1,11 @@
 import { CARD_NETWORKS, type CardNetwork } from "@zaimu/finance/card-identity";
-import { type InstitutionCardRules, mergeProfileRules } from "@zaimu/finance/institution-card-rules";
+import type { InstitutionCardRules } from "@zaimu/finance/institution-card-rules";
 import { FormSection } from "@/components/ui/FormSection";
 import { CARD_NETWORK_LABELS } from "@/lib/card-network";
-import { cardRewardSummary, cardRulesSummary } from "./card-rules-summary";
+import { cardRewardSummary, profileCardRulesSummary } from "./card-rules-summary";
 import { CardRewardFields, newReward } from "./CardRewardFields";
 import { optionLabel, OverrideSelect } from "./OverrideSelect";
-import { overrideRule, type ProfileRuleSectionProps, profileSummary } from "./profile-rules";
+import { overrideRule, type ProfileRuleSectionProps } from "./profile-rules";
 import { INSTALLMENT_OPTIONS, TRANSITION_OPTIONS, YES_NO_OPTIONS } from "./rule-options";
 
 type RewardKind = NonNullable<InstitutionCardRules["cashback"]>["kind"];
@@ -32,14 +32,7 @@ export function ProfileCardRulesSection({ disabled, institution, onChange, rules
 			),
 		);
 	return (
-		<FormSection
-			summary={profileSummary(
-				rules,
-				["cardNetwork", "transitionMode", "installmentMode", "workingDueDate", "cashback"],
-				cardRulesSummary(mergeProfileRules(institution, rules)),
-			)}
-			title="Regras de cartão"
-		>
+		<FormSection summary={profileCardRulesSummary(rules)} title="Regras de cartão">
 			<fieldset className="grid min-w-0 gap-4" disabled={disabled}>
 				<OverrideSelect
 					disabled={disabled}

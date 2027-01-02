@@ -1,5 +1,7 @@
 import { CustomSelect } from "@/components/ui/CustomSelect";
 
+export { optionLabel } from "./rule-options";
+
 const INHERIT = "__institution__";
 
 /** Selector of one rule: the default it follows while not informed comes first, naming its current value. */
@@ -35,7 +37,3 @@ export function OverrideSelect<Value extends boolean | string | null>({
 		/>
 	);
 }
-
-/** Label of the option holding a value, for `inherited`. */
-export const optionLabel = <Value,>(options: { label: string; value: Value }[], value: Value) =>
-	options.find(option => option.value === value)?.label ?? "Não definido";

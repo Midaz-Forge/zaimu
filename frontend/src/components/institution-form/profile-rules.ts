@@ -51,10 +51,3 @@ export function overrideLoanRules(
 	const known = institutionKnown || loan.dayCount !== undefined;
 	return overrideRule(rules, "loan", known && Object.keys(loan).length ? loan : undefined);
 }
-
-/** Section summary: the value in effect, saying when none of its rules differ from the institution. */
-export const profileSummary = (
-	rules: InstitutionProfileRules | null,
-	keys: (keyof InstitutionProfileRules)[],
-	summary: string,
-) => (keys.some(key => rules?.[key] !== undefined) ? summary : `Padrão da instituição: ${summary}`);

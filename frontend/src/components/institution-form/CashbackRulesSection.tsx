@@ -1,6 +1,6 @@
 import type { InstitutionCardRules } from "@zaimu/finance/institution-card-rules";
 import { FormSection } from "@/components/ui/FormSection";
-import { cashbackRulesSummary } from "./card-rules-summary";
+import { institutionCashbackSummary } from "./card-rules-summary";
 import { CashbackRuleList } from "./CashbackRuleList";
 
 /** Cashback by store and payment method of one scope: the institution default or a profile such as Meli+. */
@@ -14,7 +14,7 @@ export function CashbackRulesSection({
 	rules: InstitutionCardRules;
 }) {
 	return (
-		<FormSection summary={cashbackRulesSummary(rules)} title="Cashback por loja e pagamento">
+		<FormSection summary={institutionCashbackSummary(rules)} title="Cashback por loja e pagamento">
 			<fieldset className="grid min-w-0 gap-4" disabled={disabled}>
 				<CashbackRuleList
 					cardTiers={rules.cardTiers}

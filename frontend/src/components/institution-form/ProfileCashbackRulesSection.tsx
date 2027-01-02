@@ -1,9 +1,8 @@
-import { mergeProfileRules } from "@zaimu/finance/institution-card-rules";
 import { FormSection } from "@/components/ui/FormSection";
-import { cashbackRulesSummary } from "./card-rules-summary";
+import { cashbackRulesSummary, profileCashbackSummary } from "./card-rules-summary";
 import { CashbackRuleList } from "./CashbackRuleList";
 import { OverrideSelect } from "./OverrideSelect";
-import { overrideRule, type ProfileRuleSectionProps, profileSummary } from "./profile-rules";
+import { overrideRule, type ProfileRuleSectionProps } from "./profile-rules";
 
 const options = [{ label: "Regras deste perfil", value: "OWN" }];
 
@@ -16,14 +15,7 @@ export function ProfileCashbackRulesSection({
 }: ProfileRuleSectionProps) {
 	const own = rules?.cashbackRules;
 	return (
-		<FormSection
-			summary={profileSummary(
-				rules,
-				["cashbackRules"],
-				cashbackRulesSummary(mergeProfileRules(institution, rules)),
-			)}
-			title="Cashback por loja e pagamento"
-		>
+		<FormSection summary={profileCashbackSummary(rules)} title="Cashback por loja e pagamento">
 			<fieldset className="grid min-w-0 gap-4" disabled={disabled}>
 				<OverrideSelect
 					disabled={disabled}

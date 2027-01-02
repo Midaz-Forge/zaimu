@@ -95,11 +95,10 @@ describe("default and defined rules", () => {
 		expect(loanRulesSummary({ ...defaultCardRules, loanPaymentSameInstitution: true })).toBe(
 			"Meses cheios (padrão), pagamento só por contas da própria instituição",
 		);
-		const unknown = institutionInvoiceSummary({});
-		expect(unknown).toContain("Reembolso na mesma fatura: cancelar parcelas futuras (padrão)");
-		expect(unknown).toContain("Reembolso em outra fatura: manter parcelas futuras (padrão)");
-		const known = institutionInvoiceSummary({ creditRefundSameStatementPolicy: "KEEP_INSTALLMENTS" });
-		expect(known).toContain("Reembolso na mesma fatura: manter parcelas futuras -");
+		expect(institutionInvoiceSummary({})).toBeUndefined();
+		expect(institutionInvoiceSummary({ creditRefundSameStatementPolicy: "KEEP_INSTALLMENTS" })).toBe(
+			"Reembolso na mesma fatura: manter parcelas futuras",
+		);
 	});
 
 	test("a profile dropping the institution's refund rule reads as the default", () => {

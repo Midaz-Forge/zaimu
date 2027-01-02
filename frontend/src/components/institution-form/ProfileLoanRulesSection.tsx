@@ -1,17 +1,8 @@
-import {
-	defaultLoanRules,
-	type InstitutionLoanRules,
-	mergeProfileRules,
-} from "@zaimu/finance/institution-card-rules";
+import { defaultLoanRules, type InstitutionLoanRules } from "@zaimu/finance/institution-card-rules";
 import { FormSection } from "@/components/ui/FormSection";
-import { loanRulesSummary } from "./card-rules-summary";
+import { profileLoanSummary } from "./card-rules-summary";
 import { optionLabel, OverrideSelect } from "./OverrideSelect";
-import {
-	overrideLoanRules,
-	overrideRule,
-	type ProfileRuleSectionProps,
-	profileSummary,
-} from "./profile-rules";
+import { overrideLoanRules, overrideRule, type ProfileRuleSectionProps } from "./profile-rules";
 import { DAY_COUNT_OPTIONS, QUOTE_ROUNDING_OPTIONS, YES_NO_OPTIONS } from "./rule-options";
 
 const DEFAULT_DAY_COUNT = optionLabel(DAY_COUNT_OPTIONS, defaultLoanRules.dayCount);
@@ -29,14 +20,7 @@ export function ProfileLoanRulesSection({ disabled, institution, onChange, rules
 	const setLoan = (changes: Partial<InstitutionLoanRules>) =>
 		onChange(overrideLoanRules(rules, changes, !!institution.loan));
 	return (
-		<FormSection
-			summary={profileSummary(
-				rules,
-				["loan", "loanPaymentSameInstitution"],
-				loanRulesSummary(mergeProfileRules(institution, rules)),
-			)}
-			title="Empréstimos"
-		>
+		<FormSection summary={profileLoanSummary(rules)} title="Empréstimos">
 			<OverrideSelect
 				disabled={disabled}
 				inherited={optionLabel(

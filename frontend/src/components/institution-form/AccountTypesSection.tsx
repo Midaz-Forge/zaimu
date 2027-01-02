@@ -1,7 +1,6 @@
 import { CheckboxField } from "@/components/ui/CheckboxField";
 import { FormSection } from "@/components/ui/FormSection";
 import { INSTITUTION_ACCOUNT_TYPE_OPTIONS } from "@/lib/account-types";
-import { defaultValue } from "./card-rules-summary";
 import { effectiveAccountTypes } from "./proposal";
 import type { InstitutionFormState } from "./types";
 
@@ -17,7 +16,7 @@ export function AccountTypesSection({
 	const selected = effectiveAccountTypes(state);
 	const summary =
 		state.accountTypes === null
-			? defaultValue("Todos os tipos")
+			? undefined
 			: selected.length === 0
 				? "Nenhum tipo informado"
 				: selected.length === INSTITUTION_ACCOUNT_TYPE_OPTIONS.length

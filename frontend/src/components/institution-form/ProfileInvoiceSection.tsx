@@ -1,8 +1,8 @@
 import { FormSection } from "@/components/ui/FormSection";
 import { REFUND_POLICY_OPTIONS, refundPolicyLabel, type RefundRule } from "@/lib/refund-policies";
-import { invoiceRulesSummary } from "./card-rules-summary";
+import { profileInvoiceSummary } from "./card-rules-summary";
 import { optionLabel, OverrideSelect } from "./OverrideSelect";
-import { overrideRule, type ProfileRuleSectionProps, profileSummary } from "./profile-rules";
+import { overrideRule, type ProfileRuleSectionProps } from "./profile-rules";
 import { CLOSING_OPTIONS, REMAINDER_OPTIONS } from "./rule-options";
 
 /** `null` drops the institution's rule for this profile: the refund starts from the default and can change it. */
@@ -18,19 +18,7 @@ const refundOptions = (rule: RefundRule) => [
 /** Invoice rules a profile can change, one by one. */
 export function ProfileInvoiceSection({ disabled, institution, onChange, rules }: ProfileRuleSectionProps) {
 	return (
-		<FormSection
-			summary={profileSummary(
-				rules,
-				[
-					"creditStatementClosingInclusive",
-					"creditInstallmentRemainderOnFirst",
-					"creditRefundSameStatementPolicy",
-					"creditRefundLaterStatementPolicy",
-				],
-				invoiceRulesSummary({ ...institution, ...rules }),
-			)}
-			title="Fatura e parcelas"
-		>
+		<FormSection summary={profileInvoiceSummary(rules)} title="Fatura e parcelas">
 			<OverrideSelect
 				disabled={disabled}
 				inherited={optionLabel(CLOSING_OPTIONS, institution.creditStatementClosingInclusive ?? false)}
