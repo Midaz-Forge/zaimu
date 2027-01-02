@@ -8,6 +8,8 @@ export type CashbackDestinationType = "CASH" | "CHECKING" | "CRYPTO" | "REWARDS"
 export interface CashbackRule {
 	/** Asset the reward is booked in; the purchase currency when absent. */
 	assetCode?: string | null;
+	/** Card tiers the purchase card must belong to; empty covers every tier. */
+	cardTiers?: string[];
 	/** Adds to the other rules of the institution instead of competing with them. */
 	cumulative: boolean;
 	destinationType: CashbackDestinationType;
@@ -29,6 +31,8 @@ export interface CashbackRule {
 }
 
 export interface CashbackPurchase {
+	/** Tier of the card that paid; null for account payments and untiered cards. */
+	cardTier: string | null;
 	/** Institution of the card or account that paid. */
 	institutionId: string | null;
 	paidWith: "ACCOUNT" | "CARD";
@@ -45,6 +49,12 @@ const covers = (rule: CashbackRule, institutionId: string, purchase: CashbackPur
 		const purchaseTags = new Set(purchase.tags.map(tagKey));
 		if (!tags.some(tag => purchaseTags.has(tagKey(tag)))) return false;
 	}
+	const tiers = rule.cardTiers ?? [];
+	if (tiers.length) {
+		if (!purchase.cardTier) return false;
+		const cardTier = tagKey(purchase.cardTier);
+		if (!tiers.some(tier => tagKey(tier) === cardTier)) return false;
+	}
 	if (rule.paymentScope === "ANY") return true;
 	if (purchase.institutionId !== institutionId) return false;
 	if (rule.paymentScope === "INSTITUTION") return true;
@@ -58,11 +68,14 @@ const scopeWeight: Record<CashbackPaymentScope, number> = {
 	INSTITUTION_CARD: 2,
 };
 const weight = (rule: CashbackRule) =>
-	(rule.stores.length ? 10 : 0) + (rule.tags?.length ? 5 : 0) + scopeWeight[rule.paymentScope];
+	(rule.stores.length ? 20 : 0) +
+	(rule.tags?.length ? 8 : 0) +
+	(rule.cardTiers?.length ? 4 : 0) +
+	scopeWeight[rule.paymentScope];
 
 /**
  * Rules of one institution that reward a purchase: every cumulative one plus the most specific of the others
- * (a store beats a tag and any store, then the narrower payment scope, then the higher rate).
+ * (store, then tags, then card tier, then the narrower payment scope, then the higher rate).
  */
 export function matchCashbackRules(
 	rules: readonly CashbackRule[],
@@ -80,12 +93,23 @@ export function matchCashbackRules(
 export const replacesCardCashback = (rule: CashbackRule, institutionId: string, purchase: CashbackPurchase) =>
 	!rule.cumulative && purchase.paidWith === "CARD" && purchase.institutionId === institutionId;
 
+/** Reason a list of names (tags or card tiers) cannot be saved, or null. */
+export function nameListProblem(names: readonly string[] | undefined, maxItems: number, maxLength: number) {
+	const list = names ?? [];
+	if (list.length > maxItems || list.some(name => !name.trim() || name.trim().length > maxLength))
+		return "invalid";
+	if (new Set(list.map(name => name.trim().toLocaleLowerCase("pt-BR"))).size !== list.length)
+		return "duplicate";
+	return null;
+}
+
 /** Reason a rule cannot be saved, or null. */
 export function cashbackRuleProblem(rule: CashbackRule, isCrypto: (assetCode: string) => boolean) {
 	if (!rule.name.trim()) return "Informe o nome da regra de cashback";
 	const tags = rule.tags ?? [];
 	if (tags.length > 20 || tags.some(tag => !tag.trim() || tag.trim().length > 50))
 		return "Tag inválida na regra de cashback";
+	if (nameListProblem(rule.cardTiers, 20, 40)) return "Nível de cartão inválido na regra de cashback";
 	if (rule.restrictedStore !== undefined && rule.restrictedStore !== null && !rule.restrictedStore.trim())
 		return "Informe a loja da restrição";
 	if (!Number.isFinite(rule.rate) || rule.rate <= 0 || rule.rate > 100)
@@ -105,9 +129,10 @@ export function cashbackRuleProblem(rule: CashbackRule, isCrypto: (assetCode: st
 }
 
 export function cashbackRulesProblem(
-	rules: Pick<InstitutionCardRules, "cashbackRules"> | null | undefined,
+	rules: Pick<InstitutionCardRules, "cashbackRules" | "cardTiers"> | null | undefined,
 	isCrypto: (assetCode: string) => boolean,
 ) {
+	if (nameListProblem(rules?.cardTiers, 20, 40)) return "Níveis de cartão inválidos";
 	const list = rules?.cashbackRules ?? [];
 	if (new Set(list.map(rule => rule.id)).size !== list.length) return "Regras de cashback duplicadas";
 	for (const rule of list) {

@@ -22,6 +22,7 @@ const rule = (patch: Partial<CashbackRule>): CashbackRule => ({
 	...patch,
 });
 const purchase = (patch: Partial<CashbackPurchase> = {}): CashbackPurchase => ({
+	cardTier: null,
 	institutionId: "mp",
 	paidWith: "CARD",
 	store: "ml",
@@ -63,6 +64,36 @@ describe("matching", () => {
 		expect(ids(tagged, purchase({ store: null }))).toEqual(["fallback"]);
 	});
 
+	test("card tiers qualify a rule and stack with the card's own reward", () => {
+		const tiers = [
+			rule({ cardTiers: ["Platinum"], id: "platinum", rate: 0.5 }),
+			rule({ cardTiers: ["Gold"], cumulative: true, id: "mais-gold", rate: 0.5 }),
+			rule({ cardTiers: ["Platinum"], cumulative: true, id: "mais-platinum", rate: 0.3 }),
+			rule({ id: "any-tier", rate: 0.1 }),
+		];
+		expect(ids(tiers, purchase({ cardTier: "Platinum" }))).toEqual(["mais-platinum", "platinum"]);
+		expect(ids(tiers, purchase({ cardTier: "Gold" }))).toEqual(["mais-gold", "any-tier"]);
+		expect(ids(tiers, purchase({ cardTier: null }))).toEqual(["any-tier"]);
+		expect(ids(tiers, purchase({ cardTier: null, paidWith: "ACCOUNT" }))).toEqual(["any-tier"]);
+		expect(ids(tiers, purchase({ cardTier: " platinum " }))).toEqual(["mais-platinum", "platinum"]);
+	});
+
+	test("a tier rule outranks a payment-scope rule but loses to a tagged or store rule", () => {
+		const rules = [
+			rule({ id: "card", paymentScope: "INSTITUTION_CARD", rate: 1 }),
+			rule({ cardTiers: ["Platinum"], id: "tier", rate: 2 }),
+			rule({ cardTiers: ["Platinum"], id: "tag", rate: 3, tags: ["Mercado"] }),
+			rule({ id: "store", rate: 4, stores: ["ml"] }),
+		];
+		expect(ids(rules, purchase({ cardTier: "Platinum" }))).toEqual(["store"]);
+		expect(ids(rules, purchase({ cardTier: "Platinum", store: "other", tags: ["Mercado"] }))).toEqual([
+			"tag",
+		]);
+		expect(ids(rules, purchase({ cardTier: "Platinum", store: "other", tags: ["Viagem"] }))).toEqual([
+			"tier",
+		]);
+	});
+
 	test("only a competing rule of the card's own institution replaces its cashback", () => {
 		expect(replacesCardCashback(rules[1]!, "mp", purchase())).toBe(true);
 		expect(replacesCardCashback(rules[3]!, "mp", purchase())).toBe(false);
@@ -97,6 +128,12 @@ describe("validation", () => {
 		expect(problem({ restrictedStore: "Amazon" })).toBeNull();
 		expect(cashbackRulesProblem({ cashbackRules: [rule({}), rule({})] }, isCrypto)).toContain(
 			"duplicadas",
+		);
+		expect(problem({ cardTiers: ["Gold", "Platinum"] })).toBeNull();
+		expect(problem({ cardTiers: ["Gold", " gold "] })).toContain("Nível");
+		expect(problem({ cardTiers: [" "] })).toContain("Nível");
+		expect(cashbackRulesProblem({ cardTiers: ["Gold", "Gold"], cashbackRules: [] }, isCrypto)).toContain(
+			"Níveis",
 		);
 	});
 });

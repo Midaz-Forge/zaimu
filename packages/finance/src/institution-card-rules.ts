@@ -22,6 +22,8 @@ export interface InstitutionCardRules {
 	loanPaymentSameInstitution?: boolean;
 	/** Network new cards of the institution start with; absent while there is no usual one. */
 	cardNetwork?: CardNetwork;
+	/** Card tiers the institution offers (e.g. Gold, Platinum); empty while none is organized. */
+	cardTiers?: string[];
 	/** Cashback by store and payment method, on top of the card's own reward. */
 	cashbackRules?: CashbackRule[];
 	workingDueDate: boolean;
@@ -94,6 +96,7 @@ export function isRuleDefined(
 	if (rule === "cashback" || rule === "workingDueDate")
 		return Boolean(rules[rule]) || Boolean(rules.confirmed?.includes(rule));
 	if (rule === "cashbackRules") return Boolean(rules.cashbackRules?.length);
+	if (rule === "cardTiers") return Boolean(rules.cardTiers?.length);
 	return rules[rule] != null;
 }
 
