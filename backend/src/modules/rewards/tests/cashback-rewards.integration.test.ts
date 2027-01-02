@@ -182,7 +182,7 @@ beforeAll(async () => {
 beforeEach(async () => {
 	await setRules([]);
 	await setProfileRules("mp-default", []);
-	await sql.executeRaw(`UPDATE "CreditCard" SET "cardTier"=NULL WHERE "id" IN ('mp-card','nu-card'); DELETE FROM "CashbackReward"; DELETE FROM "CashbackRefresh"; DELETE FROM "AppNotification"; DELETE FROM "CreditPurchaseRecord"; DELETE FROM "Transaction";
+	await sql.executeRaw(`UPDATE "FinancialInstitution" SET "creditCardRules"=NULL WHERE "id" IN ('mp','nu'); UPDATE "CreditCard" SET "cardTier"=NULL WHERE "id" IN ('mp-card','nu-card'); DELETE FROM "CashbackReward"; DELETE FROM "CashbackRefresh"; DELETE FROM "AppNotification"; DELETE FROM "CreditPurchaseRecord"; DELETE FROM "Transaction";
 	DELETE FROM "Loan"; DELETE FROM "DetachedRewardCredit";
 	DELETE FROM "FinancialAccount" WHERE "id" NOT IN ('mp-card-account','nu-card-account','mp-checking','nu-checking','meliuz')`);
 });
@@ -270,6 +270,58 @@ describe("institution rules", () => {
 		// Without a tier no tier rule applies (the card's own reward is now none).
 		await queryRaw(`UPDATE "CreditCard" SET "cardTier"=NULL WHERE "id"='mp-card'`);
 		expect(await rewardsOf(await buy())).toEqual([]);
+	});
+
+	test("institution cashback rules stay active when the profile adds its own, and same-id rules override in place", async () => {
+		const baseBlack = rule({
+			cardTiers: ["Black"],
+			destinationType: "CHECKING",
+			id: "base-black",
+			name: "Black",
+			rate: 1.2,
+		});
+		const basePlatinum = rule({
+			cardTiers: ["Platinum"],
+			destinationType: "CHECKING",
+			id: "base-platinum",
+			name: "Platinum",
+			rate: 0.5,
+		});
+		await queryRaw(`UPDATE "FinancialInstitution" SET "creditCardRules"=$1::json WHERE "id"='mp'`, [
+			JSON.stringify({
+				cardTiers: ["Black", "Platinum"],
+				cashback: null,
+				cashbackRules: [baseBlack, basePlatinum],
+				workingDueDate: false,
+			}),
+		]);
+		const profile = (cashbackRules: CashbackRule[]) =>
+			queryRaw(
+				`UPDATE "FinancialInstitutionProfile" SET "creditCardRules"=$1::json WHERE "id"='meli-plus'`,
+				[JSON.stringify({ cashback: null, cashbackRules, workingDueDate: false })],
+			);
+		await profile([
+			rule({
+				cardTiers: ["Platinum"],
+				cumulative: true,
+				destinationType: "CHECKING",
+				id: "mais-platinum",
+				name: "PicPay Mais Platinum",
+				rate: 0.3,
+			}),
+		]);
+		await queryRaw(`UPDATE "CreditCard" SET "cardTier"='Platinum' WHERE "id"='mp-card'`);
+		const platinum = await buy();
+		expect((await rewardsOf(platinum)).map(row => row.rate).toSorted()).toEqual([0.3, 0.5]);
+		// The institution's Black rule is untouched by the profile's addition.
+		await queryRaw(`UPDATE "CreditCard" SET "cardTier"='Black' WHERE "id"='mp-card'`);
+		expect((await rewardsOf(await buy())).map(row => row.rate)).toEqual([1.2]);
+		// A profile rule with the same id replaces the institution's rule instead of duplicating it.
+		await profile([{ ...basePlatinum, rate: 0.8 }]);
+		await queryRaw(`UPDATE "CreditCard" SET "cardTier"='Platinum' WHERE "id"='mp-card'`);
+		expect((await rewardsOf(await buy())).map(row => row.rate)).toEqual([0.8]);
+		await queryRaw(`UPDATE "CreditCard" SET "cardTier"='Black' WHERE "id"='mp-card'`);
+		expect((await rewardsOf(await buy())).map(row => row.rate)).toEqual([1.2]);
 	});
 
 	test("a cumulative rule adds to the card's cashback and a merged store still matches", async () => {

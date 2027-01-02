@@ -29,7 +29,12 @@ export function institutionProfileRulesSql(account = "a", date = businessDateSql
 
 /** The institution's rules with the active profile's on top; mirrors `mergeProfileRules`. */
 export function institutionCardRulesSql(account = "a", date = businessDateSql) {
-	return `(SELECT '${JSON.stringify(defaultCardRules)}'::jsonb || layer.base || layer.own || CASE WHEN jsonb_typeof(layer.own->'loan')='object' THEN jsonb_build_object('loan','${JSON.stringify(defaultLoanRules)}'::jsonb || COALESCE(nullif(layer.base->'loan','null'::jsonb),'{}'::jsonb) || (layer.own->'loan')) ELSE '{}'::jsonb END FROM (SELECT COALESCE(nullif((SELECT i."creditCardRules" FROM "FinancialInstitution" i WHERE i.id=${account}."institutionId")::jsonb,'null'::jsonb),'{}'::jsonb) AS base,COALESCE(${institutionProfileRulesSql(account, date)},'{}'::jsonb) AS own OFFSET 0) layer)`;
+	const baseRules = `COALESCE(CASE WHEN jsonb_typeof(layer.base->'cashbackRules')='array' THEN layer.base->'cashbackRules' END,'[]'::jsonb)`;
+	const ownRules = `COALESCE(CASE WHEN jsonb_typeof(layer.own->'cashbackRules')='array' THEN layer.own->'cashbackRules' END,'[]'::jsonb)`;
+	// Additive list: profile rules join the institution's; a profile rule with the same id replaces it in place.
+	const mergedRules = `COALESCE((SELECT jsonb_agg(merged.rule ORDER BY merged.sort_order) FROM (SELECT institution_rule.value AS rule,institution_rule.ord AS sort_order FROM jsonb_array_elements(${baseRules}) WITH ORDINALITY institution_rule(value,ord) WHERE NOT EXISTS (SELECT 1 FROM jsonb_array_elements(${ownRules}) own_rule WHERE own_rule->>'id'=institution_rule.value->>'id') UNION ALL SELECT own_rule.value AS rule,1000000+own_rule.ord AS sort_order FROM jsonb_array_elements(${ownRules}) WITH ORDINALITY own_rule(value,ord)) merged),'[]'::jsonb)`;
+	const own = `(layer.own || CASE WHEN jsonb_typeof(layer.own->'cashbackRules')='array' THEN jsonb_build_object('cashbackRules',${mergedRules}) ELSE '{}'::jsonb END)`;
+	return `(SELECT '${JSON.stringify(defaultCardRules)}'::jsonb || layer.base || ${own} || CASE WHEN jsonb_typeof(layer.own->'loan')='object' THEN jsonb_build_object('loan','${JSON.stringify(defaultLoanRules)}'::jsonb || COALESCE(nullif(layer.base->'loan','null'::jsonb),'{}'::jsonb) || (layer.own->'loan')) ELSE '{}'::jsonb END FROM (SELECT COALESCE(nullif((SELECT i."creditCardRules" FROM "FinancialInstitution" i WHERE i.id=${account}."institutionId")::jsonb,'null'::jsonb),'{}'::jsonb) AS base,COALESCE(${institutionProfileRulesSql(account, date)},'{}'::jsonb) AS own OFFSET 0) layer)`;
 }
 
 /** Closing rule of a card; `profile` is a jsonb of `institutionProfileRulesSql` and `institution` a table alias. */
