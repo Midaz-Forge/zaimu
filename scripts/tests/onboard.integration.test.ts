@@ -233,7 +233,12 @@ test("service credentials nest the missing environments under each service", () 
 		"backend/dev.enc.env": "DATABASE_URL=\n",
 		"packages/sql/dev.enc.env": "DATABASE_URL=\n",
 	});
-	const { text } = onboard("status", "--owner");
+	// The owner report checks every program; stub the ones the runner image may not ship.
+	write("bin/tofu", "#!/bin/sh\nexit 0\n");
+	run(["chmod", "+x", join(root, "bin/tofu")]);
+	const { text } = run([process.execPath, join(root, "scripts/onboard.ts"), "status", "--owner"], {
+		PATH: `${join(root, "bin")}:${process.env.PATH}`,
+	});
 	expect(text).toContain("✗ Service roles and credentials\n  PostgreSQL\n      - dev\n      - test\n");
 });
 
