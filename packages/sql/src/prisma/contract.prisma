@@ -1511,6 +1511,7 @@ namespace public {
     workingDueDate       Boolean               @default(false)
     lastFourDigits       Varchar(4)?
     cardNetwork          Varchar(16)?
+    cardTier             Varchar(50)?
     cashbackRate         NumericString(5, 2)?
     cashbackAccountId    Varchar(36)?
     cashbackYieldReferenceRate       NumericString(7, 4)?
