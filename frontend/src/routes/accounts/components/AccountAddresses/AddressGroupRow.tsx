@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { LuCopy, LuPlus, LuTrash2 } from "react-icons/lu";
+import { useId, useState } from "react";
+import { LuChevronDown, LuChevronUp, LuCopy, LuPlus, LuTrash2 } from "react-icons/lu";
 import { Button } from "@/components/ui/Button";
 import { ConfirmActionButton } from "@/components/ui/ConfirmActionButton";
 import { useChainSyncActions } from "@/hooks/use-chain-sync";
@@ -13,19 +13,37 @@ import type { AddressGroup } from "./group-addresses";
 export function AddressGroupRow({ accountId, group }: { accountId: string; group: AddressGroup }) {
 	const { removeAll } = useChainSyncActions();
 	const [adding, setAdding] = useState(false);
+	const [expanded, setExpanded] = useState(false);
+	const contentId = useId();
+	const summary = shortAddress(group.address);
 	const copy = () =>
 		navigator.clipboard.writeText(group.address).then(
 			() => showToast("Endereço copiado.", "positive"),
 			() => showToast("Não foi possível copiar o endereço.", "negative"),
 		);
+	const toggleAdding = () => {
+		setAdding(value => !value);
+		setExpanded(true);
+	};
 	return (
 		<li className="grid gap-2 rounded-2xl border border-white/8 p-2.5">
 			<div className="flex min-w-0 items-center gap-2">
+				<Button
+					aria-controls={contentId}
+					aria-expanded={expanded}
+					aria-label={`${expanded ? "Minimizar" : "Expandir"} ${summary}`}
+					onClick={() => setExpanded(value => !value)}
+					size="icon-sm"
+					type="button"
+					variant="outline"
+				>
+					{expanded ? <LuChevronUp /> : <LuChevronDown />}
+				</Button>
 				<div className="min-w-0 flex-1">
 					<p className="m-0 truncate text-[14px] font-semibold tabular-nums" title={group.address}>
-						{shortAddress(group.address)}
+						{summary}
 					</p>
-					<p className="m-0 text-[12px] text-[#8b8b9e]">
+					<p aria-live="polite" className="m-0 text-[12px] text-[#8b8b9e]">
 						{group.rows.length === 1 ? "1 rede" : `${group.rows.length} redes`}
 					</p>
 				</div>
@@ -40,7 +58,7 @@ export function AddressGroupRow({ accountId, group }: { accountId: string; group
 				<Button
 					aria-label="Adicionar rede"
 					aria-pressed={adding}
-					onClick={() => setAdding(value => !value)}
+					onClick={toggleAdding}
 					size="icon-sm"
 					variant="outline"
 				>
@@ -57,21 +75,23 @@ export function AddressGroupRow({ accountId, group }: { accountId: string; group
 					<LuTrash2 />
 				</ConfirmActionButton>
 			</div>
-			<ul className="m-0 grid list-none gap-1.5 p-0">
-				{group.rows.map(row => (
-					<AddressRow address={row} key={row.id} />
-				))}
-			</ul>
-			{adding && (
-				<AddAddressForm
-					accountId={accountId}
-					address={group.address}
-					linkedNetworkIds={group.rows.map(row => row.networkId)}
-					onCancel={() => setAdding(false)}
-					onSaved={() => setAdding(false)}
-					submitLabel="Adicionar"
-				/>
-			)}
+			<div className="grid gap-2" hidden={!expanded} id={contentId}>
+				<ul className="m-0 grid list-none gap-1.5 p-0">
+					{group.rows.map(row => (
+						<AddressRow address={row} key={row.id} />
+					))}
+				</ul>
+				{adding && (
+					<AddAddressForm
+						accountId={accountId}
+						address={group.address}
+						linkedNetworkIds={group.rows.map(row => row.networkId)}
+						onCancel={() => setAdding(false)}
+						onSaved={() => setAdding(false)}
+						submitLabel="Adicionar"
+					/>
+				)}
+			</div>
 		</li>
 	);
 }

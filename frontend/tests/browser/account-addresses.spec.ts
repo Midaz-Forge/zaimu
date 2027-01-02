@@ -124,6 +124,26 @@ for (const width of [1280, 390]) {
 
 		await page.getByRole("button", { name: "Endereços da conta" }).click();
 		const dialog = page.getByRole("dialog", { name: /Endereços de/ });
+		const groupOf = (value: string) =>
+			dialog
+				.locator("li")
+				.filter({ has: page.locator(`[title="${value}"]`) })
+				.first();
+		const evmGroup = groupOf(evm);
+		const btcGroup = groupOf("bc1qjw3h8m0z7k5v2n9x4c6t1rutmtp");
+		const solGroup = groupOf("DYZiQ8v7bWm3kLx9Tn2pRc5sFh6gJd4aEuso4RY");
+		await expect(evmGroup.getByRole("button", { name: /^Expandir / })).toHaveAttribute(
+			"aria-expanded",
+			"false",
+		);
+		await expect(dialog.getByText("Sem busca automática nesta rede")).toBeHidden();
+		await expect(dialog.getByText("Sincronizando…")).toBeHidden();
+		await expect(dialog.getByText("O explorer está indisponível.")).toBeHidden();
+		await page.screenshot({ path: `/tmp/zaimu-addresses-dialog-${width}.png` });
+
+		await evmGroup.getByRole("button", { name: /^Expandir / }).click();
+		await btcGroup.getByRole("button", { name: /^Expandir / }).click();
+		await solGroup.getByRole("button", { name: /^Expandir / }).click();
 		await expect(dialog.getByText("Sem busca automática nesta rede")).toBeVisible();
 		await expect(dialog.getByRole("link", { name: "Powered by Routescan.io APIs" })).toHaveAttribute(
 			"href",
@@ -131,7 +151,11 @@ for (const width of [1280, 390]) {
 		);
 		await expect(dialog.getByText("Sincronizando…")).toBeVisible();
 		await expect(dialog.getByText("O explorer está indisponível.")).toBeVisible();
-		await page.screenshot({ path: `/tmp/zaimu-addresses-dialog-${width}.png` });
+		await evmGroup.getByRole("button", { name: /^Minimizar / }).click();
+		await expect(dialog.getByText("Sem busca automática nesta rede")).toBeHidden();
+		await expect(evmGroup.getByText("2 redes")).toBeVisible();
+		await evmGroup.getByRole("button", { name: /^Expandir / }).click();
+		await page.screenshot({ path: `/tmp/zaimu-addresses-expanded-${width}.png` });
 
 		await dialog.getByRole("button", { name: "É a mesma" }).click();
 		await expect
@@ -164,11 +188,12 @@ for (const width of [1280, 390]) {
 				path: "/chain-sync/addresses",
 			});
 
-		const evmGroup = dialog
-			.locator("li")
-			.filter({ has: page.locator(`[title="${evm}"]`) })
-			.first();
+		await evmGroup.getByRole("button", { name: /^Minimizar / }).click();
 		await evmGroup.getByRole("button", { name: "Adicionar rede" }).click();
+		await expect(evmGroup.getByRole("button", { name: /^Minimizar / })).toHaveAttribute(
+			"aria-expanded",
+			"true",
+		);
 		await evmGroup.getByText("Ex: Ethereum, Polygon").click();
 		await page.getByRole("option", { name: "Polygon" }).click();
 		await page.keyboard.press("Escape");
@@ -262,6 +287,9 @@ for (const width of [1280, 390]) {
 		await page.getByRole("button", { exact: true, name: "Endereços" }).click();
 		const dialog = page.getByRole("dialog", { name: /Endereços de Phantom/ });
 		await expect(dialog).toBeVisible();
+		await expect(dialog.getByText("Sem busca automática nesta rede")).toBeHidden();
+		const expandButtons = dialog.getByRole("button", { name: /^Expandir / });
+		while (await expandButtons.count()) await expandButtons.first().click();
 		await expect(dialog.getByText("Sem busca automática nesta rede")).toBeVisible();
 		await page.screenshot({ path: `/tmp/zaimu-statement-addresses-${width}.png` });
 		expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
