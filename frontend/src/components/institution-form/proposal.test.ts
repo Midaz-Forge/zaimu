@@ -29,7 +29,7 @@ const draft = (key: string, target: Pick<PolicyDraft, "profileId" | "profileName
 test("a points rule states points, amount and currency; older rules stay valid until edited", () => {
 	const rules = (patch: object) => ({
 		...defaultCardRules,
-		cashback: { ...newReward("POINTS"), rate: 1.2, ...patch },
+		cashback: { ...newReward(), rate: 1.2, ...patch },
 	});
 	const dollar = rules({ spendCurrency: "USD" });
 	expect(invalidCardRules(dollar)).toBe(false);
@@ -45,7 +45,7 @@ test("points conversion states its own reference currency; older conversions sta
 	const rules = (patch: object) => ({
 		...defaultCardRules,
 		cashback: {
-			...newReward("POINTS"),
+			...newReward(),
 			conversionAmount: 10,
 			conversionCurrency: "USD",
 			conversionPoints: 1000,
@@ -59,30 +59,20 @@ test("points conversion states its own reference currency; older conversions sta
 	expect(cardRewardSummary(rules({ conversionCurrency: undefined }))).toContain("1000 pontos valem 10");
 });
 
-test("cashback states national and international rates and a fixed yield", () => {
-	const rules = (reward: object) => ({
-		...defaultCardRules,
-		cashback: { ...newReward("CASHBACK"), rate: 1.3, ...reward },
-	});
-	expect(newReward("CASHBACK")).toMatchObject({ rate: 0 });
-	expect(invalidCardRules({ ...defaultCardRules, cashback: newReward("CASHBACK") })).toBe(true);
-	expect(invalidCardRules(rules({}))).toBe(false);
-	expect(cardRewardSummary(rules({}))).toBe("Cashback 1,3%");
-	expect(cardRewardSummary(rules({ internationalRate: 4 }))).toBe(
-		"Cashback 1,3% nacional, 4% internacional",
-	);
-	expect(invalidCardRules(rules({ internationalRate: 0 }))).toBe(true);
-	const fixed = rules({ yieldFixedRate: 5, yieldPeriod: "MONTHLY" });
-	expect(invalidCardRules(fixed)).toBe(false);
+test("card cashback yield is a positive fixed rate and the card reward only holds points", () => {
 	expect(
-		describeInstitutionCardRules(fixed).find(line => line.label === "Rendimento da recompensa")?.value,
-	).toBe("5% ao mês");
-	expect(invalidCardRules(rules({ yieldPeriod: "MONTHLY" }))).toBe(true);
-	const legacy = rules({ yieldPeriod: "MONTHLY", yieldReferencePercentage: 50, yieldReferenceRate: 10 });
-	expect(invalidCardRules(legacy)).toBe(false);
+		invalidCardRules({ ...defaultCardRules, cashbackYield: { fixedRate: 5, period: "MONTHLY" } }),
+	).toBe(false);
 	expect(
-		describeInstitutionCardRules(legacy).find(line => line.label === "Rendimento da recompensa")
-			?.value,
+		invalidCardRules({ ...defaultCardRules, cashbackYield: { fixedRate: 0, period: "MONTHLY" } }),
+	).toBe(true);
+	expect(newReward()).toMatchObject({ kind: "POINTS", rate: 1 });
+	expect(invalidCardRules({ ...defaultCardRules, cashback: newReward() })).toBe(false);
+	expect(
+		describeInstitutionCardRules({
+			...defaultCardRules,
+			cashbackYield: { fixedRate: 5, period: "MONTHLY" },
+		}).find(line => line.label === "Rendimento do cashback")?.value,
 	).toBe("5% ao mês");
 });
 

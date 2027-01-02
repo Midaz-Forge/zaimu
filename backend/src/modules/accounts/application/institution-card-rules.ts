@@ -5,7 +5,7 @@ import {
 	defaultLoanRules,
 	type InstitutionCardRules,
 	type InstitutionProfileRules,
-	rewardInternationalRate,
+	normalizeInstitutionCardRules,
 	rewardSpending,
 } from "@zaimu/finance/institution-card-rules";
 import { isCryptoAsset } from "@zaimu/finance/money";
@@ -58,7 +58,7 @@ export async function accountCardRules(accountId: string, date = businessNow().t
 		`SELECT ${institutionCardRulesSql("a", "$2::date")} AS rules FROM "FinancialAccount" a WHERE a.id=$1`,
 		[accountId, date],
 	);
-	return row?.rules ?? defaultCardRules;
+	return normalizeInstitutionCardRules(row?.rules ?? defaultCardRules);
 }
 export async function institutionCardRules(userId: string, institutionId: string | null | undefined) {
 	if (!institutionId) return defaultCardRules;
@@ -66,43 +66,32 @@ export async function institutionCardRules(userId: string, institutionId: string
 		`SELECT ${institutionCardRulesSql("a")} AS rules FROM (SELECT $1::varchar AS "userId",$2::varchar AS "institutionId") a`,
 		[userId, institutionId],
 	);
-	return row?.rules ?? defaultCardRules;
+	return normalizeInstitutionCardRules(row?.rules ?? defaultCardRules);
 }
-/** Points and cashback accounts hold no crypto (the database refuses it): only a rule with a crypto account can. */
-const bookedInCrypto = (reward: NonNullable<InstitutionCardRules["cashback"]>) =>
-	reward.kind === "CASHBACK" && Boolean(reward.assetCode && isCryptoAsset(reward.assetCode));
 
 export function assertInstitutionCardRules(rules: InstitutionCardRules | InstitutionProfileRules | null) {
 	const problem = cashbackRulesProblem(rules, isCryptoAsset);
 	if (problem) throw new HttpException(problem, 400);
+	const yieldSettings = rules?.cashbackYield;
+	if (yieldSettings !== undefined && yieldSettings !== null) {
+		if (yieldSettings.period !== "MONTHLY" && yieldSettings.period !== "YEARLY")
+			throw new HttpException("Selecione um período de rendimento válido", 400);
+		if (!(yieldSettings.fixedRate > 0))
+			throw new HttpException("As taxas do rendimento devem ser maiores que zero", 400);
+	}
 	if (!rules?.cashback) return;
 	const reward = rules.cashback;
-	if (bookedInCrypto(reward))
-		throw new HttpException(
-			"Para receber em criptomoeda, crie uma regra de cashback com destino em conta Cripto",
-			400,
-		);
 	assertCashbackSettings(cardRuleValues({ ...defaultCardRules, cashback: reward }));
 	if ((reward.conversionPoints === null) !== (reward.conversionAmount === null))
 		throw new HttpException("Informe pontos e valor da conversão juntos", 400);
-	if (reward.kind === "CASHBACK" && reward.conversionPoints !== null)
-		throw new HttpException("Conversão é exclusiva para pontos", 400);
-	if (reward.kind === "CASHBACK" && reward.conversionCurrency !== undefined)
-		throw new HttpException("Moeda da conversão é exclusiva para pontos", 400);
 	if (reward.conversionCurrency !== undefined && reward.conversionPoints === null)
 		throw new HttpException("Informe pontos e valor da conversão juntos", 400);
 	if (reward.conversionCurrency !== undefined && isCryptoAsset(reward.conversionCurrency))
 		throw new HttpException("A conversão de pontos deve usar moeda fiduciária", 400);
 	if ((reward.spendAmount === undefined) !== (reward.spendCurrency === undefined))
 		throw new HttpException("Informe moeda e valor gasto juntos", 400);
-	if (reward.kind === "CASHBACK" && reward.spendCurrency !== undefined)
-		throw new HttpException("Moeda e valor gasto são exclusivos para pontos", 400);
 	if (reward.spendCurrency !== undefined && isCryptoAsset(reward.spendCurrency))
 		throw new HttpException("O gasto que gera pontos deve usar moeda fiduciária", 400);
-	if (reward.kind === "POINTS" && reward.internationalRate !== undefined)
-		throw new HttpException("Cashback internacional é exclusivo de cashback", 400);
-	if (reward.internationalRate !== undefined && !(reward.internationalRate > 0))
-		throw new HttpException("O cashback internacional deve ser maior que zero", 400);
 }
 
 export type RawQuery = Parameters<Parameters<typeof withRawTransaction>[0]>[0];
@@ -134,8 +123,7 @@ export async function writeInstitutionCardRules(
 
 /** Destination is internal bookkeeping, never a user-selectable benefit setting. */
 export async function rewardAccountForRules(accountId: string, rules: InstitutionCardRules) {
-	// A crypto reward saved before it was refused would fail every purchase of the card.
-	if (!rules.cashback || bookedInCrypto(rules.cashback)) return null;
+	if (!rules.cashback) return null;
 	const reward = rules.cashback;
 	return withRawTransaction(async query => {
 		const [source] = await query<{
@@ -202,7 +190,6 @@ export async function cardRulesForPurchase(cardId: string, userId: string, date:
 	return {
 		...cardRuleValues(rules),
 		...rewardSpending(rules),
-		...rewardInternationalRate(rules),
 		cashbackAccountId: await rewardAccountForRules(card.financialAccountId, rules),
 	};
 }
@@ -210,9 +197,8 @@ export async function cardRulesForPurchase(cardId: string, userId: string, date:
 export function cardRuleValuesSql(account = "account") {
 	// Resolve the profile once: repeating this expression inflates PostgreSQL JIT compilation.
 	const rules = institutionCardRulesSql(account);
-	const yieldRate = `COALESCE((value#>>'{cashback,yieldFixedRate}')::numeric,CASE WHEN value#>>'{cashback,yieldReferenceRate}' IS NOT NULL AND value#>>'{cashback,yieldReferencePercentage}' IS NOT NULL THEN (value#>>'{cashback,yieldReferenceRate}')::numeric*(value#>>'{cashback,yieldReferencePercentage}')::numeric/100 END)`;
 	return `(WITH resolved_card_rules AS MATERIALIZED (SELECT ${rules} AS value)
- SELECT jsonb_build_object('workingDueDate',COALESCE((value->>'workingDueDate')::boolean,false),'cashbackRate',(value#>>'{cashback,rate}')::numeric,'cashbackYieldPeriod',value#>>'{cashback,yieldPeriod}','cashbackYieldReferenceRate',${yieldRate},'cashbackYieldReferencePercentage',CASE WHEN ${yieldRate} IS NULL THEN NULL ELSE 100 END)
+ SELECT jsonb_build_object('workingDueDate',COALESCE((value->>'workingDueDate')::boolean,false),'cashbackRate',(value#>>'{cashback,rate}')::numeric,'cashbackYieldPeriod',NULL,'cashbackYieldReferenceRate',NULL,'cashbackYieldReferencePercentage',NULL)
  FROM resolved_card_rules)`;
 }
 
@@ -222,5 +208,10 @@ export async function cardRulesByAccount(accountIds: string[]) {
 		`SELECT a.id,${institutionCardRulesSql()} AS rules FROM "FinancialAccount" a WHERE a.id=ANY($1)`,
 		[accountIds],
 	);
-	return new Map(rows.map(row => [row.id, cardRuleValues(row.rules ?? defaultCardRules)]));
+	return new Map(
+		rows.map(row => [
+			row.id,
+			cardRuleValues(normalizeInstitutionCardRules(row.rules ?? defaultCardRules)),
+		]),
+	);
 }

@@ -169,6 +169,7 @@ export async function loadFinancialAccountBalanceInput(
 				cashbackYieldPeriod: string | null;
 				cashbackYieldReferenceRate: number | null;
 				cashbackYieldReferencePercentage: number | null;
+				interestOnly: boolean;
 				purchaseDate: Date;
 			}>(
 				`
@@ -176,12 +177,18 @@ export async function loadFinancialAccountBalanceInput(
   SELECT r.*, sum(r."amount") OVER (PARTITION BY r."purchaseId" ORDER BY r."creditDate",r."createdAt",r."id") AS cumulative
   FROM "CreditRefundRecord" r WHERE r."deletedAt" IS NULL
  )
- SELECT p."cashbackAccountId",p."cashbackAmount",p."cashbackYieldPeriod",p."cashbackYieldReferenceRate",p."cashbackYieldReferencePercentage",p."purchaseDate" FROM "CreditPurchaseRecord" p WHERE p."cashbackAccountId"=ANY($1) AND p."purchaseDate"<=${businessDateSql}
- UNION ALL SELECT l."cashbackAccountId",l."cashbackAmount",l."cashbackYieldPeriod",l."cashbackYieldReferenceRate",l."cashbackYieldReferencePercentage",l."startDate" FROM "Loan" l WHERE l."cashbackAccountId"=ANY($1) AND l."cashbackAmount">0 AND l."startDate"<=${businessDateSql}
- UNION ALL SELECT p."cashbackAccountId",r.amount,p."cashbackYieldPeriod",p."cashbackYieldReferenceRate",p."cashbackYieldReferencePercentage",r."date"
+ SELECT p."cashbackAccountId",p."cashbackAmount",p."cashbackYieldPeriod",p."cashbackYieldReferenceRate",p."cashbackYieldReferencePercentage",p."purchaseDate",false AS "interestOnly" FROM "CreditPurchaseRecord" p WHERE p."cashbackAccountId"=ANY($1) AND p."purchaseDate"<=${businessDateSql}
+ UNION ALL SELECT l."cashbackAccountId",l."cashbackAmount",l."cashbackYieldPeriod",l."cashbackYieldReferenceRate",l."cashbackYieldReferencePercentage",l."startDate",false FROM "Loan" l WHERE l."cashbackAccountId"=ANY($1) AND l."cashbackAmount">0 AND l."startDate"<=${businessDateSql}
+ UNION ALL SELECT p."cashbackAccountId",r.amount,p."cashbackYieldPeriod",p."cashbackYieldReferenceRate",p."cashbackYieldReferencePercentage",r."date",false
  FROM (${cashbackReversalsSql}) r JOIN "CreditPurchaseRecord" p ON p."id"=r."purchaseId"
  WHERE p."cashbackAccountId"=ANY($1) AND r."date"<=${businessDateSql}
- UNION ALL SELECT "financialAccountId","amount","yieldPeriod"::"CashbackYieldPeriod","yieldReferenceRate","yieldReferencePercentage","date" FROM "DetachedRewardCredit" WHERE "financialAccountId"=ANY($1) AND "date"<=${businessDateSql}`,
+ UNION ALL SELECT "financialAccountId","amount","yieldPeriod"::"CashbackYieldPeriod","yieldReferenceRate","yieldReferencePercentage","date",false FROM "DetachedRewardCredit" WHERE "financialAccountId"=ANY($1) AND "date"<=${businessDateSql}
+ UNION ALL SELECT reward."destinationAccountId",COALESCE(t."destinationAmount",t."amount")::numeric,reward."yieldPeriod",reward."yieldFixedRate",100::numeric,t."date",true
+ FROM "CashbackReward" reward JOIN "Transaction" t ON t."id"=reward."creditTransactionId"
+ WHERE reward."destinationAccountId"=ANY($1) AND reward."yieldPeriod" IS NOT NULL AND reward."yieldFixedRate">0 AND t."date"<=${businessDateSql}
+ UNION ALL SELECT reward."destinationAccountId",-t."amount",reward."yieldPeriod",reward."yieldFixedRate",100::numeric,t."date",true
+ FROM "CashbackRewardReversal" reversal JOIN "CashbackReward" reward ON reward."id"=reversal."rewardId" JOIN "Transaction" t ON t."id"=reversal."transactionId"
+ WHERE reward."destinationAccountId"=ANY($1) AND reward."yieldPeriod" IS NOT NULL AND reward."yieldFixedRate">0 AND t."date"<=${businessDateSql}`,
 				[rewardsAccountIds],
 			)
 		: [];

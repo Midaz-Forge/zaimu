@@ -90,6 +90,8 @@ export interface CashbackCredit {
 	cashbackYieldPeriod?: null | YieldPeriod;
 	cashbackYieldReferencePercentage?: null | number;
 	cashbackYieldReferenceRate?: null | number;
+	/** The amount is already in the account ledger; only its fixed yield accrual is added here. */
+	interestOnly?: boolean;
 	purchaseDate: Date;
 }
 
@@ -286,6 +288,8 @@ function calculateYieldedBalance(
 	const ledger = new YieldTaxLedger();
 	let carry = 0;
 	const cashbackBalances = new Map<number, number>();
+	const interestBalances = new Map<number, number>();
+	const interestPrincipals = new Map<number, number>();
 	for (let day = new Date(`${firstDay}T12:00:00`); dateKey(day) <= todayKey; day = addDays(day, 1)) {
 		const key = dateKey(day);
 		const dayYields = yieldsByDay.get(key) ?? [];
@@ -301,10 +305,15 @@ function calculateYieldedBalance(
 				},
 				credit.cashbackYieldPeriod,
 			);
-			if (rate)
-				cashbackBalances.set(rate, (cashbackBalances.get(rate) ?? 0) + Number(credit.cashbackAmount));
+			const amount = Number(credit.cashbackAmount);
+			if (credit.interestOnly) {
+				if (rate) {
+					interestBalances.set(rate, (interestBalances.get(rate) ?? 0) + amount);
+					interestPrincipals.set(rate, (interestPrincipals.get(rate) ?? 0) + amount);
+				}
+			} else if (rate) cashbackBalances.set(rate, (cashbackBalances.get(rate) ?? 0) + amount);
 			else {
-				ledger.applyCashFlow(Number(credit.cashbackAmount), key);
+				ledger.applyCashFlow(amount, key);
 				balance = ledger.balance;
 			}
 		}
@@ -353,6 +362,9 @@ function calculateYieldedBalance(
 		for (const [rate, cashbackBalance] of cashbackBalances) {
 			if (cashbackBalance > 0) cashbackBalances.set(rate, cashbackBalance * (1 + rate));
 		}
+		for (const [rate, interestBalance] of interestBalances) {
+			if (interestBalance > 0) interestBalances.set(rate, interestBalance * (1 + rate));
+		}
 		for (const manualYield of manualYields) {
 			ledger.accrueNet(manualYield.amount ?? 0, key);
 			balance = ledger.balance;
@@ -367,7 +379,14 @@ function calculateYieldedBalance(
 			account.id,
 			ledger.lots.map(lot => ({ ...lot })),
 		);
-	return balance + [...cashbackBalances.values()].reduce((total, value) => total + value, 0);
+	return (
+		balance +
+		[...cashbackBalances.values()].reduce((total, value) => total + value, 0) +
+		[...interestBalances].reduce(
+			(total, [rate, grown]) => total + grown - (interestPrincipals.get(rate) ?? 0),
+			0,
+		)
+	);
 }
 
 export function settingsRequireReference(settings: ReturnType<typeof getYieldSettings>) {

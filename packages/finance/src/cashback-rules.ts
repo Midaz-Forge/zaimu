@@ -20,8 +20,10 @@ export interface CashbackRule {
 	/** Network of a crypto destination. */
 	networkId?: string | null;
 	paymentScope: CashbackPaymentScope;
-	/** Percentage of the purchase total. */
+	/** Percentage of national purchases (same currency as the payment account or card). */
 	rate: number;
+	/** Percentage of international purchases (currency other than the account or card); absent uses `rate`. */
+	internationalRate?: number;
 	/** Store the destination account is restricted to; null keeps it unrestricted. */
 	restrictedStore?: string | null;
 	/** Names of the stores the rule covers; empty covers every store. */
@@ -35,10 +37,18 @@ export interface CashbackPurchase {
 	cardTier: string | null;
 	/** Institution of the card or account that paid. */
 	institutionId: string | null;
+	/** Purchase made in a currency other than the card's or account's. */
+	international: boolean;
 	paidWith: "ACCOUNT" | "CARD";
 	store: string | null;
 	tags: string[];
 }
+
+/** Rate of a rule for a national or international purchase. */
+export const cashbackRuleRate = (
+	rule: Pick<CashbackRule, "internationalRate" | "rate">,
+	international: boolean,
+) => (international && rule.internationalRate !== undefined ? rule.internationalRate : rule.rate);
 
 const tagKey = (tag: string) => tag.trim().toLocaleLowerCase("pt-BR");
 
@@ -85,7 +95,12 @@ export function matchCashbackRules(
 	const matching = rules.filter(rule => covers(rule, institutionId, purchase));
 	const [best] = matching
 		.filter(rule => !rule.cumulative)
-		.toSorted((a, b) => weight(b) - weight(a) || b.rate - a.rate || a.id.localeCompare(b.id));
+		.toSorted(
+			(a, b) =>
+				weight(b) - weight(a) ||
+				cashbackRuleRate(b, purchase.international) - cashbackRuleRate(a, purchase.international) ||
+				a.id.localeCompare(b.id),
+		);
 	return [...matching.filter(rule => rule.cumulative), ...(best ? [best] : [])];
 }
 
@@ -114,6 +129,13 @@ export function cashbackRuleProblem(rule: CashbackRule, isCrypto: (assetCode: st
 		return "Informe a loja da restrição";
 	if (!Number.isFinite(rule.rate) || rule.rate <= 0 || rule.rate > 100)
 		return "O cashback deve ser maior que zero e até 100%";
+	if (
+		rule.internationalRate !== undefined &&
+		(!Number.isFinite(rule.internationalRate) ||
+			rule.internationalRate <= 0 ||
+			rule.internationalRate > 100)
+	)
+		return "O cashback internacional deve ser maior que zero e até 100%";
 	if (
 		rule.estimatedDays !== null &&
 		(!Number.isInteger(rule.estimatedDays) || rule.estimatedDays < 1 || rule.estimatedDays > 730)

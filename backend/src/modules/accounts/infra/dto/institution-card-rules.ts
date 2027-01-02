@@ -19,6 +19,8 @@ export const CashbackRuleDTO = t.Object({
 	/** Days until the user or a deposit confirms it; null credits it with the purchase. */
 	estimatedDays: t.Nullable(t.Integer({ maximum: 730, minimum: 1 })),
 	id: t.String({ maxLength: 36, minLength: 1 }),
+	/** Percentage of international purchases (another currency than the account or card); absent uses `rate`. */
+	internationalRate: t.Optional(t.Number({ exclusiveMinimum: 0, maximum: 100 })),
 	name: t.String({ maxLength: 100, minLength: 1 }),
 	networkId: t.Optional(t.Nullable(t.String({ maxLength: 36, minLength: 1 }))),
 	paymentScope: t.Union([
@@ -42,26 +44,27 @@ export const InstitutionCardRulesDTO = t.Object({
 		t.Object({
 			assetCode: t.Optional(t.String({ pattern: "^[A-Z0-9]{2,12}$" })),
 			conversionAmount: t.Nullable(Positive),
-			/** Points only: fiat currency of the display conversion. */
+			/** Fiat currency of the display conversion. */
 			conversionCurrency: t.Optional(t.String({ pattern: "^[A-Z]{3}$" })),
 			conversionPoints: t.Nullable(Positive),
-			/** Cashback: percentage of purchases in a currency other than the card's; absent uses `rate`. */
-			internationalRate: t.Optional(Positive),
-			kind: t.Union([t.Literal("CASHBACK"), t.Literal("POINTS")]),
-			/** Cashback: percentage of national purchases (same currency as the card). Points: points earned at each spend unit. */
+			kind: t.Literal("POINTS"),
+			/** Points earned at each spend unit. */
 			rate: Positive,
-			/** Points only: `rate` points are earned at each `spendAmount` of `spendCurrency`. */
+			/** `rate` points are earned at each `spendAmount` of `spendCurrency`. */
 			spendAmount: t.Optional(Positive),
 			spendCurrency: t.Optional(t.String({ pattern: "^[A-Z]{3}$" })),
-			/** Fixed yield percentage per period; replaces the legacy reference fields. */
-			yieldFixedRate: t.Optional(t.Nullable(Positive)),
-			yieldPeriod: t.Nullable(t.Union([t.Literal("MONTHLY"), t.Literal("YEARLY")])),
-			/** Legacy reference-based yield, still read from older rules. */
-			yieldReferencePercentage: t.Optional(t.Nullable(Positive)),
-			yieldReferenceRate: t.Optional(t.Nullable(Positive)),
 		}),
 	),
 	cashbackRules: t.Optional(t.Array(CashbackRuleDTO, { maxItems: 50 })),
+	/** Global yield of cashback rewards, in percentage per period. */
+	cashbackYield: t.Optional(
+		t.Nullable(
+			t.Object({
+				fixedRate: Positive,
+				period: t.Union([t.Literal("MONTHLY"), t.Literal("YEARLY")]),
+			}),
+		),
+	),
 	/** Rules known to be equal to the default, instead of merely not informed. */
 	confirmed: t.Optional(
 		t.Array(t.Union([t.Literal("cashback"), t.Literal("workingDueDate")]), { uniqueItems: true }),

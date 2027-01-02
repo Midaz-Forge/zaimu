@@ -15,18 +15,22 @@ const CardRulesReturn = t.Object({
 			conversionAmount: t.Union([t.Null(), t.Number()]),
 			conversionCurrency: t.Optional(t.String()),
 			conversionPoints: t.Union([t.Null(), t.Number()]),
-			internationalRate: t.Optional(t.Number()),
-			kind: t.Union([t.Literal("CASHBACK"), t.Literal("POINTS")]),
+			kind: t.Literal("POINTS"),
 			rate: t.Number(),
 			spendAmount: t.Optional(t.Number()),
 			spendCurrency: t.Optional(t.String()),
-			yieldFixedRate: t.Optional(t.Union([t.Null(), t.Number()])),
-			yieldPeriod: t.Union([t.Null(), t.Literal("MONTHLY"), t.Literal("YEARLY")]),
-			yieldReferencePercentage: t.Optional(t.Union([t.Null(), t.Number()])),
-			yieldReferenceRate: t.Optional(t.Union([t.Null(), t.Number()])),
 		}),
 	]),
 	cashbackRules: t.Optional(t.Array(CashbackRuleDTO)),
+	cashbackYield: t.Optional(
+		t.Union([
+			t.Null(),
+			t.Object({
+				fixedRate: t.Number(),
+				period: t.Union([t.Literal("MONTHLY"), t.Literal("YEARLY")]),
+			}),
+		]),
+	),
 	confirmed: t.Optional(
 		t.Array(t.Union([t.Literal("cashback"), t.Literal("workingDueDate")]), { uniqueItems: true }),
 	),

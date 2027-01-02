@@ -126,15 +126,8 @@ describe("merging materialized institutions", () => {
 			accountTypes: ["CREDIT_CARD"],
 			closing: true,
 			creditCardRules: {
-				cashback: {
-					conversionAmount: null,
-					conversionPoints: null,
-					kind: "CASHBACK",
-					rate: 1,
-					yieldPeriod: null,
-					yieldReferencePercentage: null,
-					yieldReferenceRate: null,
-				},
+				cashback: null,
+				cashbackYield: { fixedRate: 5, period: "MONTHLY" },
 				workingDueDate: true,
 			},
 			currency: "BRL",
@@ -214,6 +207,7 @@ describe("merging materialized institutions", () => {
 			aliases: string[];
 			creditCardRules: {
 				cashback: { rate: number } | null;
+				cashbackYield?: { fixedRate: number; period: string } | null;
 				confirmed?: string[];
 				workingDueDate: boolean;
 			};
@@ -225,7 +219,8 @@ describe("merging materialized institutions", () => {
 		expect(target.accountTypes).toEqual(["CREDIT_CARD"]);
 		expect(target.creditStatementClosingInclusive).toBe(true);
 		expect(target.creditCardRules).toMatchObject({
-			cashback: { rate: 1 },
+			cashback: null,
+			cashbackYield: { fixedRate: 5, period: "MONTHLY" },
 			confirmed: ["workingDueDate"],
 			workingDueDate: false,
 		});

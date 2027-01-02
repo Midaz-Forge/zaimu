@@ -2,7 +2,6 @@ import { CARD_NETWORKS, type CardNetwork } from "@zaimu/finance/card-identity";
 import {
 	type InstitutionCardRules,
 	isRuleDefined,
-	rewardYieldRate,
 	withCardRule,
 } from "@zaimu/finance/institution-card-rules";
 import { CustomSelect } from "@/components/ui/CustomSelect";
@@ -74,13 +73,13 @@ export function InstitutionCardRuleFields({
 			/>
 			<OverrideSelect
 				inherited="Não"
-				label="Cartões oferecem cashback ou pontos"
+				label="Cartões oferecem recompensa por pontos"
 				onChange={offers =>
 					onChange(
 						withCardRule(
 							value,
 							"cashback",
-							offers ? (reward ?? newReward("CASHBACK")) : offers === false ? null : undefined,
+							offers ? (reward ?? newReward()) : offers === false ? null : undefined,
 						),
 					)
 				}
@@ -88,31 +87,7 @@ export function InstitutionCardRuleFields({
 				value={isRuleDefined(value, "cashback") ? reward !== null : undefined}
 			/>
 			{reward && (
-				<>
-					<CustomSelect
-						label="Tipo de recompensa"
-						onValueChange={kind =>
-							onChange({
-								...value,
-								cashback: {
-									...newReward(kind as "CASHBACK" | "POINTS"),
-									yieldFixedRate: rewardYieldRate(reward),
-									yieldPeriod: reward.yieldPeriod,
-								},
-							})
-						}
-						options={[
-							{ label: "Cashback em dinheiro", value: "CASHBACK" },
-							{ label: "Pontos", value: "POINTS" },
-						]}
-						placeholder="Ex: Cashback em dinheiro"
-						value={reward.kind}
-					/>
-					<CardRewardFields
-						onChange={cashback => onChange({ ...value, cashback })}
-						reward={reward}
-					/>
-				</>
+				<CardRewardFields onChange={cashback => onChange({ ...value, cashback })} reward={reward} />
 			)}
 		</div>
 	);

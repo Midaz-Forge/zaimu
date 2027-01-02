@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import type { InstitutionCardRules } from "@zaimu/finance/institution-card-rules";
+import type { CashbackRule } from "@zaimu/finance/cashback-rules";
+import { defaultCardRules, type InstitutionCardRules } from "@zaimu/finance/institution-card-rules";
 import { assertInstitutionCardRules } from "./institution-card-rules";
 
 const check = (patch: Partial<NonNullable<InstitutionCardRules["cashback"]>>) => () =>
@@ -9,9 +10,6 @@ const check = (patch: Partial<NonNullable<InstitutionCardRules["cashback"]>>) =>
 			conversionPoints: null,
 			kind: "POINTS",
 			rate: 1.2,
-			yieldPeriod: null,
-			yieldReferencePercentage: null,
-			yieldReferenceRate: null,
 			...patch,
 		},
 		workingDueDate: false,
@@ -23,7 +21,6 @@ test("points state the spent amount and its fiat currency together", () => {
 	expect(check({ spendAmount: 1 })).toThrow("juntos");
 	expect(check({ spendCurrency: "USD" })).toThrow("juntos");
 	expect(check({ spendAmount: 1, spendCurrency: "BTC" })).toThrow("fiduciária");
-	expect(check({ kind: "CASHBACK", spendAmount: 1, spendCurrency: "USD" })).toThrow("exclusivos");
 });
 
 test("points conversion names a fiat reference currency of its own", () => {
@@ -36,31 +33,42 @@ test("points conversion names a fiat reference currency of its own", () => {
 	expect(check({ conversionAmount: 10, conversionPoints: 1000 })).not.toThrow();
 	expect(check({ conversionCurrency: "USD" })).toThrow("juntos");
 	expect(check({ ...conversion, conversionCurrency: "BTC" })).toThrow("fiduciária");
-	expect(check({ ...conversion, kind: "CASHBACK" })).toThrow("exclusiva");
 });
 
-const checkCashback = (patch: Partial<NonNullable<InstitutionCardRules["cashback"]>>) => () =>
-	assertInstitutionCardRules({
-		cashback: {
-			conversionAmount: null,
-			conversionPoints: null,
-			kind: "CASHBACK",
+const rule = (patch: Partial<CashbackRule>): InstitutionCardRules => ({
+	...defaultCardRules,
+	cashbackRules: [
+		{
+			cumulative: false,
+			destinationType: "REWARDS",
+			estimatedDays: null,
+			id: "rule",
+			name: "Padrão",
+			paymentScope: "INSTITUTION_CARD",
 			rate: 1.3,
-			yieldFixedRate: null,
-			yieldPeriod: null,
+			stores: [],
 			...patch,
 		},
-		workingDueDate: false,
-	});
+	],
+});
 
-test("cashback states national and international rates and a fixed yield", () => {
-	expect(checkCashback({ internationalRate: 4 })).not.toThrow();
-	expect(checkCashback({ internationalRate: 0 })).toThrow("internacional");
-	expect(checkCashback({ internationalRate: 4, kind: "POINTS" })).toThrow("exclusivo");
-	expect(checkCashback({ yieldFixedRate: 5, yieldPeriod: "MONTHLY" })).not.toThrow();
-	expect(checkCashback({ yieldPeriod: "MONTHLY" })).toThrow("juntos");
-	expect(checkCashback({ yieldFixedRate: 5 })).toThrow("juntos");
-	expect(
-		checkCashback({ yieldPeriod: "MONTHLY", yieldReferencePercentage: 50, yieldReferenceRate: 10 }),
+test("cashback rules state national and international rates", () => {
+	expect(() => assertInstitutionCardRules(rule({ internationalRate: 4 }))).not.toThrow();
+	expect(() => assertInstitutionCardRules(rule({ internationalRate: 0 }))).toThrow("internacional");
+	expect(() => assertInstitutionCardRules(rule({ internationalRate: 101 }))).toThrow("internacional");
+});
+
+test("cashback yield is a positive fixed rate per period", () => {
+	expect(() =>
+		assertInstitutionCardRules({
+			...defaultCardRules,
+			cashbackYield: { fixedRate: 5, period: "MONTHLY" },
+		}),
 	).not.toThrow();
+	expect(() =>
+		assertInstitutionCardRules({
+			...defaultCardRules,
+			cashbackYield: { fixedRate: 0, period: "MONTHLY" },
+		}),
+	).toThrow("maiores que zero");
 });

@@ -149,6 +149,7 @@ export function mergeInstitutionRules(
 const CARD_RULE_KEYS = [
 	"workingDueDate",
 	"cashback",
+	"cashbackYield",
 	"loan",
 	"loanPaymentSameInstitution",
 	"cardNetwork",
@@ -174,7 +175,8 @@ function mergeCardRules(
 		const sourceValue = source?.[key];
 		const targetValue = target?.[key];
 		if (!sourceKnown && !targetKnown) {
-			if (key === "workingDueDate" || key === "cashback") result[key] = defaultCardRules[key];
+			if (key === "workingDueDate" || key === "cashback" || key === "cashbackYield")
+				result[key] = defaultCardRules[key];
 			else delete result[key];
 			continue;
 		}
@@ -195,9 +197,13 @@ function mergeCardRules(
 			}
 		} else if (sourceKnown && !targetKnown) value = sourceValue;
 		else value = targetValue;
-		if (key === "workingDueDate" || key === "cashback") {
+		if (key === "workingDueDate" || key === "cashback" || key === "cashbackYield") {
 			result[key] = value;
-			if (sameRuleValue(value, defaultCardRules[key])) confirmed.add(key);
+			if (
+				(key === "workingDueDate" || key === "cashback") &&
+				sameRuleValue(value, defaultCardRules[key])
+			)
+				confirmed.add(key);
 		} else if (value === null || value === undefined) delete result[key];
 		else result[key] = value;
 	}
@@ -212,6 +218,7 @@ const PROFILE_RULE_KEYS = [
 	"cardTiers",
 	"cashback",
 	"cashbackRules",
+	"cashbackYield",
 	"creditInstallmentRemainderOnFirst",
 	"creditRefundLaterStatementPolicy",
 	"creditRefundSameStatementPolicy",

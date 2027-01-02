@@ -1,5 +1,6 @@
 import type { CashbackDestinationType, CashbackPaymentScope } from "@zaimu/finance/cashback-rules";
 import {
+	type CashbackYield,
 	defaultLoanRules,
 	type InstitutionCardRules,
 	type InstitutionInvoiceRules,
@@ -7,7 +8,6 @@ import {
 	type InstitutionProfileRules,
 	isRuleDefined,
 	mergeProfileRules,
-	rewardYieldRate,
 } from "@zaimu/finance/institution-card-rules";
 import { CARD_NETWORK_LABELS } from "@/lib/card-network";
 import { formatAssetAmount } from "@/lib/format-currency";
@@ -55,54 +55,44 @@ export const cashbackDestinationLabels: Record<CashbackDestinationType, string> 
 	SAVINGS: "Poupança",
 };
 
+/** Global yield summary, or no yield. */
+export const cashbackYieldSummary = (value: CashbackYield | null | undefined) =>
+	value
+		? `${percent(value.fixedRate)} ${value.period === "YEARLY" ? "ao ano" : "ao mês"}`
+		: "Sem rendimento";
+
 const rewardLines = (reward: InstitutionCardRules["cashback"]): { label: string; value: string }[] => {
 	if (!reward) return [{ label: "Recompensa", value: "Nenhuma" }];
-	const lines =
-		reward.kind === "POINTS"
-			? [
-					{
-						label: "Recompensa",
-						value: `Pontos - ${String(reward.rate).replace(".", ",")} a cada ${
-							reward.spendAmount && reward.spendCurrency
-								? formatAssetAmount(String(reward.spendAmount), reward.spendCurrency)
-								: "100 na moeda do cartão"
-						}${
-							reward.conversionPoints !== null
-								? `, ${reward.conversionPoints} pontos valem ${
-										reward.conversionCurrency
-											? formatAssetAmount(
-													String(reward.conversionAmount),
-													reward.conversionCurrency,
-												)
-											: reward.conversionAmount
-									}`
-								: ""
-						}`,
-					},
-				]
-			: [
-					{
-						label: "Recompensa",
-						value: `Cashback ${percent(reward.rate)}${
-							reward.internationalRate !== undefined
-								? ` nacional, ${percent(reward.internationalRate)} internacional`
-								: ""
-						}${reward.assetCode ? ` em ${reward.assetCode}` : ""}`,
-					},
-				];
-	if (reward.yieldPeriod !== null)
-		lines.push({
-			label: "Rendimento da recompensa",
-			value: `${percent(rewardYieldRate(reward) ?? 0)} ${
-				reward.yieldPeriod === "YEARLY" ? "ao ano" : "ao mês"
+	return [
+		{
+			label: "Recompensa",
+			value: `Pontos - ${String(reward.rate).replace(".", ",")} a cada ${
+				reward.spendAmount && reward.spendCurrency
+					? formatAssetAmount(String(reward.spendAmount), reward.spendCurrency)
+					: "100 na moeda do cartão"
+			}${
+				reward.conversionPoints !== null
+					? `, ${reward.conversionPoints} pontos valem ${
+							reward.conversionCurrency
+								? formatAssetAmount(
+										String(reward.conversionAmount),
+										reward.conversionCurrency,
+									)
+								: reward.conversionAmount
+						}`
+					: ""
 			}`,
-		});
-	return lines;
+		},
+	];
 };
 
 const cashbackRuleValue = (rule: NonNullable<InstitutionCardRules["cashbackRules"]>[number]) =>
 	[
-		`${percent(rule.rate)}${rule.cumulative ? " acumulativo" : ""}`,
+		`${percent(rule.rate)}${
+			rule.internationalRate !== undefined
+				? ` nacional, ${percent(rule.internationalRate)} internacional`
+				: ""
+		}${rule.cumulative ? " acumulativo" : ""}`,
 		rule.stores.length ? rule.stores.join(", ") : "todas as lojas",
 		...(rule.tags?.length ? [`tags: ${rule.tags.join(", ")}`] : []),
 		...(rule.cardTiers?.length ? [`níveis: ${rule.cardTiers.join(", ")}`] : []),
@@ -125,6 +115,11 @@ export function describeCardRules(rules: InstitutionCardRules | null | undefined
 			keys: ["cardTiers"],
 			label: "Níveis de cartão",
 			value: rules?.cardTiers?.length ? rules.cardTiers.join(", ") : "Nenhum",
+		},
+		{
+			keys: ["cashbackYield"],
+			label: "Rendimento do cashback",
+			value: cashbackYieldSummary(rules?.cashbackYield),
 		},
 		{
 			keys: ["transitionMode"],
@@ -309,6 +304,11 @@ const cardChanges = (
 	if (changed("workingDueDate"))
 		changes.push({ label: "Vencimento em dia útil", value: rules.workingDueDate ? "Sim" : "Não" });
 	if (changed("cashback")) changes.push(...rewardLines(rules.cashback ?? null));
+	if (changed("cashbackYield"))
+		changes.push({
+			label: "Rendimento do cashback",
+			value: cashbackYieldSummary(rules.cashbackYield),
+		});
 	if (changed("cashbackRules")) {
 		const list = rules.cashbackRules ?? [];
 		changes.push(
@@ -343,7 +343,7 @@ const CARD_KEYS: (keyof InstitutionProfileRules)[] = [
 	"workingDueDate",
 	"cashback",
 ];
-const CASHBACK_KEYS: (keyof InstitutionProfileRules)[] = ["cashbackRules"];
+const CASHBACK_KEYS: (keyof InstitutionProfileRules)[] = ["cashbackRules", "cashbackYield"];
 const LOAN_KEYS: (keyof InstitutionProfileRules)[] = ["loan", "loanPaymentSameInstitution"];
 
 const hasProfileOverride = (
@@ -431,7 +431,16 @@ export const cardRewardSummary = (rules: InstitutionCardRules | null | undefined
 export function cashbackRulesSummary(rules: InstitutionCardRules | null | undefined) {
 	const list = rules?.cashbackRules ?? [];
 	return list.length
-		? list.map(rule => `${rule.name || "Sem nome"} ${percent(rule.rate)}`).join(", ")
+		? list
+				.map(
+					rule =>
+						`${rule.name || "Sem nome"} ${percent(rule.rate)}${
+							rule.internationalRate !== undefined
+								? ` (${percent(rule.internationalRate)} internacional)`
+								: ""
+						}`,
+				)
+				.join(", ")
 		: "Nenhuma regra";
 }
 

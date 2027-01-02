@@ -1,5 +1,4 @@
 import { CARD_NETWORKS, type CardNetwork } from "@zaimu/finance/card-identity";
-import type { InstitutionCardRules } from "@zaimu/finance/institution-card-rules";
 import { FormSection } from "@/components/ui/FormSection";
 import { CARD_NETWORK_LABELS } from "@/lib/card-network";
 import { cardRewardSummary, profileCardRulesSummary } from "./card-rules-summary";
@@ -8,27 +7,25 @@ import { optionLabel, OverrideSelect } from "./OverrideSelect";
 import { overrideRule, type ProfileRuleSectionProps } from "./profile-rules";
 import { INSTALLMENT_OPTIONS, TRANSITION_OPTIONS, YES_NO_OPTIONS } from "./rule-options";
 
-type RewardKind = NonNullable<InstitutionCardRules["cashback"]>["kind"];
 const networkOptions: { label: string; special?: boolean; value: CardNetwork | null }[] = [
 	{ label: "Sem bandeira padrão", special: true, value: null },
 	...CARD_NETWORKS.map(network => ({ label: CARD_NETWORK_LABELS[network], value: network })),
 ];
-const rewardOptions: { label: string; special?: boolean; value: RewardKind | null }[] = [
+const rewardOptions: { label: string; special?: boolean; value: "POINTS" | null }[] = [
 	{ label: "Sem recompensa", special: true, value: null },
-	{ label: "Cashback em dinheiro", value: "CASHBACK" },
 	{ label: "Pontos", value: "POINTS" },
 ];
 
 /** Card rules a profile can change, one by one; a reward of its own shows all of its settings. */
 export function ProfileCardRulesSection({ disabled, institution, onChange, rules }: ProfileRuleSectionProps) {
 	const reward = rules?.cashback;
-	const setReward = (kind: RewardKind | null | undefined) =>
+	const setReward = (kind: "POINTS" | null | undefined) =>
 		onChange(
 			overrideRule(
 				rules,
 				"cashback",
 				// Starting from the institution's reward leaves only the difference to type.
-				kind ? (institution.cashback?.kind === kind ? institution.cashback : newReward(kind)) : kind,
+				kind ? (institution.cashback ?? newReward()) : kind,
 			),
 		);
 	return (

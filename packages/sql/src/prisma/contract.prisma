@@ -347,6 +347,11 @@ namespace public {
     estimatedDate Date?
     replacesCardCashback Boolean @default(false)
     autoCredit Boolean @default(false)
+    /// Purchase made in a currency other than the card's or account's; selects the international rate snapshot.
+    international Boolean @default(false)
+    /// Global cashback yield snapshot, fixed percentage per period; null when it does not yield.
+    yieldFixedRate NumericString(7, 4)?
+    yieldPeriod pg.enum(CashbackYieldPeriod)?
     creditTransactionId Varchar(36)? @unique(map: "CashbackReward_creditTransactionId_key")
     creditSource Varchar(8)?
     cancelledAt TimestampJsDate(3)?

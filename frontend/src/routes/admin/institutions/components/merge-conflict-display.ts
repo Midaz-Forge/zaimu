@@ -41,6 +41,7 @@ const CARD_RULE_LABELS: Record<string, string> = {
 	cardTiers: "Níveis de cartão",
 	cashback: "Recompensa",
 	cashbackRules: "Cashback por loja e pagamento",
+	cashbackYield: "Rendimento do cashback",
 	installmentMode: "Parcelas após troca do vencimento",
 	loan: "Empréstimos",
 	loanPaymentSameInstitution: "Empréstimos pagos pela própria instituição",

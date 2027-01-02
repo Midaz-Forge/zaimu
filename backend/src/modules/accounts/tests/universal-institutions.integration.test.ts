@@ -591,12 +591,10 @@ describe("universal institution review and calendar coverage", () => {
 			cashback: {
 				conversionAmount: null,
 				conversionPoints: null,
-				kind: "CASHBACK",
+				kind: "POINTS",
 				rate,
-				yieldPeriod: "MONTHLY",
-				yieldReferencePercentage: 110,
-				yieldReferenceRate: 12.5,
 			},
+			cashbackYield: { fixedRate: 13.75, period: "MONTHLY" },
 			workingDueDate: true,
 		});
 		const oldRules = rules(1.25);
@@ -735,11 +733,8 @@ describe("universal institution review and calendar coverage", () => {
 		const reward = {
 			conversionAmount: null,
 			conversionPoints: null,
-			kind: "CASHBACK" as const,
+			kind: "POINTS" as const,
 			rate: 1,
-			yieldPeriod: null,
-			yieldReferencePercentage: null,
-			yieldReferenceRate: null,
 		};
 		const base: InstitutionCardRules = {
 			cardNetwork: "MASTERCARD",

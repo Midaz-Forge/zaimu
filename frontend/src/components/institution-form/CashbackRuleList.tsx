@@ -33,8 +33,8 @@ export function CashbackRuleList({
 		<>
 			<p className="text-muted-foreground m-0 text-sm">
 				Entre as regras que servem à compra vale a mais específica: loja, depois tags, depois nível do
-				cartão, depois forma de pagamento. Ela substitui o cashback do cartão desta instituição, a
-				menos que seja acumulativa. Regras acumulativas somam entre si e ao cashback do cartão.
+				cartão, depois forma de pagamento. Ela substitui as demais regras não acumulativas. Regras
+				acumulativas somam entre si e à regra mais específica.
 			</p>
 			{list.map((rule, index) => (
 				<CashbackRuleFields

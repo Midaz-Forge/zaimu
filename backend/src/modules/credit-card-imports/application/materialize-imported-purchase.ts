@@ -21,7 +21,6 @@ import {
 	importedRefinancing,
 	withoutImportedAnticipation,
 } from "@zaimu/finance/imported-anticipation";
-import { currencyScale } from "@zaimu/finance/money";
 import {
 	createRewardSnapshotLoader,
 	rewardSnapshot,
@@ -395,11 +394,6 @@ async function materializePurchaseInBook(
 					originalAmount: Number(source.originalAmount),
 				}
 			: {});
-	const purchaseCurrency =
-		reviewedMoney?.currency ??
-		(source && Number(source.originalAmount) > 0 ? source.currency : undefined) ??
-		book.card.currency ??
-		"BRL";
 	const p =
 		existing ??
 		newBookPurchase(
@@ -412,7 +406,6 @@ async function materializePurchaseInBook(
 					book.card.currency ?? "BRL",
 					input.purchaseDate.toISOString().slice(0, 10),
 					card.userId,
-					purchaseCurrency,
 				)),
 				description: withoutImportedAnticipation(withoutFinancingReferences(input.description)),
 				externalId: input.externalId,
@@ -429,7 +422,6 @@ async function materializePurchaseInBook(
 		? book.purchases.find(row => row.id === relation.refinancingOriginalPurchaseId)
 		: undefined;
 	const previousTotal = p.totalAmountCents;
-	const previousCurrency = p.currency ?? book.card.currency ?? "BRL";
 	const originalDates = anticipated ? bookInstallmentDates(book, p) : [];
 	Object.assign(
 		p,
@@ -477,28 +469,6 @@ async function materializePurchaseInBook(
 				},
 	);
 	resizePurchaseCashback(p, previousTotal);
-	const cardCurrency = book.card.currency ?? "BRL";
-	const currentCurrency = p.currency ?? cardCurrency;
-	// National and international rewards can differ: a reviewed currency picks the new rate.
-	if (currentCurrency !== previousCurrency)
-		Object.assign(
-			p,
-			{
-				cashbackAccountId: null,
-				cashbackAmount: null,
-				cashbackYieldPeriod: null,
-				cashbackYieldReferencePercentage: null,
-				cashbackYieldReferenceRate: null,
-			},
-			await (context?.reward ?? rewardSnapshot)(
-				card,
-				p.totalAmountCents / currencyScale(cardCurrency),
-				cardCurrency,
-				p.purchaseDate,
-				card.userId,
-				currentCurrency,
-			),
-		);
 	p.installmentStatementDates = amounts.map((_, index) => {
 		const previous = existing?.installmentStatementDates?.[index];
 		if (anticipated?.some(i => i.number === index + 1))

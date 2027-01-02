@@ -997,6 +997,7 @@ async function refreshBookCashback(
 			!old ||
 				old.storeName !== p.storeName ||
 				old.purchaseDate !== p.purchaseDate ||
+				old.currency !== p.currency ||
 				!equalBookValue(old.tags, p.tags),
 		);
 	}

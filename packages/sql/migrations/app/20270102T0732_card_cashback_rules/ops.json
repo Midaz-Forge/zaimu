@@ -1,0 +1,191 @@
+[
+  {
+    "id": "column.public.CashbackReward.international",
+    "label": "Add column \"international\" to \"CashbackReward\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "international",
+        "table": "CashbackReward"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"international\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "CashbackReward",
+          "international"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"international\" on \"CashbackReward\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"international\"",
+        "sql": "ALTER TABLE \"public\".\"CashbackReward\" ADD COLUMN \"international\" bool DEFAULT false NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"international\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "CashbackReward",
+          "international"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"international\" on \"CashbackReward\""
+        }
+      },
+      {
+        "description": "verify column \"international\" has type \"boolean\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "CashbackReward",
+          "international",
+          "boolean"
+        ]
+      },
+      {
+        "description": "verify column \"international\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "CashbackReward",
+          "international",
+          "NO"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.CashbackReward.yieldFixedRate",
+    "label": "Add column \"yieldFixedRate\" to \"CashbackReward\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "yieldFixedRate",
+        "table": "CashbackReward"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"yieldFixedRate\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "CashbackReward",
+          "yieldFixedRate"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"yieldFixedRate\" on \"CashbackReward\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"yieldFixedRate\"",
+        "sql": "ALTER TABLE \"public\".\"CashbackReward\" ADD COLUMN \"yieldFixedRate\" numeric(7,4)"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"yieldFixedRate\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "CashbackReward",
+          "yieldFixedRate"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"yieldFixedRate\" on \"CashbackReward\""
+        }
+      },
+      {
+        "description": "verify column \"yieldFixedRate\" has type \"numeric(7,4)\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "CashbackReward",
+          "yieldFixedRate",
+          "numeric(7,4)"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.CashbackReward.yieldPeriod",
+    "label": "Add column \"yieldPeriod\" to \"CashbackReward\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "yieldPeriod",
+        "table": "CashbackReward"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"yieldPeriod\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "CashbackReward",
+          "yieldPeriod"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"yieldPeriod\" on \"CashbackReward\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"yieldPeriod\"",
+        "sql": "ALTER TABLE \"public\".\"CashbackReward\" ADD COLUMN \"yieldPeriod\" \"CashbackYieldPeriod\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"yieldPeriod\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "CashbackReward",
+          "yieldPeriod"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"yieldPeriod\" on \"CashbackReward\""
+        }
+      },
+      {
+        "description": "verify column \"yieldPeriod\" has type \"CashbackYieldPeriod\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" WHERE (\"a\".\"attrelid\" = to_regclass($1) AND \"a\".\"attname\" = $2 AND \"a\".\"atttypid\" = to_regtype($3) AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "\"public\".\"CashbackReward\"",
+          "yieldPeriod",
+          "\"CashbackYieldPeriod\""
+        ]
+      }
+    ]
+  }
+]

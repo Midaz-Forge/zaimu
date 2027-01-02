@@ -15,11 +15,8 @@ import {
 const reward = {
 	conversionAmount: null,
 	conversionPoints: null,
-	kind: "CASHBACK" as const,
+	kind: "POINTS" as const,
 	rate: 1.5,
-	yieldPeriod: null,
-	yieldReferencePercentage: null,
-	yieldReferenceRate: null,
 };
 const cashbackRule: CashbackRule = {
 	cumulative: false,
@@ -56,7 +53,9 @@ describe("profile section summaries", () => {
 		expect(profileCardRulesSummary({ transitionMode: "EXTRA_CYCLE" })).toBe(
 			"Troca do vencimento: permite ciclo extra no mesmo mês",
 		);
-		expect(profileCardRulesSummary({ cashback: reward })).toBe("Recompensa: cashback 1,5%");
+		expect(profileCardRulesSummary({ cashback: reward })).toBe(
+			"Recompensa: pontos - 1,5 a cada 100 na moeda do cartão",
+		);
 		expect(profileCardRulesSummary({ cashback: null })).toBe("Recompensa: nenhuma");
 	});
 
@@ -64,6 +63,12 @@ describe("profile section summaries", () => {
 		expect(profileCashbackSummary({ cashbackRules: [] })).toBe("Cashback: nenhuma regra");
 		expect(profileCashbackSummary({ cashbackRules: [cashbackRule] })).toContain(
 			"Cashback (Mercado Livre): 3%",
+		);
+		expect(profileCashbackSummary({ cashbackYield: { fixedRate: 5, period: "MONTHLY" } })).toContain(
+			"Rendimento do cashback: 5% ao mês",
+		);
+		expect(profileCashbackSummary({ cashbackYield: { fixedRate: 5, period: "MONTHLY" } })).not.toContain(
+			"Cashback:",
 		);
 	});
 

@@ -6,8 +6,6 @@ import { queryRaw } from "~/shared/infra/sql";
 export interface RewardTerms {
 	cashbackAccountId: string | null;
 	cashbackRate: number | null;
-	/** Cashback percentage for purchases in a currency other than the card's; absent uses `cashbackRate`. */
-	cashbackInternationalRate?: number | null;
 	/** Points: `cashbackRate` is earned at each amount of this currency, instead of being a percentage. */
 	cashbackSpendAmount?: number;
 	cashbackSpendCurrency?: string;
@@ -78,26 +76,13 @@ export async function buildRewardSnapshot(
 	total: number,
 	source: string,
 	date: string,
-	{
-		convert = convertAssetAmount,
-		purchaseCurrency = source,
-	}: {
-		convert?: typeof convertAssetAmount;
-		/** Currency the purchase was made in; differs from the card's on international purchases. */
-		purchaseCurrency?: string;
-	} = {},
+	convert: typeof convertAssetAmount = convertAssetAmount,
 ) {
-	if (!terms.cashbackAccountId) return {};
-	const international = purchaseCurrency !== source;
-	const rate =
-		international && terms.cashbackInternationalRate
-			? terms.cashbackInternationalRate
-			: terms.cashbackRate;
-	if (!rate) return {};
+	if (!terms.cashbackAccountId || !terms.cashbackRate) return {};
 	return {
 		cashbackAccountId: terms.cashbackAccountId,
 		cashbackAmount: await convert(
-			rewardPrincipal(total, rate, terms.cashbackSpendAmount),
+			rewardPrincipal(total, terms.cashbackRate, terms.cashbackSpendAmount),
 			source,
 			terms.cashbackSpendCurrency ?? currency,
 			date,

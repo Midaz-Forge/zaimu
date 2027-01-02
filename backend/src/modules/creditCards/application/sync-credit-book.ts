@@ -144,7 +144,6 @@ export async function syncCreditBook(userId: string, input: CreditBook) {
 							book.card.currency ?? "BRL",
 							p.purchaseDate,
 							userId,
-							p.currency ?? book.card.currency ?? "BRL",
 						),
 					);
 

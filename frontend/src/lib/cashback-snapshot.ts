@@ -1,8 +1,4 @@
-import {
-	cardRuleValues,
-	rewardInternationalRate,
-	rewardSpending,
-} from "@zaimu/finance/institution-card-rules";
+import { cardRuleValues, rewardSpending } from "@zaimu/finance/institution-card-rules";
 import { roundMoney } from "@zaimu/finance/money";
 import { primaryCurrency } from "./account-assets";
 import type { CreditCard } from "./api";
@@ -22,16 +18,11 @@ export async function guestCashbackSnapshot(
 			| "cashbackYieldReferenceRate"
 		>
 	> &
-		ReturnType<typeof rewardSpending> &
-		ReturnType<typeof rewardInternationalRate>,
+		ReturnType<typeof rewardSpending>,
 	total: number,
 	source: string,
 	date: string,
-	{
-		owner,
-		purchaseCurrency = source,
-		rate = guestRate,
-	}: { owner?: StorageOwner; purchaseCurrency?: string; rate?: typeof guestRate } = {},
+	{ owner, rate = guestRate }: { owner?: StorageOwner; rate?: typeof guestRate } = {},
 ) {
 	if (card.financialAccountId) {
 		const sourceAccount = await localAccounts.getById(card.financialAccountId, owner);
@@ -41,14 +32,10 @@ export async function guestCashbackSnapshot(
 			...card,
 			...cardRuleValues(rules),
 			...rewardSpending(rules),
-			...rewardInternationalRate(rules),
 			cashbackAccountId: await localRuleRewardAccount(sourceAccount.data, rules, owner),
 		};
 	}
-	const international = purchaseCurrency !== source;
-	const cashbackRate =
-		international && card.cashbackInternationalRate ? card.cashbackInternationalRate : card.cashbackRate;
-	if (!card.cashbackAccountId || !cashbackRate) return {};
+	if (!card.cashbackAccountId || !card.cashbackRate) return {};
 	const account = await localAccounts.getById(card.cashbackAccountId, owner);
 	if (!account) throw new Error("Conta de recompensa indisponível");
 	const currency = primaryCurrency(account.data) ?? "BRL";
@@ -57,7 +44,7 @@ export async function guestCashbackSnapshot(
 	return {
 		cashbackAccountId: card.cashbackAccountId,
 		cashbackAmount: roundMoney(
-			((total * cashbackRate) / (card.cashbackSpendAmount ?? 100)) * factor,
+			((total * card.cashbackRate) / (card.cashbackSpendAmount ?? 100)) * factor,
 			currency,
 		),
 		cashbackCurrency: currency,

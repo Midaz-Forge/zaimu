@@ -1,7 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
-import { rewardYieldRate } from "@zaimu/finance/institution-card-rules";
 import { PreferredMoneyAmount } from "@/components/currency/PreferredMoneyAmount";
-import { cardRewardSummary } from "@/components/institution-form/card-rules-summary";
+import {
+	cardRewardSummary,
+	cashbackRulesSummary,
+	cashbackYieldSummary,
+} from "@/components/institution-form/card-rules-summary";
 import { Skeleton } from "@/components/ui/Skeleton";
 import type { FinancialAccount } from "@/lib/api";
 import { dataService } from "@/lib/dataService";
@@ -35,10 +38,7 @@ export function CreditCardAccountSummary({ account }: { account: FinancialAccoun
 	const limit = card.limit;
 	const rules = localAccountCardRules(account);
 	const reward = rules.cashback;
-	const earnsPoints = reward?.kind === "POINTS";
-	const yieldRate = rewardYieldRate(reward);
-	const percent = (value: number) =>
-		`${new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 4 }).format(value)}%`;
+	const hasCashbackRules = (rules.cashbackRules?.length ?? 0) > 0;
 
 	return (
 		<div className="grid gap-4 min-[420px]:grid-cols-2">
@@ -64,18 +64,16 @@ export function CreditCardAccountSummary({ account }: { account: FinancialAccoun
 			</div>
 			{reward ? (
 				<div className="min-[420px]:col-span-2">
-					<p className="text-muted-foreground text-xs">{earnsPoints ? "Recompensa" : "Cashback"}</p>
+					<p className="text-muted-foreground text-xs">Recompensa</p>
+					<p className="mt-1 text-sm font-semibold">{cardRewardSummary(rules)}</p>
+				</div>
+			) : null}
+			{hasCashbackRules ? (
+				<div className="min-[420px]:col-span-2">
+					<p className="text-muted-foreground text-xs">Cashback</p>
 					<p className="mt-1 text-sm font-semibold">
-						{earnsPoints
-							? cardRewardSummary(rules)
-							: `${percent(reward.rate)}${
-									reward.internationalRate !== undefined
-										? ` nacional · ${percent(reward.internationalRate)} internacional`
-										: ""
-								}`}
-						{yieldRate
-							? ` · rende ${percent(yieldRate)} ${reward.yieldPeriod === "YEARLY" ? "ao ano" : "ao mês"}`
-							: ""}
+						{cashbackRulesSummary(rules)}
+						{rules.cashbackYield ? ` · rende ${cashbackYieldSummary(rules.cashbackYield)}` : ""}
 					</p>
 				</div>
 			) : null}

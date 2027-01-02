@@ -132,7 +132,7 @@ export async function materializeLocalRecurrences(
 							money.amount,
 							book.card.currency ?? "BRL",
 							advance ? today : date,
-							{ owner, purchaseCurrency: money.currency, rate },
+							{ owner, rate },
 						)),
 						currency: money.currency,
 						debtSplitRule: recurrence.debtSplit ? debtSplitToInput(recurrence.debtSplit) : null,

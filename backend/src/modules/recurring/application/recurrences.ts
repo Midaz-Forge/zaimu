@@ -375,7 +375,6 @@ export async function materializeRecurrence(
 									book.card.currency ?? "BRL",
 									financialDate,
 									userId,
-									money.currency,
 								)),
 								currency: money.currency,
 								debtSplitRule: debtSplit ?? null,

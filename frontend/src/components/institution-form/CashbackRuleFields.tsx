@@ -41,7 +41,7 @@ export function CashbackRuleFields({
 	const restrictedStore = rule.restrictedStore ?? null;
 	return (
 		<div className="grid min-w-0 gap-4 rounded-xl border p-3">
-			<FormFieldRow className="sm:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+			<FormFieldRow className="sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)]">
 				<DebouncedTextField
 					id={`cashback-name-${rule.id}`}
 					label="Nome da regra"
@@ -53,11 +53,20 @@ export function CashbackRuleFields({
 				/>
 				<PercentageField
 					id={`cashback-rate-${rule.id}`}
-					label="Cashback"
+					label="Cashback nacional"
 					onValueChange={rate => patch({ rate: Number(rate) })}
-					placeholder="3,00%"
+					placeholder="1,30%"
 					required
 					value={String(rule.rate || "")}
+				/>
+				<PercentageField
+					id={`cashback-international-rate-${rule.id}`}
+					label="Cashback internacional"
+					onValueChange={rate =>
+						patch({ internationalRate: rate === "" ? undefined : Number(rate) })
+					}
+					placeholder="4,00%"
+					value={rule.internationalRate ? String(rule.internationalRate) : ""}
 				/>
 			</FormFieldRow>
 			<div className="grid min-w-0 gap-2">

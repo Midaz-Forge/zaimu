@@ -5,12 +5,12 @@ import {
 	defaultCardRules,
 	type InstitutionCardRules,
 	isRuleDefined,
+	LEGACY_CARD_CASHBACK_RULE_ID,
 	mergeCashbackRules,
 	mergeProfileRules,
+	normalizeInstitutionCardRules,
 	resolveInstitutionCardRules,
 	resolveInstitutionInvoiceRules,
-	rewardInternationalRate,
-	rewardYieldRate,
 	withCardRule,
 } from "./institution-card-rules";
 
@@ -18,12 +18,10 @@ const cashback: InstitutionCardRules = {
 	cashback: {
 		conversionAmount: null,
 		conversionPoints: null,
-		kind: "CASHBACK",
+		kind: "POINTS",
 		rate: 1.5,
-		yieldPeriod: "YEARLY",
-		yieldReferencePercentage: 100,
-		yieldReferenceRate: 10,
 	},
+	cashbackYield: { fixedRate: 10, period: "YEARLY" },
 	workingDueDate: true,
 };
 const institution = { creditCardRules: cashback };
@@ -47,12 +45,19 @@ describe("institution card benefit inheritance", () => {
 		expect(resolveInstitutionCardRules(null, profiles, changes, "2026-10-19")).toEqual(defaultCardRules);
 		expect(resolveInstitutionCardRules(null, profiles, changes, "2026-10-20")).toEqual(cashback);
 	});
-	test("profile can explicitly turn off institutional cashback", () => {
+	test("profile can explicitly turn off the points reward and cashback yield", () => {
 		expect(
 			resolveInstitutionCardRules(institution, [
-				{ creditCardRules: defaultCardRules, id: "base", isDefault: true },
+				{
+					creditCardRules: { ...defaultCardRules, cashbackYield: null },
+					id: "base",
+					isDefault: true,
+				},
 			]),
 		).toEqual(defaultCardRules);
+		expect(
+			resolveInstitutionCardRules(institution, [{ creditCardRules: {}, id: "base", isDefault: true }]),
+		).toEqual(cashback);
 	});
 	test("a profile replaces only the rules it states and follows later institution changes", () => {
 		const base: InstitutionCardRules = { ...cashback, cardNetwork: "VISA", transitionMode: "NEXT_CYCLE" };
@@ -111,6 +116,7 @@ describe("institution card benefit inheritance", () => {
 		expect(cardRuleValues(known)).toEqual(cardRuleValues(defaultCardRules));
 		expect(withCardRule(known, "workingDueDate", true)).toEqual({
 			cashback: null,
+			cashbackYield: null,
 			confirmed: ["cashback"],
 			workingDueDate: true,
 		});
@@ -159,56 +165,61 @@ describe("institution card benefit inheritance", () => {
 		expect(resolveInstitutionCardRules(null, profiles, history, "2026-10-31")).toEqual(cashback);
 		expect(resolveInstitutionCardRules(null, profiles, history, "2026-11-01")).toEqual(defaultCardRules);
 	});
-	test("all yield fields derive from the same rule", () => {
+	test("points carry their rate and card yields are not stored on the reward", () => {
 		expect(cardRuleValues(cashback)).toEqual({
 			cashbackRate: 1.5,
-			cashbackYieldPeriod: "YEARLY",
-			cashbackYieldReferencePercentage: 100,
-			cashbackYieldReferenceRate: 10,
+			cashbackYieldPeriod: null,
+			cashbackYieldReferencePercentage: null,
+			cashbackYieldReferenceRate: null,
 			workingDueDate: true,
 		});
 	});
-	test("fixed yield replaces the legacy reference pair", () => {
-		const fixed: InstitutionCardRules = {
+	test("a legacy card cashback becomes the default rule with the global yield", () => {
+		const legacy = {
 			cashback: {
 				conversionAmount: null,
 				conversionPoints: null,
+				internationalRate: 4,
 				kind: "CASHBACK",
 				rate: 1.3,
 				yieldFixedRate: 5,
 				yieldPeriod: "MONTHLY",
 			},
 			workingDueDate: true,
-		};
-		expect(rewardYieldRate(fixed.cashback)).toBe(5);
-		expect(cardRuleValues(fixed)).toMatchObject({
-			cashbackYieldReferencePercentage: 100,
-			cashbackYieldReferenceRate: 5,
-		});
-		expect(
-			rewardYieldRate({
-				yieldFixedRate: null,
-				yieldReferencePercentage: 50,
-				yieldReferenceRate: 10,
-			}),
-		).toBe(5);
-	});
-	test("international cashback rate applies only to cashback rewards", () => {
-		const rates = (reward: InstitutionCardRules["cashback"]) =>
-			rewardInternationalRate({ cashback: reward, workingDueDate: false });
-		expect(rates({ ...cashback.cashback!, internationalRate: 4 })).toEqual({
-			cashbackInternationalRate: 4,
-		});
-		expect(rates(cashback.cashback)).toEqual({});
-		expect(
-			rates({
+		} as unknown as InstitutionCardRules;
+		const normalized = normalizeInstitutionCardRules(legacy);
+		expect(normalized.cashback).toBeNull();
+		expect(normalized.cashbackYield).toEqual({ fixedRate: 5, period: "MONTHLY" });
+		expect(normalized.cashbackRules).toEqual([
+			{
+				assetCode: null,
+				cumulative: false,
+				destinationType: "REWARDS",
+				estimatedDays: null,
+				id: LEGACY_CARD_CASHBACK_RULE_ID,
+				internationalRate: 4,
+				name: "Cashback padrão",
+				paymentScope: "INSTITUTION_CARD",
+				rate: 1.3,
+				restrictedStore: null,
+				stores: [],
+			},
+		]);
+		const referenceYield = {
+			cashback: {
 				conversionAmount: null,
 				conversionPoints: null,
-				internationalRate: 4,
-				kind: "POINTS",
-				rate: 1,
-				yieldPeriod: null,
-			}),
-		).toEqual({});
+				kind: "CASHBACK",
+				rate: 1.3,
+				yieldPeriod: "YEARLY",
+				yieldReferencePercentage: 50,
+				yieldReferenceRate: 10,
+			},
+			workingDueDate: false,
+		} as unknown as InstitutionCardRules;
+		expect(normalizeInstitutionCardRules(referenceYield).cashbackYield).toEqual({
+			fixedRate: 5,
+			period: "YEARLY",
+		});
 	});
 });

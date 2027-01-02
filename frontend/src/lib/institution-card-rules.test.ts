@@ -20,11 +20,10 @@ test("guest snapshots use dated profile benefits, auto destination and preserve 
 					cashback: {
 						conversionAmount: null,
 						conversionPoints: null,
-						kind: "CASHBACK",
+						kind: "POINTS",
 						rate: 2,
-						yieldPeriod: null,
-						yieldReferencePercentage: null,
-						yieldReferenceRate: null,
+						spendAmount: 1,
+						spendCurrency: "BRL",
 					},
 					workingDueDate: true,
 				},
@@ -51,13 +50,13 @@ test("guest snapshots use dated profile benefits, auto destination and preserve 
 	const rate = async () => 1;
 	expect(await guestCashbackSnapshot(card, 100, "BRL", "2026-10-19", { owner, rate })).toEqual({});
 	const active = await guestCashbackSnapshot(card, 100, "BRL", "2026-10-20", { owner, rate });
-	expect(active.cashbackAmount).toBe(2);
+	expect(active.cashbackAmount).toBe(200);
 	expect(active.cashbackAccountId).not.toBe("forged");
 	const again = await guestCashbackSnapshot(card, 50, "BRL", "2026-10-21", { owner, rate });
 	expect(again.cashbackAccountId).toBe(active.cashbackAccountId);
 	expect(await guestCashbackSnapshot(card, 100, "BRL", "2026-11-01", { owner, rate })).toEqual({});
-	expect(active.cashbackAmount).toBe(2);
+	expect(active.cashbackAmount).toBe(200);
 	expect((await localAccounts.getById(active.cashbackAccountId!, owner))?.data.rewardsAccount?.kind).toBe(
-		"CASHBACK",
+		"POINTS",
 	);
 });

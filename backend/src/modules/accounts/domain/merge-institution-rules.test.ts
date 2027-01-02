@@ -55,11 +55,8 @@ describe("mergeInstitutionRules", () => {
 				cashback: {
 					conversionAmount: null,
 					conversionPoints: null,
-					kind: "CASHBACK" as const,
+					kind: "POINTS" as const,
 					rate: 1,
-					yieldPeriod: null,
-					yieldReferencePercentage: null,
-					yieldReferenceRate: null,
 				},
 				workingDueDate: true,
 			},
@@ -75,9 +72,6 @@ describe("mergeInstitutionRules", () => {
 					conversionPoints: null,
 					kind: "POINTS" as const,
 					rate: 2,
-					yieldPeriod: null,
-					yieldReferencePercentage: null,
-					yieldReferenceRate: null,
 				},
 				confirmed: ["workingDueDate" as const],
 			},
@@ -102,7 +96,7 @@ describe("mergeInstitutionRules", () => {
 		expect(merged.fields.currency).toBe("USD");
 		expect(merged.fields.creditRefundSameStatementPolicy).toBe("CANCEL_FUTURE_INSTALLMENTS");
 		expect(merged.fields.creditCardRules).toMatchObject({
-			cashback: { kind: "CASHBACK", rate: 1 },
+			cashback: { kind: "POINTS", rate: 1 },
 			workingDueDate: false,
 		});
 		expect(merged.fields.creditCardRules?.confirmed).toEqual(["workingDueDate"]);

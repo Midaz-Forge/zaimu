@@ -913,7 +913,6 @@ p."id", p."bookingCurrency", p."totalAmount", p."purchaseDate", p."time", p."ext
 							book.card.currency ?? "BRL",
 							body.purchaseDate,
 							userId,
-							money.currency,
 						)),
 					});
 					if (statementDate) setBookPurchaseStatement(book, created.id, statementDate);
@@ -1053,7 +1052,6 @@ p."id", p."bookingCurrency", p."totalAmount", p."purchaseDate", p."time", p."ext
 				}
 				const p = resolveBookPurchase(book, params.purchaseId);
 				const previousTotal = p.totalAmountCents;
-				const previousCurrency = p.currency ?? book.card.currency ?? "BRL";
 				const importedNumbers = [
 					...new Set([
 						...(p.installmentImportedNumbers ?? []),
@@ -1176,28 +1174,6 @@ p."id", p."bookingCurrency", p."totalAmount", p."purchaseDate", p."time", p."ext
 						throw error;
 					}
 				resizePurchaseCashback(p, previousTotal);
-				const cardCurrency = book.card.currency ?? "BRL";
-				const currentCurrency = p.currency ?? cardCurrency;
-				// National and international rewards can differ: a changed purchase currency picks the new rate.
-				if (destinationCardId === params.id && currentCurrency !== previousCurrency)
-					Object.assign(
-						p,
-						{
-							cashbackAccountId: null,
-							cashbackAmount: null,
-							cashbackYieldPeriod: null,
-							cashbackYieldReferencePercentage: null,
-							cashbackYieldReferenceRate: null,
-						},
-						await rewardSnapshot(
-							{ id: params.id },
-							p.totalAmountCents / currencyScale(cardCurrency),
-							cardCurrency,
-							p.purchaseDate,
-							userId,
-							currentCurrency,
-						),
-					);
 				p.updatedAt = new Date().toISOString();
 			};
 			if (destinationCardId === params.id) await mutateCreditBook(userId, params.id, update);
@@ -1226,7 +1202,6 @@ p."id", p."bookingCurrency", p."totalAmount", p."purchaseDate", p."time", p."ext
 								book.card.currency ?? "BRL",
 								purchase.purchaseDate,
 								userId,
-								purchase.currency ?? book.card.currency ?? "BRL",
 							),
 						);
 					},

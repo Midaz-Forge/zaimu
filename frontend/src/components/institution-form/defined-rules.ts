@@ -10,7 +10,8 @@ const RULE_LABELS: { label: string; rules: Rule[] }[] = [
 	{ label: "níveis de cartão", rules: ["cardTiers"] },
 	{ label: "troca do vencimento", rules: ["transitionMode", "installmentMode"] },
 	{ label: "vencimento em dia útil", rules: ["workingDueDate"] },
-	{ label: "recompensa", rules: ["cashback", "cashbackRules"] },
+	{ label: "recompensa", rules: ["cashback"] },
+	{ label: "cashback", rules: ["cashbackRules", "cashbackYield"] },
 	{ label: "empréstimos", rules: ["loan", "loanPaymentSameInstitution"] },
 ];
 

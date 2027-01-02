@@ -34,6 +34,19 @@ WITH requested_dates AS (
  FROM (${cashbackReversalsSql}) reversal JOIN "CreditPurchaseRecord" purchase ON purchase."id"=reversal."purchaseId" JOIN owned_accounts account ON account."id"=reversal."cashbackAccountId" AND account."assetCode"=reversal."assetCode" AND account."networkId" IS NULL
  UNION ALL
  SELECT credit."financialAccountId",credit."assetCode",NULL::text,credit.date,credit.amount,credit."yieldPeriod"::text,credit."yieldReferenceRate",credit."yieldReferencePercentage" FROM "DetachedRewardCredit" credit JOIN owned_accounts account ON account."id"=credit."financialAccountId" AND account."assetCode"=credit."assetCode" AND account."networkId" IS NULL
+), reward_yield_entries AS MATERIALIZED (
+ SELECT reward."destinationAccountId" AS "accountId",reward."assetCode",reward."networkId",credit."date",COALESCE(credit."destinationAmount",credit."amount") AS amount,reward."yieldPeriod"::text AS period,reward."yieldFixedRate" AS rate,100::numeric AS percentage
+ FROM "CashbackReward" reward
+ JOIN "Transaction" credit ON credit."id"=reward."creditTransactionId"
+ JOIN owned_accounts account ON account."id"=reward."destinationAccountId" AND account."assetCode"=reward."assetCode" AND account."networkId" IS NOT DISTINCT FROM reward."networkId" AND account."assetKind"='FIAT'
+ WHERE reward."userId"=$1 AND reward."yieldPeriod" IS NOT NULL AND reward."yieldFixedRate">0
+ UNION ALL
+ SELECT reward."destinationAccountId",reward."assetCode",reward."networkId",reversal_tx."date",-reversal_tx."amount",reward."yieldPeriod"::text,reward."yieldFixedRate",100::numeric
+ FROM "CashbackRewardReversal" reversal
+ JOIN "CashbackReward" reward ON reward."id"=reversal."rewardId"
+ JOIN "Transaction" reversal_tx ON reversal_tx."id"=reversal."transactionId"
+ JOIN owned_accounts account ON account."id"=reward."destinationAccountId" AND account."assetCode"=reward."assetCode" AND account."networkId" IS NOT DISTINCT FROM reward."networkId" AND account."assetKind"='FIAT'
+ WHERE reward."userId"=$1 AND reward."yieldPeriod" IS NOT NULL AND reward."yieldFixedRate">0
 ), movements AS (
 SELECT side."accountId", side."assetCode", side."networkId", movement."date", side.amount
  FROM "Transaction" movement
@@ -69,6 +82,14 @@ SELECT side."accountId", side."assetCode", side."networkId", movement."date", si
  CROSS JOIN LATERAL generate_series(1, CASE WHEN credit.period='YEARLY' THEN extract(year FROM age((SELECT max(date) FROM requested_dates),credit.date))::integer ELSE (extract(year FROM age((SELECT max(date) FROM requested_dates),credit.date))*12+extract(month FROM age((SELECT max(date) FROM requested_dates),credit.date)))::integer END) periods(value)
  CROSS JOIN LATERAL (SELECT credit.date + periods.value * CASE WHEN credit.period='YEARLY' THEN interval '1 year' ELSE interval '1 month' END AS date,periods.value AS periods) anniversary
  WHERE credit.rate>0 AND credit.percentage>0 AND credit.period IN ('MONTHLY','YEARLY') AND anniversary.date <= (SELECT max(date) FROM requested_dates)
+ UNION ALL
+ -- Rule cashback is booked as a transaction; add only its fixed yield accrual.
+ SELECT entry."accountId",entry."assetCode",entry."networkId",anniversary.date::date,
+ entry.amount * (power(1 + entry.rate / 100,anniversary.periods) - power(1 + entry.rate / 100,anniversary.periods - 1))
+ FROM reward_yield_entries entry
+ CROSS JOIN LATERAL generate_series(1, CASE WHEN entry.period='YEARLY' THEN extract(year FROM age((SELECT max(date) FROM requested_dates),entry.date))::integer ELSE (extract(year FROM age((SELECT max(date) FROM requested_dates),entry.date))*12+extract(month FROM age((SELECT max(date) FROM requested_dates),entry.date)))::integer END) periods(value)
+ CROSS JOIN LATERAL (SELECT entry.date + periods.value * CASE WHEN entry.period='YEARLY' THEN interval '1 year' ELSE interval '1 month' END AS date,periods.value AS periods) anniversary
+ WHERE entry.period IN ('MONTHLY','YEARLY') AND anniversary.date <= (SELECT max(date) FROM requested_dates)
 ), points AS (
  SELECT "accountId","assetCode","networkId",date,sum(amount) AS amount FROM (
  SELECT "accountId","assetCode","networkId",date,amount FROM movements

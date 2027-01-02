@@ -1,9 +1,10 @@
 import {
 	type CashbackPurchase,
 	type CashbackRule,
+	cashbackRuleRate,
 	matchCashbackRules,
-	replacesCardCashback,
 } from "@zaimu/finance/cashback-rules";
+import type { CashbackYield } from "@zaimu/finance/institution-card-rules";
 import { institutionCardRulesSql } from "~/modules/accounts/application/institution-card-rules";
 import { rewardSnapshot } from "~/modules/creditCards/application/cashback-snapshot";
 import { convertAssetAmount } from "~/modules/currencies/infra/asset-exchange";
@@ -102,14 +103,20 @@ export async function rewardAmount(
 }
 
 interface InstitutionRules {
+	cashbackYield: CashbackYield | null;
 	institutionId: string;
 	rules: CashbackRule[];
 }
 
-/** Rules the user's institutions offered on each date, through the profile that was active then. */
+/** Rules and global yield the user's institutions offered on each date, through the active profile then. */
 async function rulesByDate(query: RawQuery, userId: string, dates: string[]) {
-	const rows = await query<{ date: string; institutionId: string; rules: CashbackRule[] | null }>(
-		`SELECT a."institutionId",a."date"::text AS "date",${institutionCardRulesSql("a", 'a."date"')}->'cashbackRules' AS "rules" FROM (
+	const rows = await query<{
+		cashbackYield: CashbackYield | null;
+		date: string;
+		institutionId: string;
+		rules: CashbackRule[] | null;
+	}>(
+		`SELECT a."institutionId",a."date"::text AS "date",${institutionCardRulesSql("a", 'a."date"')}->'cashbackRules' AS "rules",${institutionCardRulesSql("a", 'a."date"')}->'cashbackYield' AS "cashbackYield" FROM (
 		 SELECT $1::varchar AS "userId",i."id" AS "institutionId",day."date" FROM "FinancialInstitution" i CROSS JOIN unnest($2::date[]) day("date")
 		 WHERE i."id" IN (SELECT "institutionId" FROM "UserFinancialInstitution" WHERE "userId"=$1 UNION SELECT "institutionId" FROM "FinancialAccount" WHERE "userId"=$1)
 		 AND (i."creditCardRules"::text LIKE '%"cashbackRules"%' OR EXISTS(SELECT 1 FROM "FinancialInstitutionProfile" p WHERE p."institutionId"=i."id" AND p."creditCardRules"::text LIKE '%"cashbackRules"%'))
@@ -117,9 +124,21 @@ async function rulesByDate(query: RawQuery, userId: string, dates: string[]) {
 		[userId, dates],
 	);
 	const offers = new Map<string, InstitutionRules[]>();
-	for (const { date, institutionId, rules } of rows) {
+	for (const { cashbackYield, date, institutionId, rules } of rows) {
 		if (!Array.isArray(rules) || !rules.length) continue;
-		offers.set(date, [...(offers.get(date) ?? []), { institutionId, rules }]);
+		offers.set(date, [
+			...(offers.get(date) ?? []),
+			{
+				cashbackYield:
+					cashbackYield &&
+					typeof cashbackYield.fixedRate === "number" &&
+					cashbackYield.fixedRate > 0
+						? cashbackYield
+						: null,
+				institutionId,
+				rules,
+			},
+		]);
 	}
 	return offers;
 }
@@ -137,6 +156,7 @@ async function storeIdentities(query: RawQuery, names: (string | null)[]) {
 }
 
 interface MatchedRule {
+	cashbackYield: CashbackYield | null;
 	institutionId: string;
 	replaces: boolean;
 	rule: CashbackRule;
@@ -157,6 +177,7 @@ async function matchPurchases(query: RawQuery, userId: string, purchases: Cashba
 		const purchase: CashbackPurchase = {
 			cardTier: row.cardTier,
 			institutionId: row.institutionId,
+			international: row.originalCurrency !== row.currency,
 			paidWith: row.cardId ? "CARD" : "ACCOUNT",
 			store: row.storeName?.trim() ? storeIdentity(row.storeName) : null,
 			tags: row.tags ?? [],
@@ -167,8 +188,10 @@ async function matchPurchases(query: RawQuery, userId: string, purchases: Cashba
 				offer.institutionId,
 				purchase,
 			).map(rule => ({
+				cashbackYield: offer.cashbackYield,
 				institutionId: offer.institutionId,
-				replaces: replacesCardCashback(rule, offer.institutionId, purchase),
+				// Cashback rules compete only among themselves; the card's points reward is independent.
+				replaces: false,
 				rule,
 			})),
 		);
@@ -182,9 +205,11 @@ export async function insertReward(
 	source: CashbackSource,
 	row: CashbackSourceRow,
 	input: {
+		cashbackYield?: CashbackYield | null;
 		destination: { accountId: string; assetCode: string; networkId: string | null };
 		estimatedDays: number | null;
 		institutionId: string | null;
+		international?: boolean;
 		name: string;
 		rate: number;
 		replacesCardCashback?: boolean;
@@ -195,8 +220,8 @@ export async function insertReward(
 	const sourceAmount = rewardPrincipal(Number(row.total), input.rate);
 	const amount = await rewardAmount(sourceAmount, row.currency, input.destination, row.date);
 	const [reward] = await query<CashbackRewardRow>(
-		`INSERT INTO "CashbackReward" ("id","userId","${column}","institutionId","ruleId","name","rate","baseAmount","baseCurrency","purchaseDate","sourceAmount","amount","assetCode","destinationAccountId","networkId","estimatedDate","replacesCardCashback","autoCredit")
-		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::date,$11,$12,$13,$14,$15,$16::date,$17,$18) RETURNING ${rewardColumns}`,
+		`INSERT INTO "CashbackReward" ("id","userId","${column}","institutionId","ruleId","name","rate","baseAmount","baseCurrency","purchaseDate","sourceAmount","amount","assetCode","destinationAccountId","networkId","estimatedDate","replacesCardCashback","autoCredit","international","yieldPeriod","yieldFixedRate")
+		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::date,$11,$12,$13,$14,$15,$16::date,$17,$18,$19,$20::"CashbackYieldPeriod",$21) RETURNING ${rewardColumns}`,
 		[
 			crypto.randomUUID(),
 			row.userId,
@@ -216,6 +241,9 @@ export async function insertReward(
 			input.estimatedDays === null ? null : addDays(row.date, input.estimatedDays),
 			input.replacesCardCashback ?? false,
 			input.estimatedDays === null,
+			input.international ?? false,
+			input.cashbackYield?.period ?? null,
+			input.cashbackYield?.fixedRate ?? null,
 		],
 	);
 	return reward!;
@@ -249,14 +277,7 @@ async function settleCardCashback(
 	if (!replaced && !wasReplaced) return;
 	const snapshot = replaced
 		? {}
-		: await rewardSnapshot(
-				{ id: row.cardId! },
-				Number(row.total),
-				row.currency,
-				row.date,
-				row.userId,
-				row.originalCurrency,
-			);
+		: await rewardSnapshot({ id: row.cardId! }, Number(row.total), row.currency, row.date, row.userId);
 	const value = snapshot as Record<string, unknown>;
 	await query(
 		`UPDATE "CreditPurchaseRecord" SET "cashbackAccountId"=$2,"cashbackAmount"=$3,"cashbackCurrency"=$4,"cashbackYieldPeriod"=$5::"CashbackYieldPeriod","cashbackYieldReferenceRate"=$6,"cashbackYieldReferencePercentage"=$7 WHERE "id"=$1`,
@@ -295,8 +316,21 @@ async function reconcilePurchase(
 		rewards = rewards.filter(
 			reward => !reward.ruleId || wanted.has(reward.ruleId) || settledByPerson(reward),
 		);
-		for (const { institutionId, replaces, rule } of matched) {
-			if (rewards.some(reward => reward.ruleId === rule.id)) continue;
+		const international = row.originalCurrency !== row.currency;
+		for (const { cashbackYield, institutionId, replaces, rule } of matched) {
+			const rate = cashbackRuleRate(rule, international);
+			const existing = rewards.find(reward => reward.ruleId === rule.id);
+			if (existing) {
+				// Editing the purchase currency switches the national/international rate; the rest of the snapshot stays.
+				if (existing.international !== international && !settledByPerson(existing)) {
+					const [updated] = await query<CashbackRewardRow>(
+						`UPDATE "CashbackReward" SET "international"=$2,"rate"=$3,"updatedAt"=now() WHERE "id"=$1 RETURNING ${rewardColumns}`,
+						[existing.id, international, rate],
+					);
+					Object.assign(existing, updated);
+				}
+				continue;
+			}
 			try {
 				const destination = await ruleDestination(query, {
 					assetCode: rule.assetCode ?? null,
@@ -309,11 +343,13 @@ async function reconcilePurchase(
 				});
 				rewards.push(
 					await insertReward(query, source, row, {
+						cashbackYield,
 						destination,
 						estimatedDays: rule.estimatedDays,
 						institutionId,
+						international,
 						name: rule.name,
-						rate: rule.rate,
+						rate,
 						replacesCardCashback: replaces,
 						ruleId: rule.id,
 					}),

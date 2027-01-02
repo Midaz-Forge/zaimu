@@ -68,42 +68,6 @@ for (const width of [1280, 390])
 		await expect
 			.poll(async () => (await proposal(page)).profiles)
 			.toEqual([{ creditCardRules: { transitionMode: "EXTRA_CYCLE" }, id: "epic" }]);
-		await choose("Recompensa do cartão", "Cashback em dinheiro");
-		await dialog.getByRole("textbox", { name: "Cashback nacional" }).fill("1,30");
-		await dialog.getByRole("textbox", { name: "Cashback internacional" }).fill("4,00");
-		await expect
-			.poll(async () => (await proposal(page)).profiles)
-			.toMatchObject([
-				{
-					creditCardRules: {
-						cashback: { internationalRate: 4, kind: "CASHBACK", rate: 1.3 },
-					},
-				},
-			]);
-		await page.screenshot({ path: `/tmp/zaimu-profile-rules-card-${width}.png` });
-		await dialog.getByRole("checkbox", { name: "Recompensa rende ao longo do tempo" }).check();
-		const yieldRate = dialog.getByRole("textbox", { name: "Taxa fixa" });
-		await yieldRate.click();
-		for (let index = 0; index < 6; index++) await yieldRate.press("Backspace");
-		await yieldRate.pressSequentially("050");
-		await choose("Período do rendimento", "Mensal");
-		await expect
-			.poll(async () => (await proposal(page)).profiles)
-			.toMatchObject([
-				{
-					creditCardRules: {
-						cashback: {
-							internationalRate: 4,
-							kind: "CASHBACK",
-							rate: 1.3,
-							yieldFixedRate: 0.5,
-							yieldPeriod: "MONTHLY",
-						},
-					},
-				},
-			]);
-		await dialog.getByText("Taxa fixa").scrollIntoViewIfNeeded();
-		await page.screenshot({ path: `/tmp/zaimu-profile-rules-card-yield-${width}.png` });
 		await choose("Recompensa do cartão", "Pontos");
 		await dialog.getByRole("textbox", { name: "Pontos ganhos" }).fill("1,2");
 		await choose("Moeda do gasto", /Dólar americano/);
@@ -144,10 +108,23 @@ for (const width of [1280, 390])
 
 		await expand("Cashback por loja e pagamento");
 		await expect(dialog.getByText(/Regras da instituição: Cartão black 1,2%/)).toBeVisible();
-		await expect(dialog.getByRole("combobox", { name: "Regras de cashback" })).toHaveCount(0);
+		await choose("Rendimento do cashback", "Taxa fixa");
+		const yieldRate = dialog.getByRole("textbox", { name: "Taxa fixa" });
+		await yieldRate.click();
+		for (let index = 0; index < 6; index++) await yieldRate.press("Backspace");
+		await yieldRate.pressSequentially("050");
+		await choose("Período do rendimento", "Mensal");
+		await expect
+			.poll(async () => (await proposal(page)).profiles)
+			.toMatchObject([
+				{
+					creditCardRules: { cashbackYield: { fixedRate: 0.5, period: "MONTHLY" } },
+				},
+			]);
 		await dialog.getByRole("button", { name: "Adicionar regra" }).click();
 		await dialog.getByLabel("Nome da regra").fill("Amazon");
-		await dialog.getByRole("textbox", { name: "Cashback" }).fill("300");
+		await dialog.getByRole("textbox", { name: "Cashback nacional" }).fill("300");
+		await dialog.getByRole("textbox", { name: "Cashback internacional" }).fill("400");
 		await expect(dialog.getByText("Moeda da conta", { exact: true })).toBeVisible();
 		await expect(dialog.getByText("Receber na moeda da compra")).toHaveCount(0);
 		await dialog.getByRole("button", { name: "Selecionar tags" }).click();
@@ -165,6 +142,7 @@ for (const width of [1280, 390])
 							{
 								assetCode: "BRL",
 								cardTiers: ["Platinum"],
+								internationalRate: 4,
 								name: "Amazon",
 								rate: 3,
 								restrictedStore: "Amazon",
@@ -175,6 +153,8 @@ for (const width of [1280, 390])
 					id: "epic",
 				},
 			]);
+		await dialog.getByRole("textbox", { name: "Taxa fixa" }).scrollIntoViewIfNeeded();
+		await page.screenshot({ path: `/tmp/zaimu-profile-rules-card-yield-${width}.png` });
 		await page.screenshot({ path: `/tmp/zaimu-profile-rules-cashback-${width}.png` });
 		await expand("Cashback por loja e pagamento");
 

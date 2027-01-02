@@ -3,6 +3,7 @@ import {
 	type CashbackPurchase,
 	cashbackReversals,
 	type CashbackRule,
+	cashbackRuleRate,
 	cashbackRulesProblem,
 	matchCashbackRules,
 	remainingCashback,
@@ -24,6 +25,7 @@ const rule = (patch: Partial<CashbackRule>): CashbackRule => ({
 const purchase = (patch: Partial<CashbackPurchase> = {}): CashbackPurchase => ({
 	cardTier: null,
 	institutionId: "mp",
+	international: false,
 	paidWith: "CARD",
 	store: "ml",
 	tags: [],
@@ -94,6 +96,19 @@ describe("matching", () => {
 		]);
 	});
 
+	test("the international rate applies only to international purchases", () => {
+		const international = rule({ id: "intl", internationalRate: 4, rate: 1.3 });
+		expect(cashbackRuleRate(international, false)).toBe(1.3);
+		expect(cashbackRuleRate(international, true)).toBe(4);
+		expect(cashbackRuleRate(rule({ rate: 1.3 }), true)).toBe(1.3);
+		const tied = [
+			rule({ id: "a", internationalRate: 4, rate: 1.3 }),
+			rule({ id: "b", internationalRate: 2, rate: 2 }),
+		];
+		expect(ids(tied, purchase({ international: true }))).toEqual(["a"]);
+		expect(ids(tied, purchase({ international: false }))).toEqual(["b"]);
+	});
+
 	test("only a competing rule of the card's own institution replaces its cashback", () => {
 		expect(replacesCardCashback(rules[1]!, "mp", purchase())).toBe(true);
 		expect(replacesCardCashback(rules[3]!, "mp", purchase())).toBe(false);
@@ -120,6 +135,9 @@ describe("validation", () => {
 	test("rejects impossible rates, estimates and repeated ids", () => {
 		expect(problem({ rate: 0 })).not.toBeNull();
 		expect(problem({ rate: 101 })).not.toBeNull();
+		expect(problem({ internationalRate: 0 })).toContain("internacional");
+		expect(problem({ internationalRate: 101 })).toContain("internacional");
+		expect(problem({ internationalRate: 4 })).toBeNull();
 		expect(problem({ estimatedDays: 0 })).not.toBeNull();
 		expect(problem({ estimatedDays: 1.5 })).not.toBeNull();
 		expect(problem({ name: " " })).not.toBeNull();
