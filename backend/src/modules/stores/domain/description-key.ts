@@ -5,6 +5,7 @@ export {
 	defaultStorePosition,
 	descriptionKey,
 	isUsablePattern,
+	literalPatternPositions,
 	literalStorePosition,
 	matchesStorePattern,
 	startsWithStoreName,

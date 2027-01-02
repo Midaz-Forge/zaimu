@@ -233,6 +233,57 @@ test.describe("missing stores on mobile", () => {
 	});
 });
 
+test("the position options follow where the pattern literally matches", async ({ baseURL, page }) => {
+	await page.routeWebSocket("**", socket => socket.close());
+	await page.route("**/*", async route => {
+		const request = route.request();
+		const url = new URL(request.url());
+		const path = url.pathname.replace(/^\/api(?=\/)/, "").replace(/\/$/, "");
+		if (url.origin === baseURL) return route.continue();
+		if (!["fetch", "xhr"].includes(request.resourceType())) return route.abort();
+		let data: unknown = [];
+		if (path.includes("/auth/get-session")) data = session;
+		else if (path === "/stores")
+			data = {
+				hasMore: false,
+				items: [{ id: "steam", name: "Steam", tags: [] }],
+				nextCursor: null,
+			};
+		else if (path === "/bank-sync/countries") data = { countries: ["BR"] };
+		else if (path === "/country-preferences") data = { preferredCountry: "BR" };
+		else if (path === "/bank-sync") data = { connections: [], country: "BR", providers: [] };
+		else if (path === "/ai/settings") data = { available: false, consentAt: null, enabled: false };
+		else if (path === "/bank-sync/stores")
+			data = {
+				groups: [group("pag*steam", "Pag*Steam", 3, { source: "CATALOG", storeName: "Steam" })],
+				rules: [],
+			};
+		return route.fulfill({
+			contentType: "application/json",
+			headers: { "access-control-allow-credentials": "true", "access-control-allow-origin": baseURL },
+			json: data,
+		});
+	});
+	await page.goto("/bank-sync/stores");
+	const card = page
+		.getByRole("list", { name: "Lojas não identificadas" })
+		.getByRole("listitem")
+		.filter({ hasText: "Pag*Steam" });
+	await expect(card).toContainText("termina com “Steam”");
+	await expect(card.getByRole("combobox", { name: "Posição" })).toContainText("No final");
+	await card.getByRole("combobox", { name: "Posição" }).click();
+	await expect(page.getByRole("option", { name: "No começo" })).toHaveCount(0);
+	await expect(page.getByRole("option", { name: "Exato" })).toHaveCount(0);
+	await expect(page.getByRole("option", { name: "No final" })).toBeVisible();
+	await expect(page.getByRole("option", { name: "Em qualquer posição" })).toBeVisible();
+	await page.getByRole("option", { name: "Em qualquer posição" }).click();
+	// Typing the whole description makes the exact match and the beginning available.
+	await card.getByLabel("Padrão da descrição").fill("Pag*Steam");
+	await card.getByRole("combobox", { name: "Posição" }).click();
+	await expect(page.getByRole("option", { name: "Exato" })).toBeVisible();
+	await expect(page.getByRole("option", { name: "No começo" })).toBeVisible();
+});
+
 for (const [viewport, size] of [
 	["desktop", { height: 900, width: 1280 }],
 	["mobile", { height: 844, width: 390 }],

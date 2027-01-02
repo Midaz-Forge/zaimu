@@ -10,10 +10,15 @@ import { useSaveStoreRule } from "@/hooks/use-bank-sync";
 import type { AiStoreSuggestion, MissingStoreGroup } from "@/lib/api";
 import { formatLocalDate } from "@/lib/date";
 import { showToast } from "@/stores";
-import { type PatternPosition, patternPositionClause } from "../../../../../../shared/pattern-position";
+import {
+	PATTERN_POSITIONS,
+	type PatternPosition,
+	patternPositionClause,
+} from "../../../../../../shared/pattern-position";
 import {
 	defaultStorePosition,
 	descriptionKey,
+	literalPatternPositions,
 	matchesStorePattern,
 } from "../../../../../../shared/store-description";
 
@@ -50,6 +55,10 @@ export function MissingStoreRow({
 	const [pattern, setPattern] = useState(literalPosition ? storeName : heaviest.group.description);
 	const [position, setPosition] = useState<PatternPosition>(literalPosition ?? "EXACT");
 	const text = pattern.trim();
+	// Only positions where the pattern literally matches a description make sense, e.g. "Steam" in "Pag*Steam"
+	// fits at the end, never at the beginning.
+	const available = literalPatternPositions(descriptions, text);
+	const positions = PATTERN_POSITIONS.filter(item => item === position || available.includes(item));
 	const covers = (group: MissingStoreGroup) =>
 		text !== "" && matchesStorePattern(descriptionKey(group.description), text, position);
 	const purchases = rows
@@ -128,6 +137,7 @@ export function MissingStoreRow({
 				<PatternPositionSelect
 					disabled={save.isPending || storeName === ""}
 					onChange={setPosition}
+					positions={positions}
 					value={position}
 				/>
 				<div className="flex gap-2">

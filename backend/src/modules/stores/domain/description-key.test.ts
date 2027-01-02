@@ -4,6 +4,7 @@ import {
 	defaultStorePosition,
 	descriptionKey,
 	isUsablePattern,
+	literalPatternPositions,
 	literalStorePosition,
 	marketplaceName,
 	matchesStorePattern,
@@ -120,4 +121,23 @@ test("the default position covers the most descriptions where the store's name l
 	expect(defaultStorePosition(["Pag*Steam"], "Steam")).toBe("ENDS");
 	expect(defaultStorePosition(["Casa Tudo"], "CasaTudo")).toBeNull();
 	expect(defaultStorePosition(["Diversos"], "")).toBeNull();
+});
+test("only the positions that literally match the descriptions are offered", () => {
+	expect(literalPatternPositions(["Pag*Steam"], "Steam")).toEqual(["ENDS", "CONTAINS"]);
+	expect(literalPatternPositions(["Pag*Steam"], "Pag*Steam")).toEqual([
+		"STARTS",
+		"ENDS",
+		"CONTAINS",
+		"EXACT",
+	]);
+	expect(literalPatternPositions(["Casa Tudo"], "Casa Tudo")).toEqual([
+		"STARTS",
+		"ENDS",
+		"CONTAINS",
+		"EXACT",
+	]);
+	expect(
+		literalPatternPositions(["Padaria Boa Vista", "Pag*Padaria Boa Vista"], "Padaria Boa Vista"),
+	).toEqual(["STARTS", "ENDS", "CONTAINS", "EXACT"]);
+	expect(literalPatternPositions(["Casa Tudo"], "CasaTudo")).toEqual([]);
 });

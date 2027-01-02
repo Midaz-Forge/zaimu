@@ -1,4 +1,4 @@
-import { DEFAULT_PATTERN_POSITION, type PatternPosition } from "./pattern-position";
+import { DEFAULT_PATTERN_POSITION, PATTERN_POSITIONS, type PatternPosition } from "./pattern-position";
 /**
  * What identifies an establishment in a bank description: case, accents, spacing and the installment suffix
  * ("Mercadolivre*Mercadol 1/4") vary between lines of the same one.
@@ -162,6 +162,13 @@ export function defaultStorePosition(
 		}
 	}
 	return best;
+}
+
+/** Positions at which a pattern literally matches at least one description, processor prefix included. */
+export function literalPatternPositions(descriptions: readonly string[], pattern: string): PatternPosition[] {
+	const name = descriptionKey(pattern);
+	const keys = descriptions.map(descriptionKey);
+	return PATTERN_POSITIONS.filter(position => keys.some(key => literalMatches(key, name, position)));
 }
 
 /** Whether a description key starts with a store's name or a pattern, whole words only and behind a processor too. */
