@@ -288,6 +288,9 @@ export function CreateFinancialAccountDialog({
 	const [conversionEnabled, setConversionEnabled] = useState(
 		Boolean(account?.rewardsAccount?.conversionPoints && account.rewardsAccount.conversionAmount),
 	);
+	const [conversionCurrency, setConversionCurrency] = useState(
+		account?.rewardsAccount?.conversionCurrency ?? "",
+	);
 	const [conversionPoints, setConversionPoints] = useDebouncedInput(
 		String(account?.rewardsAccount?.conversionPoints ?? ""),
 		() => undefined,
@@ -339,6 +342,7 @@ export function CreateFinancialAccountDialog({
 		setConversionEnabled(
 			Boolean(account?.rewardsAccount?.conversionPoints && account.rewardsAccount.conversionAmount),
 		);
+		setConversionCurrency(account?.rewardsAccount?.conversionCurrency ?? "");
 		setConversionPoints(String(account?.rewardsAccount?.conversionPoints ?? ""));
 		setConversionAmount(String(account?.rewardsAccount?.conversionAmount ?? ""));
 	};
@@ -382,6 +386,8 @@ export function CreateFinancialAccountDialog({
 		if (institution && !offeredTypes.includes(type))
 			error = "A instituição não oferece esse tipo de conta.";
 		if (!isCrypto && (!currency || isCryptoAsset(currency))) error = "Selecione uma moeda fiduciária.";
+		if (type === "REWARDS" && rewardsKind === "POINTS" && conversionEnabled && !conversionCurrency)
+			error = "Selecione a moeda de referência da conversão.";
 		if (type === "CREDIT_CARD" && lastFourDigits && !/^[0-9]{4}$/.test(lastFourDigits))
 			error = "Informe os 4 últimos dígitos do cartão.";
 		setValidationError(error);
@@ -425,6 +431,7 @@ export function CreateFinancialAccountDialog({
 										: account
 											? null
 											: undefined,
+								...(rewardsKind === "POINTS" && conversionEnabled && { conversionCurrency }),
 								conversionPoints:
 									rewardsKind === "POINTS" && conversionEnabled
 										? Number(conversionPoints)
@@ -728,13 +735,16 @@ export function CreateFinancialAccountDialog({
 											checkboxProps={{
 												checked: conversionEnabled,
 												id: "conversion-enabled",
-												onCheckedChange: checked =>
-													setConversionEnabled(checked === true),
+												onCheckedChange: checked => {
+													setConversionEnabled(checked === true);
+													if (checked === true && !conversionCurrency)
+														setConversionCurrency(currency);
+												},
 											}}
 										>
 											<span>
 												<strong className="block">
-													Informar equivalente monetário em {currency}
+													Informar equivalente monetário
 												</strong>
 												<span className="text-muted-foreground">
 													Saldo continua guardado e exibido em pontos.
@@ -753,13 +763,21 @@ export function CreateFinancialAccountDialog({
 													value={conversionPoints}
 												/>
 												<MoneyField
-													currencyCode={currency}
+													currencyCode={conversionCurrency || currency}
 													id="conversion-amount"
-													label="Equivalem a"
+													label="Valor de referência"
 													onValueChange={setConversionAmount}
 													required
 													value={conversionAmount}
 												/>
+												<div className="sm:col-span-2">
+													<CurrencySelect
+														assetKind="fiat"
+														label="Moeda de referência"
+														onValueChange={setConversionCurrency}
+														value={conversionCurrency}
+													/>
+												</div>
 											</div>
 										)}
 									</>
@@ -888,7 +906,7 @@ export function CreateFinancialAccountDialog({
 									!yieldReferencePercentage) ||
 								(type === "REWARDS" &&
 									conversionEnabled &&
-									(!conversionPoints || !conversionAmount))
+									(!conversionPoints || !conversionAmount || !conversionCurrency))
 							}
 							type="submit"
 						>

@@ -25,3 +25,16 @@ test("points state the spent amount and its fiat currency together", () => {
 	expect(check({ spendAmount: 1, spendCurrency: "BTC" })).toThrow("fiduciária");
 	expect(check({ kind: "CASHBACK", spendAmount: 1, spendCurrency: "USD" })).toThrow("exclusivos");
 });
+
+test("points conversion names a fiat reference currency of its own", () => {
+	const conversion = {
+		conversionAmount: 10,
+		conversionCurrency: "USD",
+		conversionPoints: 1000,
+	};
+	expect(check(conversion)).not.toThrow();
+	expect(check({ conversionAmount: 10, conversionPoints: 1000 })).not.toThrow();
+	expect(check({ conversionCurrency: "USD" })).toThrow("juntos");
+	expect(check({ ...conversion, conversionCurrency: "BTC" })).toThrow("fiduciária");
+	expect(check({ ...conversion, kind: "CASHBACK" })).toThrow("exclusiva");
+});

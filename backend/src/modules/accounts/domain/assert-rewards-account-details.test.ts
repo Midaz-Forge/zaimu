@@ -30,6 +30,35 @@ describe("assertRewardsAccountDetails", () => {
 			assertRewardsAccountDetails({ conversionPoints: 1000, initialBalance: 0, kind: "POINTS" }),
 		).toThrow("Informe os pontos e o valor da conversão juntos");
 	});
+
+	test("conversion names its own fiat reference currency, independent from the account's", () => {
+		const details = {
+			conversionAmount: 10,
+			conversionCurrency: "USD",
+			conversionPoints: 1000,
+			initialBalance: 0,
+			kind: "POINTS",
+		};
+		expect(() => assertRewardsAccountDetails(details, "BRL")).not.toThrow();
+		expect(() => assertRewardsAccountDetails({ ...details, conversionCurrency: "BTC" })).toThrow(
+			"moeda fiduciária",
+		);
+		expect(() => assertRewardsAccountDetails({ ...details, conversionCurrency: "real" })).toThrow(
+			"moeda fiduciária",
+		);
+		expect(() =>
+			assertRewardsAccountDetails(
+				{ ...details, conversionAmount: 1.001, conversionCurrency: "JPY" },
+				"KWD",
+			),
+		).toThrow();
+		expect(() =>
+			assertRewardsAccountDetails(
+				{ ...details, conversionAmount: 1.001, conversionCurrency: "KWD" },
+				"JPY",
+			),
+		).not.toThrow();
+	});
 });
 
 test("points equivalent uses declared ISO denomination precision", () => {

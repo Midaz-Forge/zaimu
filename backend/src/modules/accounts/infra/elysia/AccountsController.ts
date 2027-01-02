@@ -113,6 +113,7 @@ const ReferenceRateType = t.Union([t.Literal("CDI"), t.Literal("SELIC"), t.Liter
 const RewardsAccountKind = t.Union([t.Literal("POINTS"), t.Literal("CASHBACK")]);
 const RewardsAccountCreate = t.Object({
 	conversionAmount: t.Optional(t.Number({ exclusiveMinimum: 0 })),
+	conversionCurrency: t.Optional(t.String({ pattern: "^[A-Z]{3}$" })),
 	conversionPoints: t.Optional(t.Number({ exclusiveMinimum: 0 })),
 	initialBalance: t.Optional(
 		t.Union([t.String({ pattern: "^[0-9]{1,20}([.][0-9]{1,18})?$" }), t.Number({ minimum: 0 })]),
@@ -580,6 +581,7 @@ export const AccountsController = new Elysia({ prefix: "/financial-accounts" })
 										"initialBalance",
 										"conversionPoints",
 										"conversionAmount",
+										"conversionCurrency",
 									)
 										.where((fields, functions) =>
 											functions.eq(fields.financialAccountId, account.id),
@@ -918,6 +920,7 @@ export const AccountsController = new Elysia({ prefix: "/financial-accounts" })
 									conversionPoints: String(body.rewardsAccount.conversionPoints),
 								}),
 								assetCode: currency,
+								conversionCurrency: body.rewardsAccount.conversionCurrency ?? currency,
 								financialAccountId: account.id,
 								initialBalance: String(body.rewardsAccount.initialBalance ?? 0),
 								kind: body.rewardsAccount.kind,
@@ -930,6 +933,7 @@ export const AccountsController = new Elysia({ prefix: "/financial-accounts" })
 								"initialBalance",
 								"conversionPoints",
 								"conversionAmount",
+								"conversionCurrency",
 								"createdAt",
 								"updatedAt",
 							)
@@ -1537,6 +1541,7 @@ export const AccountsController = new Elysia({ prefix: "/financial-accounts" })
 					const existingRewardsAccount = await queryFirst(
 						db.sql.public.RewardsAccount.select(
 							"conversionAmount",
+							"conversionCurrency",
 							"conversionPoints",
 							"initialBalance",
 							"kind",
@@ -1546,19 +1551,31 @@ export const AccountsController = new Elysia({ prefix: "/financial-accounts" })
 							.build(),
 					);
 					if (!existingRewardsAccount) throw new HttpException("RewardsAccount not found", 404);
+					const nextConversionPoints =
+						body.rewardsAccount.conversionPoints === undefined
+							? existingRewardsAccount.conversionPoints
+							: body.rewardsAccount.conversionPoints;
+					const nextConversionAmount =
+						body.rewardsAccount.conversionAmount === undefined
+							? existingRewardsAccount.conversionAmount
+							: body.rewardsAccount.conversionAmount;
 					const nextRewardsAccount = {
-						conversionAmount:
-							body.rewardsAccount.conversionAmount === undefined
-								? existingRewardsAccount.conversionAmount
-								: body.rewardsAccount.conversionAmount,
-						conversionPoints:
-							body.rewardsAccount.conversionPoints === undefined
-								? existingRewardsAccount.conversionPoints
-								: body.rewardsAccount.conversionPoints,
+						conversionAmount: nextConversionAmount,
+						conversionCurrency:
+							nextConversionPoints !== null && nextConversionAmount !== null
+								? (body.rewardsAccount.conversionCurrency ??
+									existingRewardsAccount.conversionCurrency)
+								: null,
+						conversionPoints: nextConversionPoints,
 						initialBalance:
 							body.rewardsAccount.initialBalance ?? existingRewardsAccount.initialBalance,
 						kind: body.rewardsAccount.kind ?? existingRewardsAccount.kind,
 					};
+					if (
+						body.rewardsAccount.conversionCurrency !== undefined &&
+						nextRewardsAccount.conversionCurrency === null
+					)
+						throw new HttpException("Informe os pontos e o valor da conversão juntos", 400);
 					assertRewardsAccountDetails(
 						nextRewardsAccount,
 						body.currency?.toUpperCase() ?? existing.yieldCurrency ?? "BRL",
@@ -1570,6 +1587,10 @@ export const AccountsController = new Elysia({ prefix: "/financial-accounts" })
 									body.rewardsAccount.conversionAmount,
 								),
 							}),
+							...(body.rewardsAccount.conversionCurrency !== undefined &&
+								nextRewardsAccount.conversionCurrency !== null && {
+									conversionCurrency: body.rewardsAccount.conversionCurrency,
+								}),
 							...(body.rewardsAccount.conversionPoints !== undefined && {
 								conversionPoints: nullableNumeric<18, 4>(
 									body.rewardsAccount.conversionPoints,
@@ -1589,6 +1610,7 @@ export const AccountsController = new Elysia({ prefix: "/financial-accounts" })
 								"initialBalance",
 								"conversionPoints",
 								"conversionAmount",
+								"conversionCurrency",
 								"createdAt",
 								"updatedAt",
 							)
@@ -1655,6 +1677,7 @@ export const AccountsController = new Elysia({ prefix: "/financial-accounts" })
 				rewardsAccount: t.Optional(
 					t.Object({
 						conversionAmount: t.Optional(t.Nullable(t.Number({ exclusiveMinimum: 0 }))),
+						conversionCurrency: t.Optional(t.String({ pattern: "^[A-Z]{3}$" })),
 						conversionPoints: t.Optional(t.Nullable(t.Number({ exclusiveMinimum: 0 }))),
 						initialBalance: t.Optional(
 							t.Union([

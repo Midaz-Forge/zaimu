@@ -477,6 +477,7 @@ export const SyncController = new Elysia({ prefix: "/sync" })
 							const rewardsInput = value<
 								| {
 										conversionAmount?: null | number;
+										conversionCurrency?: null | string;
 										conversionPoints?: null | number;
 										initialBalance?: number;
 										kind?: "CASHBACK" | "POINTS";
@@ -487,6 +488,7 @@ export const SyncController = new Elysia({ prefix: "/sync" })
 								throw new Error("Informe os dados da conta de recompensas");
 							const details = {
 								conversionAmount: rewardsInput.conversionAmount,
+								conversionCurrency: rewardsInput.conversionCurrency,
 								conversionPoints: rewardsInput.conversionPoints,
 								initialBalance: rewardsInput.initialBalance ?? 0,
 								kind: rewardsInput.kind,
@@ -511,7 +513,12 @@ export const SyncController = new Elysia({ prefix: "/sync" })
 							};
 							if (existingRewards)
 								await executeStatement(
-									db.sql.public.RewardsAccount.update(rewardsValues)
+									db.sql.public.RewardsAccount.update({
+										...rewardsValues,
+										...(details.conversionCurrency && {
+											conversionCurrency: details.conversionCurrency,
+										}),
+									})
 										.where((fields, functions) =>
 											functions.eq(fields.financialAccountId, id),
 										)
@@ -520,7 +527,11 @@ export const SyncController = new Elysia({ prefix: "/sync" })
 							else
 								await executeStatement(
 									db.sql.public.RewardsAccount.insert([
-										{ ...rewardsValues, financialAccountId: id },
+										{
+											...rewardsValues,
+											conversionCurrency: details.conversionCurrency ?? currency,
+											financialAccountId: id,
+										},
 									]).build(),
 								);
 						}

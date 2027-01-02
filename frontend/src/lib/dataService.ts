@@ -453,7 +453,7 @@ export type FinancialAccountDraft = Omit<
 	institutionName?: string;
 	rewardsAccount?: Pick<
 		NonNullable<FinancialAccount["rewardsAccount"]>,
-		"conversionAmount" | "conversionPoints" | "initialBalance" | "kind"
+		"conversionAmount" | "conversionCurrency" | "conversionPoints" | "initialBalance" | "kind"
 	>;
 };
 
@@ -654,6 +654,8 @@ export const dataService = {
 						rewardsAccount: {
 							...rewardsAccount,
 							conversionAmount: rewardsAccount.conversionAmount ?? null,
+							conversionCurrency:
+								rewardsAccount.conversionCurrency ?? newAccount.yieldCurrency ?? "BRL",
 							conversionPoints: rewardsAccount.conversionPoints ?? null,
 							financialAccountId: newAccount.id,
 							id: crypto.randomUUID(),

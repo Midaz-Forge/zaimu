@@ -21,9 +21,11 @@ export async function localRuleRewardAccount(
 	rules: InstitutionCardRules,
 	owner?: StorageOwner,
 ): Promise<string | null> {
-	const conversionCurrency = primaryCurrency(account);
-	if (!rules.cashback || !conversionCurrency) return null;
+	const accountCurrency = primaryCurrency(account);
+	if (!rules.cashback || !accountCurrency) return null;
 	const reward = rules.cashback;
+	// Points conversion displays in its own reference currency; cashback stays in the destination's.
+	const conversionCurrency = reward.conversionCurrency ?? accountCurrency;
 	const key = JSON.stringify([
 		owner,
 		account.userId,
@@ -43,7 +45,7 @@ export async function localRuleRewardAccount(
 					item.type === "REWARDS" &&
 					item.name === null &&
 					item.institutionId === account.institutionId &&
-					item.yieldCurrency === conversionCurrency &&
+					(item.rewardsAccount?.conversionCurrency ?? item.yieldCurrency) === conversionCurrency &&
 					item.rewardsAccount?.kind === reward.kind &&
 					(item.rewardsAccount.conversionPoints ?? null) === reward.conversionPoints &&
 					(item.rewardsAccount.conversionAmount ?? null) === reward.conversionAmount,
@@ -71,7 +73,7 @@ export async function localRuleRewardAccount(
 				type: "REWARDS",
 				updatedAt: new Date().toISOString(),
 				userId: account.userId,
-				yieldCurrency: conversionCurrency,
+				yieldCurrency: accountCurrency,
 			},
 			id,
 			owner,

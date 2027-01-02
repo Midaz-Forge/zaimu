@@ -42,6 +42,8 @@ export const InstitutionCardRulesDTO = t.Object({
 		t.Object({
 			assetCode: t.Optional(t.String({ pattern: "^[A-Z0-9]{2,12}$" })),
 			conversionAmount: t.Nullable(Positive),
+			/** Points only: fiat currency of the display conversion. */
+			conversionCurrency: t.Optional(t.String({ pattern: "^[A-Z]{3}$" })),
 			conversionPoints: t.Nullable(Positive),
 			kind: t.Union([t.Literal("CASHBACK"), t.Literal("POINTS")]),
 			rate: Positive,

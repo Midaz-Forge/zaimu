@@ -7,7 +7,9 @@ import {
 	compareFinancialAccountsByOptionLabel,
 	compareFinancialAccountsByTitle,
 	getEffectiveYieldRate,
+	getFinancialAccountCurrencyValue,
 	getFinancialAccountDisplayName,
+	getFinancialAccountMoneyPositions,
 	getFinancialAccountOptionLabel,
 	getFinancialAccountSummaryName,
 	getFinancialAccountTitle,
@@ -782,5 +784,33 @@ describe("crypto accounts", () => {
 	});
 	test("is labelled Cripto", () => {
 		expect(getFinancialAccountDisplayName(wallet)).toBe("Cripto");
+	});
+});
+
+describe("points display conversion", () => {
+	const points: FinancialAccount = {
+		assets: [],
+		createdAt: "2026-01-01",
+		id: "points",
+		name: null,
+		pointsBalance: 1500,
+		rewardsAccount: {
+			conversionAmount: 10,
+			conversionCurrency: "USD",
+			conversionPoints: 1000,
+			financialAccountId: "points",
+			id: "reward",
+			initialBalance: "0",
+			kind: "POINTS",
+		},
+		type: "REWARDS",
+		updatedAt: "2026-01-01",
+		userId: "guest",
+		yieldCurrency: "BRL",
+	};
+
+	test("values the balance in the conversion's reference currency, not the account's", () => {
+		expect(getFinancialAccountCurrencyValue(points)).toBe(15);
+		expect(getFinancialAccountMoneyPositions(points)).toEqual([{ amount: 15, currency: "USD" }]);
 	});
 });

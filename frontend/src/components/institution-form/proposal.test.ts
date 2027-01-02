@@ -41,6 +41,24 @@ test("a points rule states points, amount and currency; older rules stay valid u
 	expect(cardRewardSummary(older)).toBe("Pontos - 1,2 a cada 100 na moeda do cartão");
 });
 
+test("points conversion states its own reference currency; older conversions stay valid until edited", () => {
+	const rules = (patch: object) => ({
+		...defaultCardRules,
+		cashback: {
+			...newReward("POINTS"),
+			conversionAmount: 10,
+			conversionCurrency: "USD",
+			conversionPoints: 1000,
+			rate: 1.2,
+			...patch,
+		},
+	});
+	expect(invalidCardRules(rules({}))).toBe(false);
+	expect(invalidCardRules(rules({ conversionCurrency: undefined }))).toBe(true);
+	expect(cardRewardSummary(rules({}))).toContain(", 1000 pontos valem $10.00");
+	expect(cardRewardSummary(rules({ conversionCurrency: undefined }))).toContain("1000 pontos valem 10");
+});
+
 describe("default and defined rules", () => {
 	const found = { accountTypes: null, id: "found", name: "CREDI TESTE", status: "RESERVED" };
 

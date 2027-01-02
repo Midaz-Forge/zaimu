@@ -119,7 +119,14 @@ export function describeCardRules(rules: InstitutionCardRules | null | undefined
 					: "100 na moeda do cartão"
 			}${
 				reward.conversionPoints !== null
-					? `, ${reward.conversionPoints} pontos valem ${reward.conversionAmount}`
+					? `, ${reward.conversionPoints} pontos valem ${
+							reward.conversionCurrency
+								? formatAssetAmount(
+										String(reward.conversionAmount),
+										reward.conversionCurrency,
+									)
+								: reward.conversionAmount
+						}`
 					: ""
 			}`,
 		});

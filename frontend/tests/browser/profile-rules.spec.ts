@@ -84,6 +84,25 @@ for (const width of [1280, 390])
 			]);
 		await dialog.getByRole("textbox", { name: "Pontos ganhos" }).scrollIntoViewIfNeeded();
 		await page.screenshot({ path: `/tmp/zaimu-profile-rules-points-${width}.png` });
+		await dialog.getByRole("checkbox", { name: /Converter pontos/ }).check();
+		await dialog.getByRole("textbox", { name: "Pontos da conversão" }).fill("1000");
+		await choose("Moeda de referência", /Dólar americano/);
+		await dialog.getByRole("textbox", { name: "Valor de referência" }).fill("10");
+		await expect
+			.poll(async () => (await proposal(page)).profiles)
+			.toMatchObject([
+				{
+					creditCardRules: {
+						cashback: {
+							conversionAmount: 10,
+							conversionCurrency: "USD",
+							conversionPoints: 1000,
+							kind: "POINTS",
+						},
+					},
+				},
+			]);
+		await page.screenshot({ path: `/tmp/zaimu-profile-rules-points-conversion-${width}.png` });
 		await choose("Recompensa do cartão", /^Padrão \(/);
 		await choose("Troca do vencimento", /^Padrão \(/);
 		await expect.poll(async () => (await proposal(page)).profiles).toBeUndefined();

@@ -106,6 +106,8 @@ export function CardRewardFields({
 							onCheckedChange: checked =>
 								setReward({
 									conversionAmount: checked === true ? 10 : null,
+									conversionCurrency:
+										checked === true ? (reward.conversionCurrency ?? "BRL") : undefined,
 									conversionPoints: checked === true ? 1000 : null,
 								}),
 						}}
@@ -113,7 +115,7 @@ export function CardRewardFields({
 						Converter pontos para exibição monetária
 					</CheckboxField>
 					{reward.conversionPoints !== null && (
-						<FormFieldRow className="sm:grid-cols-2">
+						<FormFieldRow className="sm:grid-cols-3">
 							<NumericField
 								id={`${id}-conversion-points`}
 								label="Pontos da conversão"
@@ -122,9 +124,15 @@ export function CardRewardFields({
 								required
 								value={String(reward.conversionPoints || "")}
 							/>
+							<CurrencySelect
+								assetKind="fiat"
+								label="Moeda de referência"
+								onValueChange={conversionCurrency => setReward({ conversionCurrency })}
+								value={reward.conversionCurrency ?? ""}
+							/>
 							<NumericField
 								id={`${id}-conversion-amount`}
-								label="Valor na moeda da conta"
+								label="Valor de referência"
 								onValueChange={amount => setReward({ conversionAmount: Number(amount) })}
 								placeholder="10,00"
 								required

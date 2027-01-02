@@ -80,6 +80,12 @@ export function assertInstitutionCardRules(rules: InstitutionCardRules | Institu
 		throw new HttpException("Informe pontos e valor da conversão juntos", 400);
 	if (reward.kind === "CASHBACK" && reward.conversionPoints !== null)
 		throw new HttpException("Conversão é exclusiva para pontos", 400);
+	if (reward.kind === "CASHBACK" && reward.conversionCurrency !== undefined)
+		throw new HttpException("Moeda da conversão é exclusiva para pontos", 400);
+	if (reward.conversionCurrency !== undefined && reward.conversionPoints === null)
+		throw new HttpException("Informe pontos e valor da conversão juntos", 400);
+	if (reward.conversionCurrency !== undefined && isCryptoAsset(reward.conversionCurrency))
+		throw new HttpException("A conversão de pontos deve usar moeda fiduciária", 400);
 	if ((reward.spendAmount === undefined) !== (reward.spendCurrency === undefined))
 		throw new HttpException("Informe moeda e valor gasto juntos", 400);
 	if (reward.kind === "CASHBACK" && reward.spendCurrency !== undefined)
@@ -132,6 +138,7 @@ export async function rewardAccountForRules(accountId: string, rules: Institutio
 		);
 		if (!source) throw new HttpException("Conta não encontrada", 404);
 		const assetCode = reward.assetCode ?? source.currency;
+		const conversionCurrency = reward.conversionCurrency ?? source.currency;
 		await ensureAccountAssetCatalog(assetCode);
 		const [asset] = await query<{ code: string }>(`SELECT code FROM "Asset" WHERE code=$1`, [assetCode]);
 		if (!asset) throw new HttpException("Ativo de recompensa indisponível", 400);
@@ -147,7 +154,7 @@ export async function rewardAccountForRules(accountId: string, rules: Institutio
 				reward.kind,
 				reward.conversionPoints,
 				reward.conversionAmount,
-				source.currency,
+				conversionCurrency,
 			],
 		);
 		if (existing) return existing.id;
@@ -169,7 +176,7 @@ export async function rewardAccountForRules(accountId: string, rules: Institutio
 				reward.conversionPoints,
 				reward.conversionAmount,
 				assetCode,
-				source.currency,
+				conversionCurrency,
 			],
 		);
 		return id;

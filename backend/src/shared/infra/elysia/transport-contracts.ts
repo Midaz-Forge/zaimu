@@ -13,6 +13,7 @@ const CardRulesReturn = t.Object({
 		t.Object({
 			assetCode: t.Optional(t.String()),
 			conversionAmount: t.Union([t.Null(), t.Number()]),
+			conversionCurrency: t.Optional(t.String()),
 			conversionPoints: t.Union([t.Null(), t.Number()]),
 			kind: t.Union([t.Literal("CASHBACK"), t.Literal("POINTS")]),
 			rate: t.Number(),

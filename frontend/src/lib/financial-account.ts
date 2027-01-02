@@ -811,18 +811,19 @@ export function getTransactionAccountTypeLabel(
 
 export function getFinancialAccountCurrencyValue(account: FinancialAccount) {
 	if (account.type === "CREDIT_CARD") return 0;
+	if (isPointsAccount(account)) {
+		const points = account.rewardsAccount?.conversionPoints;
+		const amount = account.rewardsAccount?.conversionAmount;
+		return points && amount
+			? (Number(account.pointsBalance ?? account.rewardsAccount?.initialBalance ?? 0) / points) * amount
+			: 0;
+	}
 	if (!account.yieldCurrency) return 0;
 	if (account.type !== "REWARDS")
 		return isCryptoAsset(account.yieldCurrency)
 			? 0
 			: Number(assetBalance(account.assets, account.yieldCurrency));
-	if (account.rewardsAccount?.kind === "CASHBACK")
-		return Number(assetBalance(account.assets, account.yieldCurrency));
-	const points = account.rewardsAccount?.conversionPoints;
-	const amount = account.rewardsAccount?.conversionAmount;
-	return points && amount
-		? (Number(account.pointsBalance ?? account.rewardsAccount?.initialBalance ?? 0) / points) * amount
-		: 0;
+	return Number(assetBalance(account.assets, account.yieldCurrency));
 }
 
 /** Native positions for preferred-currency valuation; crypto quantities stay exact. */
@@ -830,10 +831,10 @@ export function getFinancialAccountMoneyPositions(
 	account: FinancialAccount,
 ): import("./consolidated-money").MoneyPosition[] {
 	if (account.type === "CREDIT_CARD") return [];
-	if (isPointsAccount(account))
-		return account.yieldCurrency
-			? [{ amount: getFinancialAccountCurrencyValue(account), currency: account.yieldCurrency }]
-			: [];
+	if (isPointsAccount(account)) {
+		const currency = account.rewardsAccount?.conversionCurrency ?? account.yieldCurrency;
+		return currency ? [{ amount: getFinancialAccountCurrencyValue(account), currency }] : [];
+	}
 	return account.assets.map(asset => ({
 		amount: asset.balance,
 		currency: asset.assetCode,

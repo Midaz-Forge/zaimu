@@ -37,6 +37,8 @@ export interface InstitutionCardRules {
 		/** Points only, always with `spendCurrency`; absent in older rules: each 100 of the card's currency. */
 		spendAmount?: number;
 		spendCurrency?: string;
+		/** Points only: fiat currency the display conversion is expressed in; absent in older rules follows the card's. */
+		conversionCurrency?: string;
 		conversionPoints: number | null;
 		conversionAmount: number | null;
 		yieldPeriod: "MONTHLY" | "YEARLY" | null;
