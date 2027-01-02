@@ -33,6 +33,7 @@ for (const width of [1280, 390])
 			if (url.pathname.endsWith("/admin/access")) return route.fulfill({ json: { role: "ADMIN" } });
 			if (!url.pathname.includes("/crypto-assets")) return route.fulfill({ json: [] });
 			if (url.pathname.includes("/review/proposals")) {
+				if (request.method() === "GET") return route.fulfill({ json: proposals });
 				const body = request.postDataJSON() as Record<string, unknown>;
 				sent.push({ body, method: request.method(), path: url.pathname });
 				const proposal = proposals.find(item => url.pathname.endsWith(`/${item.id}`))!;
@@ -118,7 +119,7 @@ for (const width of [1280, 390])
 			},
 			method: "PATCH",
 		});
-		await expect(page.getByText("Paridade com USD")).toBeVisible();
+		await expect(page.getByText(/^Paridade com USD · 8 casas decimais$/)).toBeVisible();
 
 		await page.getByRole("button", { name: "Cotações de Dólar Editado" }).click();
 		await expect(dialog.getByText("Nenhuma cotação manual informada.")).toBeVisible();
@@ -130,6 +131,8 @@ for (const width of [1280, 390])
 		await dialog.getByRole("button", { name: /^Excluir cotação/ }).click();
 		await dialog.page().getByRole("button", { name: "Excluir esta cotação?" }).click();
 		await expect(dialog.getByText("Nenhuma cotação manual informada.")).toBeVisible();
+		await page.keyboard.press("Escape");
+		await expect(dialog).toBeHidden();
 
 		await page.getByRole("heading", { name: "Revisão de criptomoedas" }).click();
 		await expect(page.getByText("1 sugestão - 1 pendente")).toBeVisible();
@@ -146,7 +149,7 @@ for (const width of [1280, 390])
 		await expect
 			.poll(() => sent.at(-1))
 			.toEqual({
-				body: { action: "APPROVE" },
+				body: { action: "APPROVE", reason: "Revisado" },
 				method: "POST",
 				path: "/crypto-assets/review/proposals/proposal-1",
 			});
