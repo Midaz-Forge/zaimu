@@ -14,7 +14,7 @@
 
 ## Progresso
 
-- [x] `feat(sql)`: contrato, migration `20270102T0551_contact_unification` (backfill, FKs, índices, trigger/check, `ENDED`), snapshot e script de fixture.
+- [x] `feat(sql)`: contrato, migration `20270102T0621_contact_unification` (backfill, FKs, índices, trigger/check, `ENDED`), snapshot e script de fixture.
 - [x] `feat(backend)`: `contacts.ts` como dono do ciclo do par, remoção dos syncs de apelido, compartilhamento e dívidas com `contactId`, nome derivado, consistência/sync/DTOs e rota `POST /debts/contacts/:contactId/invite`.
 - [x] `feat(frontend)`: SDK regenerado, Conhecidos com estado e ações de dívida, textos de apelido/remoção, fixtures e especificação de browser.
 - [x] `docs`: regras de negócio e de engenharia atualizadas; plano arquivado.
