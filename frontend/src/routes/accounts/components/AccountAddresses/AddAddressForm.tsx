@@ -8,6 +8,8 @@ import { FormField } from "@/components/ui/FormField";
 import { useChainSyncActions } from "@/hooks/use-chain-sync";
 import { useDebouncedInput } from "@/hooks/use-debounced-input";
 import { shortAddress } from "@/lib/short-address";
+import { type WalletConnection, walletNetworkIds } from "@/lib/wallet-connect";
+import { WalletConnect } from "./WalletConnect";
 
 /** The catalog has over a thousand networks; the rest is reached by searching. */
 const MAX_VISIBLE = 100;
@@ -35,8 +37,15 @@ export function AddAddressForm({
 	const networks = useNetworks();
 	const [typedAddress, setTypedAddress] = useDebouncedInput("", () => undefined);
 	const [networkIds, setNetworkIds] = useState<string[]>([]);
+	const [accounts, setAccounts] = useState<string[]>([]);
 	const address = (fixedAddress ?? typedAddress).trim();
 	const linked = new Set(linkedNetworkIds);
+	const connected = (connection: WalletConnection) => {
+		setAccounts(connection.addresses);
+		setTypedAddress(connection.addresses[0] ?? "");
+		const matched = walletNetworkIds(connection, networks.data ?? []).filter(id => !linked.has(id));
+		if (matched.length) setNetworkIds(ids => [...new Set([...ids, ...matched])]);
+	};
 	const submit = () =>
 		add.mutate(
 			{ address, financialAccountId: accountId, networkIds },
@@ -44,6 +53,7 @@ export function AddAddressForm({
 				onSuccess: () => {
 					setTypedAddress("");
 					setNetworkIds([]);
+					setAccounts([]);
 					onSaved();
 				},
 			},
@@ -57,6 +67,7 @@ export function AddAddressForm({
 				submit();
 			}}
 		>
+			{!fixedAddress && <WalletConnect onConnected={connected} />}
 			{fixedAddress ? (
 				<p className="m-0 text-[12.5px] text-[#8b8b9e]">
 					Adicionar redes ao endereço{" "}
@@ -65,20 +76,37 @@ export function AddAddressForm({
 					</span>
 				</p>
 			) : (
-				<FormField
-					autoCapitalize="none"
-					autoComplete="off"
-					id={`chain-address-${accountId}`}
-					label="Endereço público"
-					maxLength={120}
-					name="chain-address"
-					onChange={event => setTypedAddress(event.currentTarget.value)}
-					placeholder="Ex: 0xf8B1…b4410"
-					required
-					spellCheck={false}
-					type="text"
-					value={typedAddress}
-				/>
+				<>
+					{accounts.length > 1 && (
+						<CustomSelect
+							label="Conta"
+							onValueChange={setTypedAddress}
+							options={accounts.map(account => ({
+								label: shortAddress(account),
+								value: account,
+							}))}
+							placeholder="Escolha a conta"
+							value={typedAddress}
+						/>
+					)}
+					<FormField
+						autoCapitalize="none"
+						autoComplete="off"
+						id={`chain-address-${accountId}`}
+						label="Endereço público"
+						maxLength={120}
+						name="chain-address"
+						onChange={event => {
+							setAccounts([]);
+							setTypedAddress(event.currentTarget.value);
+						}}
+						placeholder="Ex: 0xf8B1…b4410"
+						required
+						spellCheck={false}
+						type="text"
+						value={typedAddress}
+					/>
+				</>
 			)}
 			<CustomSelect
 				autoSelectSingle={false}

@@ -39,6 +39,7 @@ const network = (id: string, knownAssetCodes: string[]) => ({
 	allowedAssetCodes: [],
 	allowedDestinationIds: [],
 	chainId: null,
+	coingeckoId: null,
 	defaultAssetCodes: knownAssetCodes,
 	iconUrl: null,
 	id,

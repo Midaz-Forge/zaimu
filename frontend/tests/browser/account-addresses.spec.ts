@@ -1,10 +1,11 @@
 import { expect, type Page, test } from "@playwright/test";
 
 const evm = "0xf8b1a2c3d4e5f60718293a4b5c6d7e8f901b4410";
-const network = (id: string, name: string) => ({
+const network = (id: string, name: string, extra = {}) => ({
 	allowedAssetCodes: [],
 	allowedDestinationIds: [],
 	chainId: null,
+	coingeckoId: null,
 	iconUrl: null,
 	id,
 	knownAssetCodes: [],
@@ -13,6 +14,7 @@ const network = (id: string, name: string) => ({
 	status: "APPROVED",
 	userId: null,
 	version: 1,
+	...extra,
 });
 const address = (id: string, networkId: string, value: string, extra = {}) => ({
 	address: value,
@@ -57,10 +59,10 @@ async function serveApi(page: Page) {
 				return route.fulfill({
 					headers,
 					json: [
-						network("eth", "Ethereum"),
-						network("btc", "Bitcoin"),
-						network("sol", "Solana"),
-						network("base", "Base"),
+						network("eth", "Ethereum", { chainId: "1", coingeckoId: "ethereum" }),
+						network("btc", "Bitcoin", { coingeckoId: "bitcoin" }),
+						network("sol", "Solana", { coingeckoId: "solana" }),
+						network("base", "Base", { chainId: "8453", coingeckoId: "base" }),
 						network("poly", "Polygon"),
 					],
 				});
@@ -192,6 +194,51 @@ for (const width of [1280, 390]) {
 					.sort(),
 			)
 			.toEqual(["/chain-sync/addresses/1", "/chain-sync/addresses/4"]);
+		expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+			true,
+		);
+	});
+
+	test(`connects a browser wallet and selects its network at ${width}px`, async ({ page }) => {
+		const walletAddress = "0x1234567890abcdef1234567890abcdef12345678";
+		await page.setViewportSize({ height: 900, width });
+		await page.addInitScript(address => {
+			const provider = {
+				request: async ({ method }: { method: string }) => {
+					if (method === "eth_requestAccounts") return [address];
+					if (method === "eth_chainId") return "0x1";
+					throw new Error(method);
+				},
+			};
+			window.addEventListener("eip6963:requestProvider", () => {
+				window.dispatchEvent(
+					new CustomEvent("eip6963:announceProvider", {
+						detail: {
+							info: { icon: "", name: "MetaMask", rdns: "io.metamask", uuid: "meta-1" },
+							provider,
+						},
+					}),
+				);
+			});
+		}, walletAddress);
+		const saved = await serveApi(page);
+		await page.goto("/tests/browser/fixtures/account-addresses.html");
+		await page.getByRole("button", { name: "Endereços da conta" }).click();
+		const dialog = page.getByRole("dialog", { name: /Endereços de/ });
+		await dialog.getByRole("button", { name: "Vincular endereço" }).click();
+		await dialog.getByRole("button", { name: "Conectar carteira" }).click();
+		await expect(dialog.getByLabel("Endereço público")).toHaveValue(walletAddress);
+		const form = dialog.locator("form");
+		await expect(form.getByText("Ethereum")).toBeVisible();
+		await page.screenshot({ path: `/tmp/zaimu-addresses-wallet-${width}.png` });
+		await dialog.getByRole("button", { exact: true, name: "Vincular" }).click();
+		await expect
+			.poll(() => saved.at(-1))
+			.toEqual({
+				body: { address: walletAddress, financialAccountId: "wallet", networkIds: ["eth"] },
+				method: "POST",
+				path: "/chain-sync/addresses",
+			});
 		expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
 			true,
 		);

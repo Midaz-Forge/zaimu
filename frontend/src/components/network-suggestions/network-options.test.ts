@@ -5,6 +5,7 @@ const network = (id: string, known: string[], extra: Partial<CatalogNetwork> = {
 	allowedAssetCodes: [],
 	allowedDestinationIds: [],
 	chainId: null,
+	coingeckoId: null,
 	defaultAssetCodes: [],
 	iconUrl: null,
 	id,
