@@ -82,3 +82,26 @@ export const CryptoAssetQuoteReturn = t.Object({
 	quoteCurrency: t.String(),
 });
 export type CryptoAssetQuoteReturn = typeof CryptoAssetQuoteReturn.static;
+
+export const CryptoNetworkAssetQuoteBody = t.Object({
+	/** Crypto asset whose quote prices this asset on this network; null means no price reference. */
+	baseAssetCode: t.Nullable(CryptoAssetCode),
+	/** Units of this asset one unit of the referenced asset is worth; null means 1. Only for price references. */
+	baseAssetUnits: Units,
+	/** Network where the referenced asset is valued; null means this same network. Only for price references. */
+	baseNetworkId: t.Nullable(t.String({ maxLength: 36, minLength: 1 })),
+	/** Fiat currency one unit is worth on this network; null leaves it to manual quotes of the network. */
+	pegCurrency: t.Nullable(FiatCode),
+});
+export type CryptoNetworkAssetQuoteBody = typeof CryptoNetworkAssetQuoteBody.static;
+
+export const CryptoNetworkAssetQuoteReturn = t.Object({
+	assetCode: t.String(),
+	baseAssetCode: t.Nullable(t.String()),
+	baseAssetUnits: t.Nullable(t.String()),
+	baseNetworkId: t.Nullable(t.String()),
+	networkId: t.String(),
+	networkName: t.String(),
+	pegCurrency: t.Nullable(t.String()),
+});
+export type CryptoNetworkAssetQuoteReturn = typeof CryptoNetworkAssetQuoteReturn.static;

@@ -178,6 +178,26 @@ async function mergeNetwork(query: Query, sourceId: string, targetId: string) {
 		sourceId,
 		targetId,
 	]);
+	await query(
+		`DELETE FROM "CryptoNetworkAssetQuote" source USING "CryptoNetworkAssetQuote" target WHERE source."networkId"=$1 AND target."networkId"=$2 AND target."assetCode"=source."assetCode"`,
+		[sourceId, targetId],
+	);
+	await query(`UPDATE "CryptoNetworkAssetQuote" SET "networkId"=$2 WHERE "networkId"=$1`, [
+		sourceId,
+		targetId,
+	]);
+	await query(`UPDATE "CryptoNetworkAssetQuote" SET "baseNetworkId"=$2 WHERE "baseNetworkId"=$1`, [
+		sourceId,
+		targetId,
+	]);
+	await query(
+		`DELETE FROM "CryptoNetworkAssetManualQuote" source WHERE source."networkId"=$1 AND (EXISTS (SELECT 1 FROM "CryptoNetworkAssetQuote" target WHERE target."networkId"=$2 AND target."assetCode"=source."assetCode") OR EXISTS (SELECT 1 FROM "CryptoNetworkAssetManualQuote" target WHERE target."networkId"=$2 AND target."assetCode"=source."assetCode" AND target."date"=source."date"))`,
+		[sourceId, targetId],
+	);
+	await query(`UPDATE "CryptoNetworkAssetManualQuote" SET "networkId"=$2 WHERE "networkId"=$1`, [
+		sourceId,
+		targetId,
+	]);
 	for (const table of ["FinancialInstitution", "FinancialInstitutionProfile"])
 		await query(
 			`UPDATE "${table}" SET "creditCardRules"=replace("creditCardRules"::text,$1,$2)::json WHERE "creditCardRules"::text LIKE '%'||$1||'%'`,

@@ -12,6 +12,11 @@ import {
 } from "../../application/crypto-asset-quotes";
 import { createCryptoAsset, listCryptoAssets, updateCryptoAsset } from "../../application/crypto-assets";
 import {
+	deleteCryptoNetworkAssetQuote,
+	listCryptoNetworkAssetQuotes,
+	saveCryptoNetworkAssetQuote,
+} from "../../application/crypto-network-quotes";
+import {
 	CreateCryptoAssetBody,
 	CryptoAssetCode,
 	CryptoAssetQuoteBody,
@@ -20,6 +25,8 @@ import {
 	CryptoAssetReturn,
 	CryptoAssetReviewProposalReturn,
 	CryptoAssetReviewResultReturn,
+	CryptoNetworkAssetQuoteBody,
+	CryptoNetworkAssetQuoteReturn,
 	ReviewCryptoAssetProposalBody,
 	UpdateCryptoAssetBody,
 } from "../dto/crypto-asset";
@@ -27,6 +34,13 @@ import {
 const params = t.Object({ code: CryptoAssetCode });
 const proposalParams = t.Object({ id: t.String({ maxLength: 36, minLength: 1 }) });
 const quoteParams = t.Object({ code: CryptoAssetCode, date: CryptoAssetQuoteDate });
+const networkQuoteParams = t.Object({
+	code: CryptoAssetCode,
+	networkId: t.String({ maxLength: 36, minLength: 1 }),
+});
+const quoteQuery = t.Object({
+	networkId: t.Optional(t.String({ maxLength: 36, minLength: 1 })),
+});
 
 export const CryptoAssetsController = new Elysia({ prefix: "/crypto-assets" })
 	.get("/", async ({ request }) => listCryptoAssets(await requireUserId(request)), {
@@ -82,38 +96,84 @@ export const CryptoAssetsController = new Elysia({ prefix: "/crypto-assets" })
 	)
 	.get(
 		"/:code/quotes",
-		async ({ request, params: { code } }) => {
+		async ({ request, params: { code }, query }) => {
 			await requireAdmin(request);
-			return listCryptoAssetQuotes(code);
+			return listCryptoAssetQuotes(code, query.networkId);
 		},
 		{
 			detail: { operationId: "getCryptoAssetsByCodeQuotes", tags: ["CryptoAssets"] },
 			params,
+			query: quoteQuery,
 			response: t.Array(CryptoAssetQuoteReturn),
 		},
 	)
 	.put(
 		"/:code/quotes/:date",
-		async ({ request, params: { code, date }, body }) => {
+		async ({ request, params: { code, date }, body, query }) => {
 			await requireAdmin(request);
-			return saveCryptoAssetQuote(code, date, body);
+			return saveCryptoAssetQuote(code, date, body, query.networkId);
 		},
 		{
 			body: CryptoAssetQuoteBody,
 			detail: { operationId: "putCryptoAssetsByCodeQuotesByDate", tags: ["CryptoAssets"] },
 			params: quoteParams,
+			query: quoteQuery,
 			response: CryptoAssetQuoteReturn,
 		},
 	)
 	.delete(
 		"/:code/quotes/:date",
-		async ({ request, params: { code, date } }) => {
+		async ({ request, params: { code, date }, query }) => {
 			await requireAdmin(request);
-			return deleteCryptoAssetQuote(code, date);
+			return deleteCryptoAssetQuote(code, date, query.networkId);
 		},
 		{
 			detail: { operationId: "deleteCryptoAssetsByCodeQuotesByDate", tags: ["CryptoAssets"] },
 			params: quoteParams,
+			query: quoteQuery,
 			response: t.Object({ date: t.String() }),
+		},
+	)
+	.get(
+		"/:code/network-quotes",
+		async ({ request, params: { code } }) => {
+			await requireAdmin(request);
+			return listCryptoNetworkAssetQuotes(code);
+		},
+		{
+			detail: { operationId: "getCryptoAssetsByCodeNetworkQuotes", tags: ["CryptoAssets"] },
+			params,
+			response: t.Array(CryptoNetworkAssetQuoteReturn),
+		},
+	)
+	.put(
+		"/:code/network-quotes/:networkId",
+		async ({ request, params: { code, networkId }, body }) => {
+			await requireAdmin(request);
+			return saveCryptoNetworkAssetQuote(code, networkId, body);
+		},
+		{
+			body: CryptoNetworkAssetQuoteBody,
+			detail: {
+				operationId: "putCryptoAssetsByCodeNetworkQuotesByNetworkId",
+				tags: ["CryptoAssets"],
+			},
+			params: networkQuoteParams,
+			response: CryptoNetworkAssetQuoteReturn,
+		},
+	)
+	.delete(
+		"/:code/network-quotes/:networkId",
+		async ({ request, params: { code, networkId } }) => {
+			await requireAdmin(request);
+			return deleteCryptoNetworkAssetQuote(code, networkId);
+		},
+		{
+			detail: {
+				operationId: "deleteCryptoAssetsByCodeNetworkQuotesByNetworkId",
+				tags: ["CryptoAssets"],
+			},
+			params: networkQuoteParams,
+			response: t.Object({ assetCode: t.String(), networkId: t.String() }),
 		},
 	);

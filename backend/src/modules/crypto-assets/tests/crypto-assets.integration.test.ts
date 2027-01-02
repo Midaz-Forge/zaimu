@@ -12,6 +12,11 @@ import {
 	saveCryptoAssetQuote,
 } from "../application/crypto-asset-quotes";
 import { createCryptoAsset, listCryptoAssets, updateCryptoAsset } from "../application/crypto-assets";
+import {
+	deleteCryptoNetworkAssetQuote,
+	listCryptoNetworkAssetQuotes,
+	saveCryptoNetworkAssetQuote,
+} from "../application/crypto-network-quotes";
 
 const url = requireFixtureUrl("DATABASE_TEST_URL");
 const date = "2026-01-02";
@@ -25,6 +30,9 @@ describe("crypto asset editing", () => {
 		} finally {
 			await client.end();
 		}
+		await queryRaw(
+			`INSERT INTO "CryptoNetwork" ("id","name","normalizedName","status") VALUES ('henesys','Henesys','henesys','APPROVED'),('evm','EVM','evm','APPROVED'),('avalanche','Avalanche','avalanche','APPROVED'),('pendingnet','Pending','pending','PENDING')`,
+		);
 	});
 	afterAll(() => closeDatabase());
 
@@ -134,7 +142,7 @@ describe("crypto asset editing", () => {
 				pegCurrency: null,
 			});
 		await expect(create("SELFX", "SELFX")).rejects.toThrow("dela mesma");
-		await expect(create("CHAINX", "TSTUSD")).rejects.toThrow("já referencia");
+		expect((await create("CHAINX", "TSTUSD")).baseAssetCode).toBe("TSTUSD");
 		await expect(create("LOSTX", "NOPEX")).rejects.toThrow("não encontrada");
 		await expect(create("FIATX", "BRL")).rejects.toThrow("não encontrada");
 		await expect(create("EUR", null)).rejects.toThrow("fiduciária");
@@ -146,13 +154,13 @@ describe("crypto asset editing", () => {
 		expect((await create("UNITX", "USDC", "100000")).baseAssetUnits).toBe("100000");
 		await expect(
 			updateCryptoAsset("USDC", {
-				baseAssetCode: "BTC",
+				baseAssetCode: "CHAINX",
 				baseAssetUnits: null,
 				decimals: 6,
 				name: "USDC",
 				pegCurrency: null,
 			}),
-		).rejects.toThrow("é referência de outras");
+		).rejects.toThrow("cria um ciclo");
 		await expect(
 			updateCryptoAsset("NOPEX", {
 				baseAssetCode: null,
@@ -274,5 +282,245 @@ describe("crypto asset editing", () => {
 		expect((await update("BTC", 12)).decimals).toBe(12);
 		expect(currencyDigits("BTC")).toBe(12);
 		await expect(update("BTC", 8)).rejects.toThrow("só podem aumentar");
+	});
+});
+
+describe("network-scoped crypto asset quotes", () => {
+	test("NXPC bridges from its Avalanche quote and NESO converts to NXPC on Henesys", async () => {
+		await queryRaw(
+			`INSERT INTO "Asset" ("code","kind","name","decimals","quoteProvider") VALUES ('NXPC','CRYPTO','Nexpace',18,'defillama:nexpace') ON CONFLICT ("code") DO NOTHING`,
+		);
+		await queryRaw(
+			`INSERT INTO "AssetQuoteSnapshot" ("id","assetCode","quoteCurrency","date","price","sourceTime","provider") VALUES ('nxpc-quote','NXPC','USD',$1::date,0.05,$1::timestamp,'defillama:nexpace') ON CONFLICT DO NOTHING`,
+			[date],
+		);
+		await createCryptoAsset({
+			baseAssetCode: null,
+			baseAssetUnits: null,
+			code: "NESO",
+			decimals: 18,
+			name: "NextMeso",
+			pegCurrency: null,
+		});
+		await saveCryptoNetworkAssetQuote("NXPC", "henesys", {
+			baseAssetCode: "NXPC",
+			baseAssetUnits: null,
+			baseNetworkId: "avalanche",
+			pegCurrency: null,
+		});
+		const evm = await saveCryptoNetworkAssetQuote("NXPC", "evm", {
+			baseAssetCode: "NXPC",
+			baseAssetUnits: null,
+			baseNetworkId: "avalanche",
+			pegCurrency: null,
+		});
+		expect(evm).toEqual({
+			assetCode: "NXPC",
+			baseAssetCode: "NXPC",
+			baseAssetUnits: null,
+			baseNetworkId: "avalanche",
+			networkId: "evm",
+			networkName: "EVM",
+			pegCurrency: null,
+		});
+		await saveCryptoNetworkAssetQuote("NESO", "henesys", {
+			baseAssetCode: "NXPC",
+			baseAssetUnits: "100000",
+			baseNetworkId: null,
+			pegCurrency: null,
+		});
+		expect((await listCryptoNetworkAssetQuotes("NXPC")).map(rule => rule.networkId)).toEqual([
+			"evm",
+			"henesys",
+		]);
+		expect((await getAssetQuote(date, "NXPC", "USD", "evm")).price).toBe("0.050000000000000000");
+		expect((await getAssetQuote(date, "NXPC", "USD", "henesys")).price).toBe("0.050000000000000000");
+		expect((await getAssetQuote(date, "NESO", "USD", "henesys")).price).toBe("0.000000500000000000");
+		await expect(convertAssetAmount("100000", "NESO", "USD", date, { from: "henesys" })).resolves.toBe(
+			"0.05",
+		);
+	});
+
+	test("rejects invalid rules and every reference cycle across assets and networks", async () => {
+		await expect(
+			saveCryptoNetworkAssetQuote("NXPC", "pendingnet", {
+				baseAssetCode: null,
+				baseAssetUnits: null,
+				baseNetworkId: null,
+				pegCurrency: null,
+			}),
+		).rejects.toThrow("rede aprovada");
+		await expect(
+			saveCryptoNetworkAssetQuote("NOPEX", "henesys", {
+				baseAssetCode: null,
+				baseAssetUnits: null,
+				baseNetworkId: null,
+				pegCurrency: null,
+			}),
+		).rejects.toThrow("não encontrada");
+		await expect(
+			saveCryptoNetworkAssetQuote("NXPC", "nonexistent", {
+				baseAssetCode: null,
+				baseAssetUnits: null,
+				baseNetworkId: null,
+				pegCurrency: null,
+			}),
+		).rejects.toThrow("Rede não encontrada");
+		await expect(
+			saveCryptoNetworkAssetQuote("NXPC", "evm", {
+				baseAssetCode: "NXPC",
+				baseAssetUnits: null,
+				baseNetworkId: "pendingnet",
+				pegCurrency: null,
+			}),
+		).rejects.toThrow("rede aprovada");
+		await expect(
+			saveCryptoNetworkAssetQuote("NXPC", "evm", {
+				baseAssetCode: null,
+				baseAssetUnits: "10",
+				baseNetworkId: null,
+				pegCurrency: null,
+			}),
+		).rejects.toThrow("só vale para uma referência");
+		await expect(
+			saveCryptoNetworkAssetQuote("NXPC", "evm", {
+				baseAssetCode: null,
+				baseAssetUnits: null,
+				baseNetworkId: "avalanche",
+				pegCurrency: null,
+			}),
+		).rejects.toThrow("só vale para uma referência");
+		await expect(
+			saveCryptoNetworkAssetQuote("NXPC", "henesys", {
+				baseAssetCode: "NXPC",
+				baseAssetUnits: null,
+				baseNetworkId: "avalanche",
+				pegCurrency: "USD",
+			}),
+		).rejects.toThrow("sem paridade própria");
+		await expect(
+			saveCryptoNetworkAssetQuote("NXPC", "evm", {
+				baseAssetCode: null,
+				baseAssetUnits: null,
+				baseNetworkId: null,
+				pegCurrency: "ETH",
+			}),
+		).rejects.toThrow("fiduciária");
+		await expect(
+			saveCryptoNetworkAssetQuote("NXPC", "henesys", {
+				baseAssetCode: "NESO",
+				baseAssetUnits: null,
+				baseNetworkId: "henesys",
+				pegCurrency: null,
+			}),
+		).rejects.toThrow("cria um ciclo");
+		await expect(
+			saveCryptoNetworkAssetQuote("NXPC", "avalanche", {
+				baseAssetCode: "NXPC",
+				baseAssetUnits: null,
+				baseNetworkId: "henesys",
+				pegCurrency: null,
+			}),
+		).rejects.toThrow("cria um ciclo");
+	});
+
+	test("an asset-level reference that closes a cycle with a network rule is rejected", async () => {
+		await createCryptoAsset({
+			baseAssetCode: null,
+			baseAssetUnits: null,
+			code: "ALPHA",
+			decimals: 6,
+			name: "Alpha",
+			pegCurrency: null,
+		});
+		await createCryptoAsset({
+			baseAssetCode: "ALPHA",
+			baseAssetUnits: null,
+			code: "BETA",
+			decimals: 6,
+			name: "Beta",
+			pegCurrency: null,
+		});
+		await saveCryptoNetworkAssetQuote("ALPHA", "evm", {
+			baseAssetCode: "BETA",
+			baseAssetUnits: null,
+			baseNetworkId: null,
+			pegCurrency: null,
+		});
+		await expect(
+			updateCryptoAsset("ALPHA", {
+				baseAssetCode: "BETA",
+				baseAssetUnits: null,
+				decimals: 6,
+				name: "Alpha",
+				pegCurrency: null,
+			}),
+		).rejects.toThrow("cria um ciclo");
+	});
+
+	test("manual quotes belong to a network rule and reverting to the asset quote works", async () => {
+		await createCryptoAsset({
+			baseAssetCode: null,
+			baseAssetUnits: null,
+			code: "MANNET",
+			decimals: 6,
+			name: "Manual network",
+			pegCurrency: null,
+		});
+		await saveCryptoNetworkAssetQuote("MANNET", "henesys", {
+			baseAssetCode: null,
+			baseAssetUnits: null,
+			baseNetworkId: null,
+			pegCurrency: null,
+		});
+		await saveCryptoAssetQuote("MANNET", date, { price: "2", quoteCurrency: "USD" }, "henesys");
+		expect(await listCryptoAssetQuotes("MANNET", "henesys")).toEqual([
+			{ date, price: "2", quoteCurrency: "USD" },
+		]);
+		expect(await listCryptoAssetQuotes("MANNET")).toEqual([]);
+		expect((await getAssetQuote(date, "MANNET", "USD", "henesys")).price).toBe("2.000000000000000000");
+		await expect(getAssetQuote(date, "MANNET", "USD", "evm")).rejects.toThrow("indisponível");
+		await saveCryptoAssetQuote("MANNET", date, { price: "3", quoteCurrency: "USD" });
+		expect((await getAssetQuote(date, "MANNET", "USD", "evm")).price).toBe("3.000000000000000000");
+		expect((await getAssetQuote(date, "MANNET", "USD", "henesys")).price).toBe("2.000000000000000000");
+		await deleteCryptoNetworkAssetQuote("MANNET", "henesys");
+		expect((await getAssetQuote(date, "MANNET", "USD", "henesys")).price).toBe("3.000000000000000000");
+		expect(await listCryptoAssetQuotes("MANNET", "henesys")).toEqual([]);
+		await saveCryptoNetworkAssetQuote("MANNET", "evm", {
+			baseAssetCode: "NXPC",
+			baseAssetUnits: null,
+			baseNetworkId: "avalanche",
+			pegCurrency: null,
+		});
+		await expect(
+			saveCryptoAssetQuote("MANNET", date, { price: "4", quoteCurrency: "USD" }, "evm"),
+		).rejects.toThrow("não usa cotação manual");
+		await expect(
+			saveCryptoAssetQuote("MANNET", date, { price: "4", quoteCurrency: "USD" }, "avalanche"),
+		).rejects.toThrow("não tem regra nesta rede");
+		await expect(deleteCryptoNetworkAssetQuote("MANNET", "avalanche")).rejects.toThrow("não encontrada");
+	});
+
+	test("a network parity can be corrected by a manual quote of that network only", async () => {
+		await createCryptoAsset({
+			baseAssetCode: null,
+			baseAssetUnits: null,
+			code: "PARNET",
+			decimals: 6,
+			name: "Parity network",
+			pegCurrency: null,
+		});
+		await saveCryptoNetworkAssetQuote("PARNET", "henesys", {
+			baseAssetCode: null,
+			baseAssetUnits: null,
+			baseNetworkId: null,
+			pegCurrency: "USD",
+		});
+		expect((await getAssetQuote(date, "PARNET", "USD", "henesys")).price).toBe("1.000000000000000000");
+		await saveCryptoAssetQuote("PARNET", date, { price: "1.05", quoteCurrency: "USD" }, "henesys");
+		expect((await getAssetQuote(date, "PARNET", "USD", "henesys")).price).toBe("1.050000000000000000");
+		expect((await getAssetQuote("2026-01-03", "PARNET", "USD", "henesys")).price).toBe(
+			"1.000000000000000000",
+		);
 	});
 });

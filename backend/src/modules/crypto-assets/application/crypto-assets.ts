@@ -10,6 +10,7 @@ import type {
 	CryptoAssetReturn,
 	UpdateCryptoAssetBody,
 } from "../infra/dto/crypto-asset";
+import { assertAssetReferenceAllowed, lockCryptoAssetReferences } from "./crypto-network-quotes";
 
 const columns = `"code","name","decimals","baseAssetCode",trim_scale("baseAssetUnits")::text AS "baseAssetUnits","pegCurrency","quoteProvider" IS NOT NULL AS "marketQuote"`;
 
@@ -39,7 +40,7 @@ export async function listCryptoAssets(viewerId?: string) {
 }
 
 /** Reference checks read other rows: serializing writes keeps two edits from building a reference chain together. */
-const lockReferences = () => queryRaw(`SELECT pg_advisory_xact_lock(hashtext('crypto-asset-alias'))`);
+const lockReferences = lockCryptoAssetReferences;
 
 async function findCryptoAsset(code: string) {
 	if (cryptoAsset(code)) await ensureAccountAssetCatalog(code);
@@ -64,17 +65,13 @@ function assetName(value: string) {
 	return name;
 }
 
-/** References are one level deep, so a price reference always resolves to a quotable asset in one step. */
+/** References are validated against the whole effective graph, including per-network rules. */
 async function resolveBase(code: string, requested: string | null, viewerId?: string) {
 	const base = requested?.trim().toUpperCase();
 	if (!base) return null;
 	if (base === code) throw new HttpException("Uma criptomoeda não pode ser referência dela mesma", 400);
 	const asset = await visibleStoredCryptoAsset(base, viewerId);
 	if (!asset) throw new HttpException("Criptomoeda de referência não encontrada", 400);
-	if (asset.baseAssetCode) throw new HttpException("A criptomoeda de referência já referencia outra", 400);
-	const [dependent] = await queryRaw(`SELECT 1 FROM "Asset" WHERE "baseAssetCode"=$1 LIMIT 1`, [code]);
-	if (dependent)
-		throw new HttpException("Esta criptomoeda é referência de outras e não pode referenciar outra", 400);
 	return base;
 }
 
@@ -120,6 +117,7 @@ export async function createCryptoAsset(body: CreateCryptoAssetBody) {
 		const base = await resolveBase(code, body.baseAssetCode);
 		const units = resolveUnits(body.baseAssetUnits, base);
 		const peg = resolvePeg(body.pegCurrency, base, false);
+		await assertAssetReferenceAllowed(code, base);
 		const [created] = await queryRaw<CryptoAssetReturn>(
 			`INSERT INTO "Asset" ("code","kind","name","decimals","baseAssetCode","baseAssetUnits","pegCurrency") VALUES ($1,'CRYPTO',$2,$3,$4,$5,$6) ON CONFLICT ("code") DO NOTHING RETURNING ${columns}`,
 			[code, name, body.decimals, base, units, peg],
@@ -184,6 +182,7 @@ export async function createCryptoAssetSuggestion(userId: string, body: CreateCr
 		const base = await resolveBase(code, body.baseAssetCode, userId);
 		const units = resolveUnits(body.baseAssetUnits, base);
 		const peg = resolvePeg(body.pegCurrency, base, false);
+		await assertAssetReferenceAllowed(code, base);
 		const status = autoApprove ? "APPROVED" : "PENDING";
 		const ownerId = autoApprove ? null : userId;
 		const created = existing
@@ -238,6 +237,7 @@ export async function updateCryptoAsset(codeInput: string, body: UpdateCryptoAss
 			throw new HttpException(`As casas decimais só podem aumentar (atual: ${current.decimals})`, 400);
 		const units = resolveUnits(body.baseAssetUnits, base);
 		const peg = resolvePeg(body.pegCurrency, base, current.marketQuote);
+		await assertAssetReferenceAllowed(code, base);
 		const [updated] = await queryRaw<CryptoAssetReturn>(
 			`UPDATE "Asset" SET "name"=$2,"baseAssetCode"=$3,"baseAssetUnits"=$4,"pegCurrency"=$5,"decimals"=$6,"updatedAt"=NOW() WHERE "code"=$1 RETURNING ${columns}`,
 			[code, name, base, units, peg, body.decimals],

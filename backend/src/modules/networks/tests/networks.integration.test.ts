@@ -108,6 +108,13 @@ describe("shared crypto network curation", () => {
 				]),
 			],
 		);
+		await queryRaw(`INSERT INTO "CryptoNetworkAssetQuote" ("networkId","assetCode") VALUES ($1,'BTC')`, [
+			duplicate.networkId,
+		]);
+		await queryRaw(
+			`INSERT INTO "CryptoNetworkAssetManualQuote" ("id","networkId","assetCode","quoteCurrency","date","price","sourceTime") VALUES ('manual-merge',$1,'BTC','USD','2026-01-02',5,'2026-01-02')`,
+			[duplicate.networkId],
+		);
 		const merge = await proposeNetwork("owner", duplicate.networkId, "MERGE", {
 			targetId: approved.networkId,
 		});
@@ -126,6 +133,16 @@ describe("shared crypto network curation", () => {
 		);
 		expect(transaction?.originNetworkId).toBe(approved.networkId);
 		expect(transaction?.fees[0]?.networkId).toBe(approved.networkId);
+		expect(
+			await queryRaw<{ networkId: string }>(
+				`SELECT "networkId" FROM "CryptoNetworkAssetQuote" WHERE "assetCode"='BTC'`,
+			),
+		).toEqual([{ networkId: approved.networkId }]);
+		expect(
+			await queryRaw<{ networkId: string }>(
+				`SELECT "networkId" FROM "CryptoNetworkAssetManualQuote" WHERE "id"='manual-merge'`,
+			),
+		).toEqual([{ networkId: approved.networkId }]);
 		expect((await visibleNetwork("owner", approved.networkId)).status).toBe("APPROVED");
 		expect(await names("owner", true)).not.toContain("BTC network");
 	});

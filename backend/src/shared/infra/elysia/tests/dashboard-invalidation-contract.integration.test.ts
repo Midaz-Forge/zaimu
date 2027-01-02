@@ -41,7 +41,7 @@ const exceptions: Exception[] = [
 	},
 	{
 		pattern: /^\/crypto-assets(?:\/|$)/,
-		reason: "Catálogo de criptomoedas; trocar o ativo base de um alias invalida todos os caches pelo outbox (appendGlobalCacheInvalidation).",
+		reason: "Catálogo de criptomoedas; trocar a cotação, a regra de rede ou uma conversão invalida todos os caches pelo outbox (appendGlobalCacheInvalidation).",
 	},
 	{
 		pattern: /^\/crypto-networks(?:\/|$)/,

@@ -10,12 +10,16 @@ import {
 import { withProviderSlot } from "~/modules/financial-history/application/provider-slots";
 import { appendGlobalCacheInvalidation } from "~/shared/infra/cache/global-invalidation";
 import { queryRaw } from "~/shared/infra/sql";
-import { type AssetQuoteStore, createAssetQuoteService } from "../application/asset-quotes";
+import {
+	type AssetQuoteStep,
+	type AssetQuoteStore,
+	createAssetQuoteService,
+} from "../application/asset-quotes";
 import { createCoinbaseAssetQuoteProvider } from "../application/coinbase-quotes";
 import { currencyRateDate } from "../application/currency-exchange";
 import { fraction } from "../application/decimal-fraction";
 import { createDefiLlamaAssetQuoteProvider } from "../application/defillama-quotes";
-import { administeredQuote } from "./administered-quotes";
+import { manualAssetQuote, parityAssetQuote } from "./administered-quotes";
 import { getCurrencyRate } from "./currency-exchange";
 
 export const assetQuoteStore: AssetQuoteStore = {
@@ -50,17 +54,10 @@ export const assetQuoteStore: AssetQuoteStore = {
 };
 
 export const getAssetQuote = createAssetQuoteService({
-	administered: administeredQuote,
-	async identity(assetCode, networkId) {
-		const [asset] = await queryRaw<{ quoteProvider: string | null; units: string | null }>(
-			// A price reference is quoted from the referenced asset; a bridged version has its own market.
-			`SELECT COALESCE('defillama:'||version."quoteCoinId",CASE WHEN asset."baseAssetCode" IS NULL THEN asset."quoteProvider" ELSE base."quoteProvider" END) AS "quoteProvider",
-			 CASE WHEN asset."baseAssetCode" IS NULL THEN NULL ELSE trim_scale(asset."baseAssetUnits")::text END AS "units"
-			 FROM "Asset" asset LEFT JOIN "Asset" base ON base."code"=asset."baseAssetCode" LEFT JOIN "CryptoNetworkAsset" version ON version."assetCode"=COALESCE(asset."baseAssetCode",asset."code") AND version."networkId"=$2::text WHERE asset."code"=$1 AND asset."kind"='CRYPTO'`,
-			[assetCode, networkId],
-		);
-		return asset ? { provider: asset.quoteProvider, units: asset.units } : null;
-	},
+	administered: async (date, assetCode, quoteCurrency, step) =>
+		step.kind === "manual"
+			? manualAssetQuote(date, assetCode, quoteCurrency, step.networkId)
+			: parityAssetQuote(date, assetCode, step.currency, quoteCurrency, step.networkId),
 	provider(identity) {
 		if (identity.startsWith("coinbase:")) {
 			const client = createCoinbaseAssetQuoteProvider();
@@ -93,6 +90,55 @@ export const getAssetQuote = createAssetQuoteService({
 					withProviderSlot("brapi", 6, () => client.fetchQuotes(date, codes, currency)),
 			},
 		};
+	},
+	async resolve(assetCode, networkId): Promise<AssetQuoteStep | null> {
+		const [row] = await queryRaw<{
+			assetBase: string | null;
+			assetPeg: string | null;
+			assetProvider: string | null;
+			assetUnits: string | null;
+			hasOverride: boolean;
+			overrideBase: string | null;
+			overrideBaseNetwork: string | null;
+			overridePeg: string | null;
+			overrideUnits: string | null;
+			quoteCoinId: string | null;
+		}>(
+			// A rule of the network replaces the asset-level source; a bridged version then uses its own market.
+			`SELECT asset."baseAssetCode" AS "assetBase",trim_scale(asset."baseAssetUnits")::text AS "assetUnits",
+			 asset."quoteProvider" AS "assetProvider",asset."pegCurrency" AS "assetPeg",
+			 override."baseAssetCode" AS "overrideBase",override."baseNetworkId" AS "overrideBaseNetwork",
+			 trim_scale(override."baseAssetUnits")::text AS "overrideUnits",override."pegCurrency" AS "overridePeg",
+			 override."networkId" IS NOT NULL AS "hasOverride",version."quoteCoinId" AS "quoteCoinId"
+			 FROM "Asset" asset
+			 LEFT JOIN "CryptoNetworkAssetQuote" override ON override."assetCode"=asset."code" AND override."networkId"=$2::text
+			 LEFT JOIN "CryptoNetworkAsset" version ON version."assetCode"=asset."code" AND version."networkId"=$2::text
+			 WHERE asset."code"=$1 AND asset."kind"='CRYPTO'`,
+			[assetCode, networkId],
+		);
+		if (!row) return null;
+		if (networkId && row.hasOverride) {
+			if (row.overrideBase)
+				return {
+					assetCode: row.overrideBase,
+					kind: "reference",
+					networkId: row.overrideBaseNetwork ?? networkId,
+					units: row.overrideUnits,
+				};
+			if (row.overridePeg) return { currency: row.overridePeg, kind: "parity", networkId };
+			return { kind: "manual", networkId };
+		}
+		if (networkId && row.quoteCoinId) return { kind: "market", provider: `defillama:${row.quoteCoinId}` };
+		if (row.assetBase)
+			return {
+				assetCode: row.assetBase,
+				kind: "reference",
+				networkId,
+				units: row.assetUnits,
+			};
+		if (row.assetProvider) return { kind: "market", provider: row.assetProvider };
+		if (row.assetPeg) return { currency: row.assetPeg, kind: "parity", networkId: null };
+		return { kind: "manual", networkId: null };
 	},
 	store: assetQuoteStore,
 });
