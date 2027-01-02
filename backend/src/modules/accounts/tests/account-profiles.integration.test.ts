@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, mock, test } from "b
 import { getYieldSettings } from "@zaimu/finance/projected-yield";
 import { Elysia } from "elysia";
 import { Client } from "pg";
-import { closeDatabase, queryRaw } from "sql";
+import { closeDatabase, queryRaw, withRawTransaction } from "sql";
 import contract from "../../../../../packages/sql/out/prisma/contract.json";
 import { installContractFixture } from "../../../../../packages/sql/tests/contract-fixture";
 import { requireFixtureUrl } from "../../../../../scripts/testing/fixture";
@@ -45,6 +45,12 @@ const asAdmin = async (run: () => Promise<Response>) => {
 		currentUser = "owner";
 	}
 };
+/** Ownership changes go through the same guard bypass as accepted account transfers. */
+const transferAccount = (accountId: string, userId: string) =>
+	withRawTransaction(async query => {
+		await query("SELECT set_config('zaimu.account_transfer','on',true)");
+		await query(`UPDATE "FinancialAccount" SET "userId"=$1 WHERE "id"=$2`, [userId, accountId]);
+	});
 const createProfile = async (body: object = turbo) => {
 	const response = await asAdmin(() => call("POST", "/yield-profiles", body));
 	if (response.status !== 200) throw new Error(`Falha ao criar perfil: ${response.status}`);
@@ -100,9 +106,8 @@ beforeEach(async () => {
 	await queryRaw(`DELETE FROM "YieldProfileProposal"`);
 	await queryRaw(`DELETE FROM "YieldProfile"`);
 	await queryRaw(`DELETE FROM "AppNotification"`);
-	await queryRaw(
-		`UPDATE "FinancialAccount" SET "userId"='owner',"institutionId"='bank',"historicalYieldSettings"=NULL`,
-	);
+	await transferAccount("pig", "owner");
+	await queryRaw(`UPDATE "FinancialAccount" SET "institutionId"='bank',"historicalYieldSettings"=NULL`);
 	replays.length = 0;
 });
 afterAll(() => closeDatabase());
@@ -198,7 +203,9 @@ describe("account profiles", () => {
 		expect((await call("PUT", `/yield-profiles/${id}`, turbo)).status).toBe(403);
 		expect((await call("DELETE", `/yield-profiles/${id}`)).status).toBe(403);
 		expect((await call("GET", "/yield-profile-proposals/review")).status).toBe(403);
-		expect((await review("missing", { action: "APPROVE" })).status).toBe(403);
+		expect(
+			(await call("POST", "/yield-profile-proposals/review/missing", { action: "APPROVE" })).status,
+		).toBe(403);
 		currentUser = "stranger";
 		expect((await put("pig", id)).status).toBe(404);
 		expect((await asAdmin(() => call("PUT", "/yield-profiles/missing", turbo))).status).toBe(404);
@@ -273,7 +280,7 @@ describe("account profiles", () => {
 	test("a catalog profile stays in force when the account changes owner", async () => {
 		const { id } = await createProfile();
 		await call("PUT", "/pig/profile-periods", { periods: [{ profileId: id, startDate: "2026-05-01" }] });
-		await queryRaw(`UPDATE "FinancialAccount" SET "userId"='stranger' WHERE "id"='pig'`);
+		await transferAccount("pig", "stranger");
 		expect(await percentageOn("2026-05-10")).toBe(121);
 		currentUser = "stranger";
 		const { history } = (await (await call("GET", "/pig/profiles")).json()) as {
