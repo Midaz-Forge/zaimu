@@ -400,3 +400,14 @@ export async function isAcceptedContact(userId: string, personId: string) {
 	]);
 	return rows.length > 0;
 }
+
+/** An accepted contact of the user, with the other person's user id. */
+export async function getAcceptedContactForUser(userId: string, contactId: string) {
+	const contact = await getContactById(contactId);
+	if (contact?.status !== "ACCEPTED" || (contact.requesterId !== userId && contact.recipientId !== userId))
+		throw new HttpException("Conhecido não encontrado", 404);
+	return {
+		...contact,
+		otherUserId: contact.requesterId === userId ? contact.recipientId : contact.requesterId,
+	};
+}

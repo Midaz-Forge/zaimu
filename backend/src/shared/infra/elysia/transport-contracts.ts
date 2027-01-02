@@ -1299,7 +1299,7 @@ export const DebtInvitationReturn = t.Object({
 	createdAt: t.String(),
 	direction: t.Union([t.Literal("RECEIVED"), t.Literal("SENT")]),
 	id: t.String(),
-	status: t.Union([t.Literal("PENDING"), t.Literal("ACCEPTED"), t.Literal("DECLINED")]),
+	status: t.Union([t.Literal("PENDING"), t.Literal("ACCEPTED"), t.Literal("DECLINED"), t.Literal("ENDED")]),
 });
 export type DebtInvitationReturn = typeof DebtInvitationReturn.static;
 

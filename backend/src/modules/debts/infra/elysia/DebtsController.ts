@@ -21,6 +21,7 @@ import { sendDebtInvitationEmail } from "~/modules/debts/application/email";
 import {
 	ensureAcceptedContact,
 	ensurePairContact,
+	getAcceptedContactForUser,
 	refreshContactStatus,
 	updateContactAliasForUser,
 } from "~/modules/sharing/application/contacts";
@@ -566,6 +567,74 @@ async function buildDebtLedger(userId: string) {
 	};
 }
 
+async function inviteDebtConnection(
+	userId: string,
+	person: { contactId: string | null; id: string },
+	recipient: { email: string; id: string; name: string },
+) {
+	if (await hasAcceptedConnection(person.contactId))
+		throw new HttpException("Esta pessoa já está associada a uma conta Zaimu", 409);
+	const contact = await ensurePairContact(userId, recipient.id);
+	const existing = await queryFirst(
+		db.sql.public.DebtConnection.select("id", "requesterId", "recipientId", "contactId", "status")
+			.where((fields, functions) => functions.eq(fields.contactId, contact.id))
+			.limit(1)
+			.build(),
+	);
+	if (existing?.status === "ACCEPTED") throw new HttpException("Contas já associadas", 409);
+	if (existing?.status === "PENDING") {
+		await executeStatement(
+			db.sql.public.DebtPerson.update({ contactId: contact.id, updatedAt: new Date() })
+				.where((fields, functions) => functions.eq(fields.id, person.id))
+				.build(),
+		);
+		return { ...existing, status: existing.status as DebtConnectionState };
+	}
+	const connection = existing
+		? await queryFirst(
+				db.sql.public.DebtConnection.update({
+					recipientId: recipient.id,
+					requesterId: userId,
+					respondedAt: null,
+					status: "PENDING",
+					updatedAt: new Date(),
+				})
+					.where((fields, functions) => functions.eq(fields.id, existing.id))
+					.returning("id", "requesterId", "recipientId", "contactId", "status")
+					.build(),
+			)
+		: await queryFirst(
+				db.sql.public.DebtConnection.insert([
+					{ contactId: contact.id, recipientId: recipient.id, requesterId: userId },
+				])
+					.returning("id", "requesterId", "recipientId", "contactId", "status")
+					.build(),
+			);
+	if (!connection) throw new HttpException("Convite não criado", 500);
+	await executeStatement(
+		db.sql.public.DebtPerson.update({ contactId: contact.id, updatedAt: new Date() })
+			.where((fields, functions) => functions.eq(fields.id, person.id))
+			.build(),
+	);
+	const requester = await queryFirst(
+		db.sql.public.user
+			.select("name")
+			.where((fields, functions) => functions.eq(fields.id, userId))
+			.limit(1)
+			.build(),
+	);
+	await notifyDebtConnection(recipient.id, connection.id, "PENDING");
+	await sendDebtInvitationEmail({
+		recipientEmail: recipient.email,
+		requesterName: requester?.name ?? "Uma pessoa no Zaimu",
+	});
+	return {
+		...connection,
+		recipientName: recipient.name,
+		status: connection.status as DebtConnectionState,
+	};
+}
+
 export const DebtsController = new Elysia({ prefix: "/debts" })
 	.get(
 		"/",
@@ -879,70 +948,34 @@ export const DebtsController = new Elysia({ prefix: "/debts" })
 			if (!recipient?.emailVerified) throw new HttpException("Conta Zaimu não encontrada", 404);
 			if (recipient.id === userId)
 				throw new HttpException("Você não pode associar sua própria conta", 400);
-			const contact = await ensurePairContact(userId, recipient.id);
-			const existing = await queryFirst(
-				db.sql.public.DebtConnection.select("id", "requesterId", "recipientId", "contactId", "status")
-					.where((fields, functions) => functions.eq(fields.contactId, contact.id))
-					.limit(1)
-					.build(),
-			);
-			if (existing?.status === "ACCEPTED") throw new HttpException("Contas já associadas", 409);
-			if (existing?.status === "PENDING") {
-				await executeStatement(
-					db.sql.public.DebtPerson.update({ contactId: contact.id, updatedAt: new Date() })
-						.where((fields, functions) => functions.eq(fields.id, person.id))
-						.build(),
-				);
-				return { ...existing, status: existing.status as DebtConnectionState };
-			}
-			const connection = existing
-				? await queryFirst(
-						db.sql.public.DebtConnection.update({
-							recipientId: recipient.id,
-							requesterId: userId,
-							respondedAt: null,
-							status: "PENDING",
-							updatedAt: new Date(),
-						})
-							.where((fields, functions) => functions.eq(fields.id, existing.id))
-							.returning("id", "requesterId", "recipientId", "contactId", "status")
-							.build(),
-					)
-				: await queryFirst(
-						db.sql.public.DebtConnection.insert([
-							{ contactId: contact.id, recipientId: recipient.id, requesterId: userId },
-						])
-							.returning("id", "requesterId", "recipientId", "contactId", "status")
-							.build(),
-					);
-			if (!connection) throw new HttpException("Convite não criado", 500);
-			await executeStatement(
-				db.sql.public.DebtPerson.update({ contactId: contact.id, updatedAt: new Date() })
-					.where((fields, functions) => functions.eq(fields.id, person.id))
-					.build(),
-			);
-			const requester = await queryFirst(
-				db.sql.public.user
-					.select("name")
-					.where((fields, functions) => functions.eq(fields.id, userId))
-					.limit(1)
-					.build(),
-			);
-			await notifyDebtConnection(recipient.id, connection.id, "PENDING");
-			await sendDebtInvitationEmail({
-				recipientEmail: recipient.email,
-				requesterName: requester?.name ?? "Uma pessoa no Zaimu",
-			});
-			return {
-				...connection,
-				recipientName: recipient.name,
-				status: connection.status as DebtConnectionState,
-			};
+			return inviteDebtConnection(userId, person, recipient);
 		},
 		{
 			body: t.Object({ email: t.String({ format: "email", maxLength: 320 }) }),
 			detail: { operationId: "postDebtsPeopleByIdInvite", tags: ["Debts"] },
 			params: PersonIdParams,
+			response: DebtConnectionReturn,
+		},
+	)
+	.post(
+		"/contacts/:contactId/invite",
+		async ({ params, request }) => {
+			const userId = await requireUserId(request);
+			const contact = await getAcceptedContactForUser(userId, params.contactId);
+			const recipient = await queryFirst(
+				db.sql.public.user
+					.select("id", "name", "email", "emailVerified")
+					.where((fields, functions) => functions.eq(fields.id, contact.otherUserId))
+					.limit(1)
+					.build(),
+			);
+			if (!recipient?.emailVerified) throw new HttpException("Conta Zaimu não encontrada", 404);
+			const person = await findOrCreatePerson(userId, recipient.name || "Usuário Zaimu");
+			return inviteDebtConnection(userId, person, recipient);
+		},
+		{
+			detail: { operationId: "postDebtsContactsByContactIdInvite", tags: ["Debts"] },
+			params: t.Object({ contactId: t.String({ maxLength: 36, minLength: 1 }) }),
 			response: DebtConnectionReturn,
 		},
 	)

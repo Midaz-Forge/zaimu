@@ -89,6 +89,7 @@
 	"POST /crypto-networks/:id/update-proposal": "no scenario implemented yet",
 	"POST /crypto-networks/review/proposals/:id": "no scenario implemented yet",
 	"POST /debts/": "no deterministic setup/cleanup scenario implemented yet for this variant",
+	"POST /debts/contacts/:contactId/invite": "contact-based debt invitation; needs a second identity and an accepted contact in the fixture",
 	"POST /debts/invitations/:id/accept": "needs a second identity and a pending invitation (email/invite flow) in the fixture",
 	"POST /debts/invitations/:id/decline": "needs a second identity and a pending invitation (email/invite flow) in the fixture",
 	"POST /debts/owners/:ownerId/people": "no deterministic setup/cleanup scenario implemented yet for this variant",
