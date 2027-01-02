@@ -1,8 +1,9 @@
-import { LuChartLine, LuPencil } from "react-icons/lu";
+import { LuChartLine, LuGlobe, LuPencil } from "react-icons/lu";
 import { quoteSource, quoteSourceLabel, type StoredCryptoAsset } from "@/components/crypto-assets";
 import { ActionGroup } from "@/components/ui/ActionGroup";
 import { Button } from "@/components/ui/Button";
 import { CryptoAssetFormDialog } from "./CryptoAssetFormDialog";
+import { CryptoAssetNetworkQuotesDialog } from "./CryptoAssetNetworkQuotesDialog";
 import { CryptoAssetQuotesDialog } from "./CryptoAssetQuotesDialog";
 
 export function CryptoAssetCatalogRow({ asset }: { asset: StoredCryptoAsset }) {
@@ -29,6 +30,18 @@ export function CryptoAssetCatalogRow({ asset }: { asset: StoredCryptoAsset }) {
 						}
 					/>
 				)}
+				<CryptoAssetNetworkQuotesDialog
+					asset={asset}
+					trigger={
+						<Button
+							aria-label={`Cotações por rede de ${asset.name}`}
+							size="icon-sm"
+							variant="outline"
+						>
+							<LuGlobe />
+						</Button>
+					}
+				/>
 				<CryptoAssetFormDialog
 					asset={asset}
 					trigger={

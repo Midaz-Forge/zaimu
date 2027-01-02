@@ -62,12 +62,11 @@ export function CryptoAssetForm({
 	const [units, setUnits] = useState(asset?.baseAssetUnits ?? "1");
 	const [peg, setPeg] = useState(asset?.pegCurrency ?? initial?.peg ?? "USD");
 	const [pending, setPending] = useState(false);
-	const hasReferences = Boolean(asset && catalog.data?.some(item => item.baseAssetCode === asset.code));
-	const bases = catalog.data?.filter(item => !item.baseAssetCode && item.code !== asset?.code) ?? [];
+	const bases = catalog.data?.filter(item => item.code !== asset?.code) ?? [];
 	// Market assets keep their provider; the others choose between a peg and manual values.
 	const sources: QuoteSource[] = [
 		...(asset?.marketQuote ? (["MARKET"] as const) : (["PEG", "MANUAL"] as const)),
-		...(hasReferences ? [] : (["REFERENCE"] as const)),
+		"REFERENCE",
 	];
 	const normalizedUnits = units.trim();
 	const validUnits = /^\d{1,18}(\.\d{1,18})?$/.test(normalizedUnits) && /[1-9]/.test(normalizedUnits);
@@ -139,11 +138,6 @@ export function CryptoAssetForm({
 						required
 						value={source}
 					/>
-					{hasReferences && (
-						<p className="text-muted-foreground text-sm">
-							Esta criptomoeda é referência de outras, por isso não pode referenciar outra.
-						</p>
-					)}
 					{source === "REFERENCE" && (
 						<CustomSelect
 							autoSelectSingle={false}

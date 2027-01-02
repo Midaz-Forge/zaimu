@@ -10,12 +10,15 @@ import { showToast } from "@/stores";
 
 const formatDate = (date: string) => date.split("-").reverse().join("/");
 
-export function CryptoAssetQuoteList({ asset }: { asset: StoredCryptoAsset }) {
+export function CryptoAssetQuoteList({ asset, networkId }: { asset: StoredCryptoAsset; networkId?: string }) {
 	const queryClient = useQueryClient();
 	const query = useQuery({
 		queryFn: () =>
-			getCryptoAssetsByCodeQuotes({ path: { code: asset.code } }).then(result => result.data),
-		queryKey: ["admin-crypto-assets", "quotes", asset.code],
+			getCryptoAssetsByCodeQuotes({
+				path: { code: asset.code },
+				query: networkId ? { networkId } : undefined,
+			}).then(result => result.data),
+		queryKey: ["admin-crypto-assets", "quotes", asset.code, networkId ?? ""],
 	});
 	if (query.isPending)
 		return (
@@ -52,6 +55,7 @@ export function CryptoAssetQuoteList({ asset }: { asset: StoredCryptoAsset }) {
 						onConfirm={() =>
 							deleteCryptoAssetsByCodeQuotesByDate({
 								path: { code: asset.code, date: quote.date },
+								query: networkId ? { networkId } : undefined,
 							})
 								.then(async () => {
 									await queryClient.invalidateQueries();

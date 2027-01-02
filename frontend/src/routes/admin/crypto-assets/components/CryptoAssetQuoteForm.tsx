@@ -10,7 +10,7 @@ import { putCryptoAssetsByCodeQuotesByDate } from "@/lib/api";
 import { getLocalDateKey } from "@/lib/date";
 import { showToast } from "@/stores";
 
-export function CryptoAssetQuoteForm({ asset }: { asset: StoredCryptoAsset }) {
+export function CryptoAssetQuoteForm({ asset, networkId }: { asset: StoredCryptoAsset; networkId?: string }) {
 	const queryClient = useQueryClient();
 	const [date, setDate] = useState(getLocalDateKey());
 	const [currency, setCurrency] = useState(asset.pegCurrency ?? "USD");
@@ -25,6 +25,7 @@ export function CryptoAssetQuoteForm({ asset }: { asset: StoredCryptoAsset }) {
 				void putCryptoAssetsByCodeQuotesByDate({
 					body: { price, quoteCurrency: currency },
 					path: { code: asset.code, date },
+					query: networkId ? { networkId } : undefined,
 				})
 					.then(async () => {
 						// Any converted value on screen may depend on this quote.

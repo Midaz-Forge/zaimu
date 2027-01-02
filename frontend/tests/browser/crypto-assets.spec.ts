@@ -2,11 +2,63 @@ import { expect, test } from "@playwright/test";
 
 const SHOTS = process.env.CRYPTO_ASSETS_SCREENSHOTS;
 
+const networks = [
+	{
+		allowedAssetCodes: [],
+		allowedDestinationIds: [],
+		chainId: "68414",
+		coingeckoId: "henesys",
+		defaultAssetCodes: [],
+		iconUrl: null,
+		id: "henesys",
+		knownAssetCodes: ["NXPC", "NESO"],
+		name: "Henesys",
+		nativeAssetCode: "NXPC",
+		normalizedName: "henesys",
+		status: "APPROVED",
+		userId: null,
+		version: 1,
+	},
+	{
+		allowedAssetCodes: [],
+		allowedDestinationIds: [],
+		chainId: "43114",
+		coingeckoId: "avalanche",
+		defaultAssetCodes: [],
+		iconUrl: null,
+		id: "avalanche",
+		knownAssetCodes: ["NXPC"],
+		name: "Avalanche",
+		nativeAssetCode: "AVAX",
+		normalizedName: "avalanche",
+		status: "APPROVED",
+		userId: null,
+		version: 1,
+	},
+	{
+		allowedAssetCodes: [],
+		allowedDestinationIds: [],
+		chainId: "1",
+		coingeckoId: "ethereum",
+		defaultAssetCodes: [],
+		iconUrl: null,
+		id: "evm",
+		knownAssetCodes: ["NXPC", "USDC"],
+		name: "EVM",
+		nativeAssetCode: "ETH",
+		normalizedName: "evm",
+		status: "APPROVED",
+		userId: null,
+		version: 1,
+	},
+];
+
 for (const width of [1280, 390])
 	test(`crypto assets are edited and created as price references at ${width}px`, async ({ page }) => {
 		await page.setViewportSize({ height: 1000, width });
 		const stored: Record<string, unknown>[] = [];
-		const quotes: Record<string, unknown>[] = [];
+		const quotes: (Record<string, unknown> & { networkId?: string })[] = [];
+		const networkQuotes: Record<string, unknown>[] = [];
 		const proposals: Record<string, unknown>[] = [
 			{
 				assetCode: "PENDX",
@@ -25,12 +77,13 @@ for (const width of [1280, 390])
 				status: "PENDING",
 			},
 		];
-		const sent: { body: unknown; method: string; path: string }[] = [];
+		const sent: { body: unknown; method: string; path: string; query?: string }[] = [];
 		await page.route("**/*", route => {
 			const request = route.request();
 			const url = new URL(request.url());
 			if (url.port !== "55452") return route.continue();
 			if (url.pathname.endsWith("/admin/access")) return route.fulfill({ json: { role: "ADMIN" } });
+			if (url.pathname.includes("/crypto-networks")) return route.fulfill({ json: networks });
 			if (!url.pathname.includes("/crypto-assets")) return route.fulfill({ json: [] });
 			if (url.pathname.includes("/review/proposals")) {
 				if (request.method() === "GET") return route.fulfill({ json: proposals });
@@ -40,11 +93,50 @@ for (const width of [1280, 390])
 				proposal.status = body.action === "APPROVE" ? "APPROVED" : "REJECTED";
 				return route.fulfill({ json: { id: proposal.id, status: proposal.status } });
 			}
+			if (url.pathname.includes("/network-quotes")) {
+				const parts = url.pathname.split("/");
+				const code = parts[parts.indexOf("crypto-assets") + 1]!;
+				const networkId = parts[parts.indexOf("network-quotes") + 1];
+				if (request.method() === "GET") return route.fulfill({ json: networkQuotes });
+				const body = request.postDataJSON() as Record<string, unknown>;
+				sent.push({
+					body,
+					method: request.method(),
+					path: url.pathname.replace(/\/$/, ""),
+					query: url.search,
+				});
+				if (request.method() === "DELETE") {
+					const index = networkQuotes.findIndex(rule => rule.networkId === networkId);
+					if (index >= 0) networkQuotes.splice(index, 1);
+					return route.fulfill({ json: { assetCode: code, networkId } });
+				}
+				const rule = {
+					assetCode: code,
+					baseAssetCode: null,
+					baseAssetUnits: null,
+					baseNetworkId: null,
+					networkId,
+					networkName: networks.find(network => network.id === networkId)?.name ?? networkId,
+					pegCurrency: null,
+					...body,
+				};
+				const index = networkQuotes.findIndex(item => item.networkId === networkId);
+				if (index >= 0) networkQuotes[index] = rule;
+				else networkQuotes.push(rule);
+				return route.fulfill({ json: rule });
+			}
 			if (url.pathname.includes("/quotes")) {
-				if (request.method() === "GET") return route.fulfill({ json: quotes });
+				const networkId = url.searchParams.get("networkId") ?? undefined;
+				const scoped = quotes.filter(quote => quote.networkId === networkId);
+				if (request.method() === "GET") return route.fulfill({ json: scoped });
 				const date = url.pathname.split("/").at(-1);
 				if (request.method() === "DELETE") quotes.length = 0;
-				else quotes.push({ date, ...(request.postDataJSON() as Record<string, unknown>) });
+				else
+					quotes.push({
+						date,
+						networkId,
+						...(request.postDataJSON() as Record<string, unknown>),
+					});
 				return route.fulfill({ json: { date } });
 			}
 			if (request.method() === "GET") return route.fulfill({ json: stored });
@@ -133,6 +225,65 @@ for (const width of [1280, 390])
 		await expect(dialog.getByText("Nenhuma cotação manual informada.")).toBeVisible();
 		await page.keyboard.press("Escape");
 		await expect(dialog).toBeHidden();
+
+		await page.getByRole("button", { name: "Cotações por rede de Dólar Editado" }).click();
+		const networkDialog = page.getByRole("dialog");
+		await expect(
+			networkDialog.getByText("Nenhuma regra por rede. Todas as redes usam a cotação do ativo."),
+		).toBeVisible();
+		await shot("network-quotes-empty");
+		await networkDialog.getByRole("button", { name: "Adicionar regra" }).click();
+		await networkDialog.getByRole("combobox", { exact: true, name: "Rede" }).click();
+		await page.getByRole("option", { name: "Henesys" }).click();
+		await networkDialog.getByRole("combobox", { exact: true, name: "Criptomoeda de referência" }).click();
+		await page.keyboard.type("USDC");
+		await page.getByRole("option", { name: /^USDC - / }).click();
+		await networkDialog
+			.getByRole("combobox", { exact: true, name: "Rede da criptomoeda de referência" })
+			.click();
+		await page.getByRole("option", { name: "Avalanche" }).click();
+		await shot("network-quote-form");
+		await networkDialog.getByRole("button", { name: "Salvar regra" }).click();
+		await expect(networkDialog.getByText("Referência de preço a USDC em Avalanche")).toBeVisible();
+		expect(sent[2]).toMatchObject({
+			body: {
+				baseAssetCode: "USDC",
+				baseAssetUnits: "1",
+				baseNetworkId: "avalanche",
+				pegCurrency: null,
+			},
+			method: "PUT",
+			path: "/crypto-assets/TSTUSD/network-quotes/henesys",
+		});
+
+		await networkDialog.getByRole("button", { name: "Adicionar regra" }).click();
+		await networkDialog.getByRole("combobox", { exact: true, name: "Rede" }).click();
+		await page.getByRole("option", { name: "EVM" }).click();
+		await networkDialog.getByRole("combobox", { name: "Cotação nesta rede" }).click();
+		await page.getByRole("option", { name: "Manual (valores informados)" }).click();
+		await networkDialog.getByRole("button", { name: "Salvar regra" }).click();
+		await expect(networkDialog.getByText("Cotação manual da rede")).toBeVisible();
+		await networkDialog.getByRole("button", { name: "Cotações manuais de TSTUSD em EVM" }).click();
+		const networkQuotesDialog = page.getByRole("dialog").filter({ hasText: "Cotações - TSTUSD em EVM" });
+		await expect(networkQuotesDialog.getByText("Nenhuma cotação manual informada.")).toBeVisible();
+		await networkQuotesDialog.getByRole("textbox", { name: /^Valor de 1 TSTUSD/ }).fill("1,5");
+		await networkQuotesDialog.getByRole("button", { name: "Salvar cotação" }).click();
+		await expect(networkQuotesDialog.getByText("1,5 USD")).toBeVisible();
+		expect(quotes.at(-1)).toMatchObject({
+			networkId: "evm",
+			price: "1.5",
+			quoteCurrency: "USD",
+		});
+		await shot("network-quotes");
+		await page.keyboard.press("Escape");
+		await expect(networkQuotesDialog).toBeHidden();
+		await networkDialog.getByRole("button", { name: "Remover regra de EVM" }).click();
+		await page.getByRole("button", { name: "Remover esta regra?" }).click();
+		await expect(
+			networkDialog.getByRole("button", { name: "Cotações manuais de TSTUSD em EVM" }),
+		).toBeHidden();
+		await page.keyboard.press("Escape");
+		await expect(networkDialog).toBeHidden();
 
 		await page.getByRole("heading", { name: "Revisão de criptomoedas" }).click();
 		await expect(page.getByText("1 sugestão - 1 pendente")).toBeVisible();
