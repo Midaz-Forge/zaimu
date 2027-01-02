@@ -1,8 +1,10 @@
 import { expect, test } from "bun:test";
 import {
 	catalogMatcher,
+	defaultStorePosition,
 	descriptionKey,
 	isUsablePattern,
+	literalStorePosition,
 	marketplaceName,
 	matchesStorePattern,
 	mayNamePerson,
@@ -90,4 +92,32 @@ test("a store pattern matches anywhere by default and at each chosen position", 
 	expect(matchesStorePattern("x ifd*pizzaria", "ifd*", "CONTAINS")).toBe(true);
 	expect(matchesStorePattern("x ifd*", "ifd*", "ENDS")).toBe(true);
 	expect(matchesStorePattern("x ifd pizzaria", "ifd*", "CONTAINS")).toBe(false);
+});
+
+test("the store's name is used where it literally appears, and the processor prefix counts", () => {
+	const position = (description: string, storeName: string) =>
+		literalStorePosition(descriptionKey(description), storeName);
+	expect(position("Padaria Boa Vista", "Padaria Boa Vista")).toBe("EXACT");
+	expect(position("Padaria São João", "Padaria Sao Joao")).toBe("EXACT");
+	expect(position("PADARIA BOA VISTA .JOAO PESSO BRA", "Padaria Boa Vista")).toBe("STARTS");
+	expect(position("Filial Centro Padaria Boa Vista", "Padaria Boa Vista")).toBe("ENDS");
+	expect(position("Loja Padaria Boa Vista Centro", "Padaria Boa Vista")).toBe("CONTAINS");
+	// The processor prefix is part of the bank description: "Steam" is at the end of "Pag*Steam".
+	expect(position("Pag*Steam", "Steam")).toBe("ENDS");
+	expect(position("Pag*Steam 2/2", "Steam")).toBe("ENDS");
+	// Not literally there (spacing, spelling or absence) leaves nothing to anchor to.
+	expect(position("Casa Tudo", "CasaTudo")).toBeNull();
+	expect(position("Mercadolivre*Mercadol", "Mercado Livre")).toBeNull();
+	expect(position("Padaria Trigal", "Padaria Boa Vista")).toBeNull();
+	expect(position("Diversos", "")).toBeNull();
+});
+test("the default position covers the most descriptions where the store's name literally appears", () => {
+	expect(defaultStorePosition(["Padaria Boa Vista"], "Padaria Boa Vista")).toBe("EXACT");
+	expect(defaultStorePosition(["Padaria Boa Vista", "Padaria Boa Vista Centro"], "Padaria Boa Vista")).toBe(
+		"STARTS",
+	);
+	expect(defaultStorePosition(["Cobasi", "Cobasi 123", "Pag*Cobasi"], "Cobasi")).toBe("CONTAINS");
+	expect(defaultStorePosition(["Pag*Steam"], "Steam")).toBe("ENDS");
+	expect(defaultStorePosition(["Casa Tudo"], "CasaTudo")).toBeNull();
+	expect(defaultStorePosition(["Diversos"], "")).toBeNull();
 });

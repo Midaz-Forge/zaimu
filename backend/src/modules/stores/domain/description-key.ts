@@ -2,8 +2,10 @@ import { DEFAULT_PATTERN_POSITION, type PatternPosition } from "../../../../../s
 import { compact, matchesStorePattern, withoutAcquirer } from "../../../../../shared/store-description";
 
 export {
+	defaultStorePosition,
 	descriptionKey,
 	isUsablePattern,
+	literalStorePosition,
 	matchesStorePattern,
 	startsWithStoreName,
 	withoutAcquirer,

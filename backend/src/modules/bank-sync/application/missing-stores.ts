@@ -13,7 +13,7 @@ import {
 	catalogMatcher,
 	descriptionKey,
 	isUsablePattern,
-	matchesStorePattern,
+	literalStorePosition,
 	mayNamePerson,
 } from "~/modules/stores/domain/description-key";
 import { normalizeStoreName } from "~/modules/stores/domain/normalize-store-name";
@@ -119,9 +119,10 @@ export async function listMissingStores(userId: string): Promise<MissingStoresRe
 /**
  * Remembers the user's answer for a description: it matches the chosen position (by default anywhere, not only the
  * whole description); a `pattern` is a fragment the user noticed and also suggested to administrators. When no
- * position is chosen and the store's own name starts the description, the rule covers everything starting with the
- * store's name; ignoring a description matches only that exact description. Then gives the store to its purchases
- * that have none. Stores already chosen are never replaced, and tags do not change.
+ * position is chosen, the rule uses the store's own name where it literally appears in the description (exact, its
+ * beginning, its end or anywhere); when the name is not literally there, only that exact description. Ignoring a
+ * description matches only that exact description. Then gives the store to its purchases that have none. Stores
+ * already chosen are never replaced, and tags do not change.
  */
 export async function applyStoreRule(
 	userId: string,
@@ -148,16 +149,13 @@ export async function applyStoreRule(
 		// The same lock a bank sync run takes for each record it writes.
 		await lockConfiguration(userId);
 		const store = storeName === null ? null : await resolveStore(userId, storeName);
-		const named =
-			!pattern &&
-			position === undefined &&
-			store !== null &&
-			matchesStorePattern(key, store.name, "STARTS");
-		const matchPosition: PatternPosition =
-			position ?? (store === null ? "EXACT" : named ? "STARTS" : DEFAULT_PATTERN_POSITION);
+		const literal = !pattern && store !== null ? literalStorePosition(key, store.name) : null;
+		const natural: PatternPosition = pattern ? DEFAULT_PATTERN_POSITION : (literal ?? "EXACT");
+		const matchPosition: PatternPosition = position ?? natural;
+		const named = position === undefined && literal !== null;
 		const id = await saveStoreRule(
 			userId,
-			named ? descriptionKey(store.name) : key,
+			named && store ? descriptionKey(store.name) : key,
 			store?.id ?? null,
 			matchPosition,
 		);

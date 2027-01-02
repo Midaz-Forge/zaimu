@@ -19,6 +19,14 @@ const group = (key: string, description: string, purchases: number, suggestion: 
 	purchases,
 	suggestion,
 });
+const normalize = (text: string) =>
+	text
+		.normalize("NFKD")
+		.replace(/\p{Diacritic}/gu, "")
+		.toLowerCase()
+		.replace(/\s+/g, " ")
+		.trim();
+const compact = (text: string) => normalize(text).replace(/[^a-z0-9]/g, "");
 
 /** Runs the whole flow in one viewport: resizing remounts the shell and would drop the AI state. */
 async function runFlow(page: Page, baseURL: string, viewport: "desktop" | "mobile") {
@@ -35,6 +43,8 @@ async function runFlow(page: Page, baseURL: string, viewport: "desktop" | "mobil
 		group("diversos", "Diversos", 2),
 		{ ...group("ifd*marben", "Ifd*Marben Servicos de", 2), aiEligible: false },
 		{ ...group("ifd*57.377.537 wirley", "Ifd*57.377.537 Wirley", 7), aiEligible: false },
+		group("cobasi", "Cobasi", 3, { source: "CATALOG", storeName: "Cobasi" }),
+		group("pag*cobasi", "Pag*Cobasi", 2, { source: "CATALOG", storeName: "Cobasi" }),
 	];
 	let rules: { description: string; id: string; position: string; storeName: string | null }[] = [];
 	const saved: unknown[] = [];
@@ -74,16 +84,25 @@ async function runFlow(page: Page, baseURL: string, viewport: "desktop" | "mobil
 				storeName: string | null;
 			};
 			saved.push(body);
-			const starts = ["Menor Preço", "Mercado Livre"].includes(body.storeName ?? "");
 			const position =
-				body.position ?? (body.storeName === null ? "EXACT" : starts ? "STARTS" : "CONTAINS");
+				body.position ??
+				(body.storeName === null
+					? "EXACT"
+					: normalize(body.description) === normalize(body.storeName)
+						? "EXACT"
+						: compact(body.description).startsWith(compact(body.storeName))
+							? "STARTS"
+							: compact(body.description).endsWith(compact(body.storeName))
+								? "ENDS"
+								: "CONTAINS");
+			const named = body.position === undefined && body.storeName !== null && position !== "CONTAINS";
+			const pattern = named ? (body.storeName ?? body.description) : body.description;
 			const covered = (item: { description: string }) => {
-				const key = item.description.toLowerCase();
-				const pattern = body.description.toLowerCase();
-				if (position === "EXACT") return key === pattern;
-				if (position === "STARTS") return key.startsWith(pattern);
-				if (position === "ENDS") return key.endsWith(pattern);
-				return key.includes(pattern);
+				const key = normalize(item.description);
+				if (position === "EXACT") return key === normalize(pattern);
+				if (position === "STARTS") return compact(key).startsWith(compact(pattern));
+				if (position === "ENDS") return compact(key).endsWith(compact(pattern));
+				return compact(key).includes(compact(pattern));
 			};
 			const purchases = groups.filter(covered).reduce((total, item) => total + item.purchases, 0);
 			groups = groups.filter(item => !covered(item));
@@ -115,12 +134,19 @@ async function runFlow(page: Page, baseURL: string, viewport: "desktop" | "mobil
 	await expect(row("Mercadolivre*Mercadol")).toContainText("19 compras");
 	// The row says how far the rule goes before it is created.
 	await expect(row("Menor Preco")).toContainText(
-		"A regra vale quando a descrição começa com “Menor Preço”.",
+		"A regra vale quando a descrição é exatamente “Menor Preço”.",
 	);
 	await expect(row("Mercadolivre*Mercadol")).toContainText(
-		"A regra vale quando a descrição começa com “Mercado Livre”.",
+		"A regra vale quando a descrição é exatamente “Mercadolivre*Mercadol”.",
 	);
 	await expect(row("Diversos")).toContainText("Escolha a loja para criar a regra.");
+	// Descriptions pointing to the same store share one card and one rule.
+	const cobasi = groupList.getByRole("listitem").filter({ hasText: "Cobasi" });
+	await expect(cobasi).toHaveCount(1);
+	await expect(cobasi).toContainText("Cobasi");
+	await expect(cobasi).toContainText("Pag*Cobasi");
+	await expect(cobasi).toContainText("termina com “Cobasi”");
+	await expect(cobasi.getByText("Coberta")).toHaveCount(2);
 	// Nothing suggested: there is nothing to accept yet.
 	await expect(row("Diversos").getByRole("button", { name: "Aceitar" })).toBeDisabled();
 	await shoot("list");
@@ -161,11 +187,18 @@ async function runFlow(page: Page, baseURL: string, viewport: "desktop" | "mobil
 	await expect(row("Mercadolivre*Mercadol").getByRole("button", { name: "Aceitar" })).toHaveCount(0);
 	await row("Stm Games Br").getByRole("button", { name: "Aceitar" }).click();
 	await row("Diversos").getByRole("button", { name: "Ignorar" }).click();
-	await expect(page.getByText("4 regras")).toBeVisible();
+	await cobasi.getByRole("button", { name: "Aceitar" }).click();
+	await expect(groupList.getByRole("listitem").filter({ hasText: "Cobasi" })).toHaveCount(0);
+	await expect(page.getByText("5 regras")).toBeVisible();
 	expect(saved).toEqual([
-		{ description: "Mercadolivre*Mercadol", storeName: "Mercado Livre" },
-		{ description: "Stm Games Br", storeName: "Steam" },
+		{
+			description: "Mercadolivre*Mercadol",
+			position: "EXACT",
+			storeName: "Mercado Livre",
+		},
+		{ description: "Stm Games Br", position: "EXACT", storeName: "Steam" },
 		{ description: "Diversos", storeName: null },
+		{ description: "Cobasi", position: "ENDS", storeName: "Cobasi" },
 	]);
 	await page
 		.locator("section")
@@ -181,7 +214,7 @@ async function runFlow(page: Page, baseURL: string, viewport: "desktop" | "mobil
 	await expect(row("Diversos")).toHaveCount(0);
 	await row("Menor Preco").getByRole("button", { name: "Aceitar" }).click();
 	await expect(page.getByText("Nada a identificar")).toBeVisible();
-	await expect(page.getByText("Começa com “Menor Preco”")).toBeVisible();
+	await expect(page.getByText("É exatamente “Menor Preço”")).toBeVisible();
 	await shoot("empty");
 	expect(errors).toEqual([]);
 }

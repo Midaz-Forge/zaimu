@@ -115,6 +115,55 @@ export function matchesStorePattern(
 	});
 }
 
+/** A name's literal occurrence in a description, whole words only and without ignoring a payment processor. */
+function literalMatches(text: string, name: string, position: PatternPosition) {
+	if (!name) return false;
+	if (position === "EXACT") return text === name;
+	let index = text.indexOf(name);
+	while (index !== -1) {
+		if (hasWordBoundaries(text, index, name.length)) {
+			if (position === "CONTAINS") return true;
+			if (position === "STARTS" && index === 0) return true;
+			if (position === "ENDS" && index + name.length === text.length) return true;
+		}
+		index = text.indexOf(name, index + 1);
+	}
+	return false;
+}
+
+/**
+ * Where a store's own name literally appears in a description, as the bank wrote it: exact when both are the same
+ * text, then the beginning, the end or anywhere. The payment processor prefix is not ignored here, so "Steam" in
+ * "Pag*Steam" is at the end, not the beginning. Null when the name is not literally present.
+ */
+export function literalStorePosition(key: string, storeName: string): PatternPosition | null {
+	const text = descriptionKey(key);
+	const name = descriptionKey(storeName);
+	for (const position of ["EXACT", "STARTS", "ENDS", "CONTAINS"] as const)
+		if (literalMatches(text, name, position)) return position;
+	return null;
+}
+
+/** The position of the store's name that literally covers the most descriptions; null when it appears in none. */
+export function defaultStorePosition(
+	descriptions: readonly string[],
+	storeName: string,
+): PatternPosition | null {
+	const name = descriptionKey(storeName);
+	if (!name) return null;
+	const keys = descriptions.map(descriptionKey);
+	let best: PatternPosition | null = null;
+	let covered = 0;
+	for (const position of ["EXACT", "STARTS", "ENDS", "CONTAINS"] as const) {
+		const count = keys.filter(key => literalMatches(key, name, position)).length;
+		if (count > covered) {
+			covered = count;
+			best = position;
+		}
+	}
+	return best;
+}
+
 /** Whether a description key starts with a store's name or a pattern, whole words only and behind a processor too. */
 export function startsWithStoreName(key: string, storeName: string) {
 	return matchesStorePattern(key, storeName, "STARTS");

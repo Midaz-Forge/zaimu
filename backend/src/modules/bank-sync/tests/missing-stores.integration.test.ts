@@ -164,6 +164,88 @@ describe("card purchases without a store", () => {
 		]).toEqual(["Padaria Boa Vista", "Padaria Boa Vista", "Padaria Boa Vista", null, null, null]);
 	});
 
+	test("without a chosen position the rule uses the store's name where it literally appears", async () => {
+		await sync(purchase("natural-exact", "Farmácia Central"));
+		await sync(purchase("natural-ends", "Filial Centro Padaria Nova"));
+		await sync(purchase("natural-contains", "Loja Mercado Bom Shopping"));
+		const exact = await missing.applyStoreRule("owner", {
+			description: "Farmácia Central",
+			storeName: "Farmácia Central",
+		});
+		const ends = await missing.applyStoreRule("owner", {
+			description: "Filial Centro Padaria Nova",
+			storeName: "Padaria Nova",
+		});
+		const contains = await missing.applyStoreRule("owner", {
+			description: "Loja Mercado Bom Shopping",
+			storeName: "Mercado Bom",
+		});
+		const rules = (await missing.listMissingStores("owner")).rules;
+		expect(rules).toContainEqual({
+			description: "farmacia central",
+			id: exact.id,
+			position: "EXACT",
+			storeName: "Farmácia Central",
+		});
+		expect(rules).toContainEqual({
+			description: "padaria nova",
+			id: ends.id,
+			position: "ENDS",
+			storeName: "Padaria Nova",
+		});
+		expect(rules).toContainEqual({
+			description: "mercado bom",
+			id: contains.id,
+			position: "CONTAINS",
+			storeName: "Mercado Bom",
+		});
+		// A rule at the end of the name covers every description ending with the store's name, not ones before it.
+		await sync(purchase("natural-ends-next", "Unidade Sul Padaria Nova"));
+		await sync(purchase("natural-ends-before", "Padaria Nova Centro"));
+		expect(await storeOf("natural-ends-next")).toBe("Padaria Nova");
+		expect(await storeOf("natural-ends-before")).toBeNull();
+		// A processor prefix is part of the description, so the store's name is at the end, not the beginning.
+		const steam = await missing.applyStoreRule("owner", {
+			description: "Pag*Steam",
+			storeName: "Steam",
+		});
+		expect((await missing.listMissingStores("owner")).rules).toContainEqual({
+			description: "steam",
+			id: steam.id,
+			position: "ENDS",
+			storeName: "Steam",
+		});
+		await sync(purchase("natural-steam-installment", "Pag*Steam 2/2"));
+		await sync(purchase("natural-steam-before", "Steam Games"));
+		expect(await storeOf("natural-steam-installment")).toBe("Steam");
+		expect(await storeOf("natural-steam-before")).toBeNull();
+		// When the store's name is not literally there, only the description itself matches.
+		const created = await missing.applyStoreRule("owner", {
+			description: "Casa Tudo",
+			storeName: "CasaTudo",
+		});
+		expect((await missing.listMissingStores("owner")).rules).toContainEqual({
+			description: "casa tudo",
+			id: created.id,
+			position: "EXACT",
+			storeName: "CasaTudo",
+		});
+		await sync(purchase("natural-casa-other", "Casa Tudo 2"));
+		expect(await storeOf("natural-casa-other")).toBeNull();
+		// Choosing the position keeps the whole description as the pattern.
+		const chosen = await missing.applyStoreRule("owner", {
+			description: "Unidade Sul Padaria Nova",
+			position: "STARTS",
+			storeName: "Padaria Nova",
+		});
+		expect((await missing.listMissingStores("owner")).rules).toContainEqual({
+			description: "unidade sul padaria nova",
+			id: chosen.id,
+			position: "STARTS",
+			storeName: "Padaria Nova",
+		});
+	});
+
 	test("a pattern the user noticed holds for them at once and for everybody after the review", async () => {
 		const { learnStoreTaxIds } = await import("~/modules/stores/application/store-tax-ids");
 		const { storeNameForDescription } = await import("~/modules/stores/application/store-rules");

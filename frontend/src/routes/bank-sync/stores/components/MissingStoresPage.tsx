@@ -6,7 +6,8 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useMissingStores } from "@/hooks/use-bank-sync";
 import { BankSyncLayout } from "@/routes/bank-sync/components";
-import { MissingStoreRow } from "./MissingStoreRow";
+import { descriptionKey } from "../../../../../../shared/store-description";
+import { MissingStoreRow, type MissingStoreRowEntry } from "./MissingStoreRow";
 import { StorePatternDialog } from "./StorePatternDialog";
 import { StoreRulesSection } from "./StoreRulesSection";
 import { useAiStoreSuggestions } from "./use-ai-store-suggestions";
@@ -21,6 +22,7 @@ const layout = {
 export function MissingStoresPage() {
 	const query = useMissingStores();
 	const [creating, setCreating] = useState(false);
+	const [choices, setChoices] = useState<ReadonlyMap<string, string>>(new Map());
 	const ai = useAiStoreSuggestions(query.data?.groups ?? []);
 	if (query.isPending)
 		return (
@@ -44,6 +46,21 @@ export function MissingStoresPage() {
 			</BankSyncLayout>
 		);
 	const { groups, rules } = query.data;
+	const cards = new Map<string, { rows: MissingStoreRowEntry[]; storeName: string }>();
+	for (const group of groups) {
+		const answer = ai.answers.get(group.key);
+		const storeName = choices.get(group.key) ?? group.suggestion?.storeName ?? answer?.storeName ?? "";
+		const id = storeName === "" ? `key:${group.key}` : `store:${descriptionKey(storeName)}`;
+		const card = cards.get(id) ?? { rows: [], storeName };
+		card.rows.push({ ai: answer, group });
+		cards.set(id, card);
+	}
+	const choose = (rows: readonly MissingStoreRowEntry[], storeName: string) =>
+		setChoices(current => {
+			const next = new Map(current);
+			for (const row of rows) next.set(row.group.key, storeName);
+			return next;
+		});
 	return (
 		<BankSyncLayout {...layout}>
 			<ActionGroup>
@@ -66,8 +83,13 @@ export function MissingStoresPage() {
 			<StorePatternDialog groups={groups} onOpenChange={setCreating} open={creating} />
 			{groups.length ? (
 				<ul aria-label="Lojas não identificadas" className="grid gap-3">
-					{groups.map(group => (
-						<MissingStoreRow ai={ai.answers.get(group.key)} group={group} key={group.key} />
+					{[...cards].map(([id, card]) => (
+						<MissingStoreRow
+							key={id}
+							onStoreChange={name => choose(card.rows, name)}
+							rows={card.rows}
+							storeName={card.storeName}
+						/>
 					))}
 				</ul>
 			) : (
