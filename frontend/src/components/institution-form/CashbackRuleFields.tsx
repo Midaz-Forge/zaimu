@@ -201,6 +201,45 @@ export function CashbackRuleFields({
 					value={String(rule.estimatedDays || "")}
 				/>
 			)}
+			{cardTiers.length > 0 && (
+				<fieldset className="m-0 min-w-0 border-0 p-0">
+					<legend className="text-muted-foreground mb-1 p-0 text-[11px] font-bold tracking-[.08em] uppercase">
+						Níveis do cartão
+					</legend>
+					<div className="flex flex-wrap gap-1">
+						{cardTiers.map(tier => {
+							const selected = (rule.cardTiers ?? []).some(
+								item => item.toLocaleLowerCase("pt-BR") === tier.toLocaleLowerCase("pt-BR"),
+							);
+							return (
+								<CheckboxField
+									checkboxProps={{
+										checked: selected,
+										onCheckedChange: checked => {
+											const current = rule.cardTiers ?? [];
+											const next =
+												checked === true
+													? [...current, tier]
+													: current.filter(
+															item =>
+																item.toLocaleLowerCase("pt-BR") !==
+																tier.toLocaleLowerCase("pt-BR"),
+														);
+											patch({ cardTiers: next });
+										},
+									}}
+									key={tier}
+								>
+									{tier}
+								</CheckboxField>
+							);
+						})}
+					</div>
+					<p className="text-muted-foreground m-0 text-xs">
+						Sem níveis escolhidos, vale para qualquer cartão.
+					</p>
+				</fieldset>
+			)}
 			<div className="flex flex-wrap items-center justify-between gap-2">
 				<CheckboxField
 					checkboxProps={{
