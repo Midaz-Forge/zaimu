@@ -16,11 +16,31 @@ export interface RewardDestination {
 	networkId: string | null;
 }
 
+/** Money the user's account already holds; the payment's currency only when it holds that too or there is no account. */
+async function destinationCurrency(
+	query: RawQuery,
+	input: { institutionId: string; purchaseCurrency: string; type: CashbackDestinationType; userId: string },
+	restrictedStoreId: string | null,
+) {
+	const [held] = await query<{ assetCode: string }>(
+		`SELECT f."assetCode" FROM "FinancialAccount" a JOIN "FinancialAccountAsset" f ON f."financialAccountId"=a."id"
+		 JOIN "Asset" asset ON asset."code"=f."assetCode" AND asset."kind"='FIAT'
+		 LEFT JOIN "RewardsAccount" r ON r."financialAccountId"=a."id"
+		 WHERE a."userId"=$1 AND a."institutionId"=$2 AND a."type"=$3::"FinancialAccountType"
+		 AND ($3<>'REWARDS' OR (r."kind"='CASHBACK' AND r."assetCode"=f."assetCode"))
+		 AND a."restrictedStoreId" IS NOT DISTINCT FROM $4::varchar
+		 ORDER BY f."assetCode"=$5 DESC,a."createdAt",a."id",f."assetCode"=a."yieldCurrency" DESC NULLS LAST,f."assetCode" LIMIT 1`,
+		[input.userId, input.institutionId, input.type, restrictedStoreId, input.purchaseCurrency],
+	);
+	return held?.assetCode ?? input.purchaseCurrency;
+}
+
 /** Account of the institution that receives a rule's cashback: the user's own when there is one, else a new nameless one. */
 export async function ruleDestination(
 	query: RawQuery,
 	input: {
-		assetCode: string;
+		/** Null follows the currency of the account that receives it. */
+		assetCode: string | null;
 		institutionId: string;
 		networkId: string | null;
 		purchaseCurrency: string;
@@ -29,9 +49,7 @@ export async function ruleDestination(
 		userId: string;
 	},
 ): Promise<RewardDestination> {
-	const { assetCode, institutionId, networkId, type, userId } = input;
-	await ensureAccountAssetCatalog(assetCode);
-	if (isCryptoAsset(assetCode)) await assertVisibleAsset(assetCode, userId);
+	const { institutionId, networkId, type, userId } = input;
 	if (type === "CRYPTO") {
 		if (!networkId) throw new HttpException("Selecione a rede do ativo", 400);
 		await visibleNetwork(userId, networkId);
@@ -46,6 +64,9 @@ export async function ruleDestination(
 		if (!store) throw new HttpException("Loja da restrição do cashback não encontrada", 400);
 		restrictedStoreId = store.id;
 	}
+	const assetCode = input.assetCode ?? (await destinationCurrency(query, input, restrictedStoreId));
+	await ensureAccountAssetCatalog(assetCode);
+	if (isCryptoAsset(assetCode)) await assertVisibleAsset(assetCode, userId);
 	await query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))", [
 		`cashback-destination:${userId}:${institutionId}:${type}:${assetCode}:${restrictedStoreId ?? ""}`,
 	]);

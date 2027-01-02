@@ -67,6 +67,15 @@ describe("profile section summaries", () => {
 		);
 	});
 
+	test("a rule without a currency follows the account that receives the cashback", () => {
+		expect(profileCashbackSummary({ cashbackRules: [cashbackRule] })).toContain(
+			"em moeda da conta de destino",
+		);
+		expect(profileCashbackSummary({ cashbackRules: [{ ...cashbackRule, assetCode: "USD" }] })).toContain(
+			"em usd",
+		);
+	});
+
 	test("show only the loan conventions the profile changes", () => {
 		expect(profileLoanSummary({ loan: { dayCount: "ACTUAL_30" } })).toBe(
 			"Contagem dos juros: dias corridos (dias ÷ 30)",

@@ -346,6 +346,28 @@ describe("institution rules", () => {
 		expect((await entries("mp-checking")).map(row => row.amount)).toEqual([3, 3, 10]);
 	});
 
+	test("a payment in another currency is credited in the currency of the destination account", async () => {
+		await setRules([rule({ destinationType: "CHECKING" })]);
+		await sql.executeRaw(`
+ INSERT INTO "Asset" ("code","kind","name","decimals") VALUES ('USD','FIAT','Dólar',2) ON CONFLICT ("code") DO NOTHING;
+ INSERT INTO "FinancialAccount" ("id","userId","name","type","institutionId","yieldCurrency") VALUES ('nu-dollar','owner','Conta dólar','CHECKING','nu','USD');
+ INSERT INTO "FinancialAccountAsset" ("financialAccountId","assetCode","balance") VALUES ('nu-dollar','USD',0);
+ INSERT INTO "Transaction" ("id","userId","type","amount","currency","bookingCurrency","date","originFinancialAccountId","storeName") VALUES ('dollar-purchase','owner','EXPENSE',100,'USD','USD','2026-03-02','nu-dollar','Mercado Livre')`);
+		await withRawTransaction(query =>
+			refreshCashback(query, OWNER, [{ rematch: true, source: { transactionId: "dollar-purchase" } }]),
+		);
+
+		const [reward] = await actions.listCashback(OWNER, { transactionId: "dollar-purchase" });
+		// 3% of US$ 100 at R$ 5 per dollar.
+		expect(reward).toMatchObject({
+			assetCode: "BRL",
+			destinationAccountId: "mp-checking",
+			expectedAmount: "15.00",
+		});
+		expect(await balance("mp-checking", "BRL")).toBe(15);
+		expect(await balance("mp-checking", "USD")).toBe(0);
+	});
+
 	test("credits crypto on the configured asset and network by the quote of the purchase date", async () => {
 		await setRules([rule({ assetCode: "USDC", destinationType: "CRYPTO", networkId: "net-test" })]);
 		const id = await buy();

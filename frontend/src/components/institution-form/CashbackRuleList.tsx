@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/Button";
 import { CashbackRuleFields } from "./CashbackRuleFields";
 
 const newRule = (): CashbackRule => ({
-	assetCode: null,
+	assetCode: "BRL",
 	cardTiers: [],
 	cumulative: false,
 	destinationType: "REWARDS",

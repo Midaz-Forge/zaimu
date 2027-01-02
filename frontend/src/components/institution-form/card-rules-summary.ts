@@ -107,7 +107,7 @@ const cashbackRuleValue = (rule: NonNullable<InstitutionCardRules["cashbackRules
 		...(rule.tags?.length ? [`tags: ${rule.tags.join(", ")}`] : []),
 		...(rule.cardTiers?.length ? [`níveis: ${rule.cardTiers.join(", ")}`] : []),
 		cashbackScopeLabels[rule.paymentScope],
-		`${cashbackDestinationLabels[rule.destinationType]} em ${rule.assetCode ?? "moeda da compra"}${
+		`${cashbackDestinationLabels[rule.destinationType]} em ${rule.assetCode ?? "moeda da conta de destino"}${
 			rule.restrictedStore ? ` (restrita a ${rule.restrictedStore})` : ""
 		}`,
 		rule.estimatedDays === null ? "na hora" : `em ${rule.estimatedDays} dias, após confirmação`,

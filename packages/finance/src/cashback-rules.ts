@@ -6,7 +6,7 @@ export type CashbackPaymentScope = "ANY" | "INSTITUTION" | "INSTITUTION_ACCOUNT"
 export type CashbackDestinationType = "CASH" | "CHECKING" | "CRYPTO" | "REWARDS" | "SAVINGS";
 
 export interface CashbackRule {
-	/** Asset the reward is booked in; the purchase currency when absent. */
+	/** Asset the reward is booked in; absent follows the account that receives it. */
 	assetCode?: string | null;
 	/** Card tiers the purchase card must belong to; empty covers every tier. */
 	cardTiers?: string[];

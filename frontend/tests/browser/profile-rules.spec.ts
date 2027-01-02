@@ -148,6 +148,8 @@ for (const width of [1280, 390])
 		await dialog.getByRole("button", { name: "Adicionar regra" }).click();
 		await dialog.getByLabel("Nome da regra").fill("Amazon");
 		await dialog.getByRole("textbox", { name: "Cashback" }).fill("300");
+		await expect(dialog.getByText("Moeda da conta", { exact: true })).toBeVisible();
+		await expect(dialog.getByText("Receber na moeda da compra")).toHaveCount(0);
 		await dialog.getByRole("button", { name: "Selecionar tags" }).click();
 		await page.getByText("Alimentação", { exact: true }).click();
 		await page.keyboard.press("Escape");
@@ -161,6 +163,7 @@ for (const width of [1280, 390])
 					creditCardRules: {
 						cashbackRules: [
 							{
+								assetCode: "BRL",
 								cardTiers: ["Platinum"],
 								name: "Amazon",
 								rate: 3,

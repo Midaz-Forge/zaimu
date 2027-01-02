@@ -147,7 +147,7 @@ export function CashbackRuleFields({
 					label="Conta que recebe"
 					onValueChange={type =>
 						patch({
-							assetCode: type === "CRYPTO" ? "USDC" : null,
+							assetCode: type === "CRYPTO" ? "USDC" : crypto ? "BRL" : rule.assetCode,
 							destinationType: type as CashbackDestinationType,
 							networkId: null,
 						})
@@ -156,30 +156,21 @@ export function CashbackRuleFields({
 					placeholder="Ex: Cashback"
 					value={rule.destinationType}
 				/>
-				{(crypto || rule.assetCode) && (
-					<CurrencySelect
-						assetKind={crypto ? "crypto" : "fiat"}
-						label="Moeda recebida"
-						onValueChange={assetCode => patch({ assetCode })}
-						value={rule.assetCode ?? ""}
-					/>
-				)}
+				<CurrencySelect
+					assetKind={crypto ? "crypto" : "fiat"}
+					label="Moeda da conta"
+					onValueChange={assetCode => patch({ assetCode })}
+					placeholder={crypto ? undefined : "A da conta existente"}
+					required={crypto}
+					value={rule.assetCode ?? ""}
+				/>
 			</FormFieldRow>
-			{crypto ? (
+			{crypto && (
 				<NetworkPicker
 					assetCode={rule.assetCode}
 					onChange={networkId => patch({ networkId })}
 					value={rule.networkId ?? null}
 				/>
-			) : (
-				<CheckboxField
-					checkboxProps={{
-						checked: !rule.assetCode,
-						onCheckedChange: checked => patch({ assetCode: checked === true ? null : "BRL" }),
-					}}
-				>
-					Receber na moeda da compra
-				</CheckboxField>
 			)}
 			<CheckboxField
 				checkboxProps={{

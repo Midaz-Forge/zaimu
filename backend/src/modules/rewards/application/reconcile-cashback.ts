@@ -299,7 +299,7 @@ async function reconcilePurchase(
 			if (rewards.some(reward => reward.ruleId === rule.id)) continue;
 			try {
 				const destination = await ruleDestination(query, {
-					assetCode: rule.assetCode ?? row.currency,
+					assetCode: rule.assetCode ?? null,
 					institutionId,
 					networkId: rule.networkId ?? null,
 					purchaseCurrency: row.currency,
