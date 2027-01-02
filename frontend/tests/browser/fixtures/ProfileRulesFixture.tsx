@@ -10,7 +10,12 @@ import { useAuthStore } from "@/stores/auth";
 
 const institution: InstitutionFormSource = {
 	accountTypes: ["CHECKING", "CREDIT_CARD"],
-	creditCardRules: { cardNetwork: "MASTERCARD", cashback: null, workingDueDate: false },
+	creditCardRules: {
+		cardNetwork: "MASTERCARD",
+		cardTiers: ["Gold", "Platinum"],
+		cashback: null,
+		workingDueDate: false,
+	},
 	creditStatementClosingInclusive: true,
 	id: "fixture",
 	name: "Banco",

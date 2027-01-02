@@ -99,13 +99,20 @@ for (const width of [1280, 390])
 		await page.keyboard.press("Escape");
 		await dialog.getByRole("button", { name: "Selecionar loja" }).nth(1).click();
 		await page.getByRole("button", { name: "Amazon" }).last().click();
+		await dialog.getByRole("checkbox", { name: "Platinum" }).check();
 		await expect
 			.poll(async () => (await proposal(page)).profiles)
 			.toMatchObject([
 				{
 					creditCardRules: {
 						cashbackRules: [
-							{ name: "Amazon", rate: 3, restrictedStore: "Amazon", tags: ["Alimentação"] },
+							{
+								cardTiers: ["Platinum"],
+								name: "Amazon",
+								rate: 3,
+								restrictedStore: "Amazon",
+								tags: ["Alimentação"],
+							},
 						],
 					},
 					id: "epic",
