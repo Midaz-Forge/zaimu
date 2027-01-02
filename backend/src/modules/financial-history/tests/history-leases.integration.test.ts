@@ -4,7 +4,6 @@ import { createEventEnvelope } from "~/shared/application/events";
 import type { queryRaw, withRawTransaction } from "~/shared/infra/sql";
 import { requireFixtureUrl } from "../../../../../scripts/testing/fixture";
 import { requestHistoryCollection, runHistoryUnit } from "../application/history-collections";
-
 import { referenceRateCoveredDaysSql } from "../application/reference-rate-coverage-sql";
 
 const url = requireFixtureUrl("HISTORY_SQL_TEST_URL");
@@ -21,7 +20,8 @@ describe("local PostgreSQL history fencing", () => {
 		userIds: [],
 	});
 	const execute = (client: Client) =>
-		(async (sql: string, values?: unknown[]) => (await client.query(sql, values)).rows) as typeof queryRaw;
+		(async (sql: string, values?: unknown[]) =>
+			(await client.query(sql, values)).rows) as typeof queryRaw;
 	beforeAll(async () => {
 		first = new Client({ connectionString: url });
 		second = new Client({ connectionString: url });
@@ -141,7 +141,8 @@ describe("local PostgreSQL history fencing", () => {
 			transaction,
 		};
 		await requestHistoryCollection("CURRENCY", ["USD", "BRL"], "2026-10-08", dependencies);
-		expect(queries).toBe(11);
+		// One set of statements for every series: collection, locks, units, membership, completion, scheduling.
+		expect(queries).toBe(6);
 		expect(published).toHaveLength(729);
 		expect(new Set(published).size).toBe(729);
 		expect(
@@ -152,8 +153,11 @@ describe("local PostgreSQL history fencing", () => {
 			).rows[0].count,
 		).toBe(1);
 		const versions = async () =>
-			(await first.query(`SELECT "id", xmin::text AS version FROM "FinancialHistoryUnit" ORDER BY "id"`))
-				.rows;
+			(
+				await first.query(
+					`SELECT "id", xmin::text AS version FROM "FinancialHistoryUnit" ORDER BY "id"`,
+				)
+			).rows;
 		const beforeVersions = await versions();
 		await requestHistoryCollection("CURRENCY", ["BRL", "USD"], "2026-10-08", dependencies);
 		expect(await versions()).toEqual(beforeVersions);
@@ -167,8 +171,11 @@ describe("local PostgreSQL history fencing", () => {
 			}),
 		).rejects.toThrow("Expected rollback");
 		expect(
-			(await first.query(`SELECT count(*)::int AS count FROM "FinancialHistoryUnit" WHERE "series"='EUR'`))
-				.rows[0].count,
+			(
+				await first.query(
+					`SELECT count(*)::int AS count FROM "FinancialHistoryUnit" WHERE "series"='EUR'`,
+				)
+			).rows[0].count,
 		).toBe(0);
 	});
 

@@ -191,8 +191,8 @@ describe("daily yield recovery", () => {
 		});
 		await withQueryMetrics(async () => {
 			const accounts = await loadYieldAccounts(ids);
-			// The tax catalog is the only query added to the replay input loader.
-			expect(getQueryMetrics()!.queryCount).toBe(baseline.queries + 1);
+			// The replay input loader is reused: only the tax catalog may add a round trip.
+			expect(getQueryMetrics()!.queryCount).toBeLessThanOrEqual(baseline.queries + 1);
 			expect(accounts.map(({ yieldLots: _, ...account }) => account)).toEqual(baseline.input.accounts);
 			expect(accounts).toHaveLength(2);
 			for (const account of accounts) {

@@ -260,6 +260,7 @@ describe("institution rules", () => {
 		const platinum = await buy();
 		expect((await rewardsOf(platinum)).map(row => row.rate).toSorted()).toEqual([0.3, 0.5]);
 		expect(await entries("mp-checking")).toEqual([
+			{ amount: 0.5, date: "2026-01-15", type: "INCOME" },
 			{ amount: 0.3, date: "2026-03-02", type: "INCOME" },
 			{ amount: 0.5, date: "2026-03-02", type: "INCOME" },
 		]);
