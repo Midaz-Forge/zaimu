@@ -48,7 +48,7 @@ export async function reviewCryptoAssetProposal(
 		if (asset.status !== "PENDING") throw new HttpException("Criptomoeda já revisada", 409);
 		const status = action === "APPROVE" ? "APPROVED" : "REJECTED";
 		await executeRaw(
-			`UPDATE "Asset" SET "status"=$2,"userId"=CASE WHEN $2='APPROVED' THEN NULL ELSE "userId" END,"updatedAt"=NOW() WHERE "code"=$1`,
+			`UPDATE "Asset" SET "status"=$2::varchar,"userId"=CASE WHEN $2::varchar='APPROVED' THEN NULL ELSE "userId" END,"updatedAt"=NOW() WHERE "code"=$1`,
 			[asset.code, action === "APPROVE" ? "APPROVED" : "REJECTED_PRIVATE"],
 		);
 		await executeRaw(

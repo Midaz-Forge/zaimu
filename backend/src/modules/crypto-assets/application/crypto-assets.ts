@@ -96,8 +96,9 @@ function resolvePeg(requested: string | null, base: string | null, marketQuote: 
 			400,
 		);
 	if (marketQuote) throw new HttpException("Esta criptomoeda já tem cotação de mercado", 400);
-	if (isCryptoAsset(peg)) throw new HttpException("A paridade deve ser com uma moeda fiduciária", 400);
+	// Any code that is not three letters counts as crypto, so the format is checked first.
 	if (!/^[A-Z]{3}$/.test(peg)) throw new HttpException("Moeda de paridade inválida", 400);
+	if (isCryptoAsset(peg)) throw new HttpException("A paridade deve ser com uma moeda fiduciária", 400);
 	return peg;
 }
 
