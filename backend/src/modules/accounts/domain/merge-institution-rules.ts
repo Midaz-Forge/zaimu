@@ -152,6 +152,7 @@ const CARD_RULE_KEYS = [
 	"loan",
 	"loanPaymentSameInstitution",
 	"cardNetwork",
+	"cardTiers",
 	"transitionMode",
 	"installmentMode",
 	"cashbackRules",
@@ -208,6 +209,7 @@ function mergeCardRules(
 
 const PROFILE_RULE_KEYS = [
 	"cardNetwork",
+	"cardTiers",
 	"cashback",
 	"cashbackRules",
 	"creditInstallmentRemainderOnFirst",

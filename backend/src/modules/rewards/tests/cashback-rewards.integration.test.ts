@@ -182,7 +182,7 @@ beforeAll(async () => {
 beforeEach(async () => {
 	await setRules([]);
 	await setProfileRules("mp-default", []);
-	await sql.executeRaw(`DELETE FROM "CashbackReward"; DELETE FROM "CashbackRefresh"; DELETE FROM "AppNotification"; DELETE FROM "CreditPurchaseRecord"; DELETE FROM "Transaction";
+	await sql.executeRaw(`UPDATE "CreditCard" SET "cardTier"=NULL WHERE "id" IN ('mp-card','nu-card'); DELETE FROM "CashbackReward"; DELETE FROM "CashbackRefresh"; DELETE FROM "AppNotification"; DELETE FROM "CreditPurchaseRecord"; DELETE FROM "Transaction";
 	DELETE FROM "Loan"; DELETE FROM "DetachedRewardCredit";
 	DELETE FROM "FinancialAccount" WHERE "id" NOT IN ('mp-card-account','nu-card-account','mp-checking','nu-checking','meliuz')`);
 });
@@ -207,6 +207,69 @@ describe("institution rules", () => {
 		expect(await rewardsOf(elsewhere)).toEqual([]);
 		expect(await cardCashback(elsewhere)).toBe(0.5);
 		expect(await entries("mp-checking")).toEqual([{ amount: 3, date: "2026-03-02", type: "INCOME" }]);
+	});
+
+	test("card tiers qualify rules and stack the subscription onto the card's own rate", async () => {
+		const defaultRules = {
+			cardTiers: ["Gold", "Platinum"],
+			cashback: null,
+			cashbackRules: [
+				rule({
+					cardTiers: ["Platinum"],
+					destinationType: "CHECKING",
+					name: "Platinum",
+					rate: 0.5,
+				}),
+			],
+			workingDueDate: false,
+		};
+		const mais = {
+			...defaultRules,
+			cashbackRules: [
+				...defaultRules.cashbackRules,
+				rule({
+					cardTiers: ["Platinum"],
+					cumulative: true,
+					destinationType: "CHECKING",
+					name: "PicPay Mais Platinum",
+					rate: 0.3,
+				}),
+				rule({
+					cardTiers: ["Gold"],
+					cumulative: true,
+					destinationType: "CHECKING",
+					name: "PicPay Mais Gold",
+					rate: 0.5,
+				}),
+			],
+		};
+		await queryRaw(
+			`UPDATE "FinancialInstitutionProfile" SET "creditCardRules"=$1::json WHERE "id"='mp-default'`,
+			[JSON.stringify(defaultRules)],
+		);
+		await queryRaw(
+			`UPDATE "FinancialInstitutionProfile" SET "creditCardRules"=$1::json WHERE "id"='meli-plus'`,
+			[JSON.stringify(mais)],
+		);
+		await queryRaw(`UPDATE "CreditCard" SET "cardTier"='Platinum' WHERE "id"='mp-card'`);
+		// Before the subscription: only Platinum earns, 0.5% from the card rule.
+		const before = await buy({ date: "2026-01-15" });
+		expect((await rewardsOf(before)).map(row => [row.rate, row.status])).toEqual([[0.5, "CONFIRMED"]]);
+		expect(await cardCashback(before)).toBeNull();
+		// With the subscription: Platinum card 0.5% + subscription 0.3% = 0.8%.
+		const platinum = await buy();
+		expect((await rewardsOf(platinum)).map(row => row.rate).toSorted()).toEqual([0.3, 0.5]);
+		expect(await entries("mp-checking")).toEqual([
+			{ amount: 0.3, date: "2026-03-02", type: "INCOME" },
+			{ amount: 0.5, date: "2026-03-02", type: "INCOME" },
+		]);
+		// Gold card: no card rule, only the subscription's 0.5%.
+		await queryRaw(`UPDATE "CreditCard" SET "cardTier"='Gold' WHERE "id"='mp-card'`);
+		const gold = await buy();
+		expect((await rewardsOf(gold)).map(row => row.rate)).toEqual([0.5]);
+		// Without a tier no tier rule applies (the card's own reward is now none).
+		await queryRaw(`UPDATE "CreditCard" SET "cardTier"=NULL WHERE "id"='mp-card'`);
+		expect(await rewardsOf(await buy())).toEqual([]);
 	});
 
 	test("a cumulative rule adds to the card's cashback and a merged store still matches", async () => {

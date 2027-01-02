@@ -143,6 +143,7 @@ const accountColumns = [
 ] as const;
 const cardColumns = [
 	"cardNetwork",
+	"cardTier",
 	"lastFourDigits",
 	"paymentAccountId",
 	"paymentSuggestionsEnabled",
@@ -763,6 +764,7 @@ export const SyncController = new Elysia({ prefix: "/sync" })
 									"calendarHistory",
 								) ?? null,
 							cardNetwork: normalizeCardNetwork(value<unknown>(entity, "cardNetwork")),
+							cardTier: value<string | null | undefined>(entity, "cardTier")?.trim() || null,
 							cashbackAccountId,
 							cashbackRate: nullableNumeric<5, 2>(cashbackSettings.cashbackRate),
 							cashbackYieldPeriod: cashbackSettings.cashbackYieldPeriod,

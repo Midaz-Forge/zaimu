@@ -3,8 +3,11 @@ import { CardNetworkDTO } from "~/modules/creditCards/infra/elysia/CardIdentityD
 import { InstitutionRefundPoliciesBody } from "./institution-refund-policies";
 
 const Positive = t.Number({ exclusiveMinimum: 0 });
+const CardTiersDTO = t.Array(t.String({ maxLength: 40, minLength: 1 }), { maxItems: 20 });
 export const CashbackRuleDTO = t.Object({
 	assetCode: t.Optional(t.Nullable(t.String({ pattern: "^[A-Z0-9]{2,12}$" }))),
+	/** Card tiers the purchase card must belong to; empty covers every tier. */
+	cardTiers: t.Optional(CardTiersDTO),
 	cumulative: t.Boolean(),
 	destinationType: t.Union([
 		t.Literal("CASH"),
@@ -33,6 +36,8 @@ export const CashbackRuleDTO = t.Object({
 });
 export const InstitutionCardRulesDTO = t.Object({
 	cardNetwork: t.Optional(CardNetworkDTO),
+	/** Card tiers the institution offers; empty while none is organized. */
+	cardTiers: t.Optional(CardTiersDTO),
 	cashback: t.Nullable(
 		t.Object({
 			assetCode: t.Optional(t.String({ pattern: "^[A-Z0-9]{2,12}$" })),

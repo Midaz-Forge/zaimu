@@ -544,6 +544,7 @@ export const AccountsController = new Elysia({ prefix: "/financial-accounts" })
 									"dueDay",
 									"workingDueDate",
 									"cardNetwork",
+									"cardTier",
 									"lastFourDigits",
 									"restrictedStoreId",
 								)
@@ -864,6 +865,7 @@ export const AccountsController = new Elysia({ prefix: "/financial-accounts" })
 									securityDeposit: String(body.creditCard.securityDeposit),
 								}),
 								cardNetwork: body.creditCard.cardNetwork ?? undefined,
+								cardTier: body.creditCard.cardTier ?? undefined,
 								lastFourDigits: body.creditCard.lastFourDigits ?? undefined,
 								statementDay: body.creditCard.statementDay,
 								workingDueDate: body.creditCard.workingDueDate ?? false,
@@ -887,6 +889,7 @@ export const AccountsController = new Elysia({ prefix: "/financial-accounts" })
 								"dueDay",
 								"workingDueDate",
 								"cardNetwork",
+								"cardTier",
 								"lastFourDigits",
 								"restrictedStoreId",
 								"createdAt",
@@ -1373,6 +1376,7 @@ export const AccountsController = new Elysia({ prefix: "/financial-accounts" })
 							"dueDay",
 							"workingDueDate",
 							"cardNetwork",
+							"cardTier",
 							"lastFourDigits",
 							"restrictedStoreId",
 						)
@@ -1465,6 +1469,9 @@ export const AccountsController = new Elysia({ prefix: "/financial-accounts" })
 							...(body.creditCard.cardNetwork !== undefined && {
 								cardNetwork: body.creditCard.cardNetwork,
 							}),
+							...(body.creditCard.cardTier !== undefined && {
+								cardTier: body.creditCard.cardTier,
+							}),
 							...(body.creditCard.lastFourDigits !== undefined && {
 								lastFourDigits: body.creditCard.lastFourDigits,
 							}),
@@ -1492,6 +1499,7 @@ export const AccountsController = new Elysia({ prefix: "/financial-accounts" })
 								"dueDay",
 								"workingDueDate",
 								"cardNetwork",
+								"cardTier",
 								"lastFourDigits",
 								"restrictedStoreId",
 								"createdAt",
