@@ -328,7 +328,8 @@ export function DebtsPage() {
 					onSaved={refresh}
 					onSubmit={async draft => {
 						const person = editingPerson;
-						const linked = person.connectionStatus === "ACCEPTED";
+						const linked =
+							person.connectionStatus === "ACCEPTED" || person.connectionStatus === "ENDED";
 						const accountEmail = draft.accountEmail.trim().toLowerCase();
 						const current = (await dataService.debts.getLedger()).people.find(
 							row => row.id === person.id,

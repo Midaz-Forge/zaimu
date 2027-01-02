@@ -65,7 +65,7 @@ export function DebtPersonCard({
 		null,
 		viewNullableId,
 	);
-	const linked = person.connectionStatus === "ACCEPTED";
+	const linked = person.connectionStatus === "ACCEPTED" || person.connectionStatus === "ENDED";
 	const expanded = selectedPerson === person.id;
 	const setExpanded = (open: boolean) => setSelectedPerson(open ? person.id : null);
 	const identity = useCacheIdentity();

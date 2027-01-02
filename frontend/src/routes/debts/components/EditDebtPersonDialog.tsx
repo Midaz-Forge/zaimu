@@ -38,7 +38,7 @@ export function EditDebtPersonDialog({
 		setName(initialDraft?.name ?? person.name);
 		setAccountEmail(initialDraft?.accountEmail ?? person.accountEmail ?? "");
 	}, [initialDraft, open, person.accountEmail, person.name, setAccountEmail, setName]);
-	const linked = person.connectionStatus === "ACCEPTED";
+	const linked = person.connectionStatus === "ACCEPTED" || person.connectionStatus === "ENDED";
 	return (
 		<Dialog onOpenChange={onOpenChange} open={open}>
 			<DialogContent className="sm:max-w-lg">

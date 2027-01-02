@@ -1192,9 +1192,12 @@ export const DebtsController = new Elysia({ prefix: "/debts" })
 				);
 			const personId = (ownEvent ? body.personId : undefined) ?? event.debtPersonId;
 			if (!personId) throw new HttpException("Pessoa da dívida não encontrada", 404);
-			const connectionId = ownEvent
+			const resolvedConnectionId = ownEvent
 				? (await resolveDebtPersonConnection(personId, userId)).connectionId
 				: event.connectionId;
+			const connectionId =
+				resolvedConnectionId ??
+				(ownEvent && personId === event.debtPersonId ? event.connectionId : undefined);
 			const amount = body.amount ?? Number(event.amount);
 			if (body.currency && body.currency !== event.currency)
 				throw new HttpException("Moeda do lançamento existente não pode ser alterada", 409);
