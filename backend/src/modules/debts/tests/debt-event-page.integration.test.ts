@@ -23,7 +23,7 @@ const seed = async (client: Client) => {
 	);
 	await client.query(
 		`INSERT INTO "DebtPerson" ("id","userId","name","normalizedName","contactId","hiddenAt") VALUES
-		 ('a-hidden','a','Hidden','hidden','contact', now()),
+		 ('a-hidden','a','Hidden','hidden',NULL, now()),
 		 ('person','a','Bob','bob','contact', NULL)`,
 	);
 	await client.query(
@@ -147,6 +147,17 @@ describe("debt event page and invitation summary", () => {
 			eventCount: 0,
 			items: [],
 		});
+		const client = new Client({ connectionString: url });
+		await client.connect();
+		try {
+			await client.query(`UPDATE "DebtPerson" SET "hiddenAt"=now() WHERE "id"='person'`);
+			expect(
+				await getInvitationPreview("connection", "contact", "a", "b", undefined, 50),
+			).toMatchObject({ balance: 0, eventCount: 0, items: [] });
+		} finally {
+			await client.query(`UPDATE "DebtPerson" SET "hiddenAt"=NULL WHERE "id"='person'`);
+			await client.end();
+		}
 	});
 
 	test("invitation summary keeps exact numeric(20,6) sums without currency rounding", async () => {

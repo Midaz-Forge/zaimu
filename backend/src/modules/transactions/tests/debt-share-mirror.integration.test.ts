@@ -127,11 +127,6 @@ beforeAll(async () => {
 		`INSERT INTO "CreditEntryReference" ("id","purchaseId") VALUES ('dsm-purchase-entry','dsm-purchase')`,
 	);
 	await queryRaw(
-		`INSERT INTO "Loan" ("id","userId","lender","principalAmount","interestRate","totalInstallments","installmentAmount","dueDay","startDate","firstDueDate","debtEventId") VALUES
-		 ('dsm-loan',$1,'Banco','300',0,3,100,10,'2026-04-13','2026-05-10','dsm-e-loan')`,
-		[owner],
-	);
-	await queryRaw(
 		`INSERT INTO "DebtEvent" ("id","debtPersonId","connectionId","createdByUserId","kind","amount","effect","date","description","currency") VALUES
 		 ('dsm-e-expense','dsm-person','dsm-connection',$1,'TRANSACTION',40,40,'2026-04-10','Compra rateada','BRL'),
 		 ('dsm-e-income','dsm-person','dsm-connection',$1,'TRANSACTION',20,-20,'2026-04-11','Recebimento rateado','BRL'),
@@ -139,6 +134,11 @@ beforeAll(async () => {
 		 ('dsm-e-loan','dsm-person','dsm-connection',$1,'LOAN',60,60,'2026-04-13','Empréstimo Banco','BRL'),
 		 ('dsm-e-local','dsm-local',NULL,$1,'TRANSACTION',25,25,'2026-04-09','Só local','BRL'),
 		 ('dsm-e-transfer','dsm-person','dsm-connection',$1,'TRANSACTION',30,30,'2026-04-14','Pix para Bob','BRL')`,
+		[owner],
+	);
+	await queryRaw(
+		`INSERT INTO "Loan" ("id","userId","lender","principalAmount","interestRate","totalInstallments","installmentAmount","dueDay","startDate","firstDueDate","debtEventId") VALUES
+		 ('dsm-loan',$1,'Banco','300',0,3,100,10,'2026-04-13','2026-05-10','dsm-e-loan')`,
 		[owner],
 	);
 	await queryRaw(

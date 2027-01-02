@@ -43,8 +43,8 @@ beforeAll(async () => {
 			[`${id}-account`],
 		);
 		await queryRaw(
-			`INSERT INTO "BankSyncConnection" ("id","userId","provider","externalId","bankName","status","remoteAccounts","holderTaxIdHash") VALUES ($1,$2,'POLP',$1,'Banco','AUTHORISED','[]',$3)`,
-			[`${id}-conn`, id, `hash-${id}`],
+			`INSERT INTO "BankSyncConnection" ("id","userId","provider","externalId","bankName","status","remoteAccounts","holderTaxIdHash") VALUES ($1,$2,'POLP',$4,'Banco','AUTHORISED','[]',$3)`,
+			[`${id}-conn`, id, `hash-${id}`, `${id}-conn`],
 		);
 		await queryRaw(
 			`INSERT INTO "BankSyncBinding" ("id","connectionId","remoteAccountId","financialAccountId") VALUES ($1,$2,$3,$4)`,
@@ -85,7 +85,7 @@ async function movement(
 	);
 	await queryRaw(
 		`INSERT INTO "BankSyncRecord" ("id","userId","remoteAccountId","identity","snapshot","state","localKind","localId","counterpartyTaxIdHash")
-		VALUES ($1,$2,$3,$1,$4::jsonb,$5,'TRANSACTION',$1,$6)`,
+		VALUES ($1,$2,$3,$7,$4::jsonb,$5,'TRANSACTION',$1,$6)`,
 		[
 			id,
 			owner,
@@ -93,6 +93,7 @@ async function movement(
 			JSON.stringify({ amount, currency: "BRL", date, operation: "TRANSACTION", time }),
 			state,
 			party && `hash-${party}`,
+			id,
 		],
 	);
 }
