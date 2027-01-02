@@ -97,7 +97,7 @@ test("admin saves, lists, rejects cycles and removes network quote rules over HT
 		pegCurrency: null,
 	});
 	expect(cycle.status).toBe(400);
-	expect(await cycle.json()).toMatchObject({ message: expect.stringContaining("ciclo") });
+	expect(await cycle.json()).toMatchObject({ error: expect.stringContaining("ciclo") });
 	const list = await call("GET", "/NXPC/network-quotes");
 	expect((await list.json()) as unknown[]).toHaveLength(1);
 	const removed = await call("DELETE", "/NXPC/network-quotes/evm");
