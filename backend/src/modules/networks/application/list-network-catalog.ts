@@ -7,6 +7,7 @@ export type NetworkCatalogRow = VisibleNetwork & {
 	/** Admin restriction on transfers leaving the network: empty reaches any network. */
 	allowedDestinationIds: string[];
 	chainId: string | null;
+	coingeckoId: string | null;
 	/** Assets that start on this network when the user has not chosen one. */
 	defaultAssetCodes: string[];
 	iconUrl: string | null;
@@ -19,7 +20,7 @@ export type NetworkCatalogRow = VisibleNetwork & {
 /** Approved networks plus the viewer's own suggestions; admins see every network. */
 export function listNetworkCatalog(userId: string, admin = false) {
 	return queryRaw<NetworkCatalogRow>(
-		`SELECT network."id",network."name",network."normalizedName",network."status",network."version",network."userId",network."chainId",network."iconUrl",network."allowedAssetCodes",network."allowedDestinationIds",
+		`SELECT network."id",network."name",network."normalizedName",network."status",network."version",network."userId",network."chainId",network."coingeckoId",network."iconUrl",network."allowedAssetCodes",network."allowedDestinationIds",
 		 COALESCE(known."codes",'{}') AS "knownAssetCodes",COALESCE(known."defaults",'{}') AS "defaultAssetCodes",known."native" AS "nativeAssetCode"
 		 FROM "CryptoNetwork" network
 		 LEFT JOIN (SELECT "networkId",array_agg("assetCode"::text ORDER BY "assetCode") AS "codes",array_agg("assetCode"::text ORDER BY "assetCode") FILTER (WHERE "isDefault") AS "defaults",MIN("assetCode") FILTER (WHERE "native") AS "native" FROM "CryptoNetworkAsset" GROUP BY "networkId") known ON known."networkId"=network."id"
