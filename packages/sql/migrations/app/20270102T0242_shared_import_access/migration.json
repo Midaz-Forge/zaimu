@@ -1,0 +1,10 @@
+{
+  "formatVersion": 1,
+  "from": "6f54640529dcd67f2363ae38cc28ef9b68d765bab5b08f305de9de86968c55d2",
+  "to": "6f54640529dcd67f2363ae38cc28ef9b68d765bab5b08f305de9de86968c55d2",
+  "providedInvariants": [
+    "sharing.importAccess.v1"
+  ],
+  "createdAt": "2027-01-02T02:42:00.441Z",
+  "migrationHash": "4386cb86f7175c95dfd4e1f31fbe2f26e8ae338ef37de41cca103cc4e789c608"
+}
