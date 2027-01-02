@@ -73,7 +73,7 @@ for (const width of [1280, 390])
 
 		await page.getByRole("button", { exact: true, name: "Editar" }).click();
 		const dialog = page.getByRole("dialog");
-		await expect(dialog.getByText("Todos os tipos (padrão)")).toBeVisible();
+		await expect(dialog.getByRole("textbox", { name: /^Nome/ })).toBeVisible();
 		await dialog.getByRole("heading", { exact: true, name: "Tipos de conta" }).click();
 		await shot("types");
 		await dialog.getByRole("heading", { exact: true, name: "Tipos de conta" }).click();

@@ -172,7 +172,8 @@ for (const width of [1280, 390]) {
 			const writes = await open(page, baseURL, "sharing");
 			const people = page.getByRole("list", { name: "Conhecidos" });
 			await expect(people.getByText("Caio Reis", { exact: true })).toBeVisible();
-			await expect(people.getByText("Dívidas", { exact: true })).toHaveCount(0);
+			await expect(people.getByText("Dívidas", { exact: true })).toHaveCount(2);
+			await expect(people.getByText("Não sincronizadas", { exact: true })).toHaveCount(2);
 			await expect(people.getByText("Compartilha com você", { exact: true })).toHaveCount(2);
 			await shot(page, "sharing");
 			const filter = page.getByRole("combobox");

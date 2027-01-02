@@ -150,7 +150,9 @@ for (const viewport of [
 		await page.locator("#loan-purchase-cashback-rate").fill("600");
 		await page.locator("#loan-purchase-cashback-rate").blur();
 		await page.getByRole("switch", { name: /É de uma dívida/ }).click();
-		await page.getByRole("button", { name: "Selecionar pessoa da dívida" }).click();
+		const person = page.getByRole("button", { name: "Selecionar pessoa da dívida" });
+		await person.scrollIntoViewIfNeeded();
+		await person.click();
 		await page.getByRole("button", { name: "Ana Souza" }).click();
 		const deduct = page.getByRole("checkbox", { name: "Desconsiderar cashback" });
 		await expect(deduct).not.toBeChecked();

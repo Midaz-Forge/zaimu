@@ -184,7 +184,7 @@ test("dashboard waits for BRL preference instead of issuing provisional USD dema
 	release();
 	await expect(page.getByText("Evolução por período", { exact: true })).toBeVisible();
 	await expect.poll(() => requests.some(row => row.path.includes("comparison"))).toBe(true);
-	expect(requests.length).toBeGreaterThanOrEqual(2);
+	await expect.poll(() => requests.length).toBeGreaterThanOrEqual(2);
 	expect(requests.every(row => row.currency === "BRL")).toBe(true);
 	expect(historyRequests).toEqual([]);
 });
