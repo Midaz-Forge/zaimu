@@ -339,6 +339,7 @@
 	],
 	"sql:e2e": [
 		"packages/sql/tests/migrate-transition.e2e.test.ts",
+		"packages/sql/tests/prisma8-data-invariant.e2e.test.ts",
 		"packages/sql/tests/prisma8-fresh-history.e2e.test.ts",
 		"packages/sql/tests/prisma8-native-successors.e2e.test.ts"
 	],
