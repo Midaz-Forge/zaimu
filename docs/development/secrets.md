@@ -163,9 +163,10 @@ project needs no edits):
 1. `bun run cluster:bootstrap keys` creates the namespace `sops-operator` and the Secret `sops-age-keys` from the age key
    files `~/.config/sops/age/<repo>-<env>.txt` present on the machine (`SOPS_KEYS_DIR` overrides the directory). Staging and
    prod run in the same cluster, so the operator holds both keys; the script pipes them to `kubectl` and never prints them.
-2. `bun run cluster:bootstrap manifests` applies `infra/kubernetes/argocd/project.yaml`, `sops-operator.yaml` and the
+2. Fill the real values, commit and push (before the Applications exist, so the staging Application never syncs the empty
+   shipped files). When the environment already runs on a hand-made `zaimu-env`, `bun run sops:import-live <staging|prod>` rebuilds the environment's shared file from that live Secret (values piped to `sops encrypt`, never printed; it applies nothing; add `--from-namespace zaimu-prod` while the production Secret still lives in the former namespace). Otherwise: `sops infra/secrets/<env>.enc.yaml`.
+3. `bun run cluster:bootstrap manifests` applies `infra/kubernetes/argocd/project.yaml`, `sops-operator.yaml` and the
    environment Applications.
-3. Fill the real values. When the environment already runs on a hand-made `zaimu-env`, `bun run sops:import-live <staging|prod>` rebuilds the environment's shared file from that live Secret (values piped to `sops encrypt`, never printed; it applies nothing; add `--from-namespace zaimu-prod` while the production Secret still lives in the former namespace). Otherwise: `sops infra/secrets/<env>.enc.yaml`, commit, push.
 4. Migrating from the hand-made Secret: delete `zaimu-env` right before the first sync (running pods keep their
    loaded environment). The PreSync migrate Job runs before the `SopsSecret` exists on the first sync, so create the
    Secret first with `bun run cluster:bootstrap first-sync <env>` (it runs `argocd app sync <app> --resource

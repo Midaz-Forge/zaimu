@@ -30,13 +30,13 @@ export function repositoryName(remote: string, fallback: string): string {
 export function sopsSecretName(text: string): string | undefined {
 	const metadata =
 		/^kind:\s*SopsSecret\s*$(.*?)^spec:/ms.exec(text) ?? /^metadata:(.*?)^spec:/ms.exec(text);
-	return metadata ? /^ {2}name:\s*(\S+)/m.exec(metadata[1] as string)?.[1] : undefined;
+	return metadata ? /^ +name:\s*(\S+)/m.exec(metadata[1] as string)?.[1] : undefined;
 }
 
 /** `kind: Application` `metadata.name` of `infra/kubernetes/argocd/<env>.yaml`. */
 export function applicationName(text: string): string | undefined {
 	const metadata = /^metadata:(.*?)^spec:/ms.exec(text);
-	return metadata ? /^ {2}name:\s*(\S+)/m.exec(metadata[1] as string)?.[1] : undefined;
+	return metadata ? /^ +name:\s*(\S+)/m.exec(metadata[1] as string)?.[1] : undefined;
 }
 
 function secretFile(environment: Environment): string | undefined {

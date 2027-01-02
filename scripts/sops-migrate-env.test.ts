@@ -12,9 +12,9 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { keyCount, parseOptions } from "../sops-migrate-env";
+import { keyCount, parseOptions } from "./sops-migrate-env";
 
-const scripts = join(import.meta.dir, "..");
+const scripts = import.meta.dir;
 
 function sandbox() {
 	const root = mkdtempSync(join(tmpdir(), "migrate-env-"));

@@ -2,9 +2,9 @@ import { expect, test } from "bun:test";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { applicationName, keyFiles, repositoryName, sopsSecretName } from "../cluster-bootstrap";
+import { applicationName, keyFiles, repositoryName, sopsSecretName } from "./cluster-bootstrap";
 
-const scripts = join(import.meta.dir, "..");
+const scripts = import.meta.dir;
 const root = join(scripts, "..");
 
 function tool(directory: string, name: string, body: string) {
@@ -51,7 +51,7 @@ test("keys pipes the age keys to sops-age-keys without printing them", () => {
 		tool(
 			bin,
 			"kubectl",
-			`echo "$@" >> "$CAPTURE/kubectl.log"
+			`printf '%s\\n' "$*" >> "$CAPTURE/kubectl.log"
 case "$*" in
   *"create namespace"*) printf 'apiVersion: v1\\nkind: Namespace\\n' ;;
   *"create secret"*) cat > "$CAPTURE/keys.txt"; printf 'apiVersion: v1\\nkind: Secret\\n' ;;
@@ -91,7 +91,7 @@ test("manifests applies the AppProject, the operator and the environment Applica
 		const capture = join(sandbox, "capture");
 		mkdirSync(bin);
 		mkdirSync(capture);
-		tool(bin, "kubectl", `echo "$@" >> "$CAPTURE/kubectl.log"`);
+		tool(bin, "kubectl", `printf '%s\\n' "$*" >> "$CAPTURE/kubectl.log"`);
 		const result = Bun.spawnSync([process.execPath, join(scripts, "cluster-bootstrap.ts"), "manifests"], {
 			env: { CAPTURE: capture, PATH: `${bin}:/usr/bin:/bin` },
 			stderr: "pipe",
@@ -115,7 +115,7 @@ test("first-sync syncs only the environment SopsSecret", () => {
 		const capture = join(sandbox, "capture");
 		mkdirSync(bin);
 		mkdirSync(capture);
-		tool(bin, "argocd", `echo "$@" >> "$CAPTURE/argocd.log"`);
+		tool(bin, "argocd", `printf '%s\\n' "$*" >> "$CAPTURE/argocd.log"`);
 		const result = Bun.spawnSync(
 			[process.execPath, join(scripts, "cluster-bootstrap.ts"), "first-sync", "staging"],
 			{ env: { CAPTURE: capture, PATH: `${bin}:/usr/bin:/bin` }, stderr: "pipe", stdout: "pipe" },
