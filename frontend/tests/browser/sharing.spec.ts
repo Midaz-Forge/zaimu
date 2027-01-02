@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test";
 const SHOTS = process.env.SHARING_SCREENSHOTS;
 
 const share = {
+	contactId: "contact",
 	createdAt: "2026-12-01T12:00:00.000Z",
 	id: "share",
 	ownerEmail: "ana@exemplo.com",
@@ -33,6 +34,7 @@ const share = {
 const contact = {
 	accountName: "Ana Souza",
 	createdAt: "2026-12-01T12:00:00.000Z",
+	debtConnection: null,
 	direction: "RECEIVED",
 	email: "ana@exemplo.com",
 	id: "contact",

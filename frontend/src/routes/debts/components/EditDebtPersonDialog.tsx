@@ -46,7 +46,7 @@ export function EditDebtPersonDialog({
 					<DialogTitle>Editar pessoa</DialogTitle>
 					<DialogDescription>
 						{linked
-							? "Altere o nome desta pessoa. A conta Zaimu associada não pode ser alterada."
+							? "O nome desta pessoa é o apelido do conhecido: altere aqui ou em Conhecidos. A conta Zaimu associada não pode ser alterada."
 							: "Altere o nome ou associe uma conta Zaimu. Limpe o e-mail para desfazer a associação."}
 					</DialogDescription>
 				</DialogHeader>

@@ -32,6 +32,7 @@ export interface DataShareRule extends Required<DataShareRuleInput> {
 	label: null | string;
 }
 export interface DataShare {
+	contactId: string;
 	createdAt: string;
 	id: string;
 	ownerEmail: string;
@@ -58,6 +59,12 @@ export interface Contact {
 	/** The person's account name, unaffected by the nickname the user gave them. */
 	accountName: string;
 	createdAt: string;
+	/** Shared-debt connection attached to this contact, when active. */
+	debtConnection: {
+		direction: "RECEIVED" | "SENT";
+		id: string;
+		status: "ACCEPTED" | "PENDING";
+	} | null;
 	direction: "RECEIVED" | "SENT";
 	email: string;
 	id: string;

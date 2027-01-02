@@ -5,6 +5,7 @@ import { associatedPeople, matchesPeopleFilter, type PeopleFilter } from "./peop
 const contact = (personId: string, extra: Partial<Contact> = {}): Contact => ({
 	accountName: personId,
 	createdAt: "2026-01-01",
+	debtConnection: null,
 	direction: "SENT",
 	email: `${personId}@x`,
 	id: `contact-${personId}`,
@@ -15,6 +16,7 @@ const contact = (personId: string, extra: Partial<Contact> = {}): Contact => ({
 	...extra,
 });
 const share = (ownerId: string, recipientId: string, status: DataShare["status"]): DataShare => ({
+	contactId: `contact-${ownerId}-${recipientId}`,
 	createdAt: "2026-01-01",
 	id: `${ownerId}-${recipientId}`,
 	ownerEmail: `${ownerId}@x`,

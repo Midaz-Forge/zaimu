@@ -4,15 +4,17 @@ import { AppBadge } from "@/components/ui/AppBadge";
 import { Button } from "@/components/ui/Button";
 import { ConfirmActionButton } from "@/components/ui/ConfirmActionButton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/Tooltip";
-import { useContactAction } from "@/hooks/use-contacts";
+import { useContactAction, useDebtConnectionAction } from "@/hooks/use-contacts";
 import { toast } from "@/lib/toast";
 import { EditContactDialog } from "./EditContactDialog";
 import type { AssociatedPerson } from "./people";
+import { PersonRow } from "./PersonRow";
 import { ShareRow } from "./ShareRow";
 
 /** A contact and, once accepted, what each one shares with the other. */
 export function PersonCard({ person }: { person: AssociatedPerson }) {
 	const action = useContactAction();
+	const debtAction = useDebtConnectionAction();
 	const { contact, incoming, outgoing } = person;
 	const accepted = contact?.status === "ACCEPTED";
 	const invited = contact?.status === "PENDING" && contact.direction === "RECEIVED";
@@ -26,6 +28,11 @@ export function PersonCard({ person }: { person: AssociatedPerson }) {
 				onSuccess: () => toast.success(success),
 			},
 		);
+	const runDebt = (debt: Parameters<typeof debtAction.mutate>[0], success: string) =>
+		debtAction.mutate(debt, {
+			onError: error => toast.error(error.message || "Não foi possível concluir a ação de dívida."),
+			onSuccess: () => toast.success(success),
+		});
 	return (
 		<li className="border-border bg-card grid min-w-0 gap-3 rounded-2xl border p-4">
 			<div className="flex items-start justify-between gap-3">
@@ -54,7 +61,7 @@ export function PersonCard({ person }: { person: AssociatedPerson }) {
 						<ConfirmActionButton
 							confirmation={
 								accepted
-									? "Os compartilhamentos entre vocês também terminam; as dívidas continuam. Confirmar?"
+									? "Os compartilhamentos e a sincronização de dívidas entre vocês também terminam; o histórico de dívidas permanece. Confirmar?"
 									: "Cancelar este convite?"
 							}
 							disabled={action.isPending}
@@ -98,6 +105,71 @@ export function PersonCard({ person }: { person: AssociatedPerson }) {
 				<dl className="m-0 grid min-w-0 gap-3">
 					<ShareRow canShare={accepted} direction="out" person={person} share={outgoing} />
 					<ShareRow direction="in" person={person} share={incoming} />
+					{accepted && contact ? (
+						<PersonRow
+							actions={
+								contact.debtConnection ? (
+									contact.debtConnection.status === "PENDING" &&
+									contact.debtConnection.direction === "RECEIVED" ? (
+										<>
+											<Button
+												disabled={debtAction.isPending}
+												onClick={() =>
+													runDebt(
+														{ id: contact.debtConnection!.id, kind: "accept" },
+														"Dívidas sincronizadas.",
+													)
+												}
+												size="sm"
+											>
+												Aceitar
+											</Button>
+											<Button
+												disabled={debtAction.isPending}
+												onClick={() =>
+													runDebt(
+														{ id: contact.debtConnection!.id, kind: "decline" },
+														"Convite de dívida recusado.",
+													)
+												}
+												size="sm"
+												variant="outline"
+											>
+												Recusar
+											</Button>
+										</>
+									) : undefined
+								) : (
+									<Button
+										disabled={debtAction.isPending}
+										onClick={() =>
+											runDebt(
+												{ contactId: contact.id, kind: "invite" },
+												"Convite de sincronização enviado.",
+											)
+										}
+										size="sm"
+										variant="outline"
+									>
+										Sincronizar dívidas
+									</Button>
+								)
+							}
+							label="Dívidas"
+						>
+							{contact.debtConnection?.status === "ACCEPTED" ? (
+								<span>Livro de dívidas compartilhado.</span>
+							) : contact.debtConnection?.status === "PENDING" ? (
+								<span className="text-muted-foreground">
+									{contact.debtConnection.direction === "SENT"
+										? "Aguardando a pessoa aceitar a sincronização."
+										: "A pessoa convidou você para sincronizar dívidas."}
+								</span>
+							) : (
+								<span className="text-muted-foreground">Não sincronizadas</span>
+							)}
+						</PersonRow>
+					) : null}
 				</dl>
 			) : null}
 			{editing && contact ? (

@@ -135,6 +135,7 @@ import {
 	postCreditCardsByIdPurchasesByPurchaseIdRefinance,
 	postCreditCardsByIdPurchasesByPurchaseIdRefunds,
 	postCreditCardsByIdRefundReviewsByReviewIdApprove,
+	postDebtsContactsByContactIdInvite,
 	postDebtsEvents,
 	postDebtsInvitationsByIdAccept,
 	postDebtsInvitationsByIdDecline,
@@ -3564,6 +3565,10 @@ export const dataService = {
 					a.currency.localeCompare(b.currency),
 				),
 			};
+		},
+		async inviteDebtConnection(contactId: string): Promise<void> {
+			if (isGuestMode()) throw new Error("Conecte sua conta para associar usuários Zaimu.");
+			await postDebtsContactsByContactIdInvite({ path: { contactId } }).then(result => result.data);
 		},
 		async invitePerson(id: string, email: string): Promise<void> {
 			if (isGuestMode()) throw new Error("Conecte sua conta para associar usuários Zaimu.");

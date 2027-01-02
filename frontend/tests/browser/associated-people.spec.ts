@@ -5,6 +5,7 @@ test.use({ actionTimeout: 20_000 });
 const person = (personId: string, name: string, extra = {}) => ({
 	accountName: name,
 	createdAt: "2026-12-01T00:00:00.000Z",
+	debtConnection: null,
 	direction: "SENT",
 	email: `${personId}@example.com`,
 	id: `contact-${personId}`,
@@ -24,6 +25,7 @@ const account = (id: string, name: string) => ({
 	type: "CHECKING",
 });
 const share = {
+	contactId: "contact-bia",
 	createdAt: "2026-12-02T00:00:00.000Z",
 	id: "share-bia",
 	ownerEmail: "me@example.com",

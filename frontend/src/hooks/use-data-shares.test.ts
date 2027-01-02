@@ -10,6 +10,7 @@ const { shareActionChangesViews, upsertDataShare } = await import("./use-data-sh
 import type { DataShare } from "@/lib/api/data-shares";
 
 const share = (id: string, status: DataShare["status"], createdAt: string): DataShare => ({
+	contactId: `contact-${id}`,
 	createdAt,
 	id,
 	ownerEmail: "o@x",

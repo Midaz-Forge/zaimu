@@ -1,7 +1,8 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type Contact, contacts } from "@/lib/api/data-shares";
+import { dataService } from "@/lib/dataService";
 import { IDLE_POLL_MS } from "@/lib/poll-interval";
-import { useCacheIdentity } from "@/lib/query-cache";
+import { queryKeys, useCacheIdentity } from "@/lib/query-cache";
 import { everyDomainOperations } from "@/lib/realtime-operations";
 import { useAuthStore } from "@/stores/auth";
 import { dataSharesKey } from "./use-data-shares";
@@ -38,6 +39,29 @@ export function useContactAction() {
 			if (action.kind === "invite") return contacts.invite(action.email);
 			if (action.kind === "rename") return contacts.rename(action.id, action.name);
 			return contacts[action.kind](action.id);
+		},
+	});
+}
+
+type DebtConnectionAction =
+	{ kind: "invite"; contactId: string } | { kind: "accept" | "decline"; id: string };
+
+/** Invites a contact to sync debts or answers a pending shared-debt invitation. */
+export function useDebtConnectionAction() {
+	const identity = useCacheIdentity();
+	const queryClient = useQueryClient();
+	return useMutation({
+		meta: { cacheOperations: ["dataShare", "debt", ...everyDomainOperations] },
+		mutationFn: async (action: DebtConnectionAction) => {
+			if (action.kind === "invite") return dataService.debts.inviteDebtConnection(action.contactId);
+			if (action.kind === "accept") return dataService.debts.acceptInvitation(action.id);
+			return dataService.debts.declineInvitation(action.id);
+		},
+		onSuccess: async () => {
+			if (!identity) return;
+			await queryClient.invalidateQueries({ queryKey: dataSharesKey(identity) });
+			await queryClient.invalidateQueries({ queryKey: queryKeys.debts.ledger(identity) });
+			await queryClient.invalidateQueries({ queryKey: queryKeys.debts.invitations(identity) });
 		},
 	});
 }
