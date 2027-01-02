@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import type { StoredCryptoAsset } from "@/components/crypto-assets";
 import { CurrencySelect } from "@/components/currency/CurrencySelect";
 import { ActionGroup } from "@/components/ui/ActionGroup";
 import { Button } from "@/components/ui/Button";
@@ -8,9 +9,8 @@ import { NumericField } from "@/components/ui/NumericField";
 import { putCryptoAssetsByCodeQuotesByDate } from "@/lib/api";
 import { getLocalDateKey } from "@/lib/date";
 import { showToast } from "@/stores";
-import type { AdminCryptoAsset } from "./types";
 
-export function CryptoAssetQuoteForm({ asset }: { asset: AdminCryptoAsset }) {
+export function CryptoAssetQuoteForm({ asset }: { asset: StoredCryptoAsset }) {
 	const queryClient = useQueryClient();
 	const [date, setDate] = useState(getLocalDateKey());
 	const [currency, setCurrency] = useState(asset.pegCurrency ?? "USD");

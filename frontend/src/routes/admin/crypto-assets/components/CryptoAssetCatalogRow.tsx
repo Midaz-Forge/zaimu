@@ -1,12 +1,11 @@
 import { LuChartLine, LuPencil } from "react-icons/lu";
+import { quoteSource, quoteSourceLabel, type StoredCryptoAsset } from "@/components/crypto-assets";
 import { ActionGroup } from "@/components/ui/ActionGroup";
 import { Button } from "@/components/ui/Button";
 import { CryptoAssetFormDialog } from "./CryptoAssetFormDialog";
 import { CryptoAssetQuotesDialog } from "./CryptoAssetQuotesDialog";
-import { quoteSource, quoteSourceLabel } from "./quote-source";
-import type { AdminCryptoAsset } from "./types";
 
-export function CryptoAssetCatalogRow({ asset }: { asset: AdminCryptoAsset }) {
+export function CryptoAssetCatalogRow({ asset }: { asset: StoredCryptoAsset }) {
 	const source = quoteSource(asset);
 	return (
 		<article className="flex min-w-0 flex-wrap items-center gap-3 rounded-xl border p-4">

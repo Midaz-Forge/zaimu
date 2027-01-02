@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
 	deleteChainSyncAddressesById,
 	getChainSync,
@@ -12,6 +12,7 @@ import { mutationCacheMeta } from "@/lib/mutation-cache";
 import { useCacheIdentity } from "@/lib/query-cache";
 import { isRealtimeConnected } from "@/lib/realtime";
 import { showToast, useAuthStore } from "@/stores";
+import { useCurrencyStore } from "@/stores/currency";
 
 export type ChainAddress = GetChainSyncResponse["addresses"][number];
 export type ChainToken = GetChainSyncResponse["tokens"][number];
@@ -37,6 +38,7 @@ export function useChainSync() {
 const onError = (error: Error) => showToast(error.message, "negative");
 
 export function useChainSyncActions() {
+	const queryClient = useQueryClient();
 	const meta = mutationCacheMeta("chainSync");
 	const ledgerMeta = mutationCacheMeta("chainSync", "transaction");
 	return {
@@ -52,8 +54,17 @@ export function useChainSyncActions() {
 			mutationFn: (body: Parameters<typeof postChainSyncTokens>[0]["body"]) =>
 				postChainSyncTokens({ body }),
 			onError,
-			onSuccess: (_result, body) =>
-				showToast(body.assetCode ? "Movimentações lançadas." : "Token ignorado.", "positive"),
+			onSuccess: async (_result, body) => {
+				if (body.newAsset) {
+					await Promise.all([
+						useCurrencyStore.getState().refreshCryptoAssets(),
+						queryClient.invalidateQueries({ queryKey: ["admin-crypto-assets"] }),
+					]);
+					showToast("Criptomoeda criada e movimentações lançadas.", "positive");
+					return;
+				}
+				showToast(body.assetCode ? "Movimentações lançadas." : "Token ignorado.", "positive");
+			},
 		}),
 		remove: useMutation({
 			meta,

@@ -1,16 +1,16 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { LuTrash2 } from "react-icons/lu";
+import type { StoredCryptoAsset } from "@/components/crypto-assets";
 import { ActionGroup } from "@/components/ui/ActionGroup";
 import { Button } from "@/components/ui/Button";
 import { ConfirmActionButton } from "@/components/ui/ConfirmActionButton";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { deleteCryptoAssetsByCodeQuotesByDate, getCryptoAssetsByCodeQuotes } from "@/lib/api";
 import { showToast } from "@/stores";
-import type { AdminCryptoAsset } from "./types";
 
 const formatDate = (date: string) => date.split("-").reverse().join("/");
 
-export function CryptoAssetQuoteList({ asset }: { asset: AdminCryptoAsset }) {
+export function CryptoAssetQuoteList({ asset }: { asset: StoredCryptoAsset }) {
 	const queryClient = useQueryClient();
 	const query = useQuery({
 		queryFn: () =>

@@ -43,6 +43,10 @@ export function notificationText(type: string, payload: NotificationPayload) {
 	switch (type) {
 		case "CASHBACK_DUE":
 			return `O cashback${payload.name ? ` de ${payload.name}` : ""} já caiu?`;
+		case "CRYPTO_ASSET_REVIEW":
+			return "Sugestão de criptomoeda aguarda revisão";
+		case "CRYPTO_ASSET_REVIEW_RESULT":
+			return `Resultado da sugestão de criptomoeda: ${result}`;
 		case "INSTITUTION_REVIEW":
 			return "Proposta institucional aguarda revisão";
 		case "NETWORK_REVIEW":

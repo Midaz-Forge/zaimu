@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useCryptoAssets } from "@/components/crypto-assets";
 import { ActionGroup } from "@/components/ui/ActionGroup";
 import { Button } from "@/components/ui/Button";
 import { CollapsibleListingSection } from "@/components/ui/CollapsibleListingSection";
@@ -8,7 +9,6 @@ import { useDebouncedInput } from "@/hooks/use-debounced-input";
 import { useUrlViewState } from "@/hooks/use-url-view-state";
 import { viewString } from "@/lib/view-state";
 import { CryptoAssetCatalogRow } from "./CryptoAssetCatalogRow";
-import { useCryptoAssets } from "./use-crypto-assets";
 
 const pageSize = 30;
 

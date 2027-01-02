@@ -1,4 +1,5 @@
 import { type ReactNode, useState } from "react";
+import type { StoredCryptoAsset } from "@/components/crypto-assets";
 import {
 	Dialog,
 	DialogBody,
@@ -10,10 +11,15 @@ import {
 } from "@/components/ui/Dialog";
 import { CryptoAssetQuoteForm } from "./CryptoAssetQuoteForm";
 import { CryptoAssetQuoteList } from "./CryptoAssetQuoteList";
-import type { AdminCryptoAsset } from "./types";
 
 /** Manual quotes of an asset without a market price. */
-export function CryptoAssetQuotesDialog({ asset, trigger }: { asset: AdminCryptoAsset; trigger: ReactNode }) {
+export function CryptoAssetQuotesDialog({
+	asset,
+	trigger,
+}: {
+	asset: StoredCryptoAsset;
+	trigger: ReactNode;
+}) {
 	const [open, setOpen] = useState(false);
 	return (
 		<Dialog onOpenChange={setOpen} open={open}>

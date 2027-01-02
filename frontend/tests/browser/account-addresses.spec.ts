@@ -98,6 +98,7 @@ async function serveApi(page: Page) {
 							{
 								contract: "0x1234567890abcdef1234567890abcdef12345678",
 								count: 3,
+								decimals: 6,
 								financialAccountIds: ["wallet"],
 								ignored: false,
 								lastAt: "2026-03-10T15:00:00.000Z",
@@ -263,6 +264,46 @@ for (const width of [1280, 390]) {
 				body: { address: walletAddress, financialAccountId: "wallet", networkIds: ["eth"] },
 				method: "POST",
 				path: "/chain-sync/addresses",
+			});
+		expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+			true,
+		);
+	});
+
+	test(`creates a crypto asset from an unknown token and launches it at ${width}px`, async ({ page }) => {
+		await page.setViewportSize({ height: 900, width });
+		const saved = await serveApi(page);
+		await page.goto("/tests/browser/fixtures/account-addresses.html");
+		await page.getByRole("button", { name: "Endereços da conta" }).click();
+		const dialog = page.getByRole("dialog", { name: /Endereços de/ });
+		await dialog.getByRole("button", { name: "Criar criptomoeda" }).scrollIntoViewIfNeeded();
+		await dialog.getByRole("button", { name: "Criar criptomoeda" }).click();
+		const create = page.getByRole("dialog", { name: "Criar criptomoeda" });
+		await expect(create.getByRole("textbox", { name: /^Símbolo/ })).toHaveValue("USDC");
+		await expect(create.getByRole("textbox", { name: /^Casas decimais/ })).toHaveValue("6");
+		await expect(create.getByText("Cada unidade vale 1 USD.")).toBeVisible();
+		await create.getByRole("textbox", { name: /^Nome/ }).fill("MetaMask USD");
+		await create.getByRole("textbox", { name: /^Símbolo/ }).fill("musd");
+		await page.screenshot({ path: `/tmp/zaimu-addresses-create-token-${width}.png` });
+		await create.getByRole("button", { name: "Criar e lançar" }).click();
+		await expect(create).toBeHidden();
+		await expect
+			.poll(() => saved.at(-1))
+			.toEqual({
+				body: {
+					contract: "0x1234567890abcdef1234567890abcdef12345678",
+					networkId: "eth",
+					newAsset: {
+						baseAssetCode: null,
+						baseAssetUnits: null,
+						code: "MUSD",
+						decimals: 6,
+						name: "MetaMask USD",
+						pegCurrency: "USD",
+					},
+				},
+				method: "POST",
+				path: "/chain-sync/tokens",
 			});
 		expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
 			true,

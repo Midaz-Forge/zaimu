@@ -2,11 +2,11 @@ import { useQuery } from "@tanstack/react-query";
 import { cryptoAssets } from "@zaimu/finance/crypto-assets";
 import { getCryptoAssets } from "@/lib/api";
 import { useAuthStore } from "@/stores/auth";
-import type { AdminCryptoAsset } from "./types";
+import type { StoredCryptoAsset } from "./types";
 
 /** Bundled catalog overlaid with the stored assets, which carry renames, price references and new codes. */
-function mergeCatalog(stored: AdminCryptoAsset[]): AdminCryptoAsset[] {
-	const merged = new Map<string, AdminCryptoAsset>(
+function mergeCatalog(stored: StoredCryptoAsset[]): StoredCryptoAsset[] {
+	const merged = new Map<string, StoredCryptoAsset>(
 		cryptoAssets.map(({ code, digits, name }) => [
 			code,
 			{

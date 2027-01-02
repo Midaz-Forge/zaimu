@@ -1,7 +1,4 @@
-import type { GetCryptoAssetsByCodeQuotesResponse, GetCryptoAssetsResponse } from "@/lib/api";
+import type { GetCryptoAssetsByCodeQuotesResponse, GetCryptoAssetsReviewProposalsResponse } from "@/lib/api";
 
-export type AdminCryptoAsset = GetCryptoAssetsResponse[number];
-export type AdminCryptoAssetQuote = GetCryptoAssetsByCodeQuotesResponse[number];
-
-/** Where the price of an asset comes from. */
-export type QuoteSource = "MANUAL" | "MARKET" | "PEG" | "REFERENCE";
+export type CryptoAssetQuote = GetCryptoAssetsByCodeQuotesResponse[number];
+export type CryptoAssetReviewProposal = GetCryptoAssetsReviewProposalsResponse[number];
