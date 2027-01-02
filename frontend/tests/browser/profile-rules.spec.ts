@@ -81,6 +81,29 @@ for (const width of [1280, 390])
 				},
 			]);
 		await page.screenshot({ path: `/tmp/zaimu-profile-rules-card-${width}.png` });
+		await dialog.getByRole("checkbox", { name: "Recompensa rende ao longo do tempo" }).check();
+		const yieldRate = dialog.getByRole("textbox", { name: "Taxa fixa" });
+		await yieldRate.click();
+		for (let index = 0; index < 6; index++) await yieldRate.press("Backspace");
+		await yieldRate.pressSequentially("050");
+		await choose("Período do rendimento", "Mensal");
+		await expect
+			.poll(async () => (await proposal(page)).profiles)
+			.toMatchObject([
+				{
+					creditCardRules: {
+						cashback: {
+							internationalRate: 4,
+							kind: "CASHBACK",
+							rate: 1.3,
+							yieldFixedRate: 0.5,
+							yieldPeriod: "MONTHLY",
+						},
+					},
+				},
+			]);
+		await dialog.getByText("Taxa fixa").scrollIntoViewIfNeeded();
+		await page.screenshot({ path: `/tmp/zaimu-profile-rules-card-yield-${width}.png` });
 		await choose("Recompensa do cartão", "Pontos");
 		await dialog.getByRole("textbox", { name: "Pontos ganhos" }).fill("1,2");
 		await choose("Moeda do gasto", /Dólar americano/);
