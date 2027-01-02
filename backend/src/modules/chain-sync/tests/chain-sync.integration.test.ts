@@ -315,16 +315,50 @@ describe("tokens", () => {
 		expect(await entries()).toHaveLength(1);
 	});
 
-	test("an asset the network does not accept is reviewed, not fatal", async () => {
+	test("a token the sync saw on a restricted network is accepted there", async () => {
 		await queryRaw(`UPDATE "CryptoNetwork" SET "allowedAssetCodes"=ARRAY['ETH'] WHERE "id"='net-eth'`);
 		try {
+			const [before] = await queryRaw<{ version: number }>(
+				`SELECT "version" FROM "CryptoNetwork" WHERE "id"='net-eth'`,
+			);
 			chain[one] = [activity("a", [move("IN", usdc, "5"), move("IN", native, "1")])];
 			await link("wallet", one);
 			await sync(one);
 			expect((await entries()).map(row => row.asset)).toEqual(["ETH"]);
-			await expect(
-				decideToken("owner", { assetCode: "USDC", contract: "0xusdc", networkId: "net-eth" }),
-			).rejects.toThrow("não aceita");
+			await decideToken("owner", { assetCode: "USDC", contract: "0xusdc", networkId: "net-eth" });
+			expect(
+				await queryRaw(
+					`SELECT "allowedAssetCodes","version" FROM "CryptoNetwork" WHERE "id"='net-eth'`,
+				),
+			).toEqual([{ allowedAssetCodes: ["ETH", "USDC"], version: before!.version + 1 }]);
+			expect((await entries()).map(row => row.asset).sort()).toEqual(["ETH", "USDC"]);
+		} finally {
+			await queryRaw(`UPDATE "CryptoNetwork" SET "allowedAssetCodes"='{}' WHERE "id"='net-eth'`);
+		}
+	});
+
+	test("creating an asset from a restricted network adds it to the accepted list", async () => {
+		await queryRaw(`UPDATE "CryptoNetwork" SET "allowedAssetCodes"=ARRAY['ETH'] WHERE "id"='net-eth'`);
+		try {
+			chain[one] = [activity("a", [move("IN", fake, "5")])];
+			await link("wallet", one);
+			await sync(one);
+			await decideToken("owner", {
+				contract: "0xfake",
+				networkId: "net-eth",
+				newAsset: {
+					baseAssetCode: null,
+					baseAssetUnits: null,
+					code: "MESOX",
+					decimals: 6,
+					name: "NextMeso",
+					pegCurrency: "USD",
+				},
+			});
+			expect(
+				await queryRaw(`SELECT "allowedAssetCodes" FROM "CryptoNetwork" WHERE "id"='net-eth'`),
+			).toEqual([{ allowedAssetCodes: ["ETH", "MESOX"] }]);
+			expect((await entries()).map(row => [row.amount, row.asset])).toEqual([["5", "MESOX"]]);
 		} finally {
 			await queryRaw(`UPDATE "CryptoNetwork" SET "allowedAssetCodes"='{}' WHERE "id"='net-eth'`);
 		}

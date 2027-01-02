@@ -107,11 +107,6 @@ export async function decideToken(
 			await ensureAccountAssetCatalog(assetCode);
 			const asset = await assertVisibleAsset(assetCode, userId, "Selecione um ativo cripto");
 			if (asset.kind !== "CRYPTO") throw new HttpException("Selecione um ativo cripto", 400);
-			const [blocked] = await queryRaw<{ name: string }>(
-				`SELECT "name" FROM "CryptoNetwork" WHERE "id"=$1 AND cardinality("allowedAssetCodes")>0 AND NOT ($2::text=ANY("allowedAssetCodes"::text[]))`,
-				[input.networkId, assetCode],
-			);
-			if (blocked) throw new HttpException(`A rede ${blocked.name} não aceita ${assetCode}`, 400);
 		}
 		await executeRaw(
 			`INSERT INTO "CryptoTokenDecision" ("userId","networkId","contract","assetCode") VALUES ($1,$2,$3,$4) ON CONFLICT ("userId","networkId","contract") DO UPDATE SET "assetCode"=EXCLUDED."assetCode"`,
@@ -130,6 +125,13 @@ export async function decideToken(
 			`UPDATE "ChainSyncRecord" r SET "assetCode"=$4,"updatedAt"=now() ${pending} RETURNING ${pendingColumns}`,
 			[userId, input.networkId, input.contract, assetCode],
 		);
+		// A token the sync saw on the network is accepted there: the admin list only has to allow it.
+		if (records.length)
+			await executeRaw(
+				`UPDATE "CryptoNetwork" SET "allowedAssetCodes"=ARRAY(SELECT DISTINCT code FROM unnest(array_append("allowedAssetCodes",$2)) code ORDER BY code),"version"="version"+1,"updatedAt"=now()
+				 WHERE "id"=$1 AND cardinality("allowedAssetCodes")>0 AND NOT ($2::text=ANY("allowedAssetCodes"::text[]))`,
+				[input.networkId, assetCode],
+			);
 		records.sort((a, b) => a.occurredAt.getTime() - b.occurredAt.getTime());
 		for (const record of records) await post(userId, record, assetCode, false);
 	});
