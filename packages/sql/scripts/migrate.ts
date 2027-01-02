@@ -2,7 +2,7 @@ import { mkdir, readdir, readFile, rm, symlink, writeFile } from "node:fs/promis
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { Client } from "pg";
-import { isGraphAncestor } from "./graph";
+import { isGraphAncestor, pendingDataInvariants } from "./graph";
 
 const root = resolve(import.meta.dir, "..");
 const require = createRequire(import.meta.url);
@@ -15,17 +15,20 @@ const connection = new Client({ connectionString: url });
 await connection.connect();
 let current: string | undefined;
 let legacy: string | undefined;
+let applied: string[] = [];
 try {
 	const present = await connection.query<{ legacy: string | null; signatures: string | null }>(
 		"SELECT to_regclass('prisma_contract.marker')::text AS legacy, to_regclass('prisma.signatures')::text AS signatures",
 	);
-	if (present.rows[0].signatures)
-		current = (
-			await connection.query<{ core_hash: string }>(
-				"SELECT core_hash FROM prisma.signatures WHERE space='app'",
+	if (present.rows[0].signatures) {
+		const signature = (
+			await connection.query<{ core_hash: string; invariants: string[] | null }>(
+				"SELECT core_hash, invariants FROM prisma.signatures WHERE space='app'",
 			)
-		).rows[0]?.core_hash;
-	else if (present.rows[0].legacy)
+		).rows[0];
+		current = signature?.core_hash;
+		applied = signature?.invariants ?? [];
+	} else if (present.rows[0].legacy)
 		// Written by a release candidate before the contract hashes were recomputed (rc.26).
 		legacy = (
 			await connection.query<{ core_hash: string }>(
@@ -81,42 +84,12 @@ const native =
 if (current && current !== contract.storage.storageHash && current !== formatBaseline && !native) {
 	throw new Error("Unknown database marker; migration refused before mutation");
 }
-if (!current || contract.storage.storageHash !== formatBaseline) await run("db", "migrate");
 
 /**
- * `migration new` adds a data-only migration as an edge from the head contract to itself; `db migrate`
- * skips it because the database is already at the target hash. Declaring its invariant on a temporary
- * target ref forces the graph walk to include it. Runs after the contract catches up.
+ * Migrates to the head contract through a temporary target ref that names `invariants`, which forces the graph
+ * walk to include the data-only migrations that provide them, each at the hash it was written for.
  */
-const applyPendingInvariants = async () => {
-	const head = contract.storage.storageHash;
-	const client = new Client({ connectionString: url });
-	await client.connect();
-	let missing: string[] = [];
-	try {
-		const signature = (
-			await client.query<{ core_hash: string; invariants: string[] | null }>(
-				"SELECT core_hash, invariants FROM prisma.signatures WHERE space='app'",
-			)
-		).rows[0];
-		if (!signature || signature.core_hash !== head) return;
-		const present = new Set(signature.invariants ?? []);
-		const entries = await readdir(join(root, "migrations/app"), { withFileTypes: true });
-		const provided = new Set<string>();
-		for (const entry of entries) {
-			if (!entry.isDirectory() || entry.name === "refs") continue;
-			const manifest = await Bun.file(
-				join(root, "migrations/app", entry.name, "migration.json"),
-			).json();
-			if (manifest.from !== head || manifest.to !== head) continue;
-			for (const invariant of manifest.providedInvariants ?? [])
-				if (!present.has(invariant)) provided.add(invariant);
-		}
-		missing = [...provided].sort();
-	} finally {
-		await client.end();
-	}
-	if (missing.length === 0) return;
+const migrateThroughInvariants = async (target: string, invariants: string[]) => {
 	const temporary = join(root, "out/.migrate-invariants");
 	await rm(temporary, { force: true, recursive: true });
 	try {
@@ -132,7 +105,7 @@ const applyPendingInvariants = async () => {
 		}
 		await writeFile(
 			join(temporary, "app/refs/pending-invariants.json"),
-			JSON.stringify({ formatVersion: 1, hash: head, invariants: missing }, null, 2),
+			JSON.stringify({ formatVersion: 1, hash: target, invariants }, null, 2),
 		);
 		const configPath = join(temporary, "prisma.config.ts");
 		const quoted = (value: string) => JSON.stringify(value);
@@ -157,5 +130,8 @@ const applyPendingInvariants = async () => {
 		await rm(temporary, { force: true, recursive: true });
 	}
 };
-await applyPendingInvariants();
+const head: string = contract.storage.storageHash;
+const pending = await pendingDataInvariants(join(root, "migrations/app"), current ?? null, head, applied);
+if (pending.length) await migrateThroughInvariants(head, pending);
+else if (!current || head !== formatBaseline) await run("db", "migrate");
 await run("db", "verify");

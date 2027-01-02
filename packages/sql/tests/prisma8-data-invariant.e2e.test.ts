@@ -1,7 +1,6 @@
 import { afterAll, expect, test } from "bun:test";
-import { cp, mkdtemp, rm, symlink } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
 import { Client } from "pg";
 import { requireFixtureUrl } from "../../../scripts/testing/fixture";
 
@@ -14,7 +13,9 @@ const url = (() => {
 	copy.pathname = `/${name}`;
 	return copy.toString();
 })();
-const migration = "20270102T0242_shared_import_access";
+/** Ends at the hash the first data-only migration below was written for. */
+const predecessor = "20270101T1959_bank_sync_record_lookups";
+const invariants = ["sharing.importAccess.v1", "cashback.legacyCardRules.v1"];
 const admin = async (statement: string) => {
 	const client = new Client({ connectionString: fixtureUrl });
 	await client.connect();
@@ -24,67 +25,49 @@ const admin = async (statement: string) => {
 		await client.end();
 	}
 };
+const run = async (...args: string[]) => {
+	const child = Bun.spawn(["bun", ...args], {
+		cwd: root,
+		env: { ...process.env, DATABASE_URL: url, DO_NOT_TRACK: "1", PRISMA_TELEMETRY_DISABLED: "1" },
+		stderr: "pipe",
+		stdout: "pipe",
+	});
+	const [stdout, stderr, code] = await Promise.all([
+		new Response(child.stdout).text(),
+		new Response(child.stderr).text(),
+		child.exited,
+	]);
+	if (code !== 0) throw new Error(`${args.join(" ")} failed: ${stdout}${stderr}`);
+};
 
 afterAll(() => admin(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`));
 
-test("a data-only migration at the head contract runs through its invariant", async () => {
+test("data-only migrations run on a database that crosses their hash on the way to the head", async () => {
 	await admin(`CREATE DATABASE "${name}"`);
-	const copy = await mkdtemp(join(tmpdir(), "zaimu-data-invariant-"));
+	const cli = join(
+		dirname(createRequire(import.meta.url).resolve("prisma/package.json")),
+		"dist/prisma.js",
+	);
+	const migrate = join(root, "scripts/migrate.ts");
+	const client = new Client({ connectionString: url });
+	await client.connect();
+	const recorded = async () =>
+		(
+			await client.query<{ invariants: string[] }>(
+				"SELECT invariants FROM prisma.signatures WHERE space='app'",
+			)
+		).rows[0]!.invariants.filter(invariant => invariants.includes(invariant));
 	try {
-		for (const entry of ["scripts", "src", "out", "prisma.config.ts"])
-			await cp(join(root, entry), join(copy, entry), { recursive: true });
-		await cp(join(root, "migrations/snapshots"), join(copy, "migrations/snapshots"), {
-			recursive: true,
-		});
-		// A database migrated before the data-only migration existed is at the same head hash without its invariant.
-		const before = join(copy, "migrations/app");
-		await cp(join(root, "migrations/app"), before, {
-			filter: source => !source.endsWith(migration),
-			recursive: true,
-		});
-		await symlink(join(root, "node_modules"), join(copy, "node_modules"), "dir");
-		const run = async () => {
-			const child = Bun.spawn(["bun", join(copy, "scripts/migrate.ts")], {
-				cwd: copy,
-				env: { ...process.env, DATABASE_URL: url, DO_NOT_TRACK: "1", PRISMA_TELEMETRY_DISABLED: "1" },
-				stderr: "pipe",
-				stdout: "pipe",
-			});
-			const [stdout, stderr, code] = await Promise.all([
-				new Response(child.stdout).text(),
-				new Response(child.stderr).text(),
-				child.exited,
-			]);
-			if (code !== 0) throw new Error(`migrate failed: ${stdout}${stderr}`);
-			return stdout + stderr;
-		};
-		const client = new Client({ connectionString: url });
-		await client.connect();
-		try {
-			await run();
-			const missing = await client.query<{ ok: boolean }>(
-				"SELECT invariants @> ARRAY[$1]::text[] AS ok FROM prisma.signatures WHERE space='app'",
-				["sharing.importAccess.v1"],
-			);
-			expect(missing.rows[0].ok).toBe(false);
-			await cp(join(root, "migrations/app", migration), join(before, migration), {
-				recursive: true,
-			});
-			await run();
-			const applied = await client.query<{ ok: boolean }>(
-				"SELECT invariants @> ARRAY[$1]::text[] AS ok FROM prisma.signatures WHERE space='app'",
-				["sharing.importAccess.v1"],
-			);
-			expect(applied.rows[0].ok).toBe(true);
-			const fn = await client.query<{ ok: boolean }>(
-				"SELECT pg_get_functiondef(to_regprocedure('public.zaimu_shared_access(text,text,jsonb)')) LIKE '%creditCardImportId%' AS ok",
-			);
-			expect(fn.rows[0].ok).toBe(true);
-			await run();
-		} finally {
-			await client.end();
-		}
+		await run(cli, "db", "migrate", "--to", predecessor, "--no-advance-ref", "--db", url);
+		expect(await recorded()).toEqual([]);
+		await run(migrate);
+		expect((await recorded()).toSorted()).toEqual(invariants.toSorted());
+		const fn = await client.query<{ ok: boolean }>(
+			"SELECT pg_get_functiondef(to_regprocedure('public.zaimu_shared_access(text,text,jsonb)')) LIKE '%creditCardImportId%' AS ok",
+		);
+		expect(fn.rows[0]!.ok).toBe(true);
+		await run(migrate);
 	} finally {
-		await rm(copy, { force: true, recursive: true });
+		await client.end();
 	}
 }, 240000);
