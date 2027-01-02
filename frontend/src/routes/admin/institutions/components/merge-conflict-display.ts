@@ -38,6 +38,7 @@ const CORE_LABELS: Record<string, string> = {
 
 const CARD_RULE_LABELS: Record<string, string> = {
 	cardNetwork: "Bandeira padrão",
+	cardTiers: "Níveis de cartão",
 	cashback: "Recompensa",
 	cashbackRules: "Cashback por loja e pagamento",
 	installmentMode: "Parcelas após troca do vencimento",
@@ -97,6 +98,10 @@ export function conflictValueLabel(conflict: { key: string; kind: "POLICY" | "RU
 			});
 		case "loanPaymentSameInstitution":
 			return value ? "Somente contas da própria instituição" : "Qualquer conta";
+		case "cardTiers": {
+			const list = Array.isArray(value) ? value : [];
+			return list.length ? (list as string[]).join(", ") : "Nenhum";
+		}
 		case "cashbackRules": {
 			const list = Array.isArray(value) ? value : [];
 			if (!list.length) return "Nenhuma regra";

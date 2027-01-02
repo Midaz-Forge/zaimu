@@ -61,6 +61,11 @@ export function describeCardRules(rules: InstitutionCardRules | null | undefined
 			value: rules?.cardNetwork ? CARD_NETWORK_LABELS[rules.cardNetwork] : "Nenhuma",
 		},
 		{
+			keys: ["cardTiers"],
+			label: "Níveis de cartão",
+			value: rules?.cardTiers?.length ? rules.cardTiers.join(", ") : "Nenhum",
+		},
+		{
 			keys: ["transitionMode"],
 			label: "Troca do vencimento",
 			value:
@@ -92,6 +97,7 @@ export function describeCardRules(rules: InstitutionCardRules | null | undefined
 				`${percent(rule.rate)}${rule.cumulative ? " acumulativo" : ""}`,
 				rule.stores.length ? rule.stores.join(", ") : "todas as lojas",
 				...(rule.tags?.length ? [`tags: ${rule.tags.join(", ")}`] : []),
+				...(rule.cardTiers?.length ? [`níveis: ${rule.cardTiers.join(", ")}`] : []),
 				cashbackScopeLabels[rule.paymentScope],
 				`${cashbackDestinationLabels[rule.destinationType]} em ${rule.assetCode ?? "moeda da compra"}${
 					rule.restrictedStore ? ` (restrita a ${rule.restrictedStore})` : ""

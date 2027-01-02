@@ -19,6 +19,7 @@ import { OptionPicker, type PickerOption } from "@/components/transactions/NewTr
 import { ToggleTile } from "@/components/transactions/NewTransactionDialog/ToggleTile";
 import { ACCENT } from "@/components/transactions/NewTransactionDialog/transaction-kinds";
 import { useAccountOptions } from "@/components/transactions/NewTransactionDialog/use-account-options";
+import { CustomSelect } from "@/components/ui/CustomSelect";
 import { useIncomingShares } from "@/hooks/use-data-shares";
 import { offeredAccountTypes } from "@/lib/account-types";
 import { dataService } from "@/lib/dataService";
@@ -84,6 +85,7 @@ export function CardFormFlow({
 	const [dueDay, setDueDay] = useState(DEFAULT_DUE_DAY);
 	// Undefined follows the institution default; null is an explicit "no network".
 	const [chosenNetwork, setNetwork] = useState<CardNetwork | null>();
+	const [cardTier, setCardTier] = useState("");
 	const [lastFour, setLastFour] = useState("");
 	const [name, setName] = useState("");
 	const [selectedOwner, setSelectedOwner] = useState("");
@@ -105,10 +107,9 @@ export function CardFormFlow({
 		return { ...brand, logoUrl: item.logoUrl || brand.logoUrl };
 	};
 	const brand = institution ? brandOf(institution, alias) : null;
-	const defaultNetwork = resolveInstitutionCardRules(
-		institution,
-		institution?.cardRulesProfiles,
-	).cardNetwork;
+	const resolvedRules = resolveInstitutionCardRules(institution, institution?.cardRulesProfiles);
+	const defaultNetwork = resolvedRules.cardNetwork;
+	const cardTiers = resolvedRules.cardTiers ?? [];
 	const network = chosenNetwork === undefined ? (defaultNetwork ?? null) : chosenNetwork;
 	const countryNames = new Intl.DisplayNames(document.documentElement.lang || "pt-BR", { type: "region" });
 	const countryLabel = (code: string) => countryNames.of(code) ?? code;
@@ -229,6 +230,7 @@ export function CardFormFlow({
 			creditCard: {
 				...(restrictedStoreId ? { restrictedStoreId } : {}),
 				cardNetwork: network,
+				cardTier: cardTier || null,
 				creditLimit: total,
 				dueDay,
 				lastFourDigits: lastFour || null,
@@ -285,6 +287,7 @@ export function CardFormFlow({
 						onRetry={() => void catalog.refetch()}
 						onValueChange={value => {
 							setChoice(value);
+							setCardTier("");
 							setSelectedCountry(undefined);
 							setSelectedCurrency("");
 						}}
@@ -324,6 +327,18 @@ export function CardFormFlow({
 			) : flow.step === 2 ? (
 				<>
 					<NetworkGrid onValueChange={setNetwork} value={network} />
+					{cardTiers.length > 0 && (
+						<CustomSelect
+							label="Nível do cartão"
+							onValueChange={setCardTier}
+							options={[
+								{ label: "Sem nível", special: true, value: "" },
+								...cardTiers.map(tier => ({ label: tier, value: tier })),
+							]}
+							placeholder="Ex: Platinum"
+							value={cardTier}
+						/>
+					)}
 					<LastFourField
 						error={tried && lastFourInvalid ? "Informe os 4 últimos dígitos" : null}
 						onValueChange={setLastFour}

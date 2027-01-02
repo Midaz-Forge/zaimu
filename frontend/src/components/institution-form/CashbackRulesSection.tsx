@@ -17,6 +17,7 @@ export function CashbackRulesSection({
 		<FormSection summary={cashbackRulesSummary(rules)} title="Cashback por loja e pagamento">
 			<fieldset className="grid min-w-0 gap-4" disabled={disabled}>
 				<CashbackRuleList
+					cardTiers={rules.cardTiers}
 					list={rules.cashbackRules ?? []}
 					onChange={cashbackRules => onChange({ ...rules, cashbackRules })}
 				/>

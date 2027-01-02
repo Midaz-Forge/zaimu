@@ -43,6 +43,7 @@ export function ProfileCashbackRulesSection({
 				/>
 				{own && (
 					<CashbackRuleList
+						cardTiers={institution.cardTiers}
 						list={own}
 						onChange={list => onChange(overrideRule(rules, "cashbackRules", list))}
 					/>

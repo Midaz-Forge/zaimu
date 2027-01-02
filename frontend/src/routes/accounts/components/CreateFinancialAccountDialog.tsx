@@ -181,6 +181,7 @@ export function CreateFinancialAccountDialog({
 	const initialNetwork = () =>
 		account?.creditCard ? (asCardNetwork(account.creditCard.cardNetwork) ?? "") : undefined;
 	const [chosenNetwork, setCardNetwork] = useState<"" | CardNetwork | undefined>(initialNetwork);
+	const [cardTier, setCardTier] = useState(account?.creditCard?.cardTier ?? "");
 	const [lastFourDigits, setLastFourDigits] = useState(account?.creditCard?.lastFourDigits ?? "");
 	const [statementDay, setStatementDay] = useState(String(account?.creditCard?.statementDay ?? 10));
 	const [dueDay, setDueDay] = useState(String(account?.creditCard?.dueDay ?? 17));
@@ -203,6 +204,8 @@ export function CreateFinancialAccountDialog({
 		chosenNetwork ??
 		resolveInstitutionCardRules(institution, institution?.cardRulesProfiles).cardNetwork ??
 		"";
+	const cardTiers =
+		resolveInstitutionCardRules(institution, institution?.cardRulesProfiles).cardTiers ?? [];
 	const baseTransitionMode = rules.transitionMode ?? "NEXT_CYCLE";
 	const transitionPeriod =
 		calendarChanged && account?.creditCard
@@ -307,6 +310,7 @@ export function CreateFinancialAccountDialog({
 		setType(account?.type ?? (cardOnly ? "CREDIT_CARD" : (defaultType ?? "CHECKING")));
 		setCreditLimit(String(account?.creditCard?.creditLimit ?? ""));
 		setCardNetwork(initialNetwork());
+		setCardTier(account?.creditCard?.cardTier ?? "");
 		setLastFourDigits(account?.creditCard?.lastFourDigits ?? "");
 		setStatementDay(String(account?.creditCard?.statementDay ?? 10));
 		setDueDay(String(account?.creditCard?.dueDay ?? 17));
@@ -397,6 +401,7 @@ export function CreateFinancialAccountDialog({
 						? {
 								calendarTransition,
 								cardNetwork: cardNetwork || null,
+								cardTier: cardTier || null,
 								creditLimit: Number(creditLimit),
 								dueDay: Number(dueDay),
 								lastFourDigits: lastFourDigits || null,
@@ -771,8 +776,11 @@ export function CreateFinancialAccountDialog({
 						)}
 						{type === "CREDIT_CARD" && (
 							<CardIdentityFields
+								cardTier={cardTier}
+								cardTiers={cardTiers}
 								lastFourDigits={lastFourDigits}
 								network={cardNetwork}
+								onCardTierChange={setCardTier}
 								onLastFourDigitsChange={setLastFourDigits}
 								onNetworkChange={setCardNetwork}
 							/>

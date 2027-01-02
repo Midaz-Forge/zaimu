@@ -6,7 +6,9 @@ import {
 } from "@zaimu/finance/institution-card-rules";
 import { CustomSelect } from "@/components/ui/CustomSelect";
 import { CARD_NETWORK_LABELS } from "@/lib/card-network";
+import { cardTiersValue, parseCardTiers } from "./card-tiers";
 import { CardRewardFields, newReward } from "./CardRewardFields";
+import { DebouncedTextField } from "./DebouncedTextField";
 import { optionLabel, OverrideSelect } from "./OverrideSelect";
 import { INSTALLMENT_OPTIONS, TRANSITION_OPTIONS, YES_NO_OPTIONS } from "./rule-options";
 
@@ -35,6 +37,18 @@ export function InstitutionCardRuleFields({
 				]}
 				placeholder="Ex: Mastercard"
 				value={value.cardNetwork ?? ""}
+			/>
+			<DebouncedTextField
+				description="Separe por vírgula. As regras de cashback podem exigir um destes níveis."
+				id="institution-card-tiers"
+				label="Níveis de cartão"
+				onValueChange={text => {
+					const tiers = parseCardTiers(text);
+					const { cardTiers: _, ...rest } = value;
+					onChange(tiers.length ? { ...rest, cardTiers: tiers } : rest);
+				}}
+				placeholder="Ex: Gold, Platinum, Black"
+				value={cardTiersValue(value.cardTiers)}
 			/>
 			<OverrideSelect
 				inherited={optionLabel(TRANSITION_OPTIONS, "NEXT_CYCLE")}

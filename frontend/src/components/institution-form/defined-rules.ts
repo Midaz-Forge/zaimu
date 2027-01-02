@@ -7,6 +7,7 @@ const RULE_LABELS: { label: string; rules: Rule[] }[] = [
 	{ label: "resto das parcelas", rules: ["creditInstallmentRemainderOnFirst"] },
 	{ label: "reembolso", rules: ["creditRefundSameStatementPolicy", "creditRefundLaterStatementPolicy"] },
 	{ label: "bandeira", rules: ["cardNetwork"] },
+	{ label: "níveis de cartão", rules: ["cardTiers"] },
 	{ label: "troca do vencimento", rules: ["transitionMode", "installmentMode"] },
 	{ label: "vencimento em dia útil", rules: ["workingDueDate"] },
 	{ label: "recompensa", rules: ["cashback", "cashbackRules"] },

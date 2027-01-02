@@ -11,16 +11,27 @@ const networkOptions = CARD_NETWORKS.map(network => ({
 
 /** Network and last four digits printed on the card; bank sync fills them when the bank reports them. */
 export function CardIdentityFields({
+	cardTier,
+	cardTiers = [],
 	lastFourDigits,
 	network,
+	onCardTierChange,
 	onLastFourDigitsChange,
 	onNetworkChange,
 }: {
+	cardTier: string;
+	/** Tiers offered by the card's institution; empty hides the field. */
+	cardTiers?: string[];
 	lastFourDigits: string;
 	network: "" | CardNetwork;
+	onCardTierChange: (value: string) => void;
 	onLastFourDigitsChange: (value: string) => void;
 	onNetworkChange: (value: "" | CardNetwork) => void;
 }) {
+	const tierOptions = [...new Set([...cardTiers, ...(cardTier ? [cardTier] : [])])].map(tier => ({
+		label: tier,
+		value: tier,
+	}));
 	return (
 		<FormSection collapsible={false} title="Cartão">
 			<div className="grid gap-4 sm:grid-cols-2">
@@ -31,6 +42,15 @@ export function CardIdentityFields({
 					placeholder="Selecione a bandeira"
 					value={network}
 				/>
+				{cardTiers.length > 0 && (
+					<CustomSelect
+						label="Nível do cartão"
+						onValueChange={onCardTierChange}
+						options={[{ label: "Sem nível", special: true, value: "" }, ...tierOptions]}
+						placeholder="Ex: Platinum"
+						value={cardTier}
+					/>
+				)}
 				<FormField
 					autoComplete="off"
 					id="card-last-four-digits"

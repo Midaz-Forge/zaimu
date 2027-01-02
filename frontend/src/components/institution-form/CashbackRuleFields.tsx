@@ -22,10 +22,13 @@ const options = <Value extends string>(labels: Record<Value, string>) =>
 	(Object.keys(labels) as Value[]).map(value => ({ label: labels[value], value }));
 
 export function CashbackRuleFields({
+	cardTiers = [],
 	onChange,
 	onRemove,
 	rule,
 }: {
+	/** Tiers offered by the institution; empty hides the condition. */
+	cardTiers?: string[];
 	onChange: (rule: CashbackRule) => void;
 	onRemove: () => void;
 	rule: CashbackRule;
