@@ -131,6 +131,38 @@ describe("crypto asset editing", () => {
 		expect(edited).toMatchObject({ code: "BTC", decimals: 8, name: "Bitcoin BTC" });
 	});
 
+	test("editing a market-quoted asset keeps the provider the admin form does not offer", async () => {
+		await queryRaw(
+			`INSERT INTO "Asset" ("code","kind","name","decimals","quoteProvider") VALUES ('MKTX','CRYPTO','Market X',18,'defillama:market-x') ON CONFLICT ("code") DO NOTHING`,
+		);
+		const edited = await updateCryptoAsset("MKTX", {
+			baseAssetCode: null,
+			baseAssetUnits: null,
+			decimals: 18,
+			name: "Market X Renamed",
+			pegCurrency: null,
+		});
+		expect(edited).toMatchObject({
+			code: "MKTX",
+			marketQuote: true,
+			name: "Market X Renamed",
+			pegCurrency: null,
+		});
+		const [row] = await queryRaw<{ quoteProvider: string | null }>(
+			`SELECT "quoteProvider" FROM "Asset" WHERE "code"='MKTX'`,
+		);
+		expect(row?.quoteProvider).toBe("defillama:market-x");
+		await expect(
+			updateCryptoAsset("MKTX", {
+				baseAssetCode: null,
+				baseAssetUnits: null,
+				decimals: 18,
+				name: "Market X Renamed",
+				pegCurrency: "USD",
+			}),
+		).rejects.toThrow("já tem cotação de mercado");
+	});
+
 	test("rejects invalid references, chains, duplicates and fiat codes", async () => {
 		const create = (code: string, baseAssetCode: string | null, baseAssetUnits: string | null = null) =>
 			createCryptoAsset({
