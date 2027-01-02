@@ -21,6 +21,8 @@ import {
 const url = requireFixtureUrl("DATABASE_TEST_URL");
 const date = "2026-01-02";
 
+afterAll(() => closeDatabase());
+
 describe("crypto asset editing", () => {
 	beforeAll(async () => {
 		const client = new Client({ connectionString: url });
@@ -34,7 +36,6 @@ describe("crypto asset editing", () => {
 			`INSERT INTO "CryptoNetwork" ("id","name","normalizedName","status") VALUES ('henesys','Henesys','henesys','APPROVED'),('evm','EVM','evm','APPROVED'),('avalanche','Avalanche','avalanche','APPROVED'),('pendingnet','Pending','pending','PENDING')`,
 		);
 	});
-	afterAll(() => closeDatabase());
 
 	test("a price reference to a catalog asset stores both and is quoted from it", async () => {
 		const reference = {
@@ -302,6 +303,11 @@ describe("network-scoped crypto asset quotes", () => {
 			name: "NextMeso",
 			pegCurrency: null,
 		});
+		// Snapshots are stored under the requested code, with the provider identity and price of its base.
+		await queryRaw(
+			`INSERT INTO "AssetQuoteSnapshot" ("id","assetCode","quoteCurrency","date","price","sourceTime","provider") VALUES ('neso-quote','NESO','USD',$1::date,0.05,$1::timestamp,'defillama:nexpace')`,
+			[date],
+		);
 		await saveCryptoNetworkAssetQuote("NXPC", "henesys", {
 			baseAssetCode: "NXPC",
 			baseAssetUnits: null,
@@ -434,7 +440,7 @@ describe("network-scoped crypto asset quotes", () => {
 			pegCurrency: null,
 		});
 		await createCryptoAsset({
-			baseAssetCode: "ALPHA",
+			baseAssetCode: null,
 			baseAssetUnits: null,
 			code: "BETA",
 			decimals: 6,
@@ -448,11 +454,11 @@ describe("network-scoped crypto asset quotes", () => {
 			pegCurrency: null,
 		});
 		await expect(
-			updateCryptoAsset("ALPHA", {
-				baseAssetCode: "BETA",
+			updateCryptoAsset("BETA", {
+				baseAssetCode: "ALPHA",
 				baseAssetUnits: null,
 				decimals: 6,
-				name: "Alpha",
+				name: "Beta",
 				pegCurrency: null,
 			}),
 		).rejects.toThrow("cria um ciclo");
