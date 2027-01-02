@@ -5,6 +5,7 @@ import {
 	getFinancialAccountTitle,
 	isPointsAccount,
 } from "@/lib/financial-account";
+import { rewardsUnit } from "@/lib/rewards-unit";
 import { accountTypeIcons } from "../account-type-icons";
 
 const PREVIEW_COUNT = 3;
@@ -28,7 +29,7 @@ export function InstitutionAccountsPreview({ accounts }: { accounts: FinancialAc
 						</span>
 						<span className="text-[13px] font-semibold whitespace-nowrap text-[#c4c4d2] tabular-nums">
 							{isPointsAccount(account) ? (
-								`${points.format(account.pointsBalance ?? 0)} pts`
+								`${points.format(account.pointsBalance ?? 0)} ${rewardsUnit(account.rewardsAccount).symbol}`
 							) : (
 								<PreferredMoneyAmount
 									highlightNegative

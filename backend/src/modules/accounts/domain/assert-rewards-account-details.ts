@@ -7,6 +7,14 @@ export interface RewardsAccountDetails {
 	conversionPoints?: null | number;
 	initialBalance: number | string;
 	kind: string;
+	unitName?: null | string;
+	unitSymbol?: null | string;
+}
+
+function trimUnitValue(value?: null | string) {
+	if (value === undefined || value === null) return null;
+	const trimmed = value.trim();
+	return trimmed || null;
 }
 
 /** `currency` is the account's own currency, used only when a legacy conversion declares no reference currency. */
@@ -32,4 +40,14 @@ export function assertRewardsAccountDetails(details: RewardsAccountDetails, curr
 	if (hasAmount) toMinorUnits(details.conversionAmount!, conversionCurrency ?? currency, 1);
 	if (details.kind === "CASHBACK" && (hasPoints || conversionCurrency !== null))
 		throw new HttpException("Conversão está disponível somente para contas de pontos", 400);
+	const unitName = trimUnitValue(details.unitName);
+	const unitSymbol = trimUnitValue(details.unitSymbol);
+	if (unitName !== null && unitName.length > 40)
+		throw new HttpException("O nome da unidade deve ter no máximo 40 caracteres", 400);
+	if (unitSymbol !== null && unitSymbol.length > 12)
+		throw new HttpException("O símbolo da unidade deve ter no máximo 12 caracteres", 400);
+	if ((unitName === null) !== (unitSymbol === null))
+		throw new HttpException("Informe nome e símbolo da unidade juntos", 400);
+	if (details.kind === "CASHBACK" && unitName !== null)
+		throw new HttpException("Unidade nomeada está disponível somente para contas de pontos", 400);
 }

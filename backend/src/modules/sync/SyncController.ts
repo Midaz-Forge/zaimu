@@ -481,6 +481,8 @@ export const SyncController = new Elysia({ prefix: "/sync" })
 										conversionPoints?: null | number;
 										initialBalance?: number;
 										kind?: "CASHBACK" | "POINTS";
+										unitName?: null | string;
+										unitSymbol?: null | string;
 								  }
 								| undefined
 							>(entity, "rewardsAccount");
@@ -492,6 +494,8 @@ export const SyncController = new Elysia({ prefix: "/sync" })
 								conversionPoints: rewardsInput.conversionPoints,
 								initialBalance: rewardsInput.initialBalance ?? 0,
 								kind: rewardsInput.kind,
+								unitName: rewardsInput.unitName,
+								unitSymbol: rewardsInput.unitSymbol,
 							};
 							if (!currency) throw new Error("Conta de recompensas exige moeda fiat");
 							assertRewardsAccountDetails(details, currency);
@@ -509,6 +513,8 @@ export const SyncController = new Elysia({ prefix: "/sync" })
 								conversionPoints: nullableNumeric<18, 4>(details.conversionPoints ?? null),
 								initialBalance: String(details.initialBalance),
 								kind: details.kind,
+								unitName: details.unitName?.trim() || null,
+								unitSymbol: details.unitSymbol?.trim() || null,
 								updatedAt: new Date(),
 							};
 							if (existingRewards)
@@ -1399,6 +1405,8 @@ export const SyncController = new Elysia({ prefix: "/sync" })
 									"initialBalance",
 									"conversionPoints",
 									"conversionAmount",
+									"unitName",
+									"unitSymbol",
 									"createdAt",
 									"updatedAt",
 								)

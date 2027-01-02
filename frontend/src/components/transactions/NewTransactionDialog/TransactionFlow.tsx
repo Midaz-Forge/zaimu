@@ -40,6 +40,7 @@ import {
 import { loanContractService } from "@/lib/loan-contract-service";
 import { queryKeys, useCacheIdentity } from "@/lib/query-cache";
 import { applyRecurrenceLink, type RecurrenceLinkChange } from "@/lib/recurrence-link";
+import { rewardsUnit } from "@/lib/rewards-unit";
 import { toast } from "@/lib/toast";
 import { useAuthStore } from "@/stores/auth";
 import { useCurrencyStore } from "@/stores/currency";
@@ -294,6 +295,12 @@ export function TransactionFlow({
 		origin: accounts?.find(item => item.id === (account?.id ?? draft.originFinancialAccountId)),
 		type: kind,
 	});
+	const originPointsUnit = rewardsUnit(
+		accounts?.find(item => item.id === (account?.id ?? draft.originFinancialAccountId))?.rewardsAccount,
+	);
+	const destinationPointsUnit = rewardsUnit(
+		accounts?.find(item => item.id === draft.destinationFinancialAccountId)?.rewardsAccount,
+	);
 	const counterpartValue =
 		pointsConversion.counterpart === "payment" ? draft.paymentAmount : draft.destinationAmount;
 	useEffect(() => {
@@ -408,7 +415,7 @@ export function TransactionFlow({
 	const canSave = missing.length === 0;
 	const baseReady = requirements.slice(0, kind === "TRANSFER" ? 3 : 2).every(([, ok]) => ok);
 	const amountText = draft.amount
-		? formatAmount(draft.amount, amountCurrency, pointsConversion.amountIsPoints)
+		? formatAmount(draft.amount, amountCurrency, pointsConversion.amountIsPoints, originPointsUnit.symbol)
 		: "";
 	const summary = !baseReady
 		? "Obrigatórios ainda não preenchidos"
@@ -755,7 +762,9 @@ export function TransactionFlow({
 				id="transaction-amount"
 				label={
 					pointsConversion.amountIsPoints
-						? "Pontos gastos"
+						? originPointsUnit.named
+							? "Unidades gastas"
+							: "Pontos gastos"
 						: kind === "TRANSFER"
 							? "Valor enviado"
 							: kind === "YIELD"
@@ -764,6 +773,7 @@ export function TransactionFlow({
 				}
 				onValueChange={setAmount}
 				points={pointsConversion.amountIsPoints}
+				pointsUnit={originPointsUnit.symbol}
 				value={draft.amount}
 			/>
 			{kind === "TRANSFER" && !pointsConversion.counterpartIsPoints && !contactId ? (
@@ -819,11 +829,18 @@ export function TransactionFlow({
 					assetCode={destinationCurrency}
 					error={required(validNumber(counterpartValue))}
 					id="transaction-counterpart-amount"
-					label={pointsConversion.counterpartIsPoints ? "Pontos recebidos" : "Valor recebido"}
+					label={
+						pointsConversion.counterpartIsPoints
+							? destinationPointsUnit.named
+								? "Unidades recebidas"
+								: "Pontos recebidos"
+							: "Valor recebido"
+					}
 					onValueChange={destinationAmount =>
 						setDraft(current => ({ ...current, destinationAmount }))
 					}
 					points={pointsConversion.counterpartIsPoints}
+					pointsUnit={destinationPointsUnit.symbol}
 					size="md"
 					value={draft.destinationAmount}
 				/>

@@ -77,7 +77,7 @@ export const TRANSACTION_KINDS: TransactionKindInfo[] = [
 ];
 
 /** Entries of the first picker: movements merge expense, income and transfer, purchases cover card and store credit. */
-export type PickerKind = "MOVEMENT" | "PURCHASE" | "YIELD";
+export type PickerKind = "MOVEMENT" | "PURCHASE" | "REDEMPTION" | "YIELD";
 
 export interface PickerKindInfo {
 	color: string;
@@ -112,6 +112,14 @@ export const PICKER_KINDS: PickerKindInfo[] = [
 		label: "Rendimento",
 		sample: "+ R$ 32,18",
 		title: "Novo rendimento",
+	},
+	{
+		color: "#f472b6",
+		description: "Troque pontos por fatura, dinheiro, milhas ou produto",
+		id: "REDEMPTION",
+		label: "Resgate",
+		sample: "1.000 pts → R$ 10",
+		title: "Novo resgate",
 	},
 ];
 

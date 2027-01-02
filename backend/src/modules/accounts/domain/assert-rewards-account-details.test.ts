@@ -66,3 +66,17 @@ test("points equivalent uses declared ISO denomination precision", () => {
 	expect(() => assertRewardsAccountDetails(details, "KWD")).not.toThrow();
 	expect(() => assertRewardsAccountDetails(details, "JPY")).toThrow();
 });
+
+test("named unit belongs to points accounts and needs name and symbol together", () => {
+	const unit = { initialBalance: 0, kind: "POINTS", unitName: "Milhas", unitSymbol: "milhas" };
+	expect(() => assertRewardsAccountDetails(unit)).not.toThrow();
+	expect(() => assertRewardsAccountDetails({ ...unit, unitName: "  ", unitSymbol: "  " })).not.toThrow();
+	expect(() => assertRewardsAccountDetails({ ...unit, unitSymbol: undefined })).toThrow("juntos");
+	expect(() => assertRewardsAccountDetails({ ...unit, kind: "CASHBACK" })).toThrow(
+		"somente para contas de pontos",
+	);
+	expect(() => assertRewardsAccountDetails({ ...unit, unitName: "x".repeat(41) })).toThrow("40 caracteres");
+	expect(() => assertRewardsAccountDetails({ ...unit, unitSymbol: "x".repeat(13) })).toThrow(
+		"12 caracteres",
+	);
+});

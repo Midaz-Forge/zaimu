@@ -35,7 +35,14 @@ import {
 import { materializeRecurrence } from "~/modules/recurring/application/recurrences";
 import { enqueueAccountYieldRecalculation } from "~/modules/reference-rates/application/reference-rate-jobs";
 import { addCashbackPrograms } from "~/modules/rewards/application/cashback-actions";
+import { getPointsRedemption, savePointsRedemption } from "~/modules/rewards/application/points-redemptions";
 import { refreshCashback } from "~/modules/rewards/application/reconcile-cashback";
+import { assertVisibleRewardsProgram } from "~/modules/rewards/application/rewards-programs";
+import {
+	assertPointsRedemption,
+	type NormalizedPointsRedemption,
+	type PointsRedemptionInput,
+} from "~/modules/rewards/domain/points-redemption";
 import { CashbackProgramsDTO } from "~/modules/rewards/infra/CashbackRewardsDTO";
 import {
 	accessSql,
@@ -117,6 +124,21 @@ const AssetFeeDTO = t.Object({
 	networkId: t.Optional(t.Nullable(NetworkIdDTO)),
 	type: t.Union([t.Literal("FIXED"), t.Literal("PERCENTAGE")]),
 });
+const PointsRedemptionBody = t.Object({
+	kind: t.Union([t.Literal("BILL_PAYMENT"), t.Literal("CASH"), t.Literal("MILES"), t.Literal("PRODUCT")]),
+	programId: t.Optional(t.Nullable(t.String({ maxLength: 36, minLength: 1 }))),
+	receivedUnits: t.Optional(t.Nullable(AssetAmountDTO)),
+	referenceAmount: t.Optional(t.Nullable(t.String({ pattern: "^\\d{1,20}(\\.\\d{1,6})?$" }))),
+	referenceCurrency: t.Optional(t.Nullable(t.String({ pattern: "^[A-Z]{3}$" }))),
+});
+async function redemptionAccount(accountId?: null | string) {
+	if (!accountId) return null;
+	const [row] = await queryRaw<{ type: string; rewardsKind: string | null }>(
+		`SELECT a.type, r.kind AS "rewardsKind" FROM "FinancialAccount" a LEFT JOIN "RewardsAccount" r ON r."financialAccountId"=a.id WHERE a.id=$1`,
+		[accountId],
+	);
+	return row ?? null;
+}
 const transactionColumns = [
 	"id",
 	"amount",
@@ -1059,6 +1081,30 @@ export const TransactionsController = new Elysia({
 			});
 			if (isCryptoAsset(money.bookingCurrency) && (body.debtSplit || body.matchDebtEventId))
 				throw new HttpException("Dívidas exigem ativo fiat", 400);
+			let normalizedRedemption: NormalizedPointsRedemption | null = null;
+			if (body.redemption) {
+				const originAccount = await redemptionAccount(originFinancialAccountId);
+				const destinationAccount = await redemptionAccount(body.destinationFinancialAccountId);
+				const destinationIsPoints =
+					destinationAccount?.type === "REWARDS" && destinationAccount.rewardsKind === "POINTS";
+				normalizedRedemption = assertPointsRedemption(body.redemption, {
+					destinationAccountType: destinationAccount?.type ?? null,
+					destinationIsPoints,
+					hasPaymentCard: Boolean(body.paymentCreditCardId),
+					hasRecurrence: Boolean(body.recurrenceId),
+					sourceIsPoints:
+						originAccount?.type === "REWARDS" && originAccount.rewardsKind === "POINTS",
+					type: body.type ?? "EXPENSE",
+				});
+				if (normalizedRedemption.programId)
+					await assertVisibleRewardsProgram(userId, normalizedRedemption.programId);
+				if (normalizedRedemption.kind === "MILES" && destinationIsPoints) {
+					const received = sides.destinationAmount;
+					if (received == null)
+						throw new HttpException("Informe as unidades recebidas no programa", 400);
+					normalizedRedemption = { ...normalizedRedemption, receivedUnits: String(received) };
+				}
+			}
 			if (body.contactUserId) assertFiatContactTransfer(money.bookingCurrency);
 			const awaitingRowId = body.contactUserId ? crypto.randomUUID() : null;
 			const networks = await resolveTransactionNetworks({
@@ -1175,7 +1221,14 @@ export const TransactionsController = new Elysia({
 						userId,
 					});
 				const source = { transactionId: transaction.id };
+				const redemption = normalizedRedemption;
 				await withRawTransaction(async query => {
+					if (redemption)
+						await savePointsRedemption(query, {
+							redemption,
+							transactionId: transaction!.id,
+							userId,
+						});
 					await refreshCashback(query, userId, [{ rematch: true, source }]);
 					await addCashbackPrograms(query, userId, source, body.cashback);
 				});
@@ -1234,6 +1287,7 @@ export const TransactionsController = new Elysia({
 				paymentCreditCardId: t.Optional(t.String({ maxLength: 36, minLength: 1 })),
 				recurrenceId: t.Optional(t.String({ maxLength: 36, minLength: 1 })),
 				recurrenceOccurrenceDate: t.Optional(t.String()),
+				redemption: t.Optional(PointsRedemptionBody),
 				storeName: t.Optional(t.String({ maxLength: 200 })),
 				tags: t.Optional(TagList),
 				time: t.Optional(
@@ -1275,6 +1329,7 @@ export const TransactionsController = new Elysia({
 			if (!existing) {
 				throw new HttpException("Transaction not found", 404);
 			}
+			const existingRedemption = await getPointsRedemption(params.id);
 			if (
 				existing.paymentCreditCardId &&
 				body.paymentCreditCardId === undefined &&
@@ -1583,6 +1638,39 @@ export const TransactionsController = new Elysia({
 						userId: actor,
 					})
 				: undefined;
+			let normalizedRedemption: NormalizedPointsRedemption | null = null;
+			if (body.redemption !== undefined || existingRedemption) {
+				const originAccount = await redemptionAccount(originFinancialAccountId);
+				const destinationAccount = await redemptionAccount(destinationFinancialAccountId);
+				const destinationIsPoints =
+					destinationAccount?.type === "REWARDS" && destinationAccount.rewardsKind === "POINTS";
+				const redemptionInput: PointsRedemptionInput = body.redemption ?? {
+					kind: existingRedemption!.kind,
+					programId: existingRedemption!.programId,
+					receivedUnits: destinationIsPoints ? null : existingRedemption!.receivedUnits,
+					referenceAmount: existingRedemption!.referenceAmount,
+					referenceCurrency: existingRedemption!.referenceCurrency,
+				};
+				normalizedRedemption = assertPointsRedemption(redemptionInput, {
+					destinationAccountType: destinationAccount?.type ?? null,
+					destinationIsPoints,
+					hasPaymentCard: Boolean(paymentCreditCardId),
+					hasRecurrence: Boolean(existing.recurrenceId),
+					sourceIsPoints:
+						originAccount?.type === "REWARDS" && originAccount.rewardsKind === "POINTS",
+					type: transactionType,
+				});
+				if (normalizedRedemption.programId)
+					await assertVisibleRewardsProgram(userId, normalizedRedemption.programId);
+				if (normalizedRedemption.kind === "MILES" && destinationIsPoints) {
+					const received =
+						sides?.destinationAmount ??
+						(existing.destinationAmount == null ? null : String(existing.destinationAmount));
+					if (received == null)
+						throw new HttpException("Informe as unidades recebidas no programa", 400);
+					normalizedRedemption = { ...normalizedRedemption, receivedUnits: String(received) };
+				}
+			}
 			if (money) await declareFiatFeeAssets(originFinancialAccountId, money.fees, actor);
 			// Record history for changed fields
 			const historyEntries: Array<{
@@ -1647,10 +1735,16 @@ export const TransactionsController = new Elysia({
 					);
 				}
 			}
-			const { separated, transaction } = await withRawTransaction(async () => {
+			const { separated, transaction } = await withRawTransaction(async query => {
 				if (historyEntries.length > 0)
 					await executeStatement(db.sql.public.TransactionHistory.insert(historyEntries).build());
 				const separated = await releaseSeparatedHistory([params.id]);
+				if (normalizedRedemption)
+					await savePointsRedemption(query, {
+						redemption: normalizedRedemption,
+						transactionId: params.id,
+						userId,
+					});
 				const saved = await queryFirst(
 					db.sql.public.Transaction.update({
 						...(relinked && {
@@ -1919,6 +2013,7 @@ export const TransactionsController = new Elysia({
 				originNetworkId: t.Optional(t.Nullable(NetworkIdDTO)),
 				paymentAmount: t.Optional(AssetAmountDTO),
 				paymentCreditCardId: t.Optional(t.Nullable(t.String({ maxLength: 36, minLength: 1 }))),
+				redemption: t.Optional(PointsRedemptionBody),
 				storeName: t.Optional(t.Nullable(t.String({ maxLength: 200 }))),
 				tags: t.Optional(TagList),
 				time: t.Optional(

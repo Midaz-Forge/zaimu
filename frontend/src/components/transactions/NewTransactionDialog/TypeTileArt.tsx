@@ -35,6 +35,14 @@ const ART: Record<PickerKind, ReactNode> = {
 			<path d="M262 18c6 4 6 12 0 16M270 12c10 8 10 20 0 28" />
 		</g>
 	),
+	REDEMPTION: (
+		<g stroke="currentColor" strokeWidth="1.4" transform="translate(-118 -4)">
+			<circle cx="168" cy="58" r="22" />
+			<path d="M168 46v24M160 52h16M160 64h16" />
+			<path d="M210 58h44M242 46l12 12-12 12" />
+			<path d="M156 88h24a6 6 0 0 0 6-6V82" />
+		</g>
+	),
 	YIELD: (
 		<g stroke="currentColor" strokeWidth="1.3" transform="translate(-118 -4)">
 			{COIN_STACKS.map(({ cx, rows, top }) => (

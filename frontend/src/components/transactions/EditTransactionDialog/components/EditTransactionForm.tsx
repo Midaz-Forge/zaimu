@@ -4,6 +4,7 @@ import { isCryptoAsset } from "@zaimu/finance/money";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { LuCheck, LuPencil } from "react-icons/lu";
 import { PurchaseCashbackSection } from "@/components/cashback";
+import { CurrencySelect } from "@/components/currency";
 import { DebtSplitEditor } from "@/components/debts";
 import { RecurrenceLinkField } from "@/components/recurrences";
 import { ownerKey, useOwnerLabel, writableRows } from "@/components/sharing";
@@ -18,11 +19,20 @@ import {
 	GlassDialogFooter,
 	GlassDialogHeader,
 } from "@/components/ui/GlassDialog";
+import { MoneyField } from "@/components/ui/MoneyField";
+import { NumericField } from "@/components/ui/NumericField";
 import { CatSpinner } from "@/components/ui/ZaimuLoader";
 import { useAcceptedContacts } from "@/hooks/use-contacts";
 import { useDebouncedInput } from "@/hooks/use-debounced-input";
 import { useLoanDisbursementIds } from "@/hooks/use-loan-disbursement-ids";
-import type { DebtSplitInput, FinancialAccount, FinancialFee, Transaction } from "@/lib/api";
+import {
+	type DebtSplitInput,
+	type FinancialAccount,
+	type FinancialFee,
+	getPointsRedemptionsByTransactionByTransactionId,
+	getRewardsPrograms,
+	type Transaction,
+} from "@/lib/api";
 import {
 	accountIdOf,
 	contactIdOf,
@@ -63,6 +73,13 @@ import { laterLoanOperation, loanPaidBy, payableLoans } from "../../loan-payment
 import { SwapAccountsButton } from "../../SwapAccountsButton";
 import { TransactionDetailsFields } from "../../TransactionDetailsFields";
 import { LoanPaymentField } from "./LoanPaymentField";
+
+const REDEMPTION_KIND_LABELS = {
+	BILL_PAYMENT: "Pagar fatura",
+	CASH: "Dinheiro em conta",
+	MILES: "Milhas ou programa",
+	PRODUCT: "Produto ou serviço",
+} as const;
 
 function validAssetAmount(value: string, code: string) {
 	try {
@@ -165,6 +182,32 @@ export function EditTransactionForm({
 		queryFn: () => dataService.loans.getAll(),
 		queryKey: queryKeys.loans.list(identity!),
 	});
+	const redemptionQuery = useQuery({
+		enabled: open && !isGuestMode && Boolean(transaction?.id),
+		queryFn: () =>
+			getPointsRedemptionsByTransactionByTransactionId({
+				path: { transactionId: transaction!.id },
+			}).then(result => result.data),
+		queryKey: ["points-redemption", transaction?.id],
+		retry: false,
+	});
+	const redemption = redemptionQuery.data;
+	const programsQuery = useQuery({
+		enabled: open && Boolean(redemption),
+		queryFn: () => getRewardsPrograms({}).then(result => result.data),
+		queryKey: ["rewards-programs"],
+	});
+	const [redemptionProgramId, setRedemptionProgramId] = useState("");
+	const [redemptionUnits, setRedemptionUnits] = useState("");
+	const [redemptionReferenceAmount, setRedemptionReferenceAmount] = useState("");
+	const [redemptionReferenceCurrency, setRedemptionReferenceCurrency] = useState("");
+	useEffect(() => {
+		if (!redemption) return;
+		setRedemptionProgramId(redemption.programId ?? "");
+		setRedemptionUnits(redemption.receivedUnits ?? "");
+		setRedemptionReferenceAmount(redemption.referenceAmount ?? "");
+		setRedemptionReferenceCurrency(redemption.referenceCurrency ?? "");
+	}, [redemption]);
 
 	const initializedTransaction = useRef<string | null>(null);
 	useEffect(() => {
@@ -263,6 +306,26 @@ export function EditTransactionForm({
 									: undefined,
 							paymentCreditCardId: draft.paymentCreditCardId || null,
 							...(storeName !== undefined && { storeName }),
+							...(redemption && {
+								redemption: {
+									kind: redemption.kind,
+									programId:
+										redemptionIsPointsTransfer || !redemptionProgramId
+											? null
+											: redemptionProgramId,
+									receivedUnits: redemptionIsPointsTransfer
+										? null
+										: redemptionUnits.trim() || null,
+									referenceAmount:
+										redemption.kind === "MILES" || redemption.kind === "PRODUCT"
+											? redemptionReferenceAmount.trim() || null
+											: null,
+									referenceCurrency:
+										redemption.kind === "MILES" || redemption.kind === "PRODUCT"
+											? redemptionReferenceCurrency || null
+											: null,
+								},
+							}),
 							tags: draft.tags,
 							time: draft.time || null,
 							type: draft.type,
@@ -418,6 +481,7 @@ export function EditTransactionForm({
 	});
 	const counterpartValue =
 		pointsConversion.counterpart === "payment" ? draft.paymentAmount : draft.destinationAmount;
+	const redemptionIsPointsTransfer = redemption?.kind === "MILES" && pointsConversion.counterpartIsPoints;
 	const incomeDestinationAccounts = writableAccounts
 		.filter(account => account.type !== "CREDIT_CARD")
 		.toSorted(compareFinancialAccountsByOptionLabel);
@@ -660,6 +724,62 @@ export function EditTransactionForm({
 										value={draft.paymentCreditCardId}
 										variant="glass"
 									/>
+								) : null}
+								{redemption ? (
+									<div className="grid gap-3 p-3" data-slot="glass-group">
+										<p className="m-0 text-[13px] font-semibold text-[#c4c4d2]">
+											Resgate de pontos — {REDEMPTION_KIND_LABELS[redemption.kind]}
+										</p>
+										{redemption.kind === "MILES" && !redemptionIsPointsTransfer ? (
+											<NumericField
+												decimalScale={4}
+												id="edit-redemption-units"
+												label="Unidades recebidas no programa"
+												onValueChange={setRedemptionUnits}
+												placeholder="18.000"
+												required
+												value={redemptionUnits}
+											/>
+										) : null}
+										{redemption.kind === "PRODUCT" ||
+										(redemption.kind === "MILES" && !redemptionIsPointsTransfer) ? (
+											<>
+												<CustomSelect
+													autoSelectSingle={false}
+													label="Programa"
+													onValueChange={setRedemptionProgramId}
+													options={[
+														...(redemption.kind === "PRODUCT"
+															? [{ label: "Nenhum", value: "" }]
+															: []),
+														...(programsQuery.data ?? []).map(item => ({
+															label: item.name,
+															value: item.id,
+														})),
+													]}
+													placeholder="Selecione o programa"
+													searchable
+													value={redemptionProgramId}
+													variant="glass"
+												/>
+												<MoneyField
+													currencyCode={redemptionReferenceCurrency || "BRL"}
+													id="edit-redemption-reference"
+													label="Valor de referência (opcional)"
+													onValueChange={setRedemptionReferenceAmount}
+													required={false}
+													value={redemptionReferenceAmount}
+												/>
+												<CurrencySelect
+													assetKind="fiat"
+													label="Moeda de referência"
+													onValueChange={setRedemptionReferenceCurrency}
+													required={false}
+													value={redemptionReferenceCurrency}
+												/>
+											</>
+										) : null}
+									</div>
 								) : null}
 								<LoanPaymentField
 									laterOperation={laterOperation}

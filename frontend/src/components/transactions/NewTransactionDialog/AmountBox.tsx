@@ -12,6 +12,7 @@ export function AmountBox({
 	label,
 	onValueChange,
 	points = false,
+	pointsUnit = "pts",
 	required = true,
 	size = "lg",
 	value,
@@ -24,6 +25,7 @@ export function AmountBox({
 	label: string;
 	onValueChange: (value: string) => void;
 	points?: boolean;
+	pointsUnit?: string;
 	required?: boolean;
 	size?: "lg" | "md";
 	value: string;
@@ -48,6 +50,7 @@ export function AmountBox({
 				label={label}
 				onValueChange={onValueChange}
 				points={points}
+				pointsUnit={pointsUnit}
 				style={{
 					fontSize: size === "lg" ? 34 : 24,
 					letterSpacing: size === "lg" ? "-0.03em" : "-0.02em",

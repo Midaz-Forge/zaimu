@@ -28,6 +28,8 @@ import { RealtimeController } from "./modules/realtime/infra/RealtimeController"
 import { RecurringController } from "./modules/recurring/infra";
 import { ReferenceRateController } from "./modules/reference-rates/infra/ReferenceRateController";
 import { CashbackRewardsController } from "./modules/rewards/infra/CashbackRewardsController";
+import { PointsRedemptionsController } from "./modules/rewards/infra/PointsRedemptionsController";
+import { RewardsProgramsController } from "./modules/rewards/infra/RewardsProgramsController";
 import { DataSharesController } from "./modules/sharing/infra/DataSharesController";
 import { StoresController } from "./modules/stores/infra";
 import { SyncController } from "./modules/sync";
@@ -67,6 +69,8 @@ export const server = app.use([
 	CreditCardImportsController,
 	CreditCardsController,
 	CashbackRewardsController,
+	RewardsProgramsController,
+	PointsRedemptionsController,
 	LoansController,
 	DebtsController,
 	RecurringController,

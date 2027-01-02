@@ -119,6 +119,8 @@ const RewardsAccountCreate = t.Object({
 		t.Union([t.String({ pattern: "^[0-9]{1,20}([.][0-9]{1,18})?$" }), t.Number({ minimum: 0 })]),
 	),
 	kind: RewardsAccountKind,
+	unitName: t.Optional(t.Nullable(t.String({ maxLength: 40 }))),
+	unitSymbol: t.Optional(t.Nullable(t.String({ maxLength: 12 }))),
 });
 const CreditCardCreate = t.Object({
 	...cardIdentityInput,
@@ -582,6 +584,8 @@ export const AccountsController = new Elysia({ prefix: "/financial-accounts" })
 										"conversionPoints",
 										"conversionAmount",
 										"conversionCurrency",
+										"unitName",
+										"unitSymbol",
 									)
 										.where((fields, functions) =>
 											functions.eq(fields.financialAccountId, account.id),
@@ -924,6 +928,8 @@ export const AccountsController = new Elysia({ prefix: "/financial-accounts" })
 								financialAccountId: account.id,
 								initialBalance: String(body.rewardsAccount.initialBalance ?? 0),
 								kind: body.rewardsAccount.kind,
+								unitName: body.rewardsAccount.unitName?.trim() || undefined,
+								unitSymbol: body.rewardsAccount.unitSymbol?.trim() || undefined,
 							},
 						])
 							.returning(
@@ -934,6 +940,8 @@ export const AccountsController = new Elysia({ prefix: "/financial-accounts" })
 								"conversionPoints",
 								"conversionAmount",
 								"conversionCurrency",
+								"unitName",
+								"unitSymbol",
 								"createdAt",
 								"updatedAt",
 							)
@@ -1545,6 +1553,8 @@ export const AccountsController = new Elysia({ prefix: "/financial-accounts" })
 							"conversionPoints",
 							"initialBalance",
 							"kind",
+							"unitName",
+							"unitSymbol",
 						)
 							.where((fields, functions) => functions.eq(fields.financialAccountId, params.id))
 							.limit(1)
@@ -1570,6 +1580,14 @@ export const AccountsController = new Elysia({ prefix: "/financial-accounts" })
 						initialBalance:
 							body.rewardsAccount.initialBalance ?? existingRewardsAccount.initialBalance,
 						kind: body.rewardsAccount.kind ?? existingRewardsAccount.kind,
+						unitName:
+							body.rewardsAccount.unitName === undefined
+								? existingRewardsAccount.unitName
+								: body.rewardsAccount.unitName?.trim() || null,
+						unitSymbol:
+							body.rewardsAccount.unitSymbol === undefined
+								? existingRewardsAccount.unitSymbol
+								: body.rewardsAccount.unitSymbol?.trim() || null,
 					};
 					if (
 						body.rewardsAccount.conversionCurrency !== undefined &&
@@ -1600,6 +1618,12 @@ export const AccountsController = new Elysia({ prefix: "/financial-accounts" })
 								initialBalance: String(body.rewardsAccount.initialBalance),
 							}),
 							...(body.rewardsAccount.kind !== undefined && { kind: body.rewardsAccount.kind }),
+							...(body.rewardsAccount.unitName !== undefined && {
+								unitName: body.rewardsAccount.unitName?.trim() || null,
+							}),
+							...(body.rewardsAccount.unitSymbol !== undefined && {
+								unitSymbol: body.rewardsAccount.unitSymbol?.trim() || null,
+							}),
 							updatedAt: new Date(),
 						})
 							.where((fields, functions) => functions.eq(fields.financialAccountId, params.id))
@@ -1611,6 +1635,8 @@ export const AccountsController = new Elysia({ prefix: "/financial-accounts" })
 								"conversionPoints",
 								"conversionAmount",
 								"conversionCurrency",
+								"unitName",
+								"unitSymbol",
 								"createdAt",
 								"updatedAt",
 							)
@@ -1686,6 +1712,8 @@ export const AccountsController = new Elysia({ prefix: "/financial-accounts" })
 							]),
 						),
 						kind: t.Optional(RewardsAccountKind),
+						unitName: t.Optional(t.Nullable(t.String({ maxLength: 40 }))),
+						unitSymbol: t.Optional(t.Nullable(t.String({ maxLength: 12 }))),
 					}),
 				),
 				/** @deprecated Ignored: the server derives the primary currency from fiat holdings. */

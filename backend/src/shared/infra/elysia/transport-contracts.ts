@@ -363,6 +363,8 @@ export const RewardsAccountReturn = t.Object({
 	id: t.String(),
 	initialBalance: t.Union([t.String(), t.Number()]),
 	kind: t.Union([t.Literal("CASHBACK"), t.Literal("POINTS")]),
+	unitName: t.Optional(t.Union([t.Null(), t.String()])),
+	unitSymbol: t.Optional(t.Union([t.Null(), t.String()])),
 });
 export type RewardsAccountReturn = typeof RewardsAccountReturn.static;
 

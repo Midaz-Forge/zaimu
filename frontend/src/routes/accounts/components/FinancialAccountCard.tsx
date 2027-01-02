@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import { currentDateKey } from "@zaimu/finance/credit-card";
 import { activeAccountProfileName } from "@zaimu/finance/projected-yield";
 import { useState } from "react";
@@ -33,13 +34,16 @@ import { Popover, PopoverTrigger } from "@/components/ui/Popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/Tooltip";
 import { useUrlModalSelection } from "@/hooks/use-url-modal-selection";
 import { primaryCurrency } from "@/lib/account-assets";
-import type { FinancialAccount, FinancialInstitution } from "@/lib/api";
+import { type FinancialAccount, type FinancialInstitution, getPointsRedemptionsSummary } from "@/lib/api";
 import {
 	getFinancialAccountCurrencyValue,
 	getFinancialAccountDisplayName,
 	getFinancialAccountTitle,
 	getFinancialAccountTypeLabel,
 } from "@/lib/financial-account";
+import { createCurrencyFormatter } from "@/lib/format-currency";
+import { useCacheIdentity } from "@/lib/query-cache";
+import { rewardsUnit } from "@/lib/rewards-unit";
 import { cn } from "@/lib/utils";
 import { accountTypeIcons } from "./account-type-icons";
 import { AccountAddresses } from "./AccountAddresses";
@@ -85,6 +89,18 @@ export function FinancialAccountCard({
 	const [importOpen, setImportOpen] = useState(false);
 	const [reviewingImportId, setReviewingImportId] = useState<string | null>(null);
 	const readOnly = account.access === "VIEW";
+	const pointsAccount = account.type === "REWARDS" && account.rewardsAccount?.kind === "POINTS";
+	const unit = rewardsUnit(account.rewardsAccount);
+	const identity = useCacheIdentity();
+	const redemptionQuery = useQuery({
+		enabled: identity !== null && pointsAccount && (account.access ?? "OWNER") === "OWNER",
+		queryFn: () =>
+			getPointsRedemptionsSummary({ query: { financialAccountId: account.id } }).then(
+				result => result.data,
+			),
+		queryKey: ["points-redemptions-summary", identity, account.id],
+		retry: false,
+	});
 	const shared = account.access !== undefined && account.access !== "OWNER" && Boolean(account.ownerId);
 	const Icon = accountTypeIcons[account.type];
 	const displayName = getFinancialAccountDisplayName(account);
@@ -259,9 +275,11 @@ export function FinancialAccountCard({
 					<CreditCardAccountSummary account={account} />
 				) : account.type === "REWARDS" && account.rewardsAccount?.kind === "POINTS" ? (
 					<>
-						<p className="m-0 text-xs text-[#8b8b9e]">Pontos acumulados</p>
+						<p className="m-0 text-xs text-[#8b8b9e]">
+							{unit.named ? `${unit.name} acumulados` : "Pontos acumulados"}
+						</p>
 						<p className="m-0 text-[23px] font-extrabold tracking-[-0.02em] [overflow-wrap:anywhere] tabular-nums">
-							{points.format(account.pointsBalance ?? 0)} pontos
+							{points.format(account.pointsBalance ?? 0)} {unit.balanceLabel}
 						</p>
 						{account.rewardsAccount.conversionPoints ? (
 							<p className="m-0 text-[13px] text-[#a3a3b4]">
@@ -278,6 +296,22 @@ export function FinancialAccountCard({
 									]}
 								/>
 							</p>
+						) : null}
+						{redemptionQuery.data && redemptionQuery.data.count > 0 ? (
+							<div className="mt-1 flex flex-col gap-0.5 text-[12px] text-[#8b8b9e]">
+								<p className="m-0">
+									Resgatados: {points.format(redemptionQuery.data.points)}{" "}
+									{unit.balanceLabel}
+								</p>
+								{redemptionQuery.data.references.map(reference => (
+									<p className="m-0" key={reference.currency}>
+										{unit.named ? "Média por unidade" : "Média do ponto"}:{" "}
+										{createCurrencyFormatter(reference.currency).format(
+											reference.points > 0 ? reference.amount / reference.points : 0,
+										)}
+									</p>
+								))}
+							</div>
 						) : null}
 					</>
 				) : (

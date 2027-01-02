@@ -44,6 +44,12 @@ const sections = [
 		to: "/admin/stores",
 	},
 	{
+		description: "Mantenha o catálogo de programas de recompensas e revise as sugestões dos usuários.",
+		icon: LuCoins,
+		title: "Programas de recompensas",
+		to: "/admin/rewards-programs",
+	},
+	{
 		description: "Consulte a cobertura de juros e conversões cambiais.",
 		icon: LuLandmark,
 		LuChartNoAxesCombined,

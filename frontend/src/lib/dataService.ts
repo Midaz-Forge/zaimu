@@ -454,9 +454,33 @@ export type FinancialAccountDraft = Omit<
 	institutionName?: string;
 	rewardsAccount?: Pick<
 		NonNullable<FinancialAccount["rewardsAccount"]>,
-		"conversionAmount" | "conversionCurrency" | "conversionPoints" | "initialBalance" | "kind"
+		| "conversionAmount"
+		| "conversionCurrency"
+		| "conversionPoints"
+		| "initialBalance"
+		| "kind"
+		| "unitName"
+		| "unitSymbol"
 	>;
 };
+
+export interface TransactionRedemptionInput {
+	kind: "BILL_PAYMENT" | "CASH" | "MILES" | "PRODUCT";
+	programId?: null | string;
+	receivedUnits?: null | number | string;
+	referenceAmount?: null | number | string;
+	referenceCurrency?: null | string;
+}
+
+function redemptionBody(redemption: TransactionRedemptionInput) {
+	return {
+		kind: redemption.kind,
+		programId: redemption.programId ?? undefined,
+		receivedUnits: redemption.receivedUnits == null ? undefined : String(redemption.receivedUnits),
+		referenceAmount: redemption.referenceAmount == null ? undefined : String(redemption.referenceAmount),
+		referenceCurrency: redemption.referenceCurrency ?? undefined,
+	};
+}
 
 export interface FinancialAccountUpdateDraft {
 	assets?: import("./account-assets").AccountAsset[];
@@ -4584,6 +4608,7 @@ export const dataService = {
 				contactUserId?: string;
 				debtSplit?: DebtSplitInput;
 				matchDebtEventId?: string;
+				redemption?: TransactionRedemptionInput;
 			},
 		): Promise<Transaction> {
 			if (isGuestMode()) {
@@ -4634,7 +4659,12 @@ export const dataService = {
 						(date, from, to) => guestRate(String(date), from, to),
 					),
 				};
-				const { debtSplit: explicitDebtSplit, matchDebtEventId: _, ...localData } = data;
+				const {
+					debtSplit: explicitDebtSplit,
+					matchDebtEventId: _,
+					redemption: __redemption,
+					...localData
+				} = data;
 				const recurrenceOccurrenceDate = data.recurrenceId
 					? (data.recurrenceOccurrenceDate ?? data.date)
 					: undefined;
@@ -4686,6 +4716,7 @@ export const dataService = {
 					paymentCreditCardId: data.paymentCreditCardId ?? undefined,
 					recurrenceId: data.recurrenceId ?? undefined,
 					recurrenceOccurrenceDate: data.recurrenceOccurrenceDate ?? undefined,
+					redemption: data.redemption ? redemptionBody(data.redemption) : undefined,
 					storeName: data.storeName ?? undefined,
 					type: data.type,
 				},
@@ -5001,11 +5032,17 @@ export const dataService = {
 				contactUserId?: string | null;
 				paymentCreditCardId?: string | null;
 				debtSplit?: DebtSplitInput | null;
+				redemption?: TransactionRedemptionInput;
 				storeName?: string | null;
 			},
 		): Promise<Transaction> {
 			if (isGuestMode()) {
-				const { paymentCreditCardId, debtSplit: debtSplitInput, ...transactionChanges } = data;
+				const {
+					paymentCreditCardId,
+					debtSplit: debtSplitInput,
+					redemption: _redemption,
+					...transactionChanges
+				} = data;
 				const existing = await localTransactions.getById(id);
 				if (!existing) throw new Error("Transação não encontrada");
 
@@ -5111,6 +5148,7 @@ export const dataService = {
 					destinationCurrency: data.destinationCurrency ?? undefined,
 					fees: data.fees?.map(fee => ({ ...fee, amount: String(fee.amount) })),
 					paymentAmount: data.paymentAmount == null ? undefined : String(data.paymentAmount),
+					redemption: data.redemption ? redemptionBody(data.redemption) : undefined,
 					type: data.type,
 				},
 				path: { id },

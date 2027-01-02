@@ -28,7 +28,7 @@ export function TransactionTypePicker({
 	}, [items, onPick]);
 
 	return (
-		<div className="grid grid-cols-2 gap-2.5 sm:grid-cols-6">
+		<div className="grid grid-cols-2 gap-2.5 sm:grid-cols-8">
 			{items.map((kind, index) => {
 				const hover = hovered === kind.id;
 				return (

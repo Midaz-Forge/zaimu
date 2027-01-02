@@ -285,6 +285,8 @@ export function CreateFinancialAccountDialog({
 		String(account?.rewardsAccount?.initialBalance ?? ""),
 		() => undefined,
 	);
+	const [unitName, setUnitName] = useState(account?.rewardsAccount?.unitName ?? "");
+	const [unitSymbol, setUnitSymbol] = useState(account?.rewardsAccount?.unitSymbol ?? "");
 	const [conversionEnabled, setConversionEnabled] = useState(
 		Boolean(account?.rewardsAccount?.conversionPoints && account.rewardsAccount.conversionAmount),
 	);
@@ -339,6 +341,8 @@ export function CreateFinancialAccountDialog({
 		setIsRecalculateCurrentDayYieldDialogOpen(false);
 		setRewardsKind(account?.rewardsAccount?.kind ?? "POINTS");
 		setInitialRewardsBalance(String(account?.rewardsAccount?.initialBalance ?? ""));
+		setUnitName(account?.rewardsAccount?.unitName ?? "");
+		setUnitSymbol(account?.rewardsAccount?.unitSymbol ?? "");
 		setConversionEnabled(
 			Boolean(account?.rewardsAccount?.conversionPoints && account.rewardsAccount.conversionAmount),
 		);
@@ -441,6 +445,18 @@ export function CreateFinancialAccountDialog({
 								initialBalance:
 									rewardsKind === "POINTS" ? Number(initialRewardsBalance || 0) : 0,
 								kind: rewardsKind,
+								unitName:
+									rewardsKind === "POINTS"
+										? unitName.trim() || null
+										: account
+											? null
+											: undefined,
+								unitSymbol:
+									rewardsKind === "POINTS"
+										? unitSymbol.trim() || null
+										: account
+											? null
+											: undefined,
 							}
 						: undefined,
 				type,
@@ -719,14 +735,38 @@ export function CreateFinancialAccountDialog({
 									value={rewardsKind}
 								/>
 								{rewardsKind === "POINTS" && (
-									<NumericField
-										decimalScale={4}
-										id="rewards-initial-balance"
-										label="Saldo inicial em pontos"
-										onValueChange={setInitialRewardsBalance}
-										placeholder="10.000"
-										value={initialRewardsBalance}
-									/>
+									<>
+										<NumericField
+											decimalScale={4}
+											id="rewards-initial-balance"
+											label="Saldo inicial em pontos"
+											onValueChange={setInitialRewardsBalance}
+											placeholder="10.000"
+											value={initialRewardsBalance}
+										/>
+										<div className="grid gap-4 sm:grid-cols-2">
+											<FormField
+												autoComplete="off"
+												id="rewards-unit-name"
+												label="Nome da unidade"
+												name="rewards-unit-name"
+												onChange={event => setUnitName(event.currentTarget.value)}
+												placeholder="Ex: Milhas"
+												type="text"
+												value={unitName}
+											/>
+											<FormField
+												autoComplete="off"
+												id="rewards-unit-symbol"
+												label="Símbolo da unidade"
+												name="rewards-unit-symbol"
+												onChange={event => setUnitSymbol(event.currentTarget.value)}
+												placeholder="Ex: milhas"
+												type="text"
+												value={unitSymbol}
+											/>
+										</div>
+									</>
 								)}
 								{rewardsKind === "POINTS" && (
 									<>

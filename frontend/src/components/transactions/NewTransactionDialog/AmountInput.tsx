@@ -12,6 +12,7 @@ export function AmountInput({
 	label,
 	onValueChange,
 	points = false,
+	pointsUnit = "pts",
 	style,
 	value,
 }: {
@@ -21,6 +22,7 @@ export function AmountInput({
 	label: string;
 	onValueChange: (value: string) => void;
 	points?: boolean;
+	pointsUnit?: string;
 	style?: CSSProperties;
 	value: string;
 }) {
@@ -44,10 +46,13 @@ export function AmountInput({
 				const digits = amountToDigits(value, assetCode, points);
 				onValueChange(digitsToAmount(digits.slice(0, -1), assetCode, points));
 			}}
-			placeholder={formatAmount("0", assetCode, points).replace(/^0 pts$/, "10.000 pts")}
+			placeholder={formatAmount("0", assetCode, points, pointsUnit).replace(
+				/^0 \S+$/,
+				`10.000 ${pointsUnit}`,
+			)}
 			style={style}
 			type="text"
-			value={value ? formatAmount(value, assetCode, points) : ""}
+			value={value ? formatAmount(value, assetCode, points, pointsUnit) : ""}
 		/>
 	);
 }

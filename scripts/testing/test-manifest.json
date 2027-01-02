@@ -124,6 +124,7 @@
 		"backend/src/modules/bank-sync/infra/providers/polp/loan-mapping.test.ts",
 		"backend/src/modules/bank-sync/domain/loan-reconciliation.test.ts",
 		"backend/src/modules/rewards/application/reward-snapshot.test.ts",
+		"backend/src/modules/rewards/domain/points-redemption.test.ts",
 		"backend/src/shared/infra/compute/offload.test.ts",
 		"backend/scripts/dev-healthcheck.test.ts",
 		"backend/src/modules/currencies/application/stored-currency-factors.test.ts",

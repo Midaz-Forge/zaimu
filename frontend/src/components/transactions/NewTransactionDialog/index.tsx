@@ -9,6 +9,7 @@ import { FlowDialogShell } from "./FlowDialogShell";
 import { KindSwitch } from "./KindSwitch";
 import { LoanPurchaseFlow } from "./LoanPurchaseFlow";
 import { PurchaseFlow } from "./PurchaseFlow";
+import { RedemptionFlow } from "./RedemptionFlow";
 import { SavedPane } from "./SavedPane";
 import {
 	MOVEMENT_KINDS,
@@ -121,7 +122,9 @@ export function NewTransactionDialog({
 							? method === "CARD"
 								? "A previsão da fatura é atualizada na hora."
 								: "O total das parcelas vira um empréstimo da loja."
-							: "Informe os dados da movimentação."
+							: kind === "REDEMPTION"
+								? "Informe os dados do resgate."
+								: "Informe os dados da movimentação."
 			}
 			onOpenChange={onOpenChange}
 			open={open}
@@ -151,6 +154,13 @@ export function NewTransactionDialog({
 						<PurchaseFlow key={`${session}-card`} onDiscard={close} onSaved={onSaved} />
 					)}
 				</>
+			) : kind === "REDEMPTION" ? (
+				<RedemptionFlow
+					account={account}
+					key={`${session}-redemption`}
+					onDiscard={close}
+					onSaved={onSaved}
+				/>
 			) : (
 				<>
 					{kind === "MOVEMENT" ? (

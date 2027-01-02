@@ -913,6 +913,8 @@ namespace public {
     storeReviews StoreProposal[] @relation("StoreProposalReviewer")
     cryptoNetworkReviewAudits CryptoNetworkReviewAudit[]
     appNotifications AppNotification[]
+    rewardsPrograms RewardsProgram[]
+    pointsRedemptions PointsRedemption[]
     role Varchar(10) @default("USER")
     preferredCurrency Varchar(3)?
     preferredCountry Varchar(2)?
@@ -1637,6 +1639,8 @@ namespace public {
   model RewardsAccount {
     assetCode Varchar(12)
     conversionCurrency Varchar(3) @default("BRL")
+    unitName Varchar(40)?
+    unitSymbol Varchar(12)?
 
     id                    Varchar(36)                   @id(map: "RewardsAccount_pkey") @default(sql`cuid2()`)
     financialAccountId    Varchar(36)                   @unique(map: "RewardsAccount_financialAccountId_key")
@@ -1649,6 +1653,43 @@ namespace public {
     financialAccount      FinancialAccount              @relation(fields: [financialAccountId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "RewardsAccount_financialAccountId_fkey")
 
     @@map("RewardsAccount")
+  }
+
+  model RewardsProgram {
+    id                    Varchar(36)                   @id(map: "RewardsProgram_pkey") @default(sql`cuid2()`)
+    name                  Varchar(100)
+    normalizedName        Varchar(100)
+    type                  pg.enum(RewardsProgramType)
+    status                pg.enum(RewardsProgramStatus) @default("SUGGESTED")
+    userId                Varchar(36)?
+    user                  User?                         @relation(fields: [userId], references: [id], onDelete: SetNull, onUpdate: Cascade, map: "RewardsProgram_userId_fkey", index: false)
+    createdAt             TimestampJsDate(3)            @default(now())
+    updatedAt             TimestampJsDate(3)            @default(now())
+    redemptions           PointsRedemption[]
+
+    @@index([normalizedName], map: "RewardsProgram_normalizedName_idx")
+    @@index([status], map: "RewardsProgram_status_idx")
+    @@map("RewardsProgram")
+  }
+
+  model PointsRedemption {
+    id                    Varchar(36)                   @id(map: "PointsRedemption_pkey") @default(sql`cuid2()`)
+    userId                Varchar(36)
+    user                  User                          @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "PointsRedemption_userId_fkey", index: false)
+    transactionId         Varchar(36)                   @unique(map: "PointsRedemption_transactionId_key")
+    transaction           Transaction                   @relation(fields: [transactionId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "PointsRedemption_transactionId_fkey", index: false)
+    kind                  pg.enum(PointsRedemptionKind)
+    programId             Varchar(36)?
+    program               RewardsProgram?               @relation(fields: [programId], references: [id], onDelete: SetNull, onUpdate: Cascade, map: "PointsRedemption_programId_fkey", index: false)
+    receivedUnits         NumericString(38, 18)?
+    referenceAmount       NumericString(20, 6)?
+    referenceCurrency     Varchar(3)?
+    createdAt             TimestampJsDate(3)            @default(now())
+    updatedAt             TimestampJsDate(3)            @default(now())
+
+    @@index([programId], map: "PointsRedemption_programId_idx")
+    @@index([userId], map: "PointsRedemption_userId_idx")
+    @@map("PointsRedemption")
   }
 
   model CreditCardHistory {
@@ -2384,6 +2425,7 @@ namespace public {
     cashbackReversals             CashbackRewardReversal[] @relation("CashbackReversal")
     debtTransactionLinks          DebtTransactionLink[]
     debtSplit                     DebtSplit?
+    pointsRedemption              PointsRedemption?
     paymentCreditCard             CreditCard?     @relation(fields: [paymentCreditCardId], references: [id], onDelete: SetNull, onUpdate: Cascade, map: "Transaction_paymentCreditCardId_fkey", index: false)
     destinationFinancialAccount   FinancialAccount?        @relation(name: "Transaction_destinationId_fkey", fields: [destinationFinancialAccountId], references: [id], onDelete: SetNull, onUpdate: Cascade, map: "Transaction_destinationId_fkey", index: false)
     originFinancialAccount        FinancialAccount?        @relation(name: "Transaction_originId_fkey", fields: [originFinancialAccountId], references: [id], onDelete: SetNull, onUpdate: Cascade, map: "Transaction_originId_fkey", index: false)
@@ -2708,6 +2750,28 @@ namespace public {
   native_enum RewardsAccountKind {
     POINTS = "POINTS"
     CASHBACK = "CASHBACK"
+  }
+
+  native_enum RewardsProgramStatus {
+    APPROVED = "APPROVED"
+    SUGGESTED = "SUGGESTED"
+    REJECTED = "REJECTED"
+  }
+
+  native_enum RewardsProgramType {
+    AIRLINE = "AIRLINE"
+    GIFT_CARD = "GIFT_CARD"
+    OTHER = "OTHER"
+    PRODUCT = "PRODUCT"
+    SERVICE = "SERVICE"
+    STORE = "STORE"
+  }
+
+  native_enum PointsRedemptionKind {
+    BILL_PAYMENT = "BILL_PAYMENT"
+    CASH = "CASH"
+    MILES = "MILES"
+    PRODUCT = "PRODUCT"
   }
 
   native_enum PaymentMethod {

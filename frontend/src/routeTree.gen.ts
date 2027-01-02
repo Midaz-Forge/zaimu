@@ -41,6 +41,7 @@ import { Route as AdminCryptoAssetsIndexRouteImport } from './routes/admin/crypt
 import { Route as AdminHistoryIndexRouteImport } from './routes/admin/history/index'
 import { Route as AdminInstitutionsIndexRouteImport } from './routes/admin/institutions/index'
 import { Route as AdminNetworksIndexRouteImport } from './routes/admin/networks/index'
+import { Route as AdminRewardsProgramsIndexRouteImport } from './routes/admin/rewards-programs/index'
 import { Route as AdminStoresIndexRouteImport } from './routes/admin/stores/index'
 import { Route as AdminTaxesIndexRouteImport } from './routes/admin/taxes/index'
 import { Route as AdminUsersIndexRouteImport } from './routes/admin/users/index'
@@ -207,6 +208,12 @@ const AdminNetworksIndexRoute = AdminNetworksIndexRouteImport.update({
   path: '/admin/networks/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AdminRewardsProgramsIndexRoute =
+  AdminRewardsProgramsIndexRouteImport.update({
+    id: '/admin/rewards-programs/',
+    path: '/admin/rewards-programs/',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const AdminStoresIndexRoute = AdminStoresIndexRouteImport.update({
   id: '/admin/stores/',
   path: '/admin/stores/',
@@ -261,6 +268,7 @@ export interface FileRoutesByFullPath {
   '/admin/history/': typeof AdminHistoryIndexRoute
   '/admin/institutions/': typeof AdminInstitutionsIndexRoute
   '/admin/networks/': typeof AdminNetworksIndexRoute
+  '/admin/rewards-programs/': typeof AdminRewardsProgramsIndexRoute
   '/admin/stores/': typeof AdminStoresIndexRoute
   '/admin/taxes/': typeof AdminTaxesIndexRoute
   '/admin/users/': typeof AdminUsersIndexRoute
@@ -298,6 +306,7 @@ export interface FileRoutesByTo {
   '/admin/history': typeof AdminHistoryIndexRoute
   '/admin/institutions': typeof AdminInstitutionsIndexRoute
   '/admin/networks': typeof AdminNetworksIndexRoute
+  '/admin/rewards-programs': typeof AdminRewardsProgramsIndexRoute
   '/admin/stores': typeof AdminStoresIndexRoute
   '/admin/taxes': typeof AdminTaxesIndexRoute
   '/admin/users': typeof AdminUsersIndexRoute
@@ -337,6 +346,7 @@ export interface FileRoutesById {
   '/admin/history/': typeof AdminHistoryIndexRoute
   '/admin/institutions/': typeof AdminInstitutionsIndexRoute
   '/admin/networks/': typeof AdminNetworksIndexRoute
+  '/admin/rewards-programs/': typeof AdminRewardsProgramsIndexRoute
   '/admin/stores/': typeof AdminStoresIndexRoute
   '/admin/taxes/': typeof AdminTaxesIndexRoute
   '/admin/users/': typeof AdminUsersIndexRoute
@@ -377,6 +387,7 @@ export interface FileRouteTypes {
     | '/admin/history/'
     | '/admin/institutions/'
     | '/admin/networks/'
+    | '/admin/rewards-programs/'
     | '/admin/stores/'
     | '/admin/taxes/'
     | '/admin/users/'
@@ -414,6 +425,7 @@ export interface FileRouteTypes {
     | '/admin/history'
     | '/admin/institutions'
     | '/admin/networks'
+    | '/admin/rewards-programs'
     | '/admin/stores'
     | '/admin/taxes'
     | '/admin/users'
@@ -452,6 +464,7 @@ export interface FileRouteTypes {
     | '/admin/history/'
     | '/admin/institutions/'
     | '/admin/networks/'
+    | '/admin/rewards-programs/'
     | '/admin/stores/'
     | '/admin/taxes/'
     | '/admin/users/'
@@ -486,6 +499,7 @@ export interface RootRouteChildren {
   AdminHistoryIndexRoute: typeof AdminHistoryIndexRoute
   AdminInstitutionsIndexRoute: typeof AdminInstitutionsIndexRoute
   AdminNetworksIndexRoute: typeof AdminNetworksIndexRoute
+  AdminRewardsProgramsIndexRoute: typeof AdminRewardsProgramsIndexRoute
   AdminStoresIndexRoute: typeof AdminStoresIndexRoute
   AdminTaxesIndexRoute: typeof AdminTaxesIndexRoute
   AdminUsersIndexRoute: typeof AdminUsersIndexRoute
@@ -718,6 +732,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminNetworksIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/admin/rewards-programs/': {
+      id: '/admin/rewards-programs/'
+      path: '/admin/rewards-programs'
+      fullPath: '/admin/rewards-programs/'
+      preLoaderRoute: typeof AdminRewardsProgramsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/admin/stores/': {
       id: '/admin/stores/'
       path: '/admin/stores'
@@ -795,6 +816,7 @@ const rootRouteChildren: RootRouteChildren = {
   AdminHistoryIndexRoute: AdminHistoryIndexRoute,
   AdminInstitutionsIndexRoute: AdminInstitutionsIndexRoute,
   AdminNetworksIndexRoute: AdminNetworksIndexRoute,
+  AdminRewardsProgramsIndexRoute: AdminRewardsProgramsIndexRoute,
   AdminStoresIndexRoute: AdminStoresIndexRoute,
   AdminTaxesIndexRoute: AdminTaxesIndexRoute,
   AdminUsersIndexRoute: AdminUsersIndexRoute,

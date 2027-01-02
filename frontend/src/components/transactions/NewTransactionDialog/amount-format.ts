@@ -2,8 +2,8 @@ import { formatAsset, unitsToDecimal } from "@zaimu/finance/asset-amount";
 import { currencyDigits, currencyLocale, currencyScale, isCryptoAsset } from "@zaimu/finance/money";
 
 /** Display of an amount kept as a decimal string (points are whole numbers). */
-export function formatAmount(value: string, assetCode: string, points = false) {
-	if (points) return `${Number(value || 0).toLocaleString("pt-BR")} pts`;
+export function formatAmount(value: string, assetCode: string, points = false, pointsUnit = "pts") {
+	if (points) return `${Number(value || 0).toLocaleString("pt-BR")} ${pointsUnit}`;
 	const locale = currencyLocale(assetCode);
 	if (isCryptoAsset(assetCode)) return formatAsset(value || "0", assetCode, { locale, trim: false });
 	return new Intl.NumberFormat(locale, { currency: assetCode, style: "currency" }).format(
