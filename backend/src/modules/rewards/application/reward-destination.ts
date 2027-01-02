@@ -4,6 +4,7 @@ import {
 	ensureAccountAssetCatalog,
 	resolveAccountAsset,
 } from "~/modules/accounts/application/account-assets";
+import { assertVisibleAsset } from "~/modules/crypto-assets/application/visibility";
 import { visibleNetwork } from "~/modules/networks/application/visible-network";
 import { normalizeStoreName } from "~/modules/stores/domain/normalize-store-name";
 import { HttpException } from "~/shared/errors";
@@ -30,6 +31,7 @@ export async function ruleDestination(
 ): Promise<RewardDestination> {
 	const { assetCode, institutionId, networkId, type, userId } = input;
 	await ensureAccountAssetCatalog(assetCode);
+	if (isCryptoAsset(assetCode)) await assertVisibleAsset(assetCode, userId);
 	if (type === "CRYPTO") {
 		if (!networkId) throw new HttpException("Selecione a rede do ativo", 400);
 		await visibleNetwork(userId, networkId);

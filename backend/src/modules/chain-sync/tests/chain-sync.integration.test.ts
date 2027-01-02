@@ -308,7 +308,7 @@ describe("tokens", () => {
 		await sync(one);
 		expect(await balance("wallet", "USDC")).toBe(10);
 		expect((await listReviews("owner")).tokens).toMatchObject([
-			{ contract: "0xfake", count: 1, ignored: false },
+			{ contract: "0xfake", count: 1, decimals: 6, ignored: false },
 		]);
 		await decideToken("owner", { assetCode: null, contract: "0xfake", networkId: "net-eth" });
 		expect((await listReviews("owner")).tokens).toMatchObject([{ contract: "0xfake", ignored: true }]);
@@ -341,5 +341,49 @@ describe("tokens", () => {
 			["5", "USDT"],
 			["6", "USDT"],
 		]);
+	});
+
+	test("creating an asset from the review settles the token in the same action", async () => {
+		chain[one] = [activity("a", [move("IN", fake, "5")])];
+		await link("wallet", one);
+		await sync(one);
+		await decideToken("owner", {
+			contract: "0xfake",
+			networkId: "net-eth",
+			newAsset: {
+				baseAssetCode: null,
+				baseAssetUnits: null,
+				code: "MUSDX",
+				decimals: 6,
+				name: "MetaMask USD",
+				pegCurrency: "USD",
+			},
+		});
+		expect((await entries()).map(row => [row.amount, row.asset])).toEqual([["5", "MUSDX"]]);
+		expect((await listReviews("owner")).tokens).toEqual([]);
+		expect(
+			await queryRaw(`SELECT "status","userId","pegCurrency" FROM "Asset" WHERE "code"='MUSDX'`),
+		).toEqual([{ pegCurrency: "USD", status: "PENDING", userId: "owner" }]);
+		expect(await queryRaw(`SELECT 1 FROM "CryptoAssetProposal" WHERE "assetCode"='MUSDX'`)).toHaveLength(
+			1,
+		);
+	});
+
+	test("a review cannot choose an existing asset and create one at the same time", async () => {
+		await expect(
+			decideToken("owner", {
+				assetCode: "USDT",
+				contract: "0xfake",
+				networkId: "net-eth",
+				newAsset: {
+					baseAssetCode: null,
+					baseAssetUnits: null,
+					code: "BOTHX",
+					decimals: 6,
+					name: "Both",
+					pegCurrency: "USD",
+				},
+			}),
+		).rejects.toThrow("não ambos");
 	});
 });

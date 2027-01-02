@@ -38,6 +38,37 @@ export const CryptoAssetReturn = t.Object({
 });
 export type CryptoAssetReturn = typeof CryptoAssetReturn.static;
 
+export const CryptoAssetProposalReturn = t.Object({
+	assetCode: t.String(),
+	authorId: t.String(),
+	authorName: t.String(),
+	createdAt: t.Union([t.Date(), t.String()]),
+	id: t.String(),
+	reason: t.Nullable(t.String()),
+	reviewedAt: t.Nullable(t.Union([t.Date(), t.String()])),
+	reviewerId: t.Nullable(t.String()),
+	status: t.String(),
+});
+export type CryptoAssetProposalReturn = typeof CryptoAssetProposalReturn.static;
+
+export const CryptoAssetReviewProposalReturn = t.Object({
+	...CryptoAssetProposalReturn.properties,
+	baseAssetCode: t.Nullable(t.String()),
+	baseAssetUnits: t.Nullable(t.String()),
+	decimals: t.Integer(),
+	name: t.String(),
+	pegCurrency: t.Nullable(t.String()),
+});
+export type CryptoAssetReviewProposalReturn = typeof CryptoAssetReviewProposalReturn.static;
+
+export const ReviewCryptoAssetProposalBody = t.Object({
+	action: t.Union([t.Literal("APPROVE"), t.Literal("REJECT")]),
+	reason: t.Optional(t.String({ maxLength: 2000 })),
+});
+export type ReviewCryptoAssetProposalBody = typeof ReviewCryptoAssetProposalBody.static;
+
+export const CryptoAssetReviewResultReturn = t.Object({ id: t.String(), status: t.String() });
+
 export const CryptoAssetQuoteDate = t.String({ format: "date" });
 export const CryptoAssetQuoteBody = t.Object({
 	price: t.String({ pattern: "^[0-9]{1,18}(\\.[0-9]{1,18})?$" }),

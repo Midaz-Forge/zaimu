@@ -10,6 +10,7 @@ import {
 } from "@zaimu/finance/institution-card-rules";
 import { isCryptoAsset } from "@zaimu/finance/money";
 import { businessNow } from "@zaimu/finance/time-zone";
+import { assertVisibleAsset } from "~/modules/crypto-assets/application/visibility";
 import { HttpException } from "~/shared/errors";
 import { queryRaw, withRawTransaction } from "~/shared/infra/sql";
 import { businessDateSql } from "~/shared/infra/sql/business-date";
@@ -150,8 +151,7 @@ export async function rewardAccountForRules(accountId: string, rules: Institutio
 		const assetCode = reward.assetCode ?? source.currency;
 		const conversionCurrency = reward.conversionCurrency ?? source.currency;
 		await ensureAccountAssetCatalog(assetCode);
-		const [asset] = await query<{ code: string }>(`SELECT code FROM "Asset" WHERE code=$1`, [assetCode]);
-		if (!asset) throw new HttpException("Ativo de recompensa indisponível", 400);
+		await assertVisibleAsset(assetCode, source.userId, "Ativo de recompensa indisponível");
 		await query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))", [
 			`card-rewards:${source.userId}:${source.institutionId}:${assetCode}:${reward.kind}`,
 		]);

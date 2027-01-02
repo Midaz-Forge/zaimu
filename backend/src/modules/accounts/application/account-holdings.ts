@@ -1,5 +1,6 @@
 import { decimalToUnits } from "@zaimu/finance/asset-amount";
 import { registerAssetDecimals } from "@zaimu/finance/money";
+import { assertVisibleAsset } from "~/modules/crypto-assets/application/visibility";
 import { assertNetworkAcceptsHolding } from "~/modules/networks/application/network-rules";
 import { userFinancialDate } from "~/shared/application/financial-date";
 import { HttpException } from "~/shared/errors";
@@ -81,11 +82,7 @@ export async function saveAccountHoldings(accountId: string, assets: AccountHold
 	if (!account) throw new HttpException("Conta não encontrada", 404);
 	for (const holding of declared) {
 		await ensureAccountAssetCatalog(holding.assetCode);
-		const [asset] = await queryRawDecimal<{ kind: string; decimals: number }>(
-			`SELECT "kind","decimals" FROM "Asset" WHERE "code"=$1`,
-			[holding.assetCode],
-		);
-		if (!asset) throw new HttpException("Ativo inválido", 400);
+		const asset = await assertVisibleAsset(holding.assetCode, account.userId);
 		await assertHoldingDenomination(account.userId, account.type, asset.kind, holding.networkId);
 		if (holding.networkId)
 			await assertNetworkAcceptsHolding(accountId, holding.assetCode, holding.networkId);

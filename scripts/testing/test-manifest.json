@@ -108,7 +108,9 @@
 		"backend/src/shared/infra/cache/tests/dashboard-invalidation.integration.test.ts",
 		"backend/src/shared/infra/elysia/tests/dashboard-invalidation-contract.integration.test.ts",
 		"backend/src/modules/dashboard/tests/dashboard-cache-validity.integration.test.ts",
-		"backend/src/modules/dashboard/tests/dashboard-user-day.integration.test.ts"
+		"backend/src/modules/dashboard/tests/dashboard-user-day.integration.test.ts",
+		"backend/src/modules/crypto-assets/tests/crypto-asset-proposals.integration.test.ts",
+		"backend/src/modules/chain-sync/tests/chain-sync-tokens.integration.test.ts"
 	],
 	"backend:performance": [
 		"backend/tests/performance/reads.performance.test.ts",

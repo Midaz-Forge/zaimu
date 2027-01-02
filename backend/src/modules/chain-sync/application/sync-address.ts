@@ -41,6 +41,7 @@ async function recordActivity(
 			contract: string | null;
 			symbol: string;
 			tokenName: string;
+			decimals: number | null;
 			counterparty: string | null;
 			amount: string;
 			fee: string | null;
@@ -51,8 +52,8 @@ async function recordActivity(
 	) => {
 		const id = crypto.randomUUID();
 		await executeRaw(
-			`INSERT INTO "ChainSyncRecord" ("id","addressId","identity","hash","direction","contract","symbol","tokenName","counterparty","occurredAt","amount","fee","assetCode","state","reason")
-			 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::timestamp,$11::numeric,$12::numeric,$13,$14,$15)`,
+			`INSERT INTO "ChainSyncRecord" ("id","addressId","identity","hash","direction","contract","symbol","tokenName","decimals","counterparty","occurredAt","amount","fee","assetCode","state","reason")
+			 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::timestamp,$12::numeric,$13::numeric,$14,$15,$16)`,
 			[
 				id,
 				address.id,
@@ -62,6 +63,7 @@ async function recordActivity(
 				row.contract,
 				row.symbol.slice(0, 100),
 				row.tokenName.slice(0, 200),
+				row.decimals,
 				row.counterparty,
 				occurredAt.toISOString(),
 				fromUnits(toUnits(row.amount)),
@@ -94,6 +96,7 @@ async function recordActivity(
 			assetCode: assetCode ?? null,
 			contract,
 			counterparty: movement.counterparty,
+			decimals: movement.token.decimals,
 			direction: movement.direction,
 			fee: carried,
 			reason: reason ?? null,
@@ -121,6 +124,7 @@ async function recordActivity(
 		assetCode: ledger.nativeAsset,
 		contract: null,
 		counterparty: null,
+		decimals: null,
 		direction: "OUT",
 		fee: null,
 		reason: "FEE",

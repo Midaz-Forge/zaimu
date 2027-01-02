@@ -1,6 +1,7 @@
 import { registerAssetDecimals } from "@zaimu/finance/money";
 import { ensureAccountAssetCatalog } from "~/modules/accounts/application/account-assets";
 import { cryptoAccountRejection } from "~/modules/auth/ownership";
+import { assertVisibleAsset } from "~/modules/crypto-assets/application/visibility";
 import {
 	assertNetworkAcceptsHolding,
 	assertNetworkRoute,
@@ -38,14 +39,10 @@ export interface TransactionNetworkInput {
 }
 
 /** Catalog entry of an asset, registering crypto decimals so exact amounts can be parsed. */
-export async function resolveAssetKind(assetCode: string): Promise<"CRYPTO" | "FIAT"> {
+export async function resolveAssetKind(assetCode: string, userId?: string): Promise<"CRYPTO" | "FIAT"> {
 	const code = assetCode.toUpperCase();
 	await ensureAccountAssetCatalog(code);
-	const [asset] = await queryRaw<{ decimals: number; kind: "CRYPTO" | "FIAT" }>(
-		`SELECT "kind","decimals" FROM "Asset" WHERE "code"=$1`,
-		[code],
-	);
-	if (!asset) throw new HttpException("Ativo inválido", 400);
+	const asset = await assertVisibleAsset(code, userId);
 	if (asset.kind === "CRYPTO") registerAssetDecimals(code, asset.decimals);
 	return asset.kind;
 }
@@ -78,7 +75,7 @@ export async function resolveCryptoSideAsset(
 ) {
 	if (!requestedAsset) throw new HttpException("Informe o ativo cripto da conta", 400);
 	const assetCode = requestedAsset.toUpperCase();
-	if ((await resolveAssetKind(assetCode)) !== "CRYPTO")
+	if ((await resolveAssetKind(assetCode, userId)) !== "CRYPTO")
 		throw new HttpException("Contas cripto aceitam apenas ativos cripto", 400);
 	if (!networkId) throw new HttpException("Informe a rede da movimentação cripto", 400);
 	await visibleNetwork(userId, networkId);
@@ -87,9 +84,13 @@ export async function resolveCryptoSideAsset(
 }
 
 /** A fiat account only denominates fiat assets, never on a network. */
-export async function assertFiatSide(assetCode: string | undefined, networkId?: string | null) {
+export async function assertFiatSide(
+	assetCode: string | undefined,
+	networkId?: string | null,
+	userId?: string,
+) {
 	if (networkId) throw new HttpException("Contas que não são cripto não aceitam rede", 400);
-	if (assetCode && (await resolveAssetKind(assetCode)) === "CRYPTO")
+	if (assetCode && (await resolveAssetKind(assetCode, userId)) === "CRYPTO")
 		throw new HttpException("Ativos cripto exigem uma conta cripto", 400);
 }
 
@@ -109,7 +110,7 @@ async function checkSide(
 		await resolveCryptoSideAsset(accountId, assetCode, networkId, userId);
 		return networkId ?? null;
 	}
-	await assertFiatSide(assetCode, networkId);
+	await assertFiatSide(assetCode, networkId, userId);
 	return null;
 }
 
@@ -155,7 +156,7 @@ export async function resolveTransactionNetworks(input: TransactionNetworkInput)
 		await assertNetworkRoute(originNetworkId, destinationNetworkId, input.transactionId);
 	for (const fee of input.fees ?? []) {
 		const feeAsset = (fee.assetCode ?? input.currency).toUpperCase();
-		if ((await resolveAssetKind(feeAsset)) === "FIAT") {
+		if ((await resolveAssetKind(feeAsset, input.userId)) === "FIAT") {
 			if (fee.networkId) throw new HttpException("Taxas em moeda fiat não aceitam rede", 400);
 			if (originType === "CRYPTO")
 				throw new HttpException("Taxa em moeda fiat exige conta de origem que não seja cripto", 400);

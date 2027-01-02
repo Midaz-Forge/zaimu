@@ -1074,7 +1074,7 @@ export const TransactionsController = new Elysia({
 				type: body.type ?? "EXPENSE",
 				userId: actor,
 			});
-			await declareFiatFeeAssets(originFinancialAccountId, money.fees);
+			await declareFiatFeeAssets(originFinancialAccountId, money.fees, actor);
 			await lockPaymentResources(body.paymentCreditCardId, originFinancialAccountId);
 			let transaction = crossOwners
 				? await createSharedTransfer({
@@ -1583,7 +1583,7 @@ export const TransactionsController = new Elysia({
 						userId: actor,
 					})
 				: undefined;
-			if (money) await declareFiatFeeAssets(originFinancialAccountId, money.fees);
+			if (money) await declareFiatFeeAssets(originFinancialAccountId, money.fees, actor);
 			// Record history for changed fields
 			const historyEntries: Array<{
 				transactionId: string;
@@ -2136,10 +2136,11 @@ async function createSharedTransfer(input: {
 async function declareFiatFeeAssets(
 	originAccountId: string | null | undefined,
 	fees: readonly { assetCode?: string }[],
+	userId: string,
 ) {
 	if (!originAccountId) return;
 	for (const fee of fees)
-		if (fee.assetCode && (await resolveAssetKind(fee.assetCode)) === "FIAT")
+		if (fee.assetCode && (await resolveAssetKind(fee.assetCode, userId)) === "FIAT")
 			await financialAccountCurrency(originAccountId, fee.assetCode);
 }
 

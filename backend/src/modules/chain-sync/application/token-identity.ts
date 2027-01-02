@@ -10,13 +10,14 @@ export interface TokenIdentity {
 	resolve(contract: string | null): string | null | undefined;
 }
 
-async function assetCatalog() {
+async function assetCatalog(userId: string) {
 	const catalog = new Map<string, KnownAsset[]>();
 	const add = (asset: KnownAsset) =>
 		catalog.set(asset.code, [...(catalog.get(asset.code) ?? []), { code: asset.code, name: asset.name }]);
 	for (const asset of cryptoAssets) add(asset);
 	for (const asset of await queryRaw<KnownAsset & Record<string, unknown>>(
-		`SELECT "code","name" FROM "Asset" WHERE "kind"='CRYPTO'`,
+		`SELECT "code","name" FROM "Asset" WHERE "kind"='CRYPTO' AND ("status"='APPROVED' OR "userId"=$1)`,
+		[userId],
 	))
 		add(asset);
 	return catalog;
@@ -48,7 +49,7 @@ export async function tokenIdentity(
 			`SELECT "allowedAssetCodes"::text[] AS "allowed",(SELECT "assetCode" FROM "CryptoNetworkAsset" WHERE "networkId"=$1 AND "native" LIMIT 1) AS "native" FROM "CryptoNetwork" WHERE "id"=$1`,
 			[network.id],
 		),
-		assetCatalog(),
+		assetCatalog(userId),
 		// Without the list every token waits for review: the sync still records what it saw.
 		network.coingeckoId
 			? listTokens(network.coingeckoId).catch(() => new Map<string, ListedToken>())

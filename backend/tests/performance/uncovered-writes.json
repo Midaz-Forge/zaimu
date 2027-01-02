@@ -84,6 +84,7 @@
 	"POST /credit-cards/:id/purchases/:purchaseId/associate-fee": "no deterministic setup/cleanup scenario implemented yet for this variant",
 	"POST /credit-cards/:id/refund-reviews/:reviewId/approve": "no deterministic setup/cleanup scenario implemented yet for this variant",
 	"POST /crypto-assets/": "no scenario implemented yet",
+	"POST /crypto-assets/review/proposals/:id": "no scenario implemented yet",
 	"POST /crypto-networks/": "no scenario implemented yet",
 	"POST /crypto-networks/:id/merge-proposal": "no scenario implemented yet",
 	"POST /crypto-networks/:id/update-proposal": "no scenario implemented yet",

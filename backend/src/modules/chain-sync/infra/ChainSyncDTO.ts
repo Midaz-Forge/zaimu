@@ -1,4 +1,5 @@
 import { t } from "elysia";
+import { CreateCryptoAssetBody } from "~/modules/crypto-assets/infra/dto/crypto-asset";
 
 const id = t.String({ maxLength: 36, minLength: 1 });
 
@@ -10,11 +11,13 @@ export const AddChainAddressesDTO = t.Object({
 });
 export const RequestChainSyncDTO = t.Object({ financialAccountId: t.Optional(id) });
 export const DecideChainTokenDTO = t.Object({
-	/** Null ignores the token. */
-	assetCode: t.Nullable(t.String({ pattern: "^[A-Za-z0-9]{2,12}$" })),
+	/** Null or absent ignores the token, unless newAsset creates and uses a new one. */
+	assetCode: t.Optional(t.Nullable(t.String({ pattern: "^[A-Za-z0-9]{2,12}$" }))),
 	/** Null is the network's native coin. */
 	contract: t.Nullable(t.String({ maxLength: 200, minLength: 1 })),
 	networkId: id,
+	/** New crypto asset to suggest (or create, for admins) and settle this token in one action. */
+	newAsset: t.Optional(CreateCryptoAssetBody),
 });
 export const ResolveChainDuplicateDTO = t.Object({
 	action: t.Union([t.Literal("LINK"), t.Literal("POST")]),
@@ -59,6 +62,8 @@ export const ChainSyncReturn = t.Object({
 		t.Object({
 			contract: t.Nullable(t.String()),
 			count: t.Integer(),
+			/** Contract decimals reported by the explorer, when the source provides them. */
+			decimals: t.Nullable(t.Integer()),
 			financialAccountIds: t.Array(t.String()),
 			ignored: t.Boolean(),
 			lastAt: t.String(),

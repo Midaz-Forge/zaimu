@@ -1,5 +1,8 @@
 import { ensureAccountAssetCatalog } from "~/modules/accounts/application/account-assets";
 import { affectedUsers, SYNC_NAMESPACES } from "~/modules/bank-sync/application/sync";
+import { createCryptoAssetSuggestion } from "~/modules/crypto-assets/application/crypto-assets";
+import { assertVisibleAsset } from "~/modules/crypto-assets/application/visibility";
+import type { CreateCryptoAssetBody } from "~/modules/crypto-assets/infra/dto/crypto-asset";
 import { visibleNetwork } from "~/modules/networks/application/visible-network";
 import { HttpException } from "~/shared/errors";
 import { withWorkerCacheWrite } from "~/shared/infra/cache/worker-cache-write";
@@ -20,8 +23,9 @@ export async function listReviews(userId: string) {
 			name: string;
 			networkId: string;
 			symbol: string;
+			decimals: number | null;
 		}>(
-			`SELECT a."networkId",r."contract",max(r."symbol") AS "symbol",max(r."tokenName") AS "name",count(*)::integer AS "count",max(r."occurredAt") AS "lastAt",
+			`SELECT a."networkId",r."contract",max(r."symbol") AS "symbol",max(r."tokenName") AS "name",count(*)::integer AS "count",max(r."occurredAt") AS "lastAt",max(r."decimals")::integer AS "decimals",
 			 bool_and(r."state"='IGNORED') AS "ignored",array_agg(DISTINCT a."financialAccountId") AS "financialAccountIds"
 			 FROM "ChainSyncRecord" r JOIN "CryptoAccountAddress" a ON a."id"=r."addressId" JOIN "FinancialAccount" f ON f."id"=a."financialAccountId"
 			 WHERE f."userId"=$1 AND ((r."state"='REVIEW' AND r."reason"='UNKNOWN_TOKEN') OR (r."state"='IGNORED' AND r."reason"='TOKEN'))
@@ -85,17 +89,24 @@ const write = async (userId: string, operation: () => Promise<void>) => {
 /** Says what a contract is (or that it is to be ignored) and settles every movement waiting for that answer. */
 export async function decideToken(
 	userId: string,
-	input: { networkId: string; contract: string | null; assetCode: string | null },
+	input: {
+		networkId: string;
+		contract: string | null;
+		assetCode?: string | null;
+		newAsset?: CreateCryptoAssetBody;
+	},
 ) {
-	const assetCode = input.assetCode?.toUpperCase() ?? null;
+	if (input.assetCode && input.newAsset)
+		throw new HttpException("Escolha um ativo existente ou crie um novo, não ambos", 400);
 	await visibleNetwork(userId, input.networkId);
 	return write(userId, async () => {
+		const assetCode = input.newAsset
+			? (await createCryptoAssetSuggestion(userId, input.newAsset)).code
+			: (input.assetCode?.toUpperCase() ?? null);
 		if (assetCode) {
 			await ensureAccountAssetCatalog(assetCode);
-			const [asset] = await queryRaw<{ kind: string }>(`SELECT "kind" FROM "Asset" WHERE "code"=$1`, [
-				assetCode,
-			]);
-			if (asset?.kind !== "CRYPTO") throw new HttpException("Selecione um ativo cripto", 400);
+			const asset = await assertVisibleAsset(assetCode, userId, "Selecione um ativo cripto");
+			if (asset.kind !== "CRYPTO") throw new HttpException("Selecione um ativo cripto", 400);
 			const [blocked] = await queryRaw<{ name: string }>(
 				`SELECT "name" FROM "CryptoNetwork" WHERE "id"=$1 AND cardinality("allowedAssetCodes")>0 AND NOT ($2::text=ANY("allowedAssetCodes"::text[]))`,
 				[input.networkId, assetCode],

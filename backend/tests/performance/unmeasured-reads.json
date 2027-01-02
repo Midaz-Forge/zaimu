@@ -19,6 +19,7 @@
 	"GET /credit-card-imports/:id/tax-sources": "no fixture value for :id",
 	"GET /credit-card-imports/batch/:batchId": "no fixture value for :batchId",
 	"GET /crypto-assets/:code/quotes": "no fixture value for :code",
+	"GET /crypto-assets/review/proposals": "admin-only: needs an administrator identity and extra setup",
 	"GET /crypto-networks/review/catalog": "admin-only: needs an administrator identity and extra setup",
 	"GET /crypto-networks/review/pending-count": "admin-only: needs an administrator identity and extra setup",
 	"GET /crypto-networks/review/proposals": "admin-only: needs an administrator identity and extra setup",

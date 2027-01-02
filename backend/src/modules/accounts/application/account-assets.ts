@@ -1,5 +1,6 @@
 import { cryptoAssets } from "@zaimu/finance/crypto-assets";
 import { currencyDigits, registerAssetDecimals } from "@zaimu/finance/money";
+import { assertVisibleAsset } from "~/modules/crypto-assets/application/visibility";
 import { supportedCurrencies } from "~/modules/currencies/application/currency-catalog";
 import { assertNetworkAcceptsHolding } from "~/modules/networks/application/network-rules";
 import { visibleNetwork } from "~/modules/networks/application/visible-network";
@@ -95,10 +96,7 @@ async function attachAccountAsset(accountId: string, assetCode: string, options:
 	);
 	if (!account) return;
 	await ensureAccountAssetCatalog(assetCode);
-	const [asset] = await queryRawDecimal<{ kind: string }>(`SELECT "kind" FROM "Asset" WHERE "code"=$1`, [
-		assetCode,
-	]);
-	if (!asset) return;
+	const asset = await assertVisibleAsset(assetCode, account.userId);
 	await assertHoldingDenomination(account.userId, account.type, asset.kind, options.networkId);
 	if (account.type === "CRYPTO" && options.networkId) {
 		await assertNetworkAcceptsHolding(accountId, assetCode, options.networkId);
