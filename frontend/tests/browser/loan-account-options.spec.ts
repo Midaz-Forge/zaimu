@@ -152,12 +152,14 @@ for (const viewport of [
 		await page.getByRole("switch", { name: /É de uma dívida/ }).click();
 		await page.getByRole("button", { name: "Selecionar pessoa da dívida" }).click();
 		await page.getByRole("button", { name: "Ana Souza" }).click();
-		const deduct = page.getByRole("checkbox", { name: "Abater o cashback do valor devido" });
-		await expect(deduct).toBeChecked();
+		const deduct = page.getByRole("checkbox", { name: "Desconsiderar cashback" });
+		await expect(deduct).not.toBeChecked();
 		await shot(page, "debt-cashback");
 		await deduct.click();
-		await expect(deduct).not.toBeChecked();
-		await expect(page.getByText(/^A pessoa deve o total das parcelas\. Se você antecipar/)).toBeVisible();
+		await expect(deduct).toBeChecked();
+		await expect(
+			page.getByText(/^O cashback não é abatido: a pessoa deve o total das parcelas/),
+		).toBeVisible();
 		await shot(page, "debt-no-cashback");
 		const request = page.waitForRequest(
 			sent => sent.method() === "POST" && sent.url().endsWith("/loans/contracts"),
@@ -184,9 +186,9 @@ for (const viewport of [
 		await page.getByRole("button", { name: "Selecionar pessoa da dívida" }).click();
 		await page.getByRole("button", { name: "Ana Souza" }).click();
 		const deduct = page.getByRole("checkbox", {
-			name: "Abater o cashback do valor da dívida",
+			name: "Desconsiderar cashback",
 		});
-		await expect(deduct).toBeChecked();
+		await expect(deduct).not.toBeChecked();
 		await deduct.click();
 		await shot(page, "edit-debt");
 		const contract = page.waitForRequest(sent => sent.url().endsWith("/loans/store-loan/contract"));

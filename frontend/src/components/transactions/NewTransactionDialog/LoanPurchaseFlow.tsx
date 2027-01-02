@@ -293,18 +293,18 @@ export function LoanPurchaseFlow({
 					{cashbackAccountId && rate > 0 ? (
 						<CheckboxField
 							checkboxProps={{
-								checked: deductCashbackFromDebt,
+								checked: !deductCashbackFromDebt,
 								id: "loan-purchase-deduct-cashback",
-								onCheckedChange: checked => setDeductCashbackFromDebt(checked === true),
+								onCheckedChange: checked => setDeductCashbackFromDebt(checked !== true),
 							}}
 						>
-							Abater o cashback do valor devido
+							Desconsiderar cashback
 						</CheckboxField>
 					) : null}
 					<p className="text-xs text-[#a3a3b4]">
 						{deductCashbackFromDebt && cashbackAccountId && rate > 0
 							? "A pessoa deve o total das parcelas, menos o cashback em dinheiro. Se você antecipar com desconto, a dívida diminui junto."
-							: "A pessoa deve o total das parcelas. Se você antecipar com desconto, a dívida diminui junto."}
+							: "O cashback não é abatido: a pessoa deve o total das parcelas. Se você antecipar com desconto, a dívida diminui junto."}
 					</p>
 				</div>
 			) : null}

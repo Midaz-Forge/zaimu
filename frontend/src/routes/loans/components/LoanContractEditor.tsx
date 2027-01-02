@@ -615,13 +615,13 @@ export function LoanContractEditor({
 										{debtPersonId && hasCashback ? (
 											<CheckboxField
 												checkboxProps={{
-													checked: deductCashbackFromDebt,
+													checked: !deductCashbackFromDebt,
 													id: "loan-deduct-cashback",
 													onCheckedChange: checked =>
-														setDeductCashbackChoice(checked === true),
+														setDeductCashbackChoice(checked !== true),
 												}}
 											>
-												Abater o cashback do valor da dívida
+												Desconsiderar cashback
 											</CheckboxField>
 										) : null}
 										<p className="text-muted-foreground text-xs">
@@ -703,7 +703,7 @@ export function LoanContractEditor({
 										<p className="text-muted-foreground text-xs">
 											{book
 												? "O cashback é definido na contratação e não pode ser alterado."
-												: "O cashback é calculado sobre o total das parcelas e não muda se você quitar por menos. Com dívida vinculada, escolha se ele é abatido do valor devido."}
+												: "O cashback é calculado sobre o total das parcelas e não muda se você quitar por menos. Com dívida vinculada, marque Desconsiderar cashback para não abater o valor devido."}
 										</p>
 									</FormSection>
 								)}
