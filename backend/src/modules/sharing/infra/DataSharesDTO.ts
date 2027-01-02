@@ -80,6 +80,7 @@ export const DataShareRuleReturn = t.Object({
 });
 export type DataShareRuleReturn = typeof DataShareRuleReturn.static;
 export const DataShareReturn = t.Object({
+	contactId: t.String(),
 	createdAt: t.String(),
 	id: t.String(),
 	ownerEmail: t.String(),

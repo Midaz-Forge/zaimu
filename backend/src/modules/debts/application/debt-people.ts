@@ -1,21 +1,39 @@
 import { HttpException } from "~/shared/errors";
-import { db, executeStatement, queryFirst, queryRows } from "~/shared/infra/sql";
+import { db, executeStatement, queryFirst, queryRaw } from "~/shared/infra/sql";
 import { normalizeDebtPersonName } from "./debt-ledger";
+import { debtPersonNameExpression, debtPersonNameJoins } from "./debt-person-name";
+
+interface DebtPersonRow {
+	[key: string]: unknown;
+	contactId: string | null;
+	displayName: string;
+	hiddenAt: Date | null;
+	id: string;
+	name: string;
+	normalizedName: string;
+	userId: string;
+}
+
+async function listOwnedPeople(userId: string) {
+	return queryRaw<DebtPersonRow>(
+		`SELECT dp."id",dp."userId",dp."name",dp."normalizedName",dp."contactId",dp."hiddenAt",
+			${debtPersonNameExpression("dp")} AS "displayName"
+		FROM "DebtPerson" dp
+		${debtPersonNameJoins("dp")}
+		WHERE dp."userId"=$1
+		ORDER BY ${debtPersonNameExpression("dp")},dp."id"`,
+		[userId],
+	);
+}
 
 export async function findOrCreatePerson(userId: string, name: string) {
 	const displayName = name.trim().replace(/\s+/g, " ");
 	if (!displayName) throw new HttpException("Informe o nome da pessoa", 400);
 	const normalizedName = normalizeDebtPersonName(displayName);
-	const existing = await queryFirst(
-		db.sql.public.DebtPerson.select("id", "name", "normalizedName", "connectionId", "hiddenAt")
-			.where((fields, functions) =>
-				functions.and(
-					functions.eq(fields.userId, userId),
-					functions.eq(fields.normalizedName, normalizedName),
-				),
-			)
-			.limit(1)
-			.build(),
+	const existing = (await listOwnedPeople(userId)).find(
+		person =>
+			person.normalizedName === normalizedName ||
+			normalizeDebtPersonName(person.displayName) === normalizedName,
 	);
 	if (existing) {
 		if (existing.hiddenAt) {
@@ -25,25 +43,20 @@ export async function findOrCreatePerson(userId: string, name: string) {
 					.build(),
 			);
 		}
-		return { ...existing, hiddenAt: null };
+		return { ...existing, hiddenAt: null, name: existing.displayName };
 	}
 	const person = await queryFirst(
 		db.sql.public.DebtPerson.insert([{ name: displayName, normalizedName, userId }])
-			.returning("id", "name", "normalizedName", "connectionId", "hiddenAt")
+			.returning("id", "name", "normalizedName", "contactId", "hiddenAt")
 			.build(),
 	);
 	if (!person) throw new HttpException("Pessoa não criada", 500);
-	return person;
+	return { ...person, displayName: person.name };
 }
 
 export async function listDebtPeople(userId: string) {
-	return queryRows(
-		db.sql.public.DebtPerson.select("id", "name")
-			.where((fields, functions) =>
-				functions.and(functions.eq(fields.userId, userId), functions.eq(fields.hiddenAt, null)),
-			)
-			.orderBy("name", { direction: "asc" })
-			.orderBy("id", { direction: "asc" })
-			.build(),
-	);
+	const people = await listOwnedPeople(userId);
+	return people
+		.filter(person => !person.hiddenAt)
+		.map(person => ({ id: person.id, name: person.displayName }));
 }

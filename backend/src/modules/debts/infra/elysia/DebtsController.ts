@@ -15,11 +15,14 @@ import {
 	requireDebtLedgerOwner,
 	resolveDebtPersonConnection,
 } from "~/modules/debts/application";
+import { debtPersonNameExpression, debtPersonNameJoins } from "~/modules/debts/application/debt-person-name";
 import { calculateDebtSplitOrThrow } from "~/modules/debts/application/debt-splits";
 import { sendDebtInvitationEmail } from "~/modules/debts/application/email";
 import {
 	ensureAcceptedContact,
-	syncContactAliasFromDebtPerson,
+	ensurePairContact,
+	refreshContactStatus,
+	updateContactAliasForUser,
 } from "~/modules/sharing/application/contacts";
 import {
 	decodePaginationCursor,
@@ -47,7 +50,7 @@ import { DebtSplitInputDTO } from "./DebtSplitsDTO";
 
 const PersonIdParams = t.Object({ id: t.String({ maxLength: 36, minLength: 1 }) });
 const EventIdParams = t.Object({ eventId: t.String({ maxLength: 36, minLength: 1 }) });
-type DebtConnectionState = "PENDING" | "ACCEPTED" | "DECLINED";
+type DebtConnectionState = "PENDING" | "ACCEPTED" | "DECLINED" | "ENDED";
 type DebtEventType = "ORIGIN" | "TRANSACTION" | "PURCHASE" | "MIGRATED_SETTLEMENT" | "LOAN";
 interface DebtEventCursor {
 	date: null | string;
@@ -92,14 +95,14 @@ async function clearPendingDebtConnectionNotification(userId: string, connection
 	);
 }
 
-async function hasAcceptedConnection(connectionId: string | null | undefined) {
-	return (await getConnection(connectionId))?.status === "ACCEPTED";
+async function hasAcceptedConnection(contactId: string | null | undefined) {
+	return (await getContactConnection(contactId))?.status === "ACCEPTED";
 }
 
 async function getConnection(connectionId: string | null | undefined) {
 	if (!connectionId) return undefined;
 	const connection = await queryFirst(
-		db.sql.public.DebtConnection.select("id", "requesterId", "recipientId", "status")
+		db.sql.public.DebtConnection.select("id", "requesterId", "recipientId", "contactId", "status")
 			.where((fields, functions) => functions.eq(fields.id, connectionId))
 			.limit(1)
 			.build(),
@@ -107,22 +110,32 @@ async function getConnection(connectionId: string | null | undefined) {
 	return connection ? { ...connection, status: connection.status as DebtConnectionState } : undefined;
 }
 
-async function getPeopleLedger(userId: string) {
-	const ownedPeople = await queryRows(
-		db.sql.public.DebtPerson.select("id", "name", "connectionId")
-			.where((fields, functions) =>
-				functions.and(functions.eq(fields.userId, userId), functions.eq(fields.hiddenAt, null)),
-			)
-			.orderBy("name", { direction: "asc" })
-			.orderBy("id", { direction: "asc" })
+async function getContactConnection(contactId: string | null | undefined) {
+	if (!contactId) return undefined;
+	const connection = await queryFirst(
+		db.sql.public.DebtConnection.select("id", "requesterId", "recipientId", "contactId", "status")
+			.where((fields, functions) => functions.eq(fields.contactId, contactId))
+			.limit(1)
 			.build(),
 	);
+	return connection ? { ...connection, status: connection.status as DebtConnectionState } : undefined;
+}
+
+async function getPeopleLedger(userId: string) {
+	const ownedPeople = await queryRaw<{ contactId: string | null; id: string; name: string }>(
+		`SELECT dp."id",dp."contactId",${debtPersonNameExpression("dp")} AS "name"
+		FROM "DebtPerson" dp
+		${debtPersonNameJoins("dp")}
+		WHERE dp."userId"=$1 AND dp."hiddenAt" IS NULL
+		ORDER BY "name","id"`,
+		[userId],
+	);
 	if (!ownedPeople.length) return [];
-	const connectionIds = ownedPeople.flatMap(person => (person.connectionId ? [person.connectionId] : []));
+	const connectionIds = ownedPeople.flatMap(person => (person.contactId ? [person.contactId] : []));
 	const connections = connectionIds.length
 		? await queryRows(
-				db.sql.public.DebtConnection.select("id", "status", "requesterId", "recipientId")
-					.where((fields, functions) => functions.in(fields.id, connectionIds))
+				db.sql.public.DebtConnection.select("id", "status", "requesterId", "recipientId", "contactId")
+					.where((fields, functions) => functions.in(fields.contactId, connectionIds))
 					.build(),
 			)
 		: [];
@@ -141,8 +154,8 @@ async function getPeopleLedger(userId: string) {
 					.build(),
 			)
 		: [];
-	const acceptedIds = connections
-		.filter(connection => connection.status === "ACCEPTED")
+	const sharedIds = connections
+		.filter(connection => connection.status === "ACCEPTED" || connection.status === "ENDED")
 		.map(connection => connection.id);
 	// Aggregate in PostgreSQL before combining viewer-relative signs in integer minor units.
 	const totals = await queryRows(
@@ -155,7 +168,7 @@ async function getPeopleLedger(userId: string) {
 							fields.debtPersonId,
 							ownedPeople.map(person => person.id),
 						),
-						...(acceptedIds.length ? [functions.in(fields.connectionId, acceptedIds)] : []),
+						...(sharedIds.length ? [functions.in(fields.connectionId, sharedIds)] : []),
 					),
 				),
 			)
@@ -164,18 +177,24 @@ async function getPeopleLedger(userId: string) {
 			.build(),
 	);
 	const people = ownedPeople.flatMap(person => {
-		const connection = connections.find(candidate => candidate.id === person.connectionId);
+		const connection = connections.find(candidate => candidate.contactId === person.contactId);
 		const accountId =
-			connection &&
-			(connection.requesterId === userId ? connection.recipientId : connection.requesterId);
+			connection && connection.status !== "ENDED"
+				? connection.requesterId === userId
+					? connection.recipientId
+					: connection.requesterId
+				: undefined;
 		const balances = new Map<string, number>();
 		for (const total of totals) {
-			if (
-				connection?.status === "ACCEPTED"
-					? total.connectionId !== connection.id
-					: total.debtPersonId !== person.id
-			)
-				continue;
+			const sharedConnection =
+				connection && (connection.status === "ACCEPTED" || connection.status === "ENDED");
+			const belongs = sharedConnection
+				? total.connectionId === connection.id ||
+					(connection.status === "ENDED" &&
+						total.connectionId === null &&
+						total.debtPersonId === person.id)
+				: total.debtPersonId === person.id;
+			if (!belongs) continue;
 			const units = toMinorUnits(Number(total.balance ?? 0), total.currency, -Number.MAX_SAFE_INTEGER);
 			balances.set(
 				total.currency,
@@ -212,12 +231,14 @@ export async function getPersonEventPage(
 	personId: string,
 	cursorValue?: string,
 	pageLimit = 50,
-	previewPerson?: { id: string; connectionId: null; invitationId: string },
+	previewPerson?: { contactId: null; id: string; invitationId: string },
 	actorId = userId,
 ) {
 	const person = previewPerson ?? (await getOwnedDebtPerson(personId, userId));
-	const connection = await getConnection(person.connectionId);
-	const connectionId = connection?.status === "ACCEPTED" ? connection.id : null;
+	const connection = await getContactConnection(person.contactId);
+	const sharedConnection = connection?.status === "ACCEPTED" || connection?.status === "ENDED";
+	const connectionId = sharedConnection ? connection!.id : null;
+	const endedConnectionId = connection?.status === "ENDED" ? connection.id : null;
 	const filterHash = paginationFilterHash(userId, {
 		actorId,
 		connectionId,
@@ -324,9 +345,14 @@ export async function getPersonEventPage(
 			}))
 			.where((fields, functions) =>
 				functions.and(
-					connectionId
-						? functions.eq(fields.DebtEvent.connectionId, connectionId)
-						: functions.eq(fields.DebtEvent.debtPersonId, personId),
+					endedConnectionId
+						? functions.or(
+								functions.eq(fields.DebtEvent.connectionId, endedConnectionId),
+								functions.eq(fields.DebtEvent.debtPersonId, personId),
+							)
+						: connectionId
+							? functions.eq(fields.DebtEvent.connectionId, connectionId)
+							: functions.eq(fields.DebtEvent.debtPersonId, personId),
 					functions.eq(fields.DebtEvent.deletedAt, null),
 					...(cursorId
 						? [
@@ -431,6 +457,7 @@ export async function getPersonEventPage(
 
 export async function getInvitationPreview(
 	connectionId: string,
+	contactId: string,
 	requesterId: string,
 	viewerId: string,
 	cursor?: string,
@@ -440,7 +467,7 @@ export async function getInvitationPreview(
 		db.sql.public.DebtPerson.select("id")
 			.where((fields, functions) =>
 				functions.and(
-					functions.eq(fields.connectionId, connectionId),
+					functions.eq(fields.contactId, contactId),
 					functions.eq(fields.userId, requesterId),
 					functions.eq(fields.hiddenAt, null),
 				),
@@ -493,7 +520,7 @@ export async function getInvitationPreview(
 	if (!person)
 		return { balance: 0, balances: [], eventCount: 0, hasMore: false, items: [], nextCursor: null };
 	const page = await getPersonEventPage(viewerId, person.id, cursor, limit, {
-		connectionId: null,
+		contactId: null,
 		id: person.id,
 		invitationId: connectionId,
 	});
@@ -700,7 +727,13 @@ export const DebtsController = new Elysia({ prefix: "/debts" })
 				{ cursor: query.cursor, invitationId: params.id, limit: query.limit ?? 50, version: 2 },
 				async () => {
 					const connection = await queryFirst(
-						db.sql.public.DebtConnection.select("id", "requesterId", "recipientId", "status")
+						db.sql.public.DebtConnection.select(
+							"id",
+							"requesterId",
+							"recipientId",
+							"contactId",
+							"status",
+						)
 							.where((fields, functions) =>
 								functions.and(
 									functions.eq(fields.id, params.id),
@@ -713,6 +746,7 @@ export const DebtsController = new Elysia({ prefix: "/debts" })
 					requirePendingInvitationRecipient(connection, userId);
 					return getInvitationPreview(
 						connection.id,
+						connection.contactId,
 						connection.requesterId,
 						userId,
 						query.cursor,
@@ -784,21 +818,38 @@ export const DebtsController = new Elysia({ prefix: "/debts" })
 			const person = await getOwnedDebtPerson(params.id, userId);
 			const name = body.name.trim().replace(/\s+/g, " ");
 			if (!name) throw new HttpException("Nome obrigatório", 400);
-			const linked = await hasAcceptedConnection(person.connectionId);
+			const linked = await hasAcceptedConnection(person.contactId);
 			if (linked && body.accountEmail !== undefined)
 				throw new HttpException("A conta Zaimu associada não pode ser alterada", 409);
-			await executeStatement(
-				db.sql.public.DebtPerson.update({
-					connectionId: body.accountEmail === null ? null : person.connectionId,
-					name,
-					normalizedName: normalizeDebtPersonName(name),
-					updatedAt: new Date(),
-				})
-					.where((fields, functions) => functions.eq(fields.id, person.id))
-					.build(),
-			);
-			if (person.connectionId && !person.hiddenAt)
-				await syncContactAliasFromDebtPerson(person.connectionId);
+			const normalizedName = normalizeDebtPersonName(name);
+			const unlinking = body.accountEmail === null && person.contactId !== null;
+			if (unlinking) {
+				const conflict = await queryRaw(
+					`SELECT 1 FROM "DebtPerson" WHERE "userId"=$1 AND "normalizedName"=$2 AND "contactId" IS NULL AND "id"<>$3 LIMIT 1`,
+					[userId, normalizedName, person.id],
+				);
+				if (conflict.length)
+					throw new HttpException("Já existe uma pessoa com este nome nas dívidas", 409);
+			}
+			if (person.contactId && !unlinking) {
+				// The nickname lives on the Contact; editing the linked debt person edits the contact alias.
+				await updateContactAliasForUser(userId, person.contactId, name);
+				await executeStatement(
+					db.sql.public.DebtPerson.update({ name, normalizedName, updatedAt: new Date() })
+						.where((fields, functions) => functions.eq(fields.id, person.id))
+						.build(),
+				);
+			} else
+				await executeStatement(
+					db.sql.public.DebtPerson.update({
+						contactId: unlinking ? null : person.contactId,
+						name,
+						normalizedName,
+						updatedAt: new Date(),
+					})
+						.where((fields, functions) => functions.eq(fields.id, person.id))
+						.build(),
+				);
 			return { success: true };
 		},
 		{
@@ -816,7 +867,7 @@ export const DebtsController = new Elysia({ prefix: "/debts" })
 		async ({ body, params, request }) => {
 			const userId = await requireUserId(request);
 			const person = await getOwnedDebtPerson(params.id, userId);
-			if (await hasAcceptedConnection(person.connectionId))
+			if (await hasAcceptedConnection(person.contactId))
 				throw new HttpException("Esta pessoa já está associada a uma conta Zaimu", 409);
 			const recipient = await queryFirst(
 				db.sql.public.user
@@ -828,26 +879,22 @@ export const DebtsController = new Elysia({ prefix: "/debts" })
 			if (!recipient?.emailVerified) throw new HttpException("Conta Zaimu não encontrada", 404);
 			if (recipient.id === userId)
 				throw new HttpException("Você não pode associar sua própria conta", 400);
+			const contact = await ensurePairContact(userId, recipient.id);
 			const existing = await queryFirst(
-				db.sql.public.DebtConnection.select("id", "requesterId", "recipientId", "status")
-					.where((fields, functions) =>
-						functions.or(
-							functions.and(
-								functions.eq(fields.requesterId, userId),
-								functions.eq(fields.recipientId, recipient.id),
-							),
-							functions.and(
-								functions.eq(fields.requesterId, recipient.id),
-								functions.eq(fields.recipientId, userId),
-							),
-						),
-					)
+				db.sql.public.DebtConnection.select("id", "requesterId", "recipientId", "contactId", "status")
+					.where((fields, functions) => functions.eq(fields.contactId, contact.id))
 					.limit(1)
 					.build(),
 			);
 			if (existing?.status === "ACCEPTED") throw new HttpException("Contas já associadas", 409);
-			if (existing?.status === "PENDING")
+			if (existing?.status === "PENDING") {
+				await executeStatement(
+					db.sql.public.DebtPerson.update({ contactId: contact.id, updatedAt: new Date() })
+						.where((fields, functions) => functions.eq(fields.id, person.id))
+						.build(),
+				);
 				return { ...existing, status: existing.status as DebtConnectionState };
+			}
 			const connection = existing
 				? await queryFirst(
 						db.sql.public.DebtConnection.update({
@@ -858,19 +905,19 @@ export const DebtsController = new Elysia({ prefix: "/debts" })
 							updatedAt: new Date(),
 						})
 							.where((fields, functions) => functions.eq(fields.id, existing.id))
-							.returning("id", "requesterId", "recipientId", "status")
+							.returning("id", "requesterId", "recipientId", "contactId", "status")
 							.build(),
 					)
 				: await queryFirst(
 						db.sql.public.DebtConnection.insert([
-							{ recipientId: recipient.id, requesterId: userId },
+							{ contactId: contact.id, recipientId: recipient.id, requesterId: userId },
 						])
-							.returning("id", "requesterId", "recipientId", "status")
+							.returning("id", "requesterId", "recipientId", "contactId", "status")
 							.build(),
 					);
 			if (!connection) throw new HttpException("Convite não criado", 500);
 			await executeStatement(
-				db.sql.public.DebtPerson.update({ connectionId: connection.id, updatedAt: new Date() })
+				db.sql.public.DebtPerson.update({ contactId: contact.id, updatedAt: new Date() })
 					.where((fields, functions) => functions.eq(fields.id, person.id))
 					.build(),
 			);
@@ -904,7 +951,7 @@ export const DebtsController = new Elysia({ prefix: "/debts" })
 		async ({ body, params, request }) => {
 			const userId = await requireUserId(request);
 			const connection = await queryFirst(
-				db.sql.public.DebtConnection.select("id", "requesterId", "recipientId", "status")
+				db.sql.public.DebtConnection.select("id", "requesterId", "recipientId", "contactId", "status")
 					.where((fields, functions) =>
 						functions.and(
 							functions.eq(fields.id, params.id),
@@ -926,13 +973,13 @@ export const DebtsController = new Elysia({ prefix: "/debts" })
 				? await getOwnedDebtPerson(body.personId, userId)
 				: await findOrCreatePerson(userId, requester?.name ?? "Usuário Zaimu");
 			await executeStatement(
-				db.sql.public.DebtPerson.update({ connectionId: connection.id, updatedAt: new Date() })
+				db.sql.public.DebtPerson.update({ contactId: connection.contactId, updatedAt: new Date() })
 					.where((fields, functions) => functions.eq(fields.id, recipientPerson.id))
 					.build(),
 			);
 			const connectedPeople = await queryRows(
 				db.sql.public.DebtPerson.select("id")
-					.where((fields, functions) => functions.eq(fields.connectionId, connection.id))
+					.where((fields, functions) => functions.eq(fields.contactId, connection.contactId))
 					.build(),
 			);
 			if (connectedPeople.length) {
@@ -984,11 +1031,12 @@ export const DebtsController = new Elysia({ prefix: "/debts" })
 							functions.eq(fields.recipientId, userId),
 						),
 					)
-					.returning("id")
+					.returning("id", "contactId")
 					.build(),
 			);
 			if (!updated) throw new HttpException("Convite não encontrado", 404);
 			await clearPendingDebtConnectionNotification(userId, updated.id);
+			await refreshContactStatus(updated.contactId);
 			const declined = await getConnection(updated.id);
 			if (declined) await notifyDebtConnection(declined.requesterId, declined.id, "DECLINED");
 			return { success: true };

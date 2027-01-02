@@ -91,7 +91,10 @@ beforeAll(async () => {
 			`INSERT INTO "Recurrence" ("id","userId","name","amount","movement","unit","startDate","updatedAt") VALUES ('spm-recurrence','spm-owner','Aluguel','70','EXPENSE','MONTH','2026-12-24',now())`,
 		);
 		await client.query(
-			`INSERT INTO "DataShare" ("id","ownerId","recipientId","status") VALUES ('spm-edit','spm-owner','spm-editor','ACCEPTED'),('spm-view','spm-owner','spm-viewer','ACCEPTED')`,
+			`INSERT INTO "Contact" ("id","requesterId","recipientId","status") VALUES ('spm-contact-edit','spm-owner','spm-editor','ACCEPTED'),('spm-contact-view','spm-owner','spm-viewer','ACCEPTED')`,
+		);
+		await client.query(
+			`INSERT INTO "DataShare" ("id","ownerId","recipientId","contactId","status") VALUES ('spm-edit','spm-owner','spm-editor','spm-contact-edit','ACCEPTED'),('spm-view','spm-owner','spm-viewer','spm-contact-view','ACCEPTED')`,
 		);
 		await client.query(
 			`INSERT INTO "DataShareRule" ("id","shareId","scope","permission","resourceType") SELECT 'spm-rule-'||kind,'spm-edit','RESOURCE_TYPE','EDIT',kind FROM unnest(ARRAY['LOANS','CHECKING_ACCOUNTS','CREDIT_CARDS','RECURRING']) kind`,

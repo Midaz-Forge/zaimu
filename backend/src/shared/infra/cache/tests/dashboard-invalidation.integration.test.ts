@@ -52,11 +52,15 @@ beforeAll(async () => {
 		`INSERT INTO "user" (id,email,name,role) VALUES ${users.map(id => `('${id}','${id}@test.invalid','${id}','${id === admin ? "ADMIN" : "USER"}')`).join(",")}`,
 	);
 	await queryRaw(
-		`INSERT INTO "DataShare" ("id","ownerId","recipientId","status") VALUES ('inval-share',$1,$2,'ACCEPTED')`,
+		`INSERT INTO "Contact" ("id","requesterId","recipientId","status") VALUES ('inval-contact-recipient',$1,$2,'ACCEPTED'),('inval-contact-peer',$1,$3,'ACCEPTED')`,
+		[owner, recipient, peer],
+	);
+	await queryRaw(
+		`INSERT INTO "DataShare" ("id","ownerId","recipientId","contactId","status") VALUES ('inval-share',$1,$2,'inval-contact-recipient','ACCEPTED')`,
 		[owner, recipient],
 	);
 	await queryRaw(
-		`INSERT INTO "DebtConnection" ("id","requesterId","recipientId","status") VALUES ('inval-connection',$1,$2,'ACCEPTED')`,
+		`INSERT INTO "DebtConnection" ("id","requesterId","recipientId","contactId","status") VALUES ('inval-connection',$1,$2,'inval-contact-peer','ACCEPTED')`,
 		[owner, peer],
 	);
 });

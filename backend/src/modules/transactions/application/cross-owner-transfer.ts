@@ -222,7 +222,8 @@ export async function assertDebtNotOnCounterpart(
 	const [registered] = await queryRaw<{ id: string }>(
 		`SELECT event."id" FROM "DebtTransactionLink" link
 		JOIN "DebtEvent" event ON event."id"=link."eventId" AND event."deletedAt" IS NULL
-		JOIN "DebtPerson" person ON person."connectionId"=event."connectionId"
+		JOIN "DebtConnection" connection ON connection."id"=event."connectionId"
+		JOIN "DebtPerson" person ON person."contactId"=connection."contactId"
 		WHERE link."transactionId"=$1 AND link."isCreator"=true AND person."id"=ANY($2) LIMIT 1`,
 		[counterpartTransactionId, [...debtPersonIds]],
 	);

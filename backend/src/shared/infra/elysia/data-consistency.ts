@@ -26,12 +26,12 @@ async function debtAffectedUserIds(resourceId: string | undefined) {
 		`WITH target_event AS (
 			SELECT "createdByUserId", "connectionId", "debtPersonId" FROM "public"."DebtEvent" WHERE "id" = $1
 		), target_person AS (
-			SELECT "userId", "connectionId" FROM "public"."DebtPerson" WHERE "id" = $1
+			SELECT "userId", "contactId" FROM "public"."DebtPerson" WHERE "id" = $1
 		), target_connections AS (
 			SELECT "id", "requesterId", "recipientId" FROM "public"."DebtConnection"
 			WHERE "id" = $1
 			   OR "id" IN (SELECT "connectionId" FROM target_event WHERE "connectionId" IS NOT NULL)
-			   OR "id" IN (SELECT "connectionId" FROM target_person WHERE "connectionId" IS NOT NULL)
+			   OR "contactId" IN (SELECT "contactId" FROM target_person WHERE "contactId" IS NOT NULL)
 		)
 		SELECT "createdByUserId" AS "userId" FROM target_event
 		UNION SELECT "userId" FROM target_person

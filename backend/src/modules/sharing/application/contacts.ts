@@ -1,5 +1,4 @@
 import { sendEmail } from "~/modules/auth/email";
-import { normalizeDebtPersonName } from "~/modules/debts/application/debt-ledger";
 import { createEventEnvelope } from "~/shared/application/events";
 import { HttpException } from "~/shared/errors";
 import { PostgresOutbox } from "~/shared/infra/outbox";
@@ -8,12 +7,27 @@ import type { ContactReturn } from "../infra/ContactsDTO";
 import { lockPair, revokeDataShare } from "./data-shares";
 
 /**
- * An association between two people: a mutual permission to appear in each other's transfers. It exposes no
- * financial data by itself; data shares and shared debts are separate decisions on top of it.
+ * The root association between two people. Every data share and shared-debt connection belongs to one of these
+ * rows; the contact exposes no financial data by itself. Nicknames live only here.
  */
+interface ContactPairRow {
+	[key: string]: unknown;
+	directInviteById: string | null;
+	id: string;
+	recipientAlias: string | null;
+	recipientId: string;
+	requesterAlias: string | null;
+	requesterId: string;
+	respondedAt: string | null;
+	status: "ACCEPTED" | "DECLINED" | "PENDING" | "REVOKED";
+}
 interface ContactRow extends Record<string, unknown> {
 	accountName: string;
 	createdAt: string;
+	debtConnectionId: string | null;
+	debtConnectionStatus: string | null;
+	debtDirection: "RECEIVED" | "SENT" | null;
+	direction: "RECEIVED" | "SENT";
 	email: string;
 	id: string;
 	image: string | null;
@@ -26,41 +40,152 @@ interface ContactRow extends Record<string, unknown> {
 const outbox = new PostgresOutbox();
 const pairSql = `(("requesterId"=$1 AND "recipientId"=$2) OR ("requesterId"=$2 AND "recipientId"=$1))`;
 
-/** Copies the debt nicknames of both sides into the contact, keeping whichever side has one. */
-export async function syncContactAliasesFromDebtConnection(connectionId: string) {
-	const [connection] = await queryRaw<{ id: string; recipientId: string; requesterId: string }>(
-		`SELECT "id","requesterId","recipientId" FROM "DebtConnection" WHERE "id"=$1`,
-		[connectionId],
+const contactColumns = `"id","requesterId","recipientId","status","directInviteById","requesterAlias","recipientAlias","respondedAt"`;
+
+async function getPairContact(firstId: string, secondId: string): Promise<ContactPairRow | undefined> {
+	const rows = await queryRaw<ContactPairRow>(
+		`SELECT ${contactColumns} FROM "Contact" WHERE ${pairSql} LIMIT 1`,
+		[firstId, secondId],
 	);
-	if (!connection) return;
-	const people = await queryRaw<{ name: string; userId: string }>(
-		`SELECT "userId","name" FROM "DebtPerson" WHERE "connectionId"=$1 AND "hiddenAt" IS NULL ORDER BY "updatedAt" DESC, "id"`,
-		[connectionId],
+	return rows[0];
+}
+
+async function getContactById(contactId: string): Promise<ContactPairRow | undefined> {
+	const rows = await queryRaw<ContactPairRow>(
+		`SELECT ${contactColumns} FROM "Contact" WHERE "id"=$1 LIMIT 1`,
+		[contactId],
 	);
-	const [contact] = await queryRaw<{ id: string; recipientId: string; requesterId: string }>(
-		`SELECT "id","requesterId","recipientId" FROM "Contact" WHERE (( "requesterId"=$1 AND "recipientId"=$2) OR ("requesterId"=$2 AND "recipientId"=$1)) LIMIT 1`,
-		[connection.requesterId, connection.recipientId],
-	);
-	if (!contact) return;
-	const aliasOf = (userId: string) => people.find(person => person.userId === userId)?.name ?? null;
+	return rows[0];
+}
+
+/**
+ * Returns the pair's Contact for a flow invitation (share or shared debt), creating it or reviving an ended
+ * relation. A pending or accepted Contact is kept untouched.
+ */
+export async function ensurePairContact(
+	initiatorId: string,
+	otherId: string,
+	options: { direct?: boolean } = {},
+): Promise<ContactPairRow> {
+	const existing = await getPairContact(initiatorId, otherId);
+	const direct = options.direct ?? false;
+	if (!existing) {
+		const id = crypto.randomUUID();
+		await queryRaw(
+			`INSERT INTO "Contact" ("id","requesterId","recipientId","status","directInviteById") VALUES ($1,$2,$3,'PENDING',$4)`,
+			[id, initiatorId, otherId, direct ? initiatorId : null],
+		);
+		return (await getContactById(id))!;
+	}
+	if (existing.status === "ACCEPTED") return existing;
+	if (existing.status === "PENDING") {
+		if (!direct) return existing;
+		if (existing.requesterId === initiatorId) {
+			if (existing.directInviteById === initiatorId) return existing;
+			await queryRaw(`UPDATE "Contact" SET "directInviteById"=$2 WHERE "id"=$1`, [
+				existing.id,
+				initiatorId,
+			]);
+			return (await getContactById(existing.id))!;
+		}
+		await queryRaw(
+			`UPDATE "Contact" SET "requesterId"=$2,"recipientId"=$3,"requesterAlias"=$4,"recipientAlias"=$5,"directInviteById"=$6 WHERE "id"=$1`,
+			[
+				existing.id,
+				existing.recipientId,
+				existing.requesterId,
+				existing.recipientAlias,
+				existing.requesterAlias,
+				initiatorId,
+			],
+		);
+		return (await getContactById(existing.id))!;
+	}
+	const swap = existing.requesterId !== initiatorId;
 	await queryRaw(
-		`UPDATE "Contact" SET "requesterAlias"=COALESCE($2,"requesterAlias"),"recipientAlias"=COALESCE($3,"recipientAlias") WHERE "id"=$1`,
-		[contact.id, aliasOf(contact.requesterId), aliasOf(contact.recipientId)],
+		`UPDATE "Contact" SET "requesterId"=$2,"recipientId"=$3,"requesterAlias"=$4,"recipientAlias"=$5,"status"='PENDING',"respondedAt"=NULL,"directInviteById"=$6 WHERE "id"=$1`,
+		[
+			existing.id,
+			swap ? existing.recipientId : existing.requesterId,
+			swap ? existing.requesterId : existing.recipientId,
+			swap ? existing.recipientAlias : existing.requesterAlias,
+			swap ? existing.requesterAlias : existing.recipientAlias,
+			direct ? initiatorId : null,
+		],
+	);
+	return (await getContactById(existing.id))!;
+}
+
+/** Recomputes a pending Contact from its direct invitation and child flows. Accepted contacts stay accepted. */
+export async function refreshContactStatus(contactId: string) {
+	const [contact] = await queryRaw<ContactPairRow>(
+		`SELECT ${contactColumns} FROM "Contact" WHERE "id"=$1 LIMIT 1`,
+		[contactId],
+	);
+	if (contact?.status !== "PENDING") return contact?.status;
+	const [state] = await queryRaw<{
+		acceptedDebt: boolean;
+		acceptedShare: boolean;
+		pendingDebt: boolean;
+		pendingShare: boolean;
+	}>(
+		`SELECT
+			EXISTS(SELECT 1 FROM "DataShare" WHERE "contactId"=$1 AND "status"='ACCEPTED') AS "acceptedShare",
+			EXISTS(SELECT 1 FROM "DebtConnection" WHERE "contactId"=$1 AND "status"='ACCEPTED') AS "acceptedDebt",
+			EXISTS(SELECT 1 FROM "DataShare" WHERE "contactId"=$1 AND "status"='PENDING') AS "pendingShare",
+			EXISTS(SELECT 1 FROM "DebtConnection" WHERE "contactId"=$1 AND "status"='PENDING') AS "pendingDebt"`,
+		[contactId],
+	);
+	if (!state) return contact.status;
+	if (state.acceptedShare || state.acceptedDebt) {
+		await queryRaw(
+			`UPDATE "Contact" SET "status"='ACCEPTED',"respondedAt"=COALESCE("respondedAt",now()),"directInviteById"=NULL WHERE "id"=$1`,
+			[contactId],
+		);
+		return "ACCEPTED";
+	}
+	if (contact.directInviteById || state.pendingShare || state.pendingDebt) return "PENDING";
+	await queryRaw(`UPDATE "Contact" SET "status"='DECLINED',"directInviteById"=NULL WHERE "id"=$1`, [
+		contactId,
+	]);
+	return "DECLINED";
+}
+
+async function setContactStatus(contactId: string, status: ContactPairRow["status"]) {
+	await queryRaw(`UPDATE "Contact" SET "status"=$2 WHERE "id"=$1`, [contactId, status]);
+}
+
+/** Any accepted flow or accepted contact lends the pair; keep one row per pair. */
+export async function ensureAcceptedContact(requesterId: string, recipientId: string) {
+	await lockPair(requesterId, recipientId);
+	const existing = await getPairContact(requesterId, recipientId);
+	if (!existing) {
+		await queryRaw(
+			`INSERT INTO "Contact" ("id","requesterId","recipientId","status","respondedAt") VALUES ($1,$2,$3,'ACCEPTED',now())`,
+			[crypto.randomUUID(), requesterId, recipientId],
+		);
+		return;
+	}
+	if (existing.status === "ACCEPTED") return;
+	if (existing.requesterId === requesterId) {
+		await queryRaw(
+			`UPDATE "Contact" SET "status"='ACCEPTED',"respondedAt"=COALESCE("respondedAt",now()),"directInviteById"=NULL WHERE "id"=$1`,
+			[existing.id],
+		);
+		return;
+	}
+	await queryRaw(
+		`UPDATE "Contact" SET "requesterId"=$2,"recipientId"=$3,"requesterAlias"=$4,"recipientAlias"=$5,"respondedAt"=COALESCE("respondedAt",now()),"status"='ACCEPTED',"directInviteById"=NULL WHERE "id"=$1`,
+		[existing.id, requesterId, recipientId, existing.recipientAlias, existing.requesterAlias],
 	);
 }
 
-async function syncContactAliasesForPair(first: string, second: string) {
-	const [connection] = await queryRaw<{ id: string }>(
-		`SELECT "id" FROM "DebtConnection" WHERE "status"='ACCEPTED' AND (("requesterId"=$1 AND "recipientId"=$2) OR ("requesterId"=$2 AND "recipientId"=$1)) ORDER BY "updatedAt" DESC, "id" LIMIT 1`,
-		[first, second],
-	);
-	if (connection) await syncContactAliasesFromDebtConnection(connection.id);
+async function writeContactAlias(contact: ContactPairRow, userId: string, alias: string | null) {
+	const column = userId === contact.requesterId ? "requesterAlias" : "recipientAlias";
+	await queryRaw(`UPDATE "Contact" SET "${column}"=$2 WHERE "id"=$1`, [contact.id, alias]);
 }
 
-const aliasColumnOf = (direction: "RECEIVED" | "SENT") =>
-	direction === "SENT" ? "requesterAlias" : "recipientAlias";
-
-/** Sets the nickname the user gives the contact and, when a shared debt links them, the same debt person's name. */
+/** Sets the nickname the user gives the contact. The alias lives only on the Contact. */
 export async function updateContactAlias(userId: string, id: string, name: string | null) {
 	return withRawTransaction(async () => {
 		const initial = await findContact(userId, id);
@@ -68,43 +193,21 @@ export async function updateContactAlias(userId: string, id: string, name: strin
 		const contact = await findContact(userId, id);
 		const alias = name?.trim().replace(/\s+/g, " ") || null;
 		if (alias && alias.length > 100) throw new HttpException("Apelido muito longo", 400);
-		await queryRaw(`UPDATE "Contact" SET "${aliasColumnOf(contact.direction)}"=$2 WHERE "id"=$1`, [
-			id,
-			alias,
-		]);
-		await syncContactAliasToDebtPerson(userId, contact.personId, alias);
+		const row = await getContactById(contact.id);
+		if (!row) throw new HttpException("Conhecido não encontrado", 404);
+		await writeContactAlias(row, userId, alias);
 		return findContact(userId, id);
 	});
 }
 
-async function syncContactAliasToDebtPerson(userId: string, personId: string, alias: string | null) {
-	const [person] = await queryRaw<{ id: string }>(
-		`SELECT person."id" FROM "DebtPerson" person JOIN "DebtConnection" connection ON connection."id"=person."connectionId"
-		WHERE person."userId"=$1 AND person."hiddenAt" IS NULL AND connection."status"='ACCEPTED'
-		AND ((connection."requesterId"=$1 AND connection."recipientId"=$2) OR (connection."requesterId"=$2 AND connection."recipientId"=$1))
-		ORDER BY person."updatedAt" DESC, person."id" LIMIT 1`,
-		[userId, personId],
-	);
-	if (!person) return;
-	const [other] = await queryRaw<{ name: string }>(`SELECT "name" FROM "user" WHERE "id"=$1`, [personId]);
-	const debtName = alias ?? other?.name?.trim().replace(/\s+/g, " ") ?? null;
-	if (!debtName) return;
-	const normalizedName = normalizeDebtPersonName(debtName);
-	const conflict = await queryRaw<{ id: string }>(
-		`SELECT "id" FROM "DebtPerson" WHERE "userId"=$1 AND "normalizedName"=$2 AND "id"<>$3 LIMIT 1`,
-		[userId, normalizedName, person.id],
-	);
-	if (conflict.length) throw new HttpException("Já existe uma pessoa com este nome nas dívidas", 409);
-	await queryRaw(`UPDATE "DebtPerson" SET "name"=$2,"normalizedName"=$3,"updatedAt"=now() WHERE "id"=$1`, [
-		person.id,
-		debtName,
-		normalizedName,
-	]);
-}
-
-/** The debt person was renamed: the contact side of the same user follows it. */
-export async function syncContactAliasFromDebtPerson(connectionId: string) {
-	await syncContactAliasesFromDebtConnection(connectionId);
+/** A debt person linked to a Contact renames that Contact's alias for the same user side. */
+export async function updateContactAliasForUser(userId: string, contactId: string, name: string | null) {
+	const contact = await getContactById(contactId);
+	if (!contact || (contact.requesterId !== userId && contact.recipientId !== userId))
+		throw new HttpException("Conhecido não encontrado", 404);
+	const alias = name?.trim().replace(/\s+/g, " ") || null;
+	if (alias && alias.length > 100) throw new HttpException("Apelido muito longo", 400);
+	await writeContactAlias(contact, userId, alias);
 }
 
 export async function listContacts(userId: string): Promise<ContactReturn[]> {
@@ -113,15 +216,27 @@ export async function listContacts(userId: string): Promise<ContactReturn[]> {
 			person."name" AS "accountName",
 			CASE WHEN contact."requesterId"=$1 THEN COALESCE(contact."requesterAlias",person."name") ELSE COALESCE(contact."recipientAlias",person."name") END AS "name",
 			person."email",person."image",
-			to_char(contact."createdAt",'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "createdAt"
+			to_char(contact."createdAt",'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "createdAt",
+			debt."id" AS "debtConnectionId",debt."status" AS "debtConnectionStatus",
+			CASE WHEN debt."id" IS NULL THEN NULL WHEN debt."requesterId"=$1 THEN 'SENT' ELSE 'RECEIVED' END AS "debtDirection"
 		FROM "Contact" contact
 		JOIN "user" person ON person."id"=CASE WHEN contact."requesterId"=$1 THEN contact."recipientId" ELSE contact."requesterId" END
-		WHERE contact."requesterId"=$1 OR contact."recipientId"=$1
+		LEFT JOIN "DebtConnection" debt ON debt."contactId"=contact."id" AND debt."status" IN ('PENDING','ACCEPTED')
+		WHERE (contact."requesterId"=$1 OR contact."recipientId"=$1)
+			AND (contact."status"='ACCEPTED' OR (contact."status"='PENDING' AND contact."directInviteById" IS NOT NULL))
 		ORDER BY contact."createdAt" DESC,contact."id"`,
 		[userId],
 	);
-	return rows.map(({ requesterId, ...row }) => ({
+	return rows.map(({ requesterId, debtConnectionId, debtConnectionStatus, debtDirection, ...row }) => ({
 		...row,
+		debtConnection:
+			debtConnectionId && debtConnectionStatus && debtDirection
+				? {
+						direction: debtDirection,
+						id: debtConnectionId,
+						status: debtConnectionStatus as "ACCEPTED" | "PENDING",
+					}
+				: null,
 		direction: requesterId === userId ? ("SENT" as const) : ("RECEIVED" as const),
 	}));
 }
@@ -160,7 +275,12 @@ async function findContact(userId: string, id: string) {
 }
 
 async function accept(userId: string, contactId: string, requesterId: string) {
-	await queryRaw(`UPDATE "Contact" SET "status"='ACCEPTED',"respondedAt"=now() WHERE "id"=$1`, [contactId]);
+	const row = await getContactById(contactId);
+	if (!row) throw new HttpException("Conhecido não encontrado", 404);
+	await queryRaw(
+		`UPDATE "Contact" SET "status"='ACCEPTED',"respondedAt"=now(),"directInviteById"=NULL WHERE "id"=$1`,
+		[contactId],
+	);
 	await clearInvitationNotice(userId, contactId);
 	await notify(contactId, [userId, requesterId], "CONTACT_ACCEPTED");
 	return findContact(userId, contactId);
@@ -177,23 +297,23 @@ export async function inviteContact(userId: string, email: string) {
 		if (recipient.id === userId)
 			throw new HttpException("Escolha outra conta Zaimu para adicionar.", 400);
 		await lockPair(userId, recipient.id);
-		const [existing] = await queryRaw<{ id: string; requesterId: string; status: string }>(
-			`SELECT "id","requesterId","status" FROM "Contact" WHERE ${pairSql} LIMIT 1`,
-			[userId, recipient.id],
-		);
+		const existing = await getPairContact(userId, recipient.id);
 		if (existing?.status === "ACCEPTED")
 			throw new HttpException("Esta pessoa já está nos seus conhecidos.", 409);
-		if (existing && existing.requesterId === userId)
+		if (existing?.status === "PENDING" && existing.requesterId === userId && existing.directInviteById)
 			throw new HttpException("Você já convidou esta pessoa. Aguarde a resposta.", 409);
-		// Both want the association: the pending invitation from the other person is the consent.
-		if (existing) return accept(userId, existing.id, recipient.id);
-		const id = crypto.randomUUID();
-		await queryRaw(`INSERT INTO "Contact" ("id","requesterId","recipientId") VALUES ($1,$2,$3)`, [
-			id,
-			userId,
-			recipient.id,
-		]);
-		await notify(id, [userId, recipient.id], "CONTACT_PENDING");
+		// Both want the association: a pending direct invitation from the other person is the consent.
+		if (
+			existing?.status === "PENDING" &&
+			existing.requesterId === recipient.id &&
+			existing.directInviteById
+		) {
+			const notifiedRequester = existing.requesterId;
+			const contact = await accept(userId, existing.id, notifiedRequester);
+			return contact;
+		}
+		const contact = await ensurePairContact(userId, recipient.id, { direct: true });
+		await notify(contact.id, [userId, recipient.id], "CONTACT_PENDING");
 		const [requester] = await queryRaw<{ name: string | null }>(
 			`SELECT "name" FROM "user" WHERE "id"=$1`,
 			[userId],
@@ -206,7 +326,7 @@ export async function inviteContact(userId: string, email: string) {
 			to: recipient.email,
 			url: `${(process.env.APP_URL ?? "http://localhost:5173").replace(/\/$/, "")}/sharing`,
 		});
-		return findContact(userId, id);
+		return findContact(userId, contact.id);
 	});
 }
 
@@ -215,54 +335,62 @@ export async function respondContact(userId: string, id: string, action: "ACCEPT
 		const initial = await findContact(userId, id);
 		await lockPair(userId, initial.personId);
 		const contact = await findContact(userId, id);
+		const row = await getContactById(contact.id);
+		if (!row?.directInviteById) throw new HttpException("Conhecido não encontrado", 404);
 		if (contact.direction !== "RECEIVED") throw new HttpException("Conhecido não encontrado", 404);
-		if (contact.status === "ACCEPTED") {
+		if (row.status === "ACCEPTED") {
 			if (action === "ACCEPTED") return contact;
 			throw new HttpException("Este convite já foi respondido.", 409);
 		}
 		if (action === "ACCEPTED") return accept(userId, id, contact.personId);
 		await clearInvitationNotice(userId, id);
-		await queryRaw(`DELETE FROM "Contact" WHERE "id"=$1`, [id]);
+		await setContactStatus(id, "PENDING");
+		await queryRaw(`UPDATE "Contact" SET "directInviteById"=NULL WHERE "id"=$1`, [id]);
+		await refreshContactStatus(id);
 		await notify(id, [userId, contact.personId], "CONTACT_DECLINED");
 		return contact;
 	});
 }
 
-/** Either person ends the association (or the sender cancels the invitation); shares between them end with it. */
+async function endDebtConnection(contactId: string) {
+	const rows = await queryRaw<{ id: string }>(
+		`UPDATE "DebtConnection" SET "status"='ENDED',"updatedAt"=now() WHERE "contactId"=$1 AND "status" IN ('PENDING','ACCEPTED') RETURNING "id"`,
+		[contactId],
+	);
+	for (const connection of rows)
+		await queryRaw(
+			`DELETE FROM "AppNotification" WHERE "type"='DEBT_CONNECTION' AND "payload"->>'connectionId'=$1 AND "payload"->>'status'='PENDING'`,
+			[connection.id],
+		);
+}
+
+/**
+ * Either person ends the association. Active shares are revoked and the accepted shared-debt connection ends;
+ * historical debt events stay with each ledger. The Contact row remains for history and is reused on a later invite.
+ */
 export async function removeContact(userId: string, id: string) {
 	return withRawTransaction(async () => {
 		const initial = await findContact(userId, id);
 		await lockPair(userId, initial.personId);
 		const contact = await findContact(userId, id);
-		const shares = await queryRaw<{ id: string }>(
-			`SELECT "id" FROM "DataShare" WHERE "status" IN ('PENDING','ACCEPTED') AND (("ownerId"=$1 AND "recipientId"=$2) OR ("ownerId"=$2 AND "recipientId"=$1))`,
-			[userId, contact.personId],
-		);
-		if (contact.status === "ACCEPTED")
-			for (const share of shares) await revokeDataShare(userId, share.id);
 		await clearInvitationNotice(contact.personId, id);
-		await queryRaw(`DELETE FROM "Contact" WHERE "id"=$1`, [id]);
+		if (contact.status === "ACCEPTED") {
+			const shares = await queryRaw<{ id: string }>(
+				`SELECT "id" FROM "DataShare" WHERE "status" IN ('PENDING','ACCEPTED') AND (("ownerId"=$1 AND "recipientId"=$2) OR ("ownerId"=$2 AND "recipientId"=$1))`,
+				[userId, contact.personId],
+			);
+			for (const share of shares) await revokeDataShare(userId, share.id);
+			await endDebtConnection(id);
+			await queryRaw(`UPDATE "Contact" SET "status"='REVOKED',"directInviteById"=NULL WHERE "id"=$1`, [
+				id,
+			]);
+		} else {
+			await queryRaw(`UPDATE "Contact" SET "directInviteById"=NULL WHERE "id"=$1`, [id]);
+			await refreshContactStatus(id);
+		}
 		await notify(id, [userId, contact.personId], "CONTACT_REMOVED", contact.status === "PENDING");
 		return contact;
 	});
-}
-
-/** Accepting a shared debt or a data share is also accepting the person. */
-export async function ensureAcceptedContact(requesterId: string, recipientId: string) {
-	await lockPair(requesterId, recipientId);
-	const updated = await queryRaw<{ id: string }>(
-		`UPDATE "Contact" SET "status"='ACCEPTED',"respondedAt"=COALESCE("respondedAt",now()) WHERE ${pairSql} RETURNING "id"`,
-		[requesterId, recipientId],
-	);
-	if (updated.length) {
-		await clearInvitationNotice(recipientId, updated[0]!.id);
-		await clearInvitationNotice(requesterId, updated[0]!.id);
-	} else
-		await queryRaw(
-			`INSERT INTO "Contact" ("id","requesterId","recipientId","status","respondedAt") VALUES ($1,$2,$3,'ACCEPTED',now())`,
-			[crypto.randomUUID(), requesterId, recipientId],
-		);
-	await syncContactAliasesForPair(requesterId, recipientId);
 }
 
 export async function isAcceptedContact(userId: string, personId: string) {

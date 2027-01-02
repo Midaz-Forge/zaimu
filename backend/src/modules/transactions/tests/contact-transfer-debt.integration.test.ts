@@ -93,10 +93,10 @@ beforeAll(async () => {
 		`INSERT INTO "Contact" ("id","requesterId","recipientId","status") VALUES ('contact','me','friend','ACCEPTED')`,
 	);
 	await queryRaw(
-		`INSERT INTO "DebtConnection" ("id","requesterId","recipientId","status") VALUES ('connection','me','friend','ACCEPTED')`,
+		`INSERT INTO "DebtConnection" ("id","requesterId","recipientId","contactId","status") VALUES ('connection','me','friend','contact','ACCEPTED')`,
 	);
 	await queryRaw(
-		`INSERT INTO "DebtPerson" ("id","userId","name","normalizedName","connectionId") VALUES ('friend-person','me','Friend','friend','connection'),('me-person','friend','Me','me','connection')`,
+		`INSERT INTO "DebtPerson" ("id","userId","name","normalizedName","contactId") VALUES ('friend-person','me','Friend','friend','contact'),('me-person','friend','Me','me','contact')`,
 	);
 }, 60_000);
 beforeEach(() => {

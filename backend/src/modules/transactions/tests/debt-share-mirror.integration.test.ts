@@ -88,17 +88,17 @@ beforeAll(async () => {
 	await queryRaw(
 		`INSERT INTO "CreditCard" ("id","financialAccountId","creditLimit","statementDay","dueDay") VALUES ('dsm-alice-card','dsm-alice-card-account',1000,20,27)`,
 	);
-	await queryRaw(
-		`INSERT INTO "DebtConnection" ("id","requesterId","recipientId","status") VALUES ('dsm-connection',$1,$2,'ACCEPTED')`,
-		[owner, viewer],
-	);
 	// The viewer's nickname for the other person replaces their account name wherever the debt names them.
 	await queryRaw(
 		`INSERT INTO "Contact" ("id","requesterId","recipientId","status","recipientAlias") VALUES ('dsm-contact',$1,$2,'ACCEPTED','Painho')`,
 		[owner, viewer],
 	);
 	await queryRaw(
-		`INSERT INTO "DebtPerson" ("id","userId","name","normalizedName","connectionId") VALUES ('dsm-person',$1,'Bob','bob','dsm-connection')`,
+		`INSERT INTO "DebtConnection" ("id","requesterId","recipientId","contactId","status") VALUES ('dsm-connection',$1,$2,'dsm-contact','ACCEPTED')`,
+		[owner, viewer],
+	);
+	await queryRaw(
+		`INSERT INTO "DebtPerson" ("id","userId","name","normalizedName","contactId") VALUES ('dsm-person',$1,'Bob','bob','dsm-contact')`,
 		[owner],
 	);
 	// Another debt of the owner without a connection: never mirrored to the viewer.
@@ -225,7 +225,7 @@ describe("debt share mirrors in the transactions list", () => {
 
 	test("does not repeat a source record that the selected view already shows", async () => {
 		await queryRaw(
-			`INSERT INTO "DataShare" ("id","ownerId","recipientId","status") VALUES ('dsm-share',$1,$2,'ACCEPTED')`,
+			`INSERT INTO "DataShare" ("id","ownerId","recipientId","contactId","status") VALUES ('dsm-share',$1,$2,'dsm-contact','ACCEPTED')`,
 			[owner, viewer],
 		);
 		await queryRaw(

@@ -16,6 +16,7 @@ import {
 	creditOverviewRefundJson,
 	replayOverviewStatements as replayDashboardStatements,
 } from "~/modules/creditCards/application/credit-overview";
+import { debtPersonNameExpression, debtPersonNameJoins } from "~/modules/debts/application/debt-person-name";
 import { projectedYieldContext } from "~/modules/reference-rates/application/projected-yield-context";
 import {
 	accessSql,
@@ -266,12 +267,13 @@ const overviewSql = (view: ViewContext, s: ScopeParams) => `${comparisonOverview
 UNION ALL
 SELECT 'debt', jsonb_build_object(
   'balance', COALESCE(sum(CASE WHEN event."createdByUserId" = $1 THEN event."effect" ELSE -event."effect" END), 0),
-  'currency', COALESCE(event."currency", 'BRL'), 'id', person."id", 'name', person."name"
+  'currency', COALESCE(event."currency", 'BRL'), 'id', person."id", 'name', ${debtPersonNameExpression("person")}
 )
 FROM "DebtPerson" person
+${debtPersonNameJoins("person")}
 LEFT JOIN "DebtEvent" event ON event."debtPersonId" = person."id" AND event."deletedAt" IS NULL
 WHERE person."userId" = $1 AND person."hiddenAt" IS NULL
-GROUP BY person."id", person."name", COALESCE(event."currency", 'BRL')`;
+GROUP BY person."id", ${debtPersonNameExpression("person")}, COALESCE(event."currency", 'BRL')`;
 
 const schedulesSql = (view: ViewContext, s: ScopeParams) => `
 SELECT 'recurrence' AS kind, to_jsonb(schedule) || jsonb_build_object('tags', COALESCE((SELECT jsonb_agg(assignment."tag" ORDER BY assignment."tag") FROM "TagAssignment" assignment WHERE assignment."entityId"=schedule."id" AND assignment."entityType"='RECURRENCE'), '[]'::jsonb), 'ownerId', schedule."userId", 'access', ${accessSql("schedule", "Recurrence", s)}) AS data

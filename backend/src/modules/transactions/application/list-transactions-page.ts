@@ -8,6 +8,7 @@ import {
 	syncStatusPurchaseIds,
 } from "~/modules/creditCards/domain/credit-purchase-sync-status";
 import { ensureCurrencyRates } from "~/modules/currencies/infra/currency-exchange";
+import { debtPersonNameExpression, debtPersonNameJoins } from "~/modules/debts/application/debt-person-name";
 import { getDebtSplitReturns } from "~/modules/debts/application/debt-splits";
 import {
 	accessSql,
@@ -226,9 +227,10 @@ const loanDebtSql = `WITH RECURSIVE chain AS (
       FROM chain JOIN "Loan" successor ON successor."id" = chain."nextId" AND successor."userId" = loan."userId"
       WHERE chain."depth" < 100
     )
-    SELECT person."name" AS "personName", COALESCE(event."amount", 0) AS "amount"
+    SELECT ${debtPersonNameExpression("person")} AS "personName", COALESCE(event."amount", 0) AS "amount"
     FROM chain
     JOIN "DebtPerson" person ON person."id" = chain."debtPersonId"
+    ${debtPersonNameJoins("person")}
     LEFT JOIN "DebtEvent" event ON event."id" = chain."debtEventId"
     ORDER BY chain."depth" DESC
     LIMIT 1`;
@@ -365,9 +367,10 @@ WITH combined AS (
       ${nickname("origin")}, ${nickname("destination")}, ${nickname("payment_account")}, ${counterpartOnly(nicknameOf("counterpart"))},
       CASE WHEN t."counterpartUserId" IS NOT NULL THEN COALESCE(CASE WHEN contact_link."requesterId"=t."userId" THEN contact_link."requesterAlias" ELSE contact_link."recipientAlias" END, counterpart_owner."name") END,
       CASE WHEN debt_split."id" IS NOT NULL THEN 'Dívida' END,
-      (SELECT string_agg(concat_ws(' ', person."name", participant."description"), ' ')
+      (SELECT string_agg(concat_ws(' ', ${debtPersonNameExpression("person")}, participant."description"), ' ')
        FROM "DebtSplitParticipant" participant
        JOIN "DebtPerson" person ON person."id" = participant."debtPersonId"
+       ${debtPersonNameJoins("person")}
        WHERE participant."debtSplitId" = debt_split."id"),
       (SELECT string_agg(assignment."tag", ' ') FROM "TagAssignment" assignment
        WHERE assignment."entityType" = 'TRANSACTION' AND assignment."entityId" = t."id")) AS search_text,
@@ -458,9 +461,10 @@ WITH combined AS (
       CASE WHEN purchase."installments" IS NOT NULL THEN concat(purchase."installments", 'x') END,
       purchase."installmentAmount"::text,
       CASE WHEN debt_split."id" IS NOT NULL THEN 'Dívida' END,
-      (SELECT string_agg(concat_ws(' ', person."name", participant."description"), ' ')
+      (SELECT string_agg(concat_ws(' ', ${debtPersonNameExpression("person")}, participant."description"), ' ')
        FROM "DebtSplitParticipant" participant
        JOIN "DebtPerson" person ON person."id" = participant."debtPersonId"
+       ${debtPersonNameJoins("person")}
        WHERE participant."debtSplitId" = debt_split."id"),
       (SELECT string_agg(assignment."tag", ' ') FROM "TagAssignment" assignment
        WHERE assignment."entityType" = 'CREDIT_PURCHASE' AND assignment."entityId" = purchase."purchaseId")) AS search_text,

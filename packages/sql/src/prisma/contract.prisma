@@ -660,7 +660,10 @@ namespace public {
     id Varchar(36) @id
     requesterId Varchar(36)
     recipientId Varchar(36)
+    /// PENDING | ACCEPTED | DECLINED | REVOKED. One row per unordered pair for its whole lifecycle.
     status Varchar(16) @default("PENDING")
+    /// Who sent the pending direct contact invitation; null when the pending status comes only from a flow.
+    directInviteById Varchar(36)?
     /// What the requester calls the recipient; null falls back to the recipient's account name.
     requesterAlias Varchar(100)?
     /// What the recipient calls the requester; null falls back to the requester's account name.
@@ -669,6 +672,9 @@ namespace public {
     respondedAt TimestampJsDate(3)?
     requester User @relation("ContactRequester", fields: [requesterId], references: [id], onDelete: Cascade, index: false)
     recipient User @relation("ContactRecipient", fields: [recipientId], references: [id], onDelete: Cascade, index: false)
+    dataShares DataShare[]
+    debtConnection DebtConnection?
+    debtPeople DebtPerson[]
     @@index([requesterId, recipientId], map: "Contact_requesterId_recipientId_key", unique: true)
     @@index([recipientId, status], map: "Contact_recipientId_status_idx")
     @@map("Contact")
@@ -677,6 +683,7 @@ namespace public {
     id Varchar(36) @id
     ownerId Varchar(36)
     recipientId Varchar(36)
+    contactId Varchar(36)
     status Varchar(16) @default("PENDING")
     createdAt TimestampJsDate(3) @default(now())
     updatedAt TimestampJsDate(3) @default(now())
@@ -686,7 +693,9 @@ namespace public {
     recipientColor Varchar(16)?
     owner User @relation("DataShareOwner", fields: [ownerId], references: [id], onDelete: Cascade, index: false)
     recipient User @relation("DataShareRecipient", fields: [recipientId], references: [id], onDelete: Cascade, index: false)
+    contact Contact @relation(fields: [contactId], references: [id], onDelete: Cascade, index: false)
     rules DataShareRule[]
+    @@index([contactId], map: "DataShare_contactId_idx")
     @@index([ownerId, status])
     @@index([recipientId, status])
     @@map("DataShare")
@@ -1844,20 +1853,21 @@ namespace public {
     userId         Varchar(36)
     name           Varchar(100)
     normalizedName Varchar(100)
-    connectionId   Varchar(36)?
+    contactId      Varchar(36)?
     hiddenAt       TimestampJsDate(3)?
     createdAt      TimestampJsDate(3) @default(now())
     updatedAt      TimestampJsDate(3) @default(now())
     user           User         @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "DebtPerson_userId_fkey", index: false)
-    connection     DebtConnection? @relation(fields: [connectionId], references: [id], onDelete: SetNull, onUpdate: Cascade, map: "DebtPerson_connectionId_fkey", index: false)
+    contact        Contact?     @relation(fields: [contactId], references: [id], onDelete: SetNull, onUpdate: Cascade, map: "DebtPerson_contactId_fkey", index: false)
     debtEvents     DebtEvent[]
     debtSplitParticipants DebtSplitParticipant[]
     debtSplitRemainders DebtSplit[] @relation("DebtSplitRemainderPerson")
     loans          Loan[]
 
-    @@index([userId, normalizedName], map: "DebtPerson_userId_normalizedName_key", unique: true)
+    @@index([userId, normalizedName], map: "DebtPerson_userId_normalizedName_idx")
 		@@index([userId, hiddenAt, name, id], map: "DebtPerson_userId_hiddenAt_name_id_idx")
-    @@index([connectionId], map: "DebtPerson_connectionId_idx")
+    @@index([contactId], map: "DebtPerson_contactId_idx")
+    @@index([userId, contactId], map: "DebtPerson_userId_contactId_key", unique: true)
     @@map("DebtPerson")
   }
 
@@ -1865,17 +1875,19 @@ namespace public {
     id          Varchar(36)                    @id(map: "DebtConnection_pkey") @default(sql`cuid2()`)
     requesterId Varchar(36)
     recipientId Varchar(36)
+    contactId   Varchar(36)
     status      pg.enum(DebtConnectionStatus) @default("PENDING")
     respondedAt TimestampJsDate(3)?
     createdAt   TimestampJsDate(3)                   @default(now())
     updatedAt   TimestampJsDate(3)                   @default(now())
     requester   User                           @relation(name: "DebtConnection_requesterId_fkey", fields: [requesterId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "DebtConnection_requesterId_fkey", index: false)
     recipient   User                           @relation(name: "DebtConnection_recipientId_fkey", fields: [recipientId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "DebtConnection_recipientId_fkey", index: false)
-    people      DebtPerson[]
+    contact     Contact                        @relation(fields: [contactId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "DebtConnection_contactId_fkey", index: false)
     debtEvents  DebtEvent[]
 
     @@index([requesterId, recipientId], map: "DebtConnection_requesterId_recipientId_key", unique: true)
     @@index([recipientId, status], map: "DebtConnection_recipientId_status_idx")
+    @@index([contactId], map: "DebtConnection_contactId_key", unique: true)
     @@map("DebtConnection")
   }
 
@@ -2551,6 +2563,7 @@ namespace public {
     PENDING = "PENDING"
     ACCEPTED = "ACCEPTED"
     DECLINED = "DECLINED"
+    ENDED = "ENDED"
   }
 
   native_enum DebtEventKind {

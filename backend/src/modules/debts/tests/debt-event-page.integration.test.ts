@@ -7,7 +7,7 @@ import { requireFixtureUrl } from "../../../../../scripts/testing/fixture";
 import { getInvitationPreview, getPersonEventPage } from "../infra/elysia/DebtsController";
 
 const url = requireFixtureUrl("DATABASE_TEST_URL");
-const preview = { connectionId: null, id: "person", invitationId: "connection" } as const;
+const preview = { contactId: null, id: "person", invitationId: "connection" } as const;
 
 const seed = async (client: Client) => {
 	// Foreign keys are irrelevant to the read path; skip the unrelated credit-card/statement graph.
@@ -16,12 +16,15 @@ const seed = async (client: Client) => {
 		`INSERT INTO "user" ("id","email","name","role") VALUES ('a','a@test.invalid','Alice','USER'),('b','b@test.invalid','Bob','USER')`,
 	);
 	await client.query(
-		`INSERT INTO "DebtConnection" ("id","requesterId","recipientId","status") VALUES ('connection','a','b','ACCEPTED')`,
+		`INSERT INTO "Contact" ("id","requesterId","recipientId","status") VALUES ('contact','a','b','ACCEPTED')`,
 	);
 	await client.query(
-		`INSERT INTO "DebtPerson" ("id","userId","name","normalizedName","connectionId","hiddenAt") VALUES
-		 ('a-hidden','a','Hidden','hidden','connection', now()),
-		 ('person','a','Bob','bob','connection', NULL)`,
+		`INSERT INTO "DebtConnection" ("id","requesterId","recipientId","contactId","status") VALUES ('connection','a','b','contact','ACCEPTED')`,
+	);
+	await client.query(
+		`INSERT INTO "DebtPerson" ("id","userId","name","normalizedName","contactId","hiddenAt") VALUES
+		 ('a-hidden','a','Hidden','hidden','contact', now()),
+		 ('person','a','Bob','bob','contact', NULL)`,
 	);
 	await client.query(
 		`INSERT INTO "Transaction" ("id","userId","amount","date","type","description","time") VALUES
@@ -133,14 +136,14 @@ describe("debt event page and invitation summary", () => {
 	});
 
 	test("invitation summary ignores hidden people and deleted events, with viewer-relative balances", async () => {
-		const summary = await getInvitationPreview("connection", "a", "b", undefined, 50);
+		const summary = await getInvitationPreview("connection", "contact", "a", "b", undefined, 50);
 		expect(summary.eventCount).toBe(6);
 		expect(summary.balance).toBe(-100 - 10 - 20 - 30 - 40 + 5);
 		expect(summary.balances).toEqual([{ amount: -195, currency: "BRL" }]);
 		expect(summary.items.map(item => item.id)).toEqual(["e6", "e1", "e3", "e2", "e4", "e5"]);
-		const creator = await getInvitationPreview("connection", "a", "a", undefined, 50);
+		const creator = await getInvitationPreview("connection", "contact", "a", "a", undefined, 50);
 		expect(creator.balance).toBe(100 + 10 + 20 + 30 + 40 - 5);
-		expect(await getInvitationPreview("connection", "nobody", "b")).toMatchObject({
+		expect(await getInvitationPreview("connection", "contact", "nobody", "b")).toMatchObject({
 			eventCount: 0,
 			items: [],
 		});
@@ -158,7 +161,7 @@ describe("debt event page and invitation summary", () => {
 			 ('big2','person','connection','b','ORIGIN',9999999999999.123456,9999999999999.123456,'BRL','2026-03-06','big',NULL)`,
 		);
 		try {
-			const viewer = await getInvitationPreview("connection", "a", "b", undefined, 50);
+			const viewer = await getInvitationPreview("connection", "contact", "a", "b", undefined, 50);
 			// SQL oracle: SUM(CASE WHEN creator = viewer THEN effect ELSE -effect END) in numeric(20,6):
 			// -195 - 0.008 + 0.004 + (-9999999999999.123457 + 9999999999999.123456) = -195.004001.
 			const oracle = await client.query<{ balance: string }>(
@@ -168,7 +171,7 @@ describe("debt event page and invitation summary", () => {
 			expect(viewer.balance).toBe(Number(oracle.rows[0]?.balance));
 			expect(viewer.balances).toEqual([{ amount: Number(oracle.rows[0]?.balance), currency: "BRL" }]);
 			expect(viewer.eventCount).toBe(11);
-			const creator = await getInvitationPreview("connection", "a", "a", undefined, 50);
+			const creator = await getInvitationPreview("connection", "contact", "a", "a", undefined, 50);
 			expect(creator.balance).toBe(195.004001);
 		} finally {
 			await client.query(`DELETE FROM "DebtEvent" WHERE "id" IN ('sub1','sub2','sub3','big1','big2')`);
@@ -192,8 +195,11 @@ describe("debt event page and invitation summary", () => {
 				`INSERT INTO "user" ("id","email","name","role") VALUES ('c','c@test.invalid','Carol','USER')`,
 			);
 			await client.query(
-				`INSERT INTO "DataShare" ("id","ownerId","recipientId","status") VALUES
-				 ('bob-to-alice','b','a','ACCEPTED'),('alice-to-carol','a','c','ACCEPTED')`,
+				`INSERT INTO "Contact" ("id","requesterId","recipientId","status") VALUES ('contact-ac','a','c','ACCEPTED')`,
+			);
+			await client.query(
+				`INSERT INTO "DataShare" ("id","ownerId","recipientId","contactId","status") VALUES
+				 ('bob-to-alice','b','a','contact','ACCEPTED'),('alice-to-carol','a','c','contact-ac','ACCEPTED')`,
 			);
 			await client.query(
 				`INSERT INTO "DataShareRule" ("id","shareId","scope","permission") VALUES

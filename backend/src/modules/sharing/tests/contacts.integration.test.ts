@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { Client } from "pg";
+import { resolveDebtPersonNames } from "~/modules/debts/application/debt-person-name";
 import { closeDatabase, queryRaw } from "~/shared/infra/sql";
 import { installContractFixture } from "../../../../../packages/sql/tests/contract-fixture";
 import { requireFixtureUrl } from "../../../../../scripts/testing/fixture";
@@ -10,7 +11,6 @@ import {
 	listContacts,
 	removeContact,
 	respondContact,
-	syncContactAliasFromDebtPerson,
 	updateContactAlias,
 } from "../application/contacts";
 import { createDataShare, listDataShares, respondDataShare } from "../application/data-shares";
@@ -97,45 +97,68 @@ describe("associated people", () => {
 		expect(await isAcceptedContact(friend, stranger)).toBe(true);
 	});
 
-	test("a debt accepted by both people makes them contacts and syncs each side's nickname", async () => {
-		await queryRaw(
-			`INSERT INTO "DebtConnection" ("id","requesterId","recipientId","status") VALUES ('ctc-debt',$1,$2,'ACCEPTED')`,
-			[friend, me],
-		);
-		await queryRaw(
-			`INSERT INTO "DebtPerson" ("id","userId","name","normalizedName","connectionId") VALUES
-			 ('ctc-p-friend',$1,'Apelido para o amigo','apelido para o amigo','ctc-debt'),
-			 ('ctc-p-me',$2,'Apelido para mim','apelido para mim','ctc-debt')`,
-			[friend, me],
-		);
+	test("a linked debt person shows the contact nickname from each side", async () => {
 		await ensureAcceptedContact(friend, me);
-		const mine = (await listContacts(me)).find(contact => contact.personId === friend)!;
-		const theirs = (await listContacts(friend)).find(contact => contact.personId === me)!;
-		expect(mine.name).toBe("Apelido para mim");
-		expect(theirs.name).toBe("Apelido para o amigo");
-		expect(mine.accountName).toBe(me);
-		expect(theirs.accountName).toBe(friend);
-	});
-
-	test("renaming the debt person or the contact keeps both in sync", async () => {
+		const { id: contactId } = (await listContacts(me)).find(row => row.personId === friend)!;
 		await queryRaw(
-			`UPDATE "DebtPerson" SET "name"='Novo apelido',"normalizedName"='novo apelido' WHERE "id"='ctc-p-me'`,
+			`INSERT INTO "DebtConnection" ("id","requesterId","recipientId","contactId","status") VALUES ('ctc-debt',$1,$2,$3,'ACCEPTED')`,
+			[friend, me, contactId],
 		);
-		await syncContactAliasFromDebtPerson("ctc-debt");
-		const contact = (await listContacts(me)).find(row => row.personId === friend)!;
-		expect(contact.name).toBe("Novo apelido");
-		expect((await updateContactAlias(me, contact.id, "  Meu   apelido  ")).name).toBe("Meu apelido");
-		const [person] = await queryRaw<{ name: string; normalizedName: string }>(
-			`SELECT "name","normalizedName" FROM "DebtPerson" WHERE "id"='ctc-p-me'`,
-		);
-		expect(person).toEqual({ name: "Meu apelido", normalizedName: "meu apelido" });
 		await queryRaw(
-			`UPDATE "DebtPerson" SET "name"='Nome do amigo',"normalizedName"='nome do amigo' WHERE "id"='ctc-p-me'`,
+			`INSERT INTO "DebtPerson" ("id","userId","name","normalizedName","contactId") VALUES
+			 ('ctc-p-friend',$1,'Local do amigo','local do amigo',$3),
+			 ('ctc-p-me',$2,'Local para mim','local para mim',$3)`,
+			[friend, me, contactId],
 		);
-		await updateContactAlias(me, contact.id, null);
-		expect((await listContacts(me)).find(row => row.personId === friend)?.name).toBe(friend);
-		expect((await listContacts(friend)).find(row => row.personId === me)?.name).toBe(
+		await updateContactAlias(me, contactId, "  Apelido para o amigo  ");
+		await updateContactAlias(friend, contactId, "Apelido para mim");
+		expect((await listContacts(me)).find(row => row.personId === friend)?.name).toBe(
 			"Apelido para o amigo",
 		);
+		expect((await listContacts(friend)).find(row => row.personId === me)?.name).toBe("Apelido para mim");
+		const names = await resolveDebtPersonNames(["ctc-p-me", "ctc-p-friend"]);
+		expect(names.get("ctc-p-me")).toBe("Apelido para o amigo");
+		expect(names.get("ctc-p-friend")).toBe("Apelido para mim");
+		const [stored] = await queryRaw<{ name: string }>(
+			`SELECT "name" FROM "DebtPerson" WHERE "id"='ctc-p-me'`,
+		);
+		expect(stored.name).toBe("Local para mim");
+	});
+
+	test("the contact alias falls back to the account name and follows edits", async () => {
+		const contact = (await listContacts(me)).find(row => row.personId === friend)!;
+		await updateContactAlias(me, contact.id, null);
+		expect((await listContacts(me)).find(row => row.personId === friend)?.name).toBe(friend);
+		const names = await resolveDebtPersonNames(["ctc-p-me"]);
+		expect(names.get("ctc-p-me")).toBe(friend);
+	});
+
+	test("removing the contact revokes active shares and ends the shared debt connection", async () => {
+		const contact = (await listContacts(me)).find(row => row.personId === friend)!;
+		const share = await createDataShare(me, {
+			recipientEmail: `${friend}@example.test`,
+			rules: [{ permission: "VIEW", scope: "ALL" }],
+		});
+		await respondDataShare(friend, share.id, "ACCEPTED");
+		await queryRaw(
+			`INSERT INTO "DebtEvent" ("id","debtPersonId","connectionId","createdByUserId","kind","amount","effect")
+			 VALUES ('ctc-event','ctc-p-me','ctc-debt',$1,'ORIGIN',10,10)`,
+			[me],
+		);
+		await removeContact(friend, contact.id);
+		expect(await isAcceptedContact(me, friend)).toBe(false);
+		expect((await listContacts(me)).some(row => row.personId === friend)).toBe(false);
+		expect(await listDataShares(me)).toEqual([]);
+		const [connection] = await queryRaw<{ status: string }>(
+			`SELECT "status" FROM "DebtConnection" WHERE "id"='ctc-debt'`,
+		);
+		expect(connection.status).toBe("ENDED");
+		const events = await queryRaw(`SELECT 1 FROM "DebtEvent" WHERE "id"='ctc-event'`);
+		expect(events).toHaveLength(1);
+		const [contactRow] = await queryRaw<{ status: string }>(
+			`SELECT "status" FROM "Contact" WHERE "id"=$1`,
+			[contact.id],
+		);
+		expect(contactRow.status).toBe("REVOKED");
 	});
 });

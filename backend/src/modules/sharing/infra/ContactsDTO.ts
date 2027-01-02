@@ -8,10 +8,20 @@ export const UpdateContactDTO = t.Object({
 });
 export type UpdateContactDTO = typeof UpdateContactDTO.static;
 
+export const ContactDebtConnection = t.Nullable(
+	t.Object({
+		direction: t.Union([t.Literal("RECEIVED"), t.Literal("SENT")]),
+		id: t.String(),
+		status: t.Union([t.Literal("ACCEPTED"), t.Literal("PENDING")]),
+	}),
+);
+
 export const ContactReturn = t.Object({
 	/** The person's account name, unaffected by the nickname the user gave them. */
 	accountName: t.String(),
 	createdAt: t.String(),
+	/** The shared-debt connection attached to this contact, when active. */
+	debtConnection: ContactDebtConnection,
 	direction: t.Union([t.Literal("RECEIVED"), t.Literal("SENT")]),
 	email: t.String(),
 	id: t.String(),

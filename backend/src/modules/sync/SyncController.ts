@@ -1634,7 +1634,7 @@ export const SyncController = new Elysia({ prefix: "/sync" })
 										"id",
 										"name",
 										"normalizedName",
-										"connectionId",
+										"contactId",
 										"hiddenAt",
 									)
 										.where((fields, functions) => functions.eq(fields.userId, userId))
@@ -1646,7 +1646,7 @@ export const SyncController = new Elysia({ prefix: "/sync" })
 								balance: 0,
 								connectionStatus: null,
 								events: [],
-								isZaimuUser: Boolean(person.connectionId),
+								isZaimuUser: Boolean(person.contactId),
 							})),
 							financialAccounts: financialAccountsWithInstitutions,
 							financialAccountYieldHolidays,

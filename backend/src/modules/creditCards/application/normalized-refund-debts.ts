@@ -22,7 +22,7 @@ export async function syncRefundDebtEvents(query: RawQuery, book: CreditBook, pu
 		: [];
 	if (!purchase.debtSplitRule) {
 		const linked = await query<{ debtPersonId: string; amount: number }>(
-			`SELECT person."id" AS "debtPersonId",sum(CASE WHEN e."createdByUserId"=$2 THEN e."effect" ELSE -e."effect" END) AS "amount" FROM "DebtPurchaseLink" l JOIN "DebtEvent" e ON e."id"=l."eventId" JOIN "DebtPerson" person ON person."userId"=$2 AND (person."id"=e."debtPersonId" OR (e."connectionId" IS NOT NULL AND person."connectionId"=e."connectionId")) WHERE l."creditPurchaseId"=$1 AND l."userId"=$2 GROUP BY person."id"`,
+			`SELECT person."id" AS "debtPersonId",sum(CASE WHEN e."createdByUserId"=$2 THEN e."effect" ELSE -e."effect" END) AS "amount" FROM "DebtPurchaseLink" l JOIN "DebtEvent" e ON e."id"=l."eventId" LEFT JOIN "DebtConnection" c ON c."id"=e."connectionId" JOIN "DebtPerson" person ON person."userId"=$2 AND (person."id"=e."debtPersonId" OR (e."connectionId" IS NOT NULL AND person."contactId"=c."contactId")) WHERE l."creditPurchaseId"=$1 AND l."userId"=$2 GROUP BY person."id"`,
 			[purchase.id, debtUserId],
 		);
 		participants = linked

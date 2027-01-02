@@ -3,6 +3,7 @@ import { calculateDebtSplit, DebtSplitValidationError } from "~/modules/debts/do
 import { HttpException } from "~/shared/errors";
 import { db, executeStatement, queryFirst, queryRaw, queryRows, withTransaction } from "~/shared/infra/sql";
 import type { DebtSplitReturnDTO } from "../infra/elysia/DebtSplitsDTO";
+import { resolveDebtPersonNames } from "./debt-person-name";
 
 export type DebtSplitTarget =
 	| { creditCardImportItemId: string }
@@ -242,7 +243,7 @@ export async function withoutOwnerParticipants(split: DebtSplitInput, ownerUserI
 	const ids = split.participants.map(participant => participant.debtPersonId);
 	if (ids.length === 0) return split;
 	const owners = await queryRaw<{ id: string }>(
-		`SELECT p."id" FROM "DebtPerson" p JOIN "DebtConnection" c ON c."id"=p."connectionId"
+		`SELECT p."id" FROM "DebtPerson" p JOIN "DebtConnection" c ON c."contactId"=p."contactId"
 		WHERE p."id" = ANY($1) AND (c."requesterId"=$2 OR c."recipientId"=$2)`,
 		[ids, ownerUserId],
 	);
@@ -423,17 +424,11 @@ export async function getDebtSplitReturns(
 			.build(),
 	);
 	const people = participants.length
-		? await queryRows(
-				db.sql.public.DebtPerson.select("id", "name")
-					.where((fields, functions) =>
-						functions.in(fields.id, [...new Set(participants.map(p => p.debtPersonId))]),
-					)
-					.build(),
-			)
-		: [];
+		? await resolveDebtPersonNames(participants.map(participant => participant.debtPersonId))
+		: new Map<string, string>();
 
 	const participantsBySplit = Map.groupBy(participants, participant => participant.debtSplitId);
-	const names = new Map(people.map(person => [person.id, person.name]));
+	const names = people;
 	const amounts = new Map(entries.map(entry => [entry.id, entry.amount]));
 	if (field === "creditPurchaseId") {
 		const originals = await queryRows(

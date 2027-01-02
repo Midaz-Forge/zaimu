@@ -61,7 +61,10 @@ beforeAll(async () => {
 			`INSERT INTO "Transaction" ("id","userId","amount","bookingCurrency","date","type","originFinancialAccountId","updatedAt") VALUES ('lso-expense','lso-owner',50,'BRL','2026-12-24','EXPENSE','lso-account',now())`,
 		);
 		await client.query(
-			`INSERT INTO "DataShare" ("id","ownerId","recipientId","status") VALUES ('lso-share','lso-owner','lso-editor','ACCEPTED')`,
+			`INSERT INTO "Contact" ("id","requesterId","recipientId","status") VALUES ('lso-contact','lso-owner','lso-editor','ACCEPTED')`,
+		);
+		await client.query(
+			`INSERT INTO "DataShare" ("id","ownerId","recipientId","contactId","status") VALUES ('lso-share','lso-owner','lso-editor','lso-contact','ACCEPTED')`,
 		);
 		await client.query(
 			`INSERT INTO "DataShareRule" ("id","shareId","scope","permission","resourceType") VALUES ('lso-rule','lso-share','RESOURCE_TYPE','EDIT','LOANS'),('lso-rule-tx','lso-share','RESOURCE_TYPE','EDIT','CHECKING_ACCOUNTS')`,

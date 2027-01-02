@@ -23,7 +23,7 @@ export const normalizeDebtPersonName = (name: string) =>
 
 export async function getOwnedDebtPerson(personId: string, userId: string) {
 	const person = await queryFirst(
-		db.sql.public.DebtPerson.select("id", "userId", "name", "normalizedName", "connectionId", "hiddenAt")
+		db.sql.public.DebtPerson.select("id", "userId", "name", "normalizedName", "contactId", "hiddenAt")
 			.where((fields, functions) =>
 				functions.and(functions.eq(fields.id, personId), functions.eq(fields.userId, userId)),
 			)
@@ -36,10 +36,10 @@ export async function getOwnedDebtPerson(personId: string, userId: string) {
 
 export async function resolveDebtPersonConnection(personId: string, userId: string) {
 	const person = await getOwnedDebtPerson(personId, userId);
-	if (!person.connectionId) return { connectionId: undefined, person };
+	if (!person.contactId) return { connectionId: undefined, person };
 	const connection = await queryFirst(
 		db.sql.public.DebtConnection.select("id", "status")
-			.where((fields, functions) => functions.eq(fields.id, person.connectionId!))
+			.where((fields, functions) => functions.eq(fields.contactId, person.contactId!))
 			.limit(1)
 			.build(),
 	);
@@ -132,7 +132,10 @@ export async function getAccessibleDebtEvent(eventId: string, userId: string) {
 					functions.or(
 						functions.eq(fields.DebtPerson.userId, userId),
 						functions.and(
-							functions.eq(fields.DebtConnection.status, "ACCEPTED"),
+							functions.or(
+								functions.eq(fields.DebtConnection.status, "ACCEPTED"),
+								functions.eq(fields.DebtConnection.status, "ENDED"),
+							),
 							functions.or(
 								functions.eq(fields.DebtConnection.requesterId, userId),
 								functions.eq(fields.DebtConnection.recipientId, userId),
@@ -747,29 +750,38 @@ export async function deleteCreatorDebtEventForPurchase(purchaseId: string, user
 export async function getDebtBalanceTotals(userId: string) {
 	const people = (
 		await queryRows(
-			db.sql.public.DebtPerson.select("id", "connectionId", "hiddenAt")
+			db.sql.public.DebtPerson.select("id", "contactId", "hiddenAt")
 				.where((fields, functions) => functions.eq(fields.userId, userId))
 				.build(),
 		)
 	).filter(person => !person.hiddenAt);
 	const balances = await Promise.all(
 		people.map(async person => {
-			const connection = person.connectionId
+			const connection = person.contactId
 				? await queryFirst(
 						db.sql.public.DebtConnection.select("id", "status")
-							.where((fields, functions) => functions.eq(fields.id, person.connectionId!))
+							.where((fields, functions) => functions.eq(fields.contactId, person.contactId!))
 							.limit(1)
 							.build(),
 					)
 				: undefined;
+			const shared = connection?.status === "ACCEPTED" || connection?.status === "ENDED";
 			const events =
-				connection?.status === "ACCEPTED"
+				shared && connection
 					? await queryRows(
 							db.sql.public.DebtEvent.select("id", "createdByUserId", "effect")
 								.where((fields, functions) =>
 									functions.and(
-										functions.eq(fields.connectionId, connection.id as never),
 										functions.eq(fields.deletedAt, null),
+										connection.status === "ENDED"
+											? functions.or(
+													functions.eq(fields.connectionId, connection.id as never),
+													functions.and(
+														functions.eq(fields.debtPersonId, person.id as never),
+														functions.eq(fields.connectionId, null),
+													),
+												)
+											: functions.eq(fields.connectionId, connection.id as never),
 									),
 								)
 								.build(),

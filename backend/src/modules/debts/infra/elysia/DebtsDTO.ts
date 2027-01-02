@@ -3,7 +3,12 @@ import { t } from "elysia";
 const Id = t.String({ maxLength: 36, minLength: 1 });
 const NullableId = t.Union([Id, t.Null()]);
 const NullableString = t.Union([t.String(), t.Null()]);
-const ConnectionStatus = t.Union([t.Literal("PENDING"), t.Literal("ACCEPTED"), t.Literal("DECLINED")]);
+const ConnectionStatus = t.Union([
+	t.Literal("PENDING"),
+	t.Literal("ACCEPTED"),
+	t.Literal("DECLINED"),
+	t.Literal("ENDED"),
+]);
 const EventKind = t.Union([
 	t.Literal("ORIGIN"),
 	t.Literal("TRANSACTION"),
@@ -75,7 +80,7 @@ export const DebtInvitationReturn = t.Object({
 });
 
 export const DebtPersonReturn = t.Object({
-	connectionId: NullableId,
+	contactId: NullableId,
 	hiddenAt: t.Union([t.Date(), t.Null()]),
 	id: Id,
 	name: t.String(),
@@ -83,6 +88,7 @@ export const DebtPersonReturn = t.Object({
 });
 
 export const DebtConnectionReturn = t.Object({
+	contactId: Id,
 	id: Id,
 	recipientId: Id,
 	recipientName: t.Optional(t.String()),

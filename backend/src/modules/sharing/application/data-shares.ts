@@ -10,7 +10,7 @@ import type {
 	DataShareRuleDTO,
 	DataShareRuleReturn,
 } from "../infra/DataSharesDTO";
-import { ensureAcceptedContact } from "./contacts";
+import { ensureAcceptedContact, ensurePairContact, refreshContactStatus } from "./contacts";
 
 const outbox = new PostgresOutbox();
 const timestamp = (column: string) => `to_char(${column},'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
@@ -23,7 +23,7 @@ async function selectDataShares(
 	values: readonly string[] = [],
 ): Promise<DataShareReturn[]> {
 	const shares = await queryRaw<ShareRow>(
-		`SELECT share."id",share."ownerId",share."recipientId",share."status",
+		`SELECT share."id",share."ownerId",share."recipientId",share."contactId",share."status",
 			owner."name" AS "ownerName",owner."email" AS "ownerEmail",
 			recipient."name" AS "recipientName",share."recipientColor",recipient."email" AS "recipientEmail",
 			${timestamp('share."createdAt"')} AS "createdAt",${timestamp('share."respondedAt"')} AS "respondedAt",${timestamp('share."revokedAt"')} AS "revokedAt"
@@ -168,11 +168,11 @@ export async function createDataShare(ownerId: string, body: CreateDataShareDTO)
 				409,
 			);
 		const id = crypto.randomUUID();
-		await queryRaw(`INSERT INTO "DataShare" ("id","ownerId","recipientId") VALUES ($1,$2,$3)`, [
-			id,
-			ownerId,
-			recipientId,
-		]);
+		const contact = await ensurePairContact(ownerId, recipientId);
+		await queryRaw(
+			`INSERT INTO "DataShare" ("id","ownerId","recipientId","contactId") VALUES ($1,$2,$3,$4)`,
+			[id, ownerId, recipientId, contact.id],
+		);
 		await insertRules(id, rules);
 		const share = await findShare(ownerId, id);
 		await notify(share, "PENDING", ownerId);
@@ -195,6 +195,7 @@ export async function respondDataShare(userId: string, id: string, action: "ACCE
 			await notify(declined, action, userId);
 			await queryRaw(`DELETE FROM "DataShareRule" WHERE "shareId"=$1`, [id]);
 			await queryRaw(`DELETE FROM "DataShare" WHERE "id"=$1`, [id]);
+			await refreshContactStatus(share.contactId);
 			return declined;
 		}
 		await queryRaw(
@@ -219,6 +220,7 @@ export async function revokeDataShare(userId: string, id: string) {
 			`UPDATE "DataShare" SET "status"='REVOKED',"revokedAt"=now(),"revokedById"=$2,"updatedAt"=now() WHERE "id"=$1`,
 			[id, userId],
 		);
+		await refreshContactStatus(share.contactId);
 		const result = await findShare(userId, id);
 		await notify(result, "REVOKED", userId);
 		return result;
