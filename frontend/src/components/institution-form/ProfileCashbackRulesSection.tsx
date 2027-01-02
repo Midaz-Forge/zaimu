@@ -1,45 +1,30 @@
 import { FormSection } from "@/components/ui/FormSection";
 import { cashbackRulesSummary, profileCashbackSummary } from "./card-rules-summary";
 import { CashbackRuleList } from "./CashbackRuleList";
-import { OverrideSelect } from "./OverrideSelect";
 import { overrideRule, type ProfileRuleSectionProps } from "./profile-rules";
 
-const options = [{ label: "Regras deste perfil", value: "OWN" }];
-
-/** Cashback by store and payment: the institution's list or one of the profile, started from it. */
+/** Cashback by store and payment: the institution's rules always apply, and the profile adds its own. */
 export function ProfileCashbackRulesSection({
 	disabled,
 	institution,
 	onChange,
 	rules,
 }: ProfileRuleSectionProps) {
-	const own = rules?.cashbackRules;
+	const own = rules?.cashbackRules ?? [];
 	return (
 		<FormSection summary={profileCashbackSummary(rules)} title="Cashback por loja e pagamento">
 			<fieldset className="grid min-w-0 gap-4" disabled={disabled}>
-				<OverrideSelect
-					disabled={disabled}
-					inherited={cashbackRulesSummary(institution)}
-					label="Regras de cashback"
-					onChange={value =>
-						onChange(
-							overrideRule(
-								rules,
-								"cashbackRules",
-								value ? (own ?? institution.cashbackRules ?? []) : undefined,
-							),
-						)
+				<p className="text-muted-foreground m-0 text-sm">
+					Regras da instituição: {cashbackRulesSummary(institution)}. As regras deste perfil
+					somam-se a elas, e uma regra com o mesmo identificador substitui a da instituição.
+				</p>
+				<CashbackRuleList
+					cardTiers={institution.cardTiers}
+					list={own}
+					onChange={list =>
+						onChange(overrideRule(rules, "cashbackRules", list.length ? list : undefined))
 					}
-					options={options}
-					value={own ? "OWN" : undefined}
 				/>
-				{own && (
-					<CashbackRuleList
-						cardTiers={institution.cardTiers}
-						list={own}
-						onChange={list => onChange(overrideRule(rules, "cashbackRules", list))}
-					/>
-				)}
 			</fieldset>
 		</FormSection>
 	);

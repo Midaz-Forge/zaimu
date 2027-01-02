@@ -143,7 +143,8 @@ for (const width of [1280, 390])
 		await expand("Regras de cartão");
 
 		await expand("Cashback por loja e pagamento");
-		await choose("Regras de cashback", "Regras deste perfil");
+		await expect(dialog.getByText(/Regras da instituição: Cartão black 1,2%/)).toBeVisible();
+		await expect(dialog.getByRole("combobox", { name: "Regras de cashback" })).toHaveCount(0);
 		await dialog.getByRole("button", { name: "Adicionar regra" }).click();
 		await dialog.getByLabel("Nome da regra").fill("Amazon");
 		await dialog.getByRole("textbox", { name: "Cashback" }).fill("300");

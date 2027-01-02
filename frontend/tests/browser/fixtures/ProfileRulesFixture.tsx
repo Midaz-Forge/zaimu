@@ -14,6 +14,18 @@ const institution: InstitutionFormSource = {
 		cardNetwork: "MASTERCARD",
 		cardTiers: ["Gold", "Platinum"],
 		cashback: null,
+		cashbackRules: [
+			{
+				cumulative: false,
+				destinationType: "REWARDS",
+				estimatedDays: null,
+				id: "base-black",
+				name: "Cartão black",
+				paymentScope: "ANY",
+				rate: 1.2,
+				stores: [],
+			},
+		],
 		workingDueDate: false,
 	},
 	creditStatementClosingInclusive: true,
