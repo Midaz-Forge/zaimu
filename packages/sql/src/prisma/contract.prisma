@@ -167,6 +167,9 @@ namespace public {
     user User? @relation(fields: [userId], references: [id], onDelete: Cascade, index: false)
     proposals CryptoNetworkProposal[]
     knownAssets CryptoNetworkAsset[]
+    assetQuotes CryptoNetworkAssetQuote[] @relation("CryptoNetworkAssetQuote_network")
+    baseAssetQuotes CryptoNetworkAssetQuote[] @relation("CryptoNetworkAssetQuote_baseNetwork")
+    manualAssetQuotes CryptoNetworkAssetManualQuote[]
     holdings CryptoAccountHolding[]
     balanceAdjustments BalanceAdjustment[]
     originTransactions Transaction[] @relation("TransactionOriginNetwork")
@@ -191,6 +194,48 @@ namespace public {
     network CryptoNetwork @relation(fields: [networkId], references: [id], onDelete: Cascade, index: false)
     @@id([networkId, assetCode])
     @@map("CryptoNetworkAsset")
+  }
+
+  /// Admin price rule of an asset on one network, replacing the asset-level quote on that network. With no reference
+  /// and no peg the asset uses manual quotes stored for the network.
+  model CryptoNetworkAssetQuote {
+    networkId Varchar(36)
+    assetCode Varchar(12)
+    /** Price reference: asset whose quote prices this asset on the network. */
+    baseAssetCode Varchar(12)?
+    /** Network where the referenced asset is valued; null means this same network. */
+    baseNetworkId Varchar(36)?
+    /** Units of this asset one unit of the referenced asset is worth; null means 1. */
+    baseAssetUnits NumericString(38,18)?
+    /** Fiat currency one unit is worth on the network when no manual quote exists for the date. */
+    pegCurrency Varchar(3)?
+    createdAt TimestampJsDate(3) @default(now())
+    updatedAt TimestampJsDate(3) @default(now())
+    asset Asset @relation("CryptoNetworkAssetQuote_asset", fields: [assetCode], references: [code], onDelete: Restrict, index: false)
+    baseAsset Asset? @relation("CryptoNetworkAssetQuote_baseAsset", fields: [baseAssetCode], references: [code], onDelete: Restrict, index: false)
+    network CryptoNetwork @relation("CryptoNetworkAssetQuote_network", fields: [networkId], references: [id], onDelete: Cascade, onUpdate: Cascade, index: false)
+    baseNetwork CryptoNetwork? @relation("CryptoNetworkAssetQuote_baseNetwork", fields: [baseNetworkId], references: [id], onDelete: Restrict, index: false)
+    @@id([networkId, assetCode])
+    @@index([assetCode])
+    @@index([baseAssetCode])
+    @@index([baseNetworkId])
+    @@map("CryptoNetworkAssetQuote")
+  }
+
+  /// Manual quote of an asset defined on a network by an admin rule without a reference or peg.
+  model CryptoNetworkAssetManualQuote {
+    id Varchar(36) @id @default(sql`cuid2()`)
+    networkId Varchar(36)
+    assetCode Varchar(12)
+    quoteCurrency Varchar(12)
+    date Date
+    price NumericString(38,18)
+    sourceTime TimestampJsDate(3)
+    createdAt TimestampJsDate(3) @default(now())
+    asset Asset @relation(fields: [assetCode], references: [code], onDelete: Restrict, index: false)
+    network CryptoNetwork @relation(fields: [networkId], references: [id], onDelete: Cascade, onUpdate: Cascade, index: false)
+    @@index([networkId, assetCode, date], map: "CryptoNetworkAssetManualQuote_identity_key", unique: true)
+    @@map("CryptoNetworkAssetManualQuote")
   }
 
   /// Public address of a CRYPTO account on one network, read by the on-chain sync. The owner is the account's.
@@ -1201,6 +1246,9 @@ namespace public {
     quotes AssetQuoteSnapshot[]
     proposals CryptoAssetProposal[]
     tokenDecisions CryptoTokenDecision[]
+    networkQuotes CryptoNetworkAssetQuote[] @relation("CryptoNetworkAssetQuote_asset")
+    networkBaseQuotes CryptoNetworkAssetQuote[] @relation("CryptoNetworkAssetQuote_baseAsset")
+    networkManualQuotes CryptoNetworkAssetManualQuote[]
     @@map("Asset")
   }
 

@@ -1,0 +1,604 @@
+[
+  {
+    "id": "table.CryptoNetworkAssetManualQuote",
+    "label": "Create table \"CryptoNetworkAssetManualQuote\"",
+    "summary": "Creates table \"CryptoNetworkAssetManualQuote\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "CryptoNetworkAssetManualQuote"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"CryptoNetworkAssetManualQuote\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"CryptoNetworkAssetManualQuote\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"CryptoNetworkAssetManualQuote\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"CryptoNetworkAssetManualQuote\"",
+        "sql": "CREATE TABLE \"public\".\"CryptoNetworkAssetManualQuote\" (\n  \"assetCode\" character varying(12) NOT NULL,\n  \"createdAt\" timestamp(3) DEFAULT (now()) NOT NULL,\n  \"date\" date NOT NULL,\n  \"id\" character varying(36) DEFAULT (cuid2()) NOT NULL,\n  \"networkId\" character varying(36) NOT NULL,\n  \"price\" numeric(38,18) NOT NULL,\n  \"quoteCurrency\" character varying(12) NOT NULL,\n  \"sourceTime\" timestamp(3) NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"CryptoNetworkAssetManualQuote\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"CryptoNetworkAssetManualQuote\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"CryptoNetworkAssetManualQuote\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.CryptoNetworkAssetQuote",
+    "label": "Create table \"CryptoNetworkAssetQuote\"",
+    "summary": "Creates table \"CryptoNetworkAssetQuote\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "CryptoNetworkAssetQuote"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"CryptoNetworkAssetQuote\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"CryptoNetworkAssetQuote\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"CryptoNetworkAssetQuote\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"CryptoNetworkAssetQuote\"",
+        "sql": "CREATE TABLE \"public\".\"CryptoNetworkAssetQuote\" (\n  \"assetCode\" character varying(12) NOT NULL,\n  \"baseAssetCode\" character varying(12),\n  \"baseAssetUnits\" numeric(38,18),\n  \"baseNetworkId\" character varying(36),\n  \"createdAt\" timestamp(3) DEFAULT (now()) NOT NULL,\n  \"networkId\" character varying(36) NOT NULL,\n  \"pegCurrency\" character varying(3),\n  \"updatedAt\" timestamp(3) DEFAULT (now()) NOT NULL,\n  PRIMARY KEY (\"networkId\", \"assetCode\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"CryptoNetworkAssetQuote\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"CryptoNetworkAssetQuote\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"CryptoNetworkAssetQuote\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "index.CryptoNetworkAssetManualQuote.CryptoNetworkAssetManualQuote_identity_key",
+    "label": "Create index \"CryptoNetworkAssetManualQuote_identity_key\" on \"CryptoNetworkAssetManualQuote\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "CryptoNetworkAssetManualQuote_identity_key",
+        "table": "CryptoNetworkAssetManualQuote"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"CryptoNetworkAssetManualQuote_identity_key\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"CryptoNetworkAssetManualQuote_identity_key\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"CryptoNetworkAssetManualQuote_identity_key\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"CryptoNetworkAssetManualQuote_identity_key\"",
+        "sql": "CREATE UNIQUE INDEX \"CryptoNetworkAssetManualQuote_identity_key\" ON \"public\".\"CryptoNetworkAssetManualQuote\" (\"networkId\", \"assetCode\", \"date\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"CryptoNetworkAssetManualQuote_identity_key\" exists on \"CryptoNetworkAssetManualQuote\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND \"i\".\"indisunique\" AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"CryptoNetworkAssetManualQuote_identity_key\"",
+          "i",
+          "I",
+          "\"public\".\"CryptoNetworkAssetManualQuote\"",
+          "btree",
+          "[\"networkId\",\"assetCode\",\"date\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.CryptoNetworkAssetQuote.CryptoNetworkAssetQuote_assetCode_idx_5ca58f33",
+    "label": "Create index \"CryptoNetworkAssetQuote_assetCode_idx_5ca58f33\" on \"CryptoNetworkAssetQuote\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "CryptoNetworkAssetQuote_assetCode_idx_5ca58f33",
+        "table": "CryptoNetworkAssetQuote"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"CryptoNetworkAssetQuote_assetCode_idx_5ca58f33\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"CryptoNetworkAssetQuote_assetCode_idx_5ca58f33\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"CryptoNetworkAssetQuote_assetCode_idx_5ca58f33\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"CryptoNetworkAssetQuote_assetCode_idx_5ca58f33\"",
+        "sql": "CREATE INDEX \"CryptoNetworkAssetQuote_assetCode_idx_5ca58f33\" ON \"public\".\"CryptoNetworkAssetQuote\" (\"assetCode\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"CryptoNetworkAssetQuote_assetCode_idx_5ca58f33\" exists on \"CryptoNetworkAssetQuote\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"CryptoNetworkAssetQuote_assetCode_idx_5ca58f33\"",
+          "i",
+          "I",
+          "\"public\".\"CryptoNetworkAssetQuote\"",
+          "btree",
+          "[\"assetCode\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.CryptoNetworkAssetQuote.CryptoNetworkAssetQuote_baseAssetCode_idx_bdeab68d",
+    "label": "Create index \"CryptoNetworkAssetQuote_baseAssetCode_idx_bdeab68d\" on \"CryptoNetworkAssetQuote\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "CryptoNetworkAssetQuote_baseAssetCode_idx_bdeab68d",
+        "table": "CryptoNetworkAssetQuote"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"CryptoNetworkAssetQuote_baseAssetCode_idx_bdeab68d\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"CryptoNetworkAssetQuote_baseAssetCode_idx_bdeab68d\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"CryptoNetworkAssetQuote_baseAssetCode_idx_bdeab68d\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"CryptoNetworkAssetQuote_baseAssetCode_idx_bdeab68d\"",
+        "sql": "CREATE INDEX \"CryptoNetworkAssetQuote_baseAssetCode_idx_bdeab68d\" ON \"public\".\"CryptoNetworkAssetQuote\" (\"baseAssetCode\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"CryptoNetworkAssetQuote_baseAssetCode_idx_bdeab68d\" exists on \"CryptoNetworkAssetQuote\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"CryptoNetworkAssetQuote_baseAssetCode_idx_bdeab68d\"",
+          "i",
+          "I",
+          "\"public\".\"CryptoNetworkAssetQuote\"",
+          "btree",
+          "[\"baseAssetCode\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.CryptoNetworkAssetQuote.CryptoNetworkAssetQuote_baseNetworkId_idx_08da25a0",
+    "label": "Create index \"CryptoNetworkAssetQuote_baseNetworkId_idx_08da25a0\" on \"CryptoNetworkAssetQuote\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "CryptoNetworkAssetQuote_baseNetworkId_idx_08da25a0",
+        "table": "CryptoNetworkAssetQuote"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"CryptoNetworkAssetQuote_baseNetworkId_idx_08da25a0\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"CryptoNetworkAssetQuote_baseNetworkId_idx_08da25a0\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"CryptoNetworkAssetQuote_baseNetworkId_idx_08da25a0\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"CryptoNetworkAssetQuote_baseNetworkId_idx_08da25a0\"",
+        "sql": "CREATE INDEX \"CryptoNetworkAssetQuote_baseNetworkId_idx_08da25a0\" ON \"public\".\"CryptoNetworkAssetQuote\" (\"baseNetworkId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"CryptoNetworkAssetQuote_baseNetworkId_idx_08da25a0\" exists on \"CryptoNetworkAssetQuote\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"CryptoNetworkAssetQuote_baseNetworkId_idx_08da25a0\"",
+          "i",
+          "I",
+          "\"public\".\"CryptoNetworkAssetQuote\"",
+          "btree",
+          "[\"baseNetworkId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.CryptoNetworkAssetManualQuote.CryptoNetworkAssetManualQuote_networkId_fkey",
+    "label": "Add foreign key \"CryptoNetworkAssetManualQuote_networkId_fkey\" on \"CryptoNetworkAssetManualQuote\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "CryptoNetworkAssetManualQuote_networkId_fkey",
+        "table": "CryptoNetworkAssetManualQuote"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"CryptoNetworkAssetManualQuote_networkId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "CryptoNetworkAssetManualQuote_networkId_fkey",
+          "public",
+          "\"public\".\"CryptoNetworkAssetManualQuote\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"CryptoNetworkAssetManualQuote_networkId_fkey\" on \"CryptoNetworkAssetManualQuote\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"CryptoNetworkAssetManualQuote_networkId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"CryptoNetworkAssetManualQuote\"\nADD CONSTRAINT \"CryptoNetworkAssetManualQuote_networkId_fkey\"\nFOREIGN KEY (\"networkId\")\nREFERENCES \"public\".\"CryptoNetwork\" (\"id\")\nON DELETE CASCADE\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"CryptoNetworkAssetManualQuote_networkId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "CryptoNetworkAssetManualQuote_networkId_fkey",
+          "public",
+          "\"public\".\"CryptoNetworkAssetManualQuote\"",
+          "f",
+          "[\"networkId\"]",
+          "\"public\".\"CryptoNetwork\"",
+          "[\"id\"]",
+          "c",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.CryptoNetworkAssetManualQuote.CryptoNetworkAssetManualQuote_assetCode_fkey",
+    "label": "Add foreign key \"CryptoNetworkAssetManualQuote_assetCode_fkey\" on \"CryptoNetworkAssetManualQuote\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "CryptoNetworkAssetManualQuote_assetCode_fkey",
+        "table": "CryptoNetworkAssetManualQuote"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"CryptoNetworkAssetManualQuote_assetCode_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "CryptoNetworkAssetManualQuote_assetCode_fkey",
+          "public",
+          "\"public\".\"CryptoNetworkAssetManualQuote\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"CryptoNetworkAssetManualQuote_assetCode_fkey\" on \"CryptoNetworkAssetManualQuote\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"CryptoNetworkAssetManualQuote_assetCode_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"CryptoNetworkAssetManualQuote\"\nADD CONSTRAINT \"CryptoNetworkAssetManualQuote_assetCode_fkey\"\nFOREIGN KEY (\"assetCode\")\nREFERENCES \"public\".\"Asset\" (\"code\")\nON DELETE RESTRICT"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"CryptoNetworkAssetManualQuote_assetCode_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "CryptoNetworkAssetManualQuote_assetCode_fkey",
+          "public",
+          "\"public\".\"CryptoNetworkAssetManualQuote\"",
+          "f",
+          "[\"assetCode\"]",
+          "\"public\".\"Asset\"",
+          "[\"code\"]",
+          "r",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.CryptoNetworkAssetQuote.CryptoNetworkAssetQuote_networkId_fkey",
+    "label": "Add foreign key \"CryptoNetworkAssetQuote_networkId_fkey\" on \"CryptoNetworkAssetQuote\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "CryptoNetworkAssetQuote_networkId_fkey",
+        "table": "CryptoNetworkAssetQuote"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"CryptoNetworkAssetQuote_networkId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "CryptoNetworkAssetQuote_networkId_fkey",
+          "public",
+          "\"public\".\"CryptoNetworkAssetQuote\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"CryptoNetworkAssetQuote_networkId_fkey\" on \"CryptoNetworkAssetQuote\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"CryptoNetworkAssetQuote_networkId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"CryptoNetworkAssetQuote\"\nADD CONSTRAINT \"CryptoNetworkAssetQuote_networkId_fkey\"\nFOREIGN KEY (\"networkId\")\nREFERENCES \"public\".\"CryptoNetwork\" (\"id\")\nON DELETE CASCADE\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"CryptoNetworkAssetQuote_networkId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "CryptoNetworkAssetQuote_networkId_fkey",
+          "public",
+          "\"public\".\"CryptoNetworkAssetQuote\"",
+          "f",
+          "[\"networkId\"]",
+          "\"public\".\"CryptoNetwork\"",
+          "[\"id\"]",
+          "c",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.CryptoNetworkAssetQuote.CryptoNetworkAssetQuote_assetCode_fkey",
+    "label": "Add foreign key \"CryptoNetworkAssetQuote_assetCode_fkey\" on \"CryptoNetworkAssetQuote\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "CryptoNetworkAssetQuote_assetCode_fkey",
+        "table": "CryptoNetworkAssetQuote"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"CryptoNetworkAssetQuote_assetCode_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "CryptoNetworkAssetQuote_assetCode_fkey",
+          "public",
+          "\"public\".\"CryptoNetworkAssetQuote\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"CryptoNetworkAssetQuote_assetCode_fkey\" on \"CryptoNetworkAssetQuote\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"CryptoNetworkAssetQuote_assetCode_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"CryptoNetworkAssetQuote\"\nADD CONSTRAINT \"CryptoNetworkAssetQuote_assetCode_fkey\"\nFOREIGN KEY (\"assetCode\")\nREFERENCES \"public\".\"Asset\" (\"code\")\nON DELETE RESTRICT"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"CryptoNetworkAssetQuote_assetCode_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "CryptoNetworkAssetQuote_assetCode_fkey",
+          "public",
+          "\"public\".\"CryptoNetworkAssetQuote\"",
+          "f",
+          "[\"assetCode\"]",
+          "\"public\".\"Asset\"",
+          "[\"code\"]",
+          "r",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.CryptoNetworkAssetQuote.CryptoNetworkAssetQuote_baseAssetCode_fkey",
+    "label": "Add foreign key \"CryptoNetworkAssetQuote_baseAssetCode_fkey\" on \"CryptoNetworkAssetQuote\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "CryptoNetworkAssetQuote_baseAssetCode_fkey",
+        "table": "CryptoNetworkAssetQuote"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"CryptoNetworkAssetQuote_baseAssetCode_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "CryptoNetworkAssetQuote_baseAssetCode_fkey",
+          "public",
+          "\"public\".\"CryptoNetworkAssetQuote\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"CryptoNetworkAssetQuote_baseAssetCode_fkey\" on \"CryptoNetworkAssetQuote\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"CryptoNetworkAssetQuote_baseAssetCode_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"CryptoNetworkAssetQuote\"\nADD CONSTRAINT \"CryptoNetworkAssetQuote_baseAssetCode_fkey\"\nFOREIGN KEY (\"baseAssetCode\")\nREFERENCES \"public\".\"Asset\" (\"code\")\nON DELETE RESTRICT"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"CryptoNetworkAssetQuote_baseAssetCode_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "CryptoNetworkAssetQuote_baseAssetCode_fkey",
+          "public",
+          "\"public\".\"CryptoNetworkAssetQuote\"",
+          "f",
+          "[\"baseAssetCode\"]",
+          "\"public\".\"Asset\"",
+          "[\"code\"]",
+          "r",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.CryptoNetworkAssetQuote.CryptoNetworkAssetQuote_baseNetworkId_fkey",
+    "label": "Add foreign key \"CryptoNetworkAssetQuote_baseNetworkId_fkey\" on \"CryptoNetworkAssetQuote\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "CryptoNetworkAssetQuote_baseNetworkId_fkey",
+        "table": "CryptoNetworkAssetQuote"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"CryptoNetworkAssetQuote_baseNetworkId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "CryptoNetworkAssetQuote_baseNetworkId_fkey",
+          "public",
+          "\"public\".\"CryptoNetworkAssetQuote\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"CryptoNetworkAssetQuote_baseNetworkId_fkey\" on \"CryptoNetworkAssetQuote\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"CryptoNetworkAssetQuote_baseNetworkId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"CryptoNetworkAssetQuote\"\nADD CONSTRAINT \"CryptoNetworkAssetQuote_baseNetworkId_fkey\"\nFOREIGN KEY (\"baseNetworkId\")\nREFERENCES \"public\".\"CryptoNetwork\" (\"id\")\nON DELETE RESTRICT"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"CryptoNetworkAssetQuote_baseNetworkId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "CryptoNetworkAssetQuote_baseNetworkId_fkey",
+          "public",
+          "\"public\".\"CryptoNetworkAssetQuote\"",
+          "f",
+          "[\"baseNetworkId\"]",
+          "\"public\".\"CryptoNetwork\"",
+          "[\"id\"]",
+          "r",
+          "a"
+        ]
+      }
+    ]
+  }
+]
